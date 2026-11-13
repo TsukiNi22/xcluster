@@ -25,7 +25,7 @@ def short(text: str, limit: int = 110) -> str:
 
 def changes(ctx) -> list[dict]:
     """One entry per version, newest first: version, date, the commits (hash, subject) of that version."""
-    out = ctx.git("log", "--format=%h|%cs|%s", "--", ".")
+    out = ctx.git("log", "--format=%h|%cs|%s", "--", ".", ":(top)ai/claude-cluster")  # its folder before the move to tools/
     versions: list[dict] = []
     pending: list[dict] = []  # commits without a version: they belong to the next newer version
     for line in reversed(out.splitlines()):

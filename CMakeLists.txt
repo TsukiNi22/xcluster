@@ -222,7 +222,7 @@ file(WRITE ${CMAKE_BINARY_DIR}/generated/cluster/Templates.hpp "${TEMPLATES_HEAD
 # empty table is built (the program says so where the docs would open). The commit shown is the one of this configure.
 set(DOCS_CPP ${CMAKE_BINARY_DIR}/generated/cluster/DocsData.cpp)
 set(DOCS_SITE ${CMAKE_SOURCE_DIR}/docs/site)
-set(DOCS_HTML_STYLE ${CMAKE_SOURCE_DIR}/../../docs/html-style/scripts/new_page.py)
+set(DOCS_HTML_STYLE ${CMAKE_SOURCE_DIR}/../../skills/docs/html-style/scripts/new_page.py)
 find_package(Python3 3.11 QUIET COMPONENTS Interpreter)
 execute_process(COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --short HEAD OUTPUT_VARIABLE CLUSTER_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(NOT CLUSTER_COMMIT)
@@ -247,7 +247,7 @@ if(Python3_FOUND AND EXISTS ${DOCS_SITE}/build.py AND EXISTS ${DOCS_HTML_STYLE})
         COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/generated/cluster
         COMMAND ${Python3_EXECUTABLE} ${DOCS_SITE}/build.py --out ${CMAKE_BINARY_DIR}/docs-site --embed --cpp ${DOCS_CPP}
             --version ${PROJECT_VERSION} --commit ${CLUSTER_COMMIT} --code-root ${CMAKE_SOURCE_DIR}
-        DEPENDS ${DOCS_INPUTS} ${DOCS_HTML_STYLE} ${CMAKE_SOURCE_DIR}/../../docs/html-style/templates/style.css ${CMAKE_SOURCE_DIR}/templates/config.toml ${CMAKE_SOURCE_DIR}/src/cluster/Mcp.cpp
+        DEPENDS ${DOCS_INPUTS} ${DOCS_HTML_STYLE} ${CMAKE_SOURCE_DIR}/../../skills/docs/html-style/templates/style.css ${CMAKE_SOURCE_DIR}/templates/config.toml ${CMAKE_SOURCE_DIR}/src/cluster/Mcp.cpp
             ${CMAKE_SOURCE_DIR}/src/cluster/Settings.cpp ${CMAKE_SOURCE_DIR}/src/cluster/Orchestrator-Control.cpp ${CMAKE_SOURCE_DIR}/src/cluster/Orchestrator-Settings.cpp
         COMMENT "claude-cluster: the documentation site (python3)"
         VERBATIM

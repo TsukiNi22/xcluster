@@ -51,7 +51,7 @@ The binary goes to `~/.local/bin`, with the completion for bash, zsh and fish. W
 ## From source {#source}
 
 ```bash
-cmake -S ai/claude-cluster -B build -DCMAKE_BUILD_TYPE=Optimized
+cmake -S tools/claude-cluster -B build -DCMAKE_BUILD_TYPE=Optimized
 cmake --build build --parallel
 cmake --install build --prefix ~/.local
 ```

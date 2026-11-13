@@ -9,7 +9,7 @@
 #   src/assets/                      extra.css / extra.js / logo / actions
 #   -> DIR/<slug>.html (self-contained, EN + FR in one file), index.html, search-index.json / .js, sitemap.xml,
 #      docs-map.json (contextual help), logo.svg, downloads/
-# html-style scripts (new_page.py, check_style.py) are looked up in ../../../../docs/html-style/scripts
+# html-style scripts (new_page.py, check_style.py) are looked up in ../../../../skills/docs/html-style/scripts
 # =============================================================================
 
 import argparse
@@ -211,7 +211,7 @@ def make_page(ctx: Context, body: str, out: Path, title: str, wide: bool = False
     ver, commit = ctx.shown_version()
     tmp = ctx.out / ".body.html"
     tmp.write_text(re.sub(r"\{\{(?=[A-Z_]+\}\})", "&#123;&#123;", body))  # what a page says of {{NAME}} is text
-    script = REPO_ROOT / "docs" / "html-style" / "scripts" / "new_page.py"
+    script = REPO_ROOT / "skills" / "docs" / "html-style" / "scripts" / "new_page.py"
     footer = "claude-cluster v%s · %s · %s" % (ver, commit, "docs")
     cmd = [sys.executable, str(script), str(tmp), "-o", str(out), "--force", "--lang-switch",
            "--css", str(HERE / "src/assets/extra.css"), "--js", str(HERE / "src/assets/extra.js"),
@@ -327,7 +327,7 @@ def write_site(ctx: Context) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Generator of the claude-cluster documentation site")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--code-root", default=str(REPO_ROOT / "ai" / "claude-cluster"), help="the claude-cluster sources read by the generators")
+    ap.add_argument("--code-root", default=str(REPO_ROOT / "tools" / "claude-cluster"), help="the claude-cluster sources read by the generators")
     ap.add_argument("--version", default="")
     ap.add_argument("--commit", default="")
     ap.add_argument("--embed", action="store_true", help="the copy served by the binary: runtime version tokens, /docs/search endpoint")

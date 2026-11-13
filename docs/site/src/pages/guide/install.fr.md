@@ -51,7 +51,7 @@ Le binaire va dans `~/.local/bin`, avec la complétion bash, zsh et fish. Quand 
 ## Depuis les sources {#source}
 
 ```bash
-cmake -S ai/claude-cluster -B build -DCMAKE_BUILD_TYPE=Optimized
+cmake -S tools/claude-cluster -B build -DCMAKE_BUILD_TYPE=Optimized
 cmake --build build --parallel
 cmake --install build --prefix ~/.local
 ```

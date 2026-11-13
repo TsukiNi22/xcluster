@@ -95,8 +95,8 @@ def downloads_md(ctx, lang: str) -> str:
     out.append("The security audit report is a PDF written from reading the code: [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf). See [Security audit](page:audit-report).\n" if en else
                "Le rapport d'audit de sécurité est un PDF écrit à partir de la lecture du code : [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf). Voir [Audit de sécurité](page:audit-report).\n")
     out.append("## %s {#source}\n" % ("Source" if en else "Sources"))
-    out.append("The sources are in the `ai/claude-cluster` folder of [the repository](%s); build them as described in [Install](page:install)." % ctx.config["site"]["repo"] if en else
-               "Les sources sont dans le dossier `ai/claude-cluster` du [dépôt](%s) ; compilez-les comme décrit dans [Installation](page:install)." % ctx.config["site"]["repo"])
+    out.append("The sources are in the `tools/claude-cluster` folder of [the repository](%s); build them as described in [Install](page:install)." % ctx.config["site"]["repo"] if en else
+               "Les sources sont dans le dossier `tools/claude-cluster` du [dépôt](%s) ; compilez-les comme décrit dans [Installation](page:install)." % ctx.config["site"]["repo"])
     return "\n".join(out)
 
 def pages(ctx) -> list[dict]:

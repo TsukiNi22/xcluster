@@ -20,7 +20,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
-CHECK_STYLE = REPO_ROOT / "docs" / "html-style" / "scripts" / "check_style.py"
+CHECK_STYLE = REPO_ROOT / "skills" / "docs" / "html-style" / "scripts" / "check_style.py"
 CHECK_RENDER = CHECK_STYLE.with_name("check_render.py")
 PLACEHOLDER = re.compile(r"\b(?:(?i:lorem ipsum|placeholder)|TODO|FIXME|TBD|XXX)\b")
 RUNTIME = ("/docs", "/app.apk", "/api/", "/ca.crt")  # served by the binary only
