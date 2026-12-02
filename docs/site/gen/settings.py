@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import _cpp  # noqa: E402
 from mcp import text_of  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[3]  # the root of the repository (docs/site/gen -> ../../..)
+
 SECTION_TITLES = {
     "ui": ("Interface", "Interface"), "agent": ("Agent", "Agent"), "commands": ("Commands", "Commandes"), "global": ("Global session", "Session globale"),
     "sessions": ("Sessions", "Sessions"), "voice": ("Voice", "Voix"), "keys": ("Keys", "Touches"), "web": ("Web access", "Accès web"), "attachments": ("Attachments", "Pièces jointes"),
@@ -22,8 +24,8 @@ SECTION_TITLES = {
 }
 HELPERS = {"flag_": "bool", "count_": "int", "list_": "list"}
 
-def entries(ctx) -> list[dict]:
-    root = ctx.code_root / "src" / "cluster"
+def entries(ctx: object) -> list[dict]:
+    root = ROOT / "src" / "cluster"
     out: list[dict] = []
     for name in ("Settings.cpp", "Orchestrator-Settings.cpp"):
         text = (root / name).read_text()
@@ -73,12 +75,12 @@ def render(items: list[dict], lang: str) -> str:
         out.append("")
     return "\n".join(out)
 
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     items = entries(ctx)
     return [{"slug": "settings-reference", "section": "reference", "order": 35,
              "en": {"title": "Settings reference", "summary": "Every option of the settings page, with its key, kind, choices and help - generated from the code.", "keywords": "settings f9 options keys config.toml", "md": render(items, "en")},
              "fr": {"title": "Référence des réglages", "summary": "Chaque option de la page de réglages, avec sa clé, son type, ses choix et son aide - générée depuis le code.", "keywords": "réglages settings f9 options clés config.toml", "md": render(items, "fr")}}]
 
-def search_entries(ctx) -> list[dict]:
+def search_entries(ctx: object) -> list[dict]:
     return [{"k": "settings", "t": "%s.%s" % (e["section"], e["key"]), "d": "%s - %s" % (e["label"], e["desc"][:100]), "u": "settings-reference.html#s-%s" % e["section"].replace("_", "-"),
              "x": e["label"]} for e in entries(ctx)]

@@ -7,7 +7,7 @@ keywords = "rapport audit pdf sécurité constats authentification web socket de
 +++
 
 > [!OK]
-> **Télécharger le rapport** : [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf), 6 pages, écrit à partir de la lecture du code de la version 1.4.62 (commit `2139c37`). Le rapport est rédigé en anglais.
+> **Télécharger le rapport** : [xcluster-audit-report.pdf](xcluster-audit-report.pdf), 6 pages, écrit à partir de la lecture du code de la version 1.4.62 (commit `2139c37`). Le rapport est rédigé en anglais.
 
 ## Ce qu'il couvre {#scope}
 

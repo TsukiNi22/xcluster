@@ -10,6 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import _toml  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[3]  # the root of the repository (docs/site/gen -> ../../..)
+
 # what each action does (the file only comments some of them), English / French
 DESC = {
     "palette": ("command palette: every action", "palette de commandes : toutes les actions"),
@@ -73,17 +75,14 @@ DESC = {
     "quit": ("quit (from anywhere; a session still working: asked)", "quitter (de partout ; une session qui travaille encore : demandé)"),
 }
 
-
 def cell(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("|", "\\|")).strip()
 
-
-def keys(ctx) -> list[dict]:
-    for sec in _toml.parse((ctx.code_root / "templates" / "config.toml").read_text()):
+def keys(ctx: object) -> list[dict]:
+    for sec in _toml.parse((ROOT / "templates" / "config.toml").read_text()):
         if sec["section"] == "keys":
             return sec["keys"]
     return []
-
 
 def group(key: str) -> str:
     if key.startswith("graph"):
@@ -96,10 +95,8 @@ def group(key: str) -> str:
         return "voice"
     return "general"
 
-
 TITLES = {"general": ("Prompt and transcript", "Prompt et transcription"), "sessions": ("Sessions and navigation", "Sessions et navigation"), "permissions": ("Permissions and turns", "Permissions et tours"),
           "voice": ("Voice", "Voix"), "graph": ("Graph view", "Vue graphe")}
-
 
 def render(ks: list[dict], lang: str) -> str:
     en = lang == "en"
@@ -122,13 +119,11 @@ def render(ks: list[dict], lang: str) -> str:
                "<kbd>Alt+1</kbd> .. <kbd>Alt+9</kbd> session N ; <kbd>Alt+Enter</kbd> / <kbd>Shift+Enter</kbd> nouvelle ligne dans le prompt ; <kbd>Esc</kbd> reprendre le prompt ou revenir en arrière (voir [Édition du prompt](page:prompt-editing)) ; <kbd>Esc</kbd> <kbd>Esc</kbd> vider un prompt écrit ; <kbd>↑</kbd> / <kbd>↓</kbd> une ligne visuelle du prompt, l'historique sur sa première / dernière ligne.")
     return "\n".join(out)
 
-
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     ks = keys(ctx)
     return [{"slug": "keys-reference", "section": "reference", "order": 40,
              "en": {"title": "Keys reference", "summary": "Every configurable key binding with its default - generated from [keys].", "keywords": "keys shortcuts bindings ctrl alt f1 palette", "md": render(ks, "en")},
              "fr": {"title": "Référence des touches", "summary": "Toutes les touches configurables avec leur valeur par défaut - générée depuis [keys].", "keywords": "touches raccourcis ctrl alt f1 palette", "md": render(ks, "fr")}}]
 
-
-def search_entries(ctx) -> list[dict]:
+def search_entries(ctx: object) -> list[dict]:
     return [{"k": "keys", "t": k["key"], "d": "%s - %s" % (k["default"].strip('"'), DESC.get(k["key"], (k["desc"],))[0][:100]), "u": "keys-reference.html#k-%s" % group(k["key"]), "x": k["default"]} for k in keys(ctx)]

@@ -9,14 +9,11 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "glossary.toml"
 
-
 def terms() -> list[dict]:
     return sorted(tomllib.loads(SRC.read_text())["term"], key=lambda t: t["name"].lower())
 
-
 def slug(name: str) -> str:
     return "t-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-
 
 def render(lang: str) -> str:
     en = lang == "en"
@@ -32,14 +29,12 @@ def render(lang: str) -> str:
         out.append("")
     return "\n".join(out)
 
-
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     return [{"slug": "glossary", "section": "resources", "order": 40,
              "en": {"title": "Glossary", "summary": "The vocabulary of xcluster: sessions, taxonomy, orchestrator, web access...", "keywords": "glossary vocabulary terms definitions", "md": render("en")},
              "fr": {"title": "Glossaire", "summary": "Le vocabulaire de xcluster : sessions, taxonomie, orchestrateur, accès web...", "keywords": "glossaire vocabulaire termes définitions", "md": render("fr")}}]
 
-
-def search_entries(ctx) -> list[dict]:
+def search_entries(ctx: object) -> list[dict]:
     out = []
     for lang in ("en", "fr"):
         for t in terms():

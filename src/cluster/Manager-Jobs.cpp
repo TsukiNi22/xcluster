@@ -17,7 +17,7 @@ File Description:
 #include "cluster/Manager.hpp"
 #include "cluster/Tools.hpp"
 
-/* the resource orchestrator of the core (docs/orchestrator.md) */
+/* the resource orchestrator of the core (readme/orchestrator.md) */
 _cold void cluster::Manager::startOrchestrator_(void)
 {
     if (this->_replica || this->_orch) return;

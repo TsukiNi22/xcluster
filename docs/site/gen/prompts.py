@@ -5,13 +5,16 @@
 # =============================================================================
 
 import html
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]  # the root of the repository (docs/site/gen -> ../../..)
 
 FILES = (("global.md", "global"), ("sessions.md", "sessions"), ("rendering.md", "rendering"))
 
-def text_of(ctx, name: str) -> str:
-    return (ctx.code_root / "templates" / name).read_text()
+def text_of(ctx: object, name: str) -> str:
+    return (ROOT / "templates" / name).read_text()
 
-def blocks(ctx, lang: str) -> str:
+def blocks(ctx: object, lang: str) -> str:
     en = lang == "en"
     out = [":::html"]
     for name, _ in FILES:
@@ -21,7 +24,7 @@ def blocks(ctx, lang: str) -> str:
     out.append(":::")
     return "\n".join(out)
 
-def md(ctx, lang: str) -> str:
+def md(ctx: object, lang: str) -> str:
     en = lang == "en"
     t = blocks(ctx, lang)
     if en:
@@ -81,7 +84,7 @@ Generated from the templates of this build (version %s, commit `%s`): they are a
 
 ## Download {#download}
 
-- [global.md](downloads/global.md), [sessions.md](downloads/sessions.md), [rendering.md](downloads/rendering.md): the exact files of this build, with their size in [Downloads](page:downloads#prompts).
+- [global.md](global.md), [sessions.md](sessions.md), [rendering.md](rendering.md): the exact files of this build, with their size in [Downloads](page:downloads#prompts).
 """ % (ctx.version, ctx.commit, t)
     return """Le modèle d'une session ne sait que ce que son prompt lui dit. xcluster fournit deux **prompts système** par défaut et ajoute un troisième texte aux deux : ils portent les règles qui gardent le cluster sûr et économe, et le vocabulaire de ses outils.
 
@@ -139,10 +142,10 @@ Générés depuis les modèles de ce build (version %s, commit `%s`) : ce sont t
 
 ## Téléchargement {#download}
 
-- [global.md](downloads/global.md), [sessions.md](downloads/sessions.md), [rendering.md](downloads/rendering.md) : les fichiers exacts de ce build, avec leur taille dans [Téléchargements](page:downloads#prompts).
+- [global.md](global.md), [sessions.md](sessions.md), [rendering.md](rendering.md) : les fichiers exacts de ce build, avec leur taille dans [Téléchargements](page:downloads#prompts).
 """ % (ctx.version, ctx.commit, t)
 
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     return [{"slug": "system-prompts", "section": "concepts", "order": 160,
              "en": {"title": "System prompts", "summary": "What the default prompts of the global session and the sub-sessions contain and why, who may rewrite them, and their full texts.", "keywords": "system prompt global.md sessions.md rendering.md rules rewrite_global_prompt rewrite_sessions_prompt prompts update", "md": md(ctx, "en")},
              "fr": {"title": "Prompts système", "summary": "Ce que contiennent les prompts par défaut de la session globale et des sous-sessions et pourquoi, qui peut les réécrire, et leurs textes complets.", "keywords": "prompt système global.md sessions.md rendering.md règles rewrite_global_prompt rewrite_sessions_prompt mise à jour prompts", "md": md(ctx, "fr")}}]

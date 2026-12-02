@@ -1,5 +1,5 @@
 +++
-title = "Voice"
+title = "Voice control"
 summary = "Talk to the global session: listening modes, confirmation, words, vocabulary, engines and the wake phrase."
 section = "guide"
 order = 50

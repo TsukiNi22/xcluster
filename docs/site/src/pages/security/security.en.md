@@ -65,4 +65,4 @@ Everything stays on your computer: conversations, the prompt history (in clear, 
 
 ## Reporting a problem {#report}
 
-Open an issue on [the repository](https://github.com/TsukiNi22/ai-utils) with the version and commit shown at the bottom of this page. For a vulnerability, do not publish the details before the author had time to fix it.
+Open an issue on [the repository](https://github.com/TsukiNi22/xcluster) with the version and commit shown at the bottom of this page. For a vulnerability, do not publish the details before the author had time to fix it.

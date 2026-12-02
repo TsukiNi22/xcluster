@@ -1,5 +1,5 @@
 +++
-title = "Voix"
+title = "Commande vocale"
 summary = "Parler à la session globale : modes d'écoute, confirmation, mots, vocabulaire, moteurs et phrase de réveil."
 section = "guide"
 order = 50

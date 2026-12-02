@@ -49,4 +49,4 @@ Un travail ne démarre que si l'orchestrateur est actif, qu'il n'y a pas de bloc
 `hardware_scan` enregistre CPU, cœurs, RAM, swap, disque, GPU et alimentation dans `hardware.json`, au démarrage et à la demande. L'échantillon de pression est lu chaque seconde dans `/proc`.
 
 > [!NOTE]
-> La conception complète (machine à états, protocole du wrapper, persistance) est dans `docs/orchestrator.md` des sources ; la page [protocole](page:protocol) résume les messages du wrapper.
+> La conception complète (machine à états, protocole du wrapper, persistance) est dans `readme/orchestrator.md` des sources ; la page [protocole](page:protocol) résume les messages du wrapper.

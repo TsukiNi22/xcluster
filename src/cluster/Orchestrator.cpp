@@ -190,7 +190,7 @@ _cold void cluster::Orchestrator::save(void)
 
 _cold void cluster::Orchestrator::load(void)
 {
-    // the jobs of the previous run: what a dead core left is settled (docs/orchestrator.md, "Persistence")
+    // the jobs of the previous run: what a dead core left is settled (readme/orchestrator.md, "Persistence")
     const std::optional<cluster::Json> state = cluster::read_json(state_file_());
     if (!state) return;
     std::lock_guard<std::mutex> lock(this->_mutex);

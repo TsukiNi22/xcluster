@@ -8,7 +8,6 @@ import re
 
 TOKEN = re.compile(r'''\s+|//[^\n]*|/\*.*?\*/|(?P<str>"(?:[^"\\]|\\.)*")|(?P<id>[A-Za-z_][\w:]*)|(?P<num>-?\d+(?:\.\d+)?)|(?P<p>[(){},+<>.!?:;=&|\[\]*/-])''', re.S)
 
-
 def unescape(lit: str) -> str:
     body = lit[1:-1]
     out = []
@@ -24,7 +23,6 @@ def unescape(lit: str) -> str:
             i += 1
     return "".join(out)
 
-
 def tokens(text: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for m in TOKEN.finditer(text):
@@ -32,7 +30,6 @@ def tokens(text: str) -> list[tuple[str, str]]:
         if kind:
             out.append((kind, m.group(kind)))
     return out
-
 
 class Parser:
     def __init__(self, toks: list[tuple[str, str]]):
@@ -42,7 +39,7 @@ class Parser:
     def peek(self) -> tuple[str, str]:
         return self.t[self.i] if self.i < len(self.t) else ("end", "")
 
-    def expr(self):
+    def expr(self) -> object:
         """One expression up to a top level ',' or a closing bracket: strings joined, a call, a list."""
         parts: list = []
         while True:
@@ -94,7 +91,6 @@ class Parser:
                 self.i += 1
         return out
 
-
 def find_calls(text: str, name: str) -> list[list]:
     """The argument lists of every call name(...) of a source."""
     toks = tokens(text)
@@ -106,7 +102,6 @@ def find_calls(text: str, name: str) -> list[list]:
             out.append(p.items(")"))
     return out
 
-
 def definitions(text: str) -> dict:
     """The local constants  Json NAME = expr;  of a source (the shared properties of the tools)."""
     toks = tokens(text)
@@ -117,7 +112,6 @@ def definitions(text: str) -> dict:
             parser.i = n + 3
             out[toks[n + 1][1]] = parser.expr()
     return out
-
 
 def brace_lists(text: str, head: int = 3) -> list[list]:
     """Every brace list {"a", "b", "c", Kind::X, ...} that starts with `head` string literals then an identifier (the settings)."""

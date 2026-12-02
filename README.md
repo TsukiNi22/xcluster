@@ -1292,7 +1292,7 @@ can run in the browser and in the window, as if you sat at the terminal of the c
 With many sessions building and testing at once the computer saturates (load far above the cores, swap full, compilers crashing).
 The orchestrator is a small kernel scheduler for the **heavy jobs** (builds, tests, containers / media / GPU): they wait in a
 queue, a limited number runs at once, the limit follows the hardware, the live load and your settings. Light commands never
-go through it. Design, protocol and state machine: [docs/orchestrator.md](docs/orchestrator.md).
+go through it. Design, protocol and state machine: [readme/orchestrator.md](readme/orchestrator.md).
 
 | What | How |
 |---|---|

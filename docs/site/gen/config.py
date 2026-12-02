@@ -11,14 +11,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 import _toml  # noqa: E402
 from settings import SECTION_TITLES  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[3]  # the root of the repository (docs/site/gen -> ../../..)
 
 def cell(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("|", "\\|")).strip()
 
-
-def load(ctx) -> list[dict]:
-    return _toml.parse((ctx.code_root / "templates" / "config.toml").read_text())
-
+def load(ctx: object) -> list[dict]:
+    return _toml.parse((ROOT / "templates" / "config.toml").read_text())
 
 def render(sections: list[dict], lang: str) -> str:
     en = lang == "en"
@@ -52,8 +51,7 @@ def render(sections: list[dict], lang: str) -> str:
         out.append("| `%s` | %s |" % (name, e if en else f))
     return "\n".join(out)
 
-
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     sections = load(ctx)
     return [{"slug": "config-reference", "section": "reference", "order": 30,
              "en": {"title": "Configuration reference", "summary": "Every section and key of config.toml with its default - generated from the template shipped in the binary.", "keywords": "config.toml configuration defaults toml section key environment variables", "md": render(sections, "en")},

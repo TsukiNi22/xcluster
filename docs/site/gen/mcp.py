@@ -11,6 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import _cpp  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[3]  # the root of the repository (docs/site/gen -> ../../..)
+
 SCALARS = {"str_": "string", "int_": "integer", "bool_": "boolean", "obj_": "object", "strs_": "string[]",
            "str": "string", "num": "integer", "flag": "boolean"}
 
@@ -30,8 +32,7 @@ GROUPS = [
 ]
 FIRST = {"sessions": ("Sessions", "Sessions")}
 
-
-def text_of(value) -> str:
+def text_of(value: object) -> str:
     """The text of a description expression: its strings, a call of the sources named for what it is."""
     if isinstance(value, str):
         return value
@@ -41,8 +42,7 @@ def text_of(value) -> str:
         return "".join(text_of(v) for v in value if isinstance(v, (str, list)) or (isinstance(v, tuple) and v[0] == "call" and v[1].endswith("display_help")))
     return ""
 
-
-def schema_of(value, defs: dict) -> tuple[str, str]:
+def schema_of(value: object, defs: dict) -> tuple[str, str]:
     """(type, description) of a property value: str_("...") helpers, a {{"type", ..}, {"description", ..}} object, a shared constant."""
     if isinstance(value, tuple) and value[0] == "id":
         return schema_of(defs[value[1]], defs) if value[1] in defs else ("", "")
@@ -68,8 +68,7 @@ def schema_of(value, defs: dict) -> tuple[str, str]:
         return kind, text_of(kv.get("description", ""))
     return "", ""
 
-
-def properties(value, defs: dict) -> list[dict]:
+def properties(value: object, defs: dict) -> list[dict]:
     if isinstance(value, tuple) and value[0] == "id":
         return properties(defs.get(value[1], []), defs)
     out: list[dict] = []
@@ -81,7 +80,6 @@ def properties(value, defs: dict) -> list[dict]:
             out.append({"name": pair[0], "type": kind, "desc": desc})
     return out
 
-
 def orchestrator_defs(src: str, defs: dict) -> dict:
     """run / add = common + the keys assigned to them (run["timeout"] = num("...");)."""
     out = dict(defs)
@@ -92,9 +90,8 @@ def orchestrator_defs(src: str, defs: dict) -> dict:
         out[name] = base
     return out
 
-
-def load_tools(ctx) -> list[dict]:
-    root = ctx.code_root / "src" / "cluster"
+def load_tools(ctx: object) -> list[dict]:
+    root = ROOT / "src" / "cluster"
     mcp_src = (root / "Mcp.cpp").read_text()
     orch_src = (root / "Orchestrator-Control.cpp").read_text()
     tools: list[dict] = []
@@ -114,10 +111,8 @@ def load_tools(ctx) -> list[dict]:
             unique.append(t)
     return unique
 
-
 def md_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
-
 
 def render(tools: list[dict], lang: str) -> str:
     by_name = {t["name"]: t for t in tools}
@@ -155,15 +150,13 @@ def render(tools: list[dict], lang: str) -> str:
             out.append("### `%s` {#tool-%s}\n\n%s\n" % (t["name"], t["name"].replace("_", "-"), t["desc"].strip()))
     return "\n".join(out)
 
-
-def pages(ctx) -> list[dict]:
+def pages(ctx: object) -> list[dict]:
     tools = load_tools(ctx)
     return [{"slug": "mcp-tools", "section": "reference", "order": 20,
              "en": {"title": "MCP tools", "summary": "Every tool of the global session, generated from the code: %d tools with their parameters." % len(tools), "keywords": "mcp tools session_send session_spawn task_add heavy_run schema", "md": render(tools, "en")},
              "fr": {"title": "Outils MCP", "summary": "Tous les outils de la session globale, générés depuis le code : %d outils avec leurs paramètres." % len(tools), "keywords": "mcp outils session_send session_spawn task_add heavy_run schéma", "md": render(tools, "fr")}}]
 
-
-def search_entries(ctx) -> list[dict]:
+def search_entries(ctx: object) -> list[dict]:
     out = []
     for t in load_tools(ctx):
         first = re.split(r"(?<=[.!?])\s", t["desc"].strip(), maxsplit=1)[0]

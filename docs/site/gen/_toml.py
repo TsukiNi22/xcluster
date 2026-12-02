@@ -5,7 +5,6 @@
 
 import re
 
-
 def split_value(rest: str) -> tuple[str, str]:
     """`value  # comment` -> (value, comment): the # of a quoted string or of a list of strings is not a comment."""
     quote = ""
@@ -23,7 +22,6 @@ def split_value(rest: str) -> tuple[str, str]:
         elif c == "#" and depth <= 0:
             return rest[:i].strip(), rest[i + 1:].strip()
     return rest.strip(), ""
-
 
 def parse(text: str) -> list[dict]:
     """[{section, comment, keys: [{key, default, desc}]}] in file order; commented samples are ignored."""

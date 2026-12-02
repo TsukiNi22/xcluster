@@ -7,7 +7,7 @@ keywords = "audit report pdf security findings web authentication control socket
 +++
 
 > [!OK]
-> **Download the report**: [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf), 6 pages, written from reading the code of version 1.4.62 (commit `2139c37`).
+> **Download the report**: [xcluster-audit-report.pdf](xcluster-audit-report.pdf), 6 pages, written from reading the code of version 1.4.62 (commit `2139c37`).
 
 ## What it covers {#scope}
 

@@ -49,4 +49,4 @@ A job starts only when the orchestrator is enabled, there is no pressure hold, a
 `hardware_scan` records the CPU, cores, RAM, swap, disk, GPUs and power in `hardware.json`, at start and on demand. The sample for pressure is read every second from `/proc`.
 
 > [!NOTE]
-> The full design (state machine, wrapper protocol, persistence) is in `docs/orchestrator.md` of the sources; the [protocol](page:protocol) page summarises the wrapper messages.
+> The full design (state machine, wrapper protocol, persistence) is in `readme/orchestrator.md` of the sources; the [protocol](page:protocol) page summarises the wrapper messages.

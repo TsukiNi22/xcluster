@@ -65,4 +65,4 @@ Tout reste sur votre ordinateur : conversations, historique des prompts (en clai
 
 ## Signaler un problème {#report}
 
-Ouvrez un ticket sur [le dépôt](https://github.com/TsukiNi22/ai-utils) avec la version et le commit affichés en bas de cette page. Pour une vulnérabilité, ne publiez pas les détails avant que l'auteur ait eu le temps de corriger.
+Ouvrez un ticket sur [le dépôt](https://github.com/TsukiNi22/xcluster) avec la version et le commit affichés en bas de cette page. Pour une vulnérabilité, ne publiez pas les détails avant que l'auteur ait eu le temps de corriger.

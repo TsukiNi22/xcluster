@@ -9,7 +9,7 @@ File Description:
 ##  The resource orchestrator: the heavy jobs of the sessions
 ##  (builds, tests, containers, GPU) wait in a queue, a limited
 ##  number runs at once, the limit follows the hardware, the
-##  live load and the settings (design: docs/orchestrator.md)
+##  live load and the settings (design: readme/orchestrator.md)
 \**************************************************************/
 
 #ifndef CLUSTER_ORCHESTRATOR_H

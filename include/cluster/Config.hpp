@@ -187,7 +187,7 @@ struct AttachConf {                 // [attachments]: files, images and photos a
     _nodiscard bool operator==(const AttachConf&) const = default;
 };
 
-struct OrchConf {                   // [orchestrator]: the heavy jobs of the sessions queued and limited (docs/orchestrator.md)
+struct OrchConf {                   // [orchestrator]: the heavy jobs of the sessions queued and limited (readme/orchestrator.md)
     bool enabled = true;
     std::string profile = "low";    // low (1 thread, nice 19, ionice idle) | normal | max
     int maxJobs = 0;                // heavy jobs running at once (0: from the hardware, the profile and the live load)
