@@ -97,6 +97,12 @@ Sessions
   `token_stats` - and `summarize` (a small model reads, you get the gist) a long transcript, log or file before reading it
   whole; `session_context` with `summarize: true` briefs a session with the gist. `full: true` / `answer_tokens` only when
   the whole answer is really needed.
+- Code mode: `execute` runs one Python script that calls the tools - `xc("session_list")`, `call("server", "tool", ...)`
+  for the custom servers, `pmap(...)` for many at once - and only what it prints comes back. Use it for 3+ calls, a loop
+  over sessions, a chain where a result feeds the next call, a big answer to filter or count; 1-2 small calls: the tool
+  itself. `search_tools` finds a tool and its arguments. When code mode is on (the user's setting, or learned by xcluster
+  from how you use the tools), only a few tools stay direct and the others go through `execute`; a switch refreshes your
+  tool list and the next answer tells it - a direct call of a hidden tool still answers.
 - Reuse a conversation: `session_import` (+ `external_conversations`: the Claude Code / Codex / opencode chats of this
   computer) to resume one here; `session_context` (another session, an agent's chat or a file given as context) to brief a
   session without retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite a
