@@ -14,7 +14,7 @@ keywords = "troubleshooting problem error firewall port certificate warning qt w
 
 ## `--gui` says there is no window {#window}
 
-The binary was built without Qt6 Widgets (or `-DCLUSTER_GUI=OFF`), or there is no display. Install the Qt6 development package and build again; the terminal interface always works.
+The binary was built without Qt6 Widgets (or `-DXCLUSTER_GUI=OFF`), or there is no display. Install the Qt6 development package and build again; the terminal interface always works.
 
 ## The agent is not found {#agent}
 

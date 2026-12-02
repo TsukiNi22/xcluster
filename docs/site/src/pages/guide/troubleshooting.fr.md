@@ -14,7 +14,7 @@ keywords = "dépannage problème erreur pare-feu port certificat avertissement q
 
 ## `--gui` dit qu'il n'y a pas de fenêtre {#window}
 
-Le binaire a été compilé sans Qt6 Widgets (ou avec `-DCLUSTER_GUI=OFF`), ou il n'y a pas d'affichage. Installez le paquet de développement Qt6 et recompilez ; l'interface terminal marche toujours.
+Le binaire a été compilé sans Qt6 Widgets (ou avec `-DXCLUSTER_GUI=OFF`), ou il n'y a pas d'affichage. Installez le paquet de développement Qt6 et recompilez ; l'interface terminal marche toujours.
 
 ## L'agent est introuvable {#agent}
 

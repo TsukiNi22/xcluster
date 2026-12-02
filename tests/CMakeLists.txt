@@ -1,0 +1,40 @@
+# =========================
+# Unit tests
+# =========================
+# unit_tests: the line editor (line_editor.cpp, no framework, exit code 0 = ok), built with the sources of the core and the same
+# definitions (its objects come from ccache); the front-ends that main() starts are not linked: what only they define is never called
+set(TEST_SRC ${SRC})
+list(FILTER TEST_SRC EXCLUDE REGEX "/(main|Tty|Gui|Docs)\\.cpp$")
+list(TRANSFORM TEST_SRC PREPEND ${CMAKE_SOURCE_DIR}/)
+
+add_executable(unit_tests line_editor.cpp ${TEST_SRC})
+target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
+target_compile_options(unit_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/JsonAssert.hpp")
+target_compile_definitions(unit_tests PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(unit_tests PRIVATE ${XCLUSTER_LIBS})
+target_link_options(unit_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
+
+# =========================
+# Modes
+# =========================
+target_compile_options(unit_tests PRIVATE
+    $<$<CONFIG:Debug>:-g -ggdb3>
+    $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
+    $<$<CONFIG:Optimized>:-O2 -pipe -DNDEBUG>
+)
+target_link_options(unit_tests PRIVATE
+    $<$<CONFIG:Asan>:-fsanitize=address,undefined>
+)
+
+# =========================
+# CTest
+# =========================
+# The checks of the binary (each one isolated: its own HOME, config, data, socket and ports), given the xcluster just built
+add_test(NAME line_editor COMMAND unit_tests)
+foreach(script name docs)
+    add_test(NAME ${script} COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/${script}.sh $<TARGET_FILE:${TARGET}>)
+endforeach()
+foreach(script close_fast command_shapes claude_settings_shape web_fuzz display_shapes)
+    add_test(NAME ${script} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${script}.py $<TARGET_FILE:${TARGET}>)
+endforeach()
+set_tests_properties(line_editor name docs close_fast command_shapes claude_settings_shape web_fuzz display_shapes PROPERTIES TIMEOUT 600)

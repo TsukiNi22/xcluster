@@ -1,0 +1,38 @@
+## Compilation
+/xcluster
+/xcluster-run
+*.o
+*.a
+*.so
+a.out
+
+## Vim
+*.sw*
+\#*#
+*~
+:*
+q
+vg
+z
+
+## CMake
+/build*
+compile_commands.json
+__pycache__
+
+## Clangd
+/.cache
+
+## Other
+/runner
+#.info
+
+## Project outputs
+# Executables
+/unit_tests
+# Packages (CPack)
+*.rpm
+*.deb
+*.pkg.tar.zst
+_CPack_Packages/
+## End of project outputs
