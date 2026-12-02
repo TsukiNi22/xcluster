@@ -159,7 +159,25 @@ _cold static std::string workflow_text_(const bool allowed)
             "they turn it on in Settings > Agent > Workflows of the model.\n";
 }
 
-_cold static std::vector<std::string> prompt_args_(const std::string& file, const bool global, const std::string& method, const std::string& orchestration, const bool workflow)
+_cold static std::string questions_text_(const cluster::Config& config)
+{
+    // [agent] questions: which tool asks the user, told to every session (the skills, CLAUDE.md and the memories often name AskUserQuestion)
+    if (config.questions != "xcluster")
+        return "## Questions to the user: AskUserQuestion\n"
+                "Ask the user with AskUserQuestion (4 questions a call, 2 to 4 options each at most); more than that: several calls.\n";
+    const std::function<std::string(const int, const std::string&)> size = [](const int n, const std::string& what) {
+        return n > 0 ? std::to_string(n) + " " + what + " at most" : "any number of " + what;
+    };
+    return "## Questions to the user: the tool ask of xcluster\n"
+            "AskUserQuestion is not available here (xcluster takes it away): never call it, not even first. Every question to the user goes "
+            "through the tool `ask` of xcluster (`mcp__xcluster__ask`), also when a skill, CLAUDE.md, a memory or an instruction says "
+            "AskUserQuestion, a QCM, a popup or \"ask the user\": the same input ({questions: [{question, header, options: [{label, "
+            "description, preview}], multiSelect}]}), " + size(config.questionCount, "questions a call") + ", " + size(config.questionOptions, "options a question")
+            + " (not the limit of 4 of AskUserQuestion); the call waits for the user and gives back their answers.\n";
+}
+
+_cold static std::vector<std::string> prompt_args_(const std::string& file, const bool global, const std::string& method, const std::string& orchestration, const bool workflow,
+    const std::string& questions)
 {
     // a system prompt file added to the one of claude (CLAUDE.md kept), then how the answers are drawn (always, from
     // the binary: the files of the user are copies never refreshed); the display blocks for the global session only
@@ -171,6 +189,7 @@ _cold static std::vector<std::string> prompt_args_(const std::string& file, cons
     if (mark != std::string::npos) rendering = global ? rendering.erase(mark, 15) : rendering.substr(0, mark);
     if (global) rendering += std::string("\n") + std::string(cluster::templates::ROUTING) + "\n" + orchestration_text_(orchestration); // how to choose the model and the thinking of the sub-sessions, how readily to split
     rendering += std::string("\n") + workflow_text_(workflow);
+    rendering += std::string("\n") + questions;
     if (!method.empty()) rendering += std::string("\n") + method; // the work method of the user (short)
     const std::string text = cluster::trim(prompt.str()).empty() ? rendering : prompt.str() + "\n" + rendering;
     return {"--append-system-prompt", text};
@@ -238,7 +257,8 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
             : spec.global ? config.globalContext : config.sessionsContext;
         if (window != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", window});
         if (!spec.global) {
-            const std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow);
+            const std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow,
+                questions_text_(config));
             launch.extraArgs.insert(launch.extraArgs.end(), prompt.begin(), prompt.end());
             const std::vector<std::string> mcp = this->subArgs_(spec.id);
             launch.extraArgs.insert(launch.extraArgs.end(), mcp.begin(), mcp.end());
@@ -1023,7 +1043,8 @@ _cold void cluster::Manager::cd(const std::string& id, const std::string& cwd)
 _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const
 {
     std::vector<std::string> args = {"--mcp-config", cluster::mcp_config_path().string(), "--allowedTools", "mcp__xcluster"};
-    const std::vector<std::string> prompt = prompt_args_(this->config().globalPrompt, true, cluster::method_text(this->config(), true), this->config().orchestration, this->config().workflow);
+    const std::vector<std::string> prompt = prompt_args_(this->config().globalPrompt, true, cluster::method_text(this->config(), true), this->config().orchestration, this->config().workflow,
+        questions_text_(this->config()));
     args.insert(args.end(), prompt.begin(), prompt.end());
     return args;
 }

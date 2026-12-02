@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The tool ask of the MCP of xcluster (its questions without the limit of 4 of AskUserQuestion): offered with the sizes of the user, the popup
 # opened in the session (a permission core-ask-*), the answers of the user given back to the call, a decline / a cancelled call / a question
-# too big refused or closed, the other calls of the MCP answered while a question waits.
+# too big refused or closed, the other calls of the MCP answered while a question waits, its "chat about this" answered by the model.
 # Usage: tests/ask_tool.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The tool ask of the MCP of xcluster."""
 import json
@@ -20,7 +20,7 @@ BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(34000 + os.getpid() % 1500))
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_ONESHOT="chat-answer", XCLUSTER_DISCOVERY_PORT=str(34000 + os.getpid() % 1500))
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -114,6 +114,9 @@ try:
     tool = next((t for t in tools if t.get("name") == "ask"), {})
     check("the tool ask offered to a sub-session", bool(tool), json.dumps([t.get("name") for t in tools])[:300])
     check("its description tells the sizes of the user", "3 questions per call, 6 options per question" in tool.get("description", ""), tool.get("description", "")[-200:])
+    argv = [line for line in open(f"{T}/fake.log", encoding="utf-8") if line.startswith("ARGV") and "--append-system-prompt" in line]
+    check("its system prompt: never AskUserQuestion, the tool ask with the sizes", bool(argv) and "Questions to the user: the tool ask of xcluster" in argv[-1]
+          and "never call it" in argv[-1] and "3 questions a call at most, 6 options a question at most" in argv[-1], argv[-1][-600:] if argv else "no ARGV")
 
     # --- more than 4 options and 2 questions: the popup, the answers given back
     rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 6), question(2, 5)]}})
@@ -134,6 +137,22 @@ try:
     result = mcp.wait(mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(k, 2) for k in range(4)]}}))
     check("4 questions (3 at most) refused", result.get("result", {}).get("isError") is True and "3" in text(result), json.dumps(result)[:300])
     check("nothing shown for them", not pending(sid), json.dumps(pending(sid)))
+
+    # --- "chat about this" on it: the model of the session answers (not the fixed text of a question of xcluster itself)
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3)]}})
+    until(lambda: len(pending(sid)) == 1)
+    until(lambda: bool((ask({"cmd": "ask"}).get("data") or {}).get("session")))
+    said = ask({"cmd": "ask", "action": "chat", "text": "which one would you pick?"})
+    answered = []
+    end = time.time() + 15
+    while time.time() < end and not answered:
+        answered = [m for m in (ask({"cmd": "ask"}).get("data") or {}).get("chat", []) if "chat-answer" in json.dumps(m)]
+        time.sleep(0.2)
+    chat = json.dumps((ask({"cmd": "ask"}).get("data") or {}).get("chat", []))
+    check("chat about it: answered by the model", said.get("ok") is True and answered != [] and "comes from xcluster" not in chat, chat[:300])
+    ask({"cmd": "ask", "action": "decline"})
+    mcp.wait(rid)
+    until(lambda: not pending(sid))
 
     # --- declined by the user: an error the agent reads
     rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 2)]}})

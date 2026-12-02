@@ -360,18 +360,7 @@ _cold void cluster::Manager::describeMissing_(void)
 /* "Chat about this" */
 _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
 {
-    if (ask.requestId.starts_with("core-")) { // a question of xcluster itself (a costly model asked by the global session): a fixed answer, nothing spent
-        cluster::guarded([this, describer = this->_describer, requestId = ask.requestId]() {
-            std::lock_guard<std::mutex> hold(describer->mutex);
-            if (!describer->alive) return;
-            this->asking().chatAnswer(requestId, "This question comes from xcluster, not from an agent: the global session asked to run a session on a costly model or "
-                "thinking effort (Settings > Model policy decides which ones ask). Allow applies it to that session (its conversation goes on), Deny keeps it as it is and "
-                "tells the global session.");
-            ++this->_version;
-        }).detach();
-        return;
-    }
-    if (cluster::showcase_request(ask.requestId)) { // the showcase: a fixed answer, nothing spent
+    if (ask.requestId.starts_with("showcase-")) { // the showcase: a fixed answer, nothing spent (the questions core-* of xcluster have a real chat)
         cluster::guarded([this, describer = this->_describer, requestId = ask.requestId, said = ask.chat.empty() ? std::string() : ask.chat.back().second]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1200));
             std::lock_guard<std::mutex> hold(describer->mutex);
@@ -397,10 +386,18 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
     std::string chat;
     for (const auto &[role, text]: ask.chat)
         chat += (role == "user" ? "user: " : "you: ") + text + "\n";
-    const std::string prompt = "An agent working in " + cluster::short_path(snap->spec.cwd) + " (session " + snap->spec.name + ") asks the user these "
-        "questions before going on: " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of that session:\n" + context + "\nThe user talks with you "
-        "about these questions before answering them (you do not answer the agent, you help the user choose: explain the options, their "
-        "consequences, what you would pick and why). Answer the last message of the user, short and clear, in their language.\n\n" + chat;
+    // core-q: a question of xcluster itself on a session (a costly model or effort, a change of the work method, asked by the global
+    // session and held by the user's settings); core-ask: an agent through the ask tool of xcluster; else AskUserQuestion of the agent
+    const std::string where = cluster::short_path(snap->spec.cwd) + " (session " + snap->spec.name + ")";
+    const std::string asker = ask.requestId.starts_with("core-q")
+        ? "xcluster itself (not an agent) asks the user this question about the session working in " + where + ": the global session asked for a change "
+            "the user's settings make ask first (a costly model or thinking effort: Settings > Model policy; or a change of the work method). Allow "
+            "applies it (the conversation of the session goes on), Deny keeps things as they are and tells the global session. The question"
+        : "An agent working in " + where + " asks the user these questions before going on";
+    const std::string prompt = asker + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of that session:\n" + context
+        + "\nThe user talks with you about these questions before answering them (you do not answer the agent, you help the user choose: explain the "
+        "options, their consequences, what you would pick and why; another question of theirs, answer it too). Answer the last message of the user, "
+        "short and clear, in their language.\n\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
     const OneShot command = one_shot_(this->config(), this->_auth, snap->spec.backend, prompt, file, false);
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");

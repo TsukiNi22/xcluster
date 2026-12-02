@@ -18,7 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release] (empty)
+## [pre-release]
+### Fixed
+- "Chat about this" of a question of the tool `ask` (an agent through xcluster's MCP) answered by the model of its session instead of the fixed text of a question of xcluster itself; a question of xcluster itself (a costly model or effort, a change of the work method) has a real chat too, its model told where the question comes from
+- The agents no longer try `AskUserQuestion` first (refused: taken away by `[agent] questions = "xcluster"`) before the tool `ask`: every session told by its system prompt which tool asks the user (a section "Questions to the user" built by xcluster from the setting and the sizes, also when a skill, CLAUDE.md or a memory names `AskUserQuestion`); the templates `global.md` / `sessions.md` name the question popup instead
 
 ## v2.1.0 - 2026-12-02
 ### Added

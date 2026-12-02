@@ -213,7 +213,8 @@ its whole description there. A table keeps its empty cells (its columns stay in 
 
 `[agent] questions` (`xcluster`, the default) takes `AskUserQuestion` away from the agents of the claude driver and gives them the tool `ask` of
 the MCP of xcluster: the same popup in every interface, with as many questions (`question_count`, 8) and options (`question_options`, 12) as
-the user allows (0: no limit; told to the agent, a bigger question refused with the reason). The list scrolls (`1`-`9`, `0` the tenth), the
+the user allows (0: no limit; told to the agent - the description of the tool and a section of its system prompt that forbids
+`AskUserQuestion`, a bigger question refused with the reason). The list scrolls (`1`-`9`, `0` the tenth), the
 call waits for the answer (`MCP_TOOL_TIMEOUT` set to a day unless it is set), a stopped turn or a closed MCP closes the popup, a decline is told
 to the agent. `questions = "claude"`: `AskUserQuestion` again (4 questions, 2-4 options). Typing on **Other** keeps a margin around the cursor:
 the letters before and after it stay visible.
