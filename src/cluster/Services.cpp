@@ -604,7 +604,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         const std::string installed = s.value("installed", std::string());
         out.push_back({"running " + s.value("running", std::string()) + " · installed on disk " + (installed.empty() ? std::string("unknown") : installed), "text"});
         if (!s.value("ignored", std::string()).empty()) out.push_back({"ignored: " + s.value("ignored", std::string()) + " (Offer it again: its popup back)", "log"});
-        out.push_back({"a new version: installed by ./setup.sh install xcluster, then offered here (Update keeps the sessions)", "log"});
+        out.push_back({"a new version: installed by its package (dnf / apt / pacman) or cmake --install, then offered here (Update keeps the sessions)", "log"});
     } else if (name == "mcp") {
         const cluster::Json servers = s.value("servers", cluster::Json::array());
         if (servers.empty()) out.push_back({"none (MCP > Custom MCP servers)", "log"});

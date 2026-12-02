@@ -4354,7 +4354,7 @@ class TtyUi {
             }
             if (!this->_editing && !this->_finding && this->_note != "confirm" && !this->_webTty && event == ftxui::Event::Character('?')) { // the help of this page: its docs page
                 const cluster::DocOpened docs = cluster::docs_open("settings");
-                this->status_(docs.url.empty() ? "the documentation is not in this build" : (docs.opened ? "docs: " : "docs, open it in a browser: ") + docs.url, docs.url.empty());
+                this->status_((docs.opened ? "docs: " : "docs, open it in a browser: ") + docs.url);
                 return true;
             }
             if (!this->_editing && this->_note != "confirm" && (event == ftxui::Event::Character('/') || event.input() == std::string(1, '\x06'))) {

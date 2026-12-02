@@ -46,6 +46,7 @@ File Description:
 #include <sys/stat.h>
 #include <functional>
 #include <algorithm>
+#include <cctype>
 #include <ifaddrs.h>
 #include <unistd.h>
 #include <net/if.h>
@@ -324,7 +325,7 @@ static std::atomic<bool> hsts_on_{false}; // https on: the browsers keep https f
 
 _cold static void respond_(Conn& conn, const int code, const std::string& type, const std::string& body, const std::string& extra = "")
 {
-    static const std::map<int, std::string> reasons = {{200, "OK"}, {202, "Accepted"}, {301, "Moved Permanently"}, {400, "Bad Request"}, {401, "Unauthorized"}, {403, "Forbidden"},
+    static const std::map<int, std::string> reasons = {{200, "OK"}, {202, "Accepted"}, {301, "Moved Permanently"}, {302, "Found"}, {400, "Bad Request"}, {401, "Unauthorized"}, {403, "Forbidden"},
         {404, "Not Found"}, {405, "Method Not Allowed"}, {413, "Content Too Large"}, {415, "Unsupported Media Type"}, {423, "Locked"}, {429, "Too Many Requests"}, {500, "Internal Server Error"},
         {501, "Not Implemented"}};
     const std::string reason = reasons.contains(code) ? reasons.at(code) : "Error";
@@ -361,13 +362,13 @@ _cold static void json_(Conn& conn, const int code, const cluster::Json& body, c
     respond_(conn, code, "application/json; charset=utf-8", body.dump(-1, ' ', false, cluster::Json::error_handler_t::replace), extra);
 }
 
-// the documentation (embedded in the binary): public like /ca.crt, nothing secret in it; cached by the browser (one ETag per build), framed by this
-// origin only (the panel of the page), scripts of the site only
+// the documentation: online (CLUSTER_DOCS_URL, the gh-pages of xcluster), /docs/<page> sent there; its map (docs-map.json: the ? of each screen)
+// and its search (the index of the site, kept a day) answered here; public like /ca.crt, nothing secret in it
 _cold static void docs_(Conn& conn, const Request& request)
 {
     const std::string path = request.path.size() > 6 ? request.path.substr(6) : std::string();
-    if (request.path == "/docs") {
-        respond_(conn, 301, "text/plain", "docs\n", "Location: /docs/\r\n");
+    if (path == "docs-map.json") {
+        respond_(conn, 200, "application/json; charset=utf-8", cluster::docs_map());
         return;
     }
     if (path == "search") { // /docs/search?q=text&lang=fr: the ranking of libutils (c2dmp-hsm), the same engine as the search of the settings
@@ -376,20 +377,14 @@ _cold static void docs_(Conn& conn, const Request& request)
         json_(conn, 200, cluster::docs_search(cluster::trim(query).substr(0, 200), lang, 8));
         return;
     }
-    const std::optional<cluster::DocAsset> asset = cluster::docs_built() ? cluster::docs_asset(path) : std::nullopt;
-    if (!asset) {
-        respond_(conn, 404, "text/plain", cluster::docs_built() ? "no such page\n" : "the documentation was not built into this xcluster (python3 3.11+ is needed at build)\n");
-        return;
-    }
-    const std::string headers = "Cache-Control: public, max-age=3600\r\nETag: " + asset->etag + "\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
-        "X-Frame-Options: SAMEORIGIN\r\nContent-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; "
-        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'\r\n" + (hsts_on_ ? "Strict-Transport-Security: max-age=31536000\r\n" : "");
-    if (request.headers.contains("if-none-match") && request.headers.at("if-none-match") == asset->etag) {
-        (void)send_all_(conn, "HTTP/1.1 304 Not Modified\r\n" + headers + "Connection: close\r\n\r\n");
-        return;
-    }
-    (void)send_all_(conn, "HTTP/1.1 200 OK\r\nContent-Type: " + asset->mime + "\r\nContent-Length: " + std::to_string(asset->body.size()) + "\r\n" + headers
-        + "Connection: close\r\n\r\n" + asset->body);
+    // a page name of the site only (letters, digits, - _ . /, never ..): anything else goes to the home page, nothing added to the header
+    const bool plain = path.find("..") == std::string::npos
+        && std::all_of(path.begin(), path.end(), [](const unsigned char c) {return std::isalnum(c) || c == '.' || c == '-' || c == '_' || c == '/';});
+    std::string query;
+    for (const auto &[key, value]: request.query)
+        if (key == "embed" || key == "lang" || key == "theme" || key == "q")
+            query += (query.empty() ? "?" : "&") + key + "=" + cluster::url_encode(value);
+    respond_(conn, 302, "text/plain", "the documentation is online\n", "Location: " + cluster::docs_url(plain ? path : std::string()) + query + "\r\n");
 }
 
 _cold static bool private_(const std::uint32_t ip)
@@ -593,68 +588,6 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
 }
 
 /* constructor */
-_cold int cluster::docs_serve(const int port, const bool lan)
-{
-    // the documentation alone on a port: nothing but GET / HEAD of /docs (read only: no core, no session, no setting behind it); this computer only,
-    // or the LAN too (every interface, a peer outside the LAN refused); one thread per request, 32 at most
-    if (!cluster::docs_built()) {
-        std::cerr << "the documentation is not in this build (python3 3.11+ is needed to build xcluster with it)" << std::endl;
-        return 1;
-    }
-    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (HTTP: one thread per request, the peer address)
-    const int on = 1;
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(lan ? INADDR_ANY : INADDR_LOOPBACK);
-    addr.sin_port = htons(static_cast<std::uint16_t>(port));
-    if (fd == -1 || ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) == -1 || ::bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1
-        || ::listen(fd, 16) == -1) {
-        std::cerr << "docs serve: port " << port << ": " << std::strerror(errno) << std::endl;
-        if (fd != -1) ::close(fd);
-        return 1;
-    }
-    std::cout << "documentation (read only): http://" << (lan ? lan_address_() : std::string("127.0.0.1")) << ":" << port << "/docs/"
-        << (lan ? "  (this computer and its LAN)" : "  (this computer; 'lan': its LAN too)") << "\nCtrl+C to stop" << std::endl;
-    static std::atomic<int> busy{0};
-    while (true) {
-        sockaddr_in peer{};
-        socklen_t size = sizeof(peer);
-        const int client = ::accept4(fd, reinterpret_cast<sockaddr*>(&peer), &size, SOCK_CLOEXEC);
-        if (client == -1) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50)); // no descriptor left: never a loop at full speed
-            continue;
-        }
-        std::array<char, INET_ADDRSTRLEN> text{};
-        ::inet_ntop(AF_INET, &peer.sin_addr, text.data(), text.size());
-        if (busy >= 32 || !same_lan_(text.data())) {
-            ::close(client);
-            continue;
-        }
-        ++busy;
-        try {
-            cluster::guarded([client]() {
-                const timeval wait{10, 0};
-                (void)::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
-                Conn conn{client};
-                Request request;
-                try {
-                    if (read_request_(conn, request, [](const Request&) {return false;})) {
-                        if (request.method != "GET" && request.method != "HEAD") respond_(conn, 405, "text/plain", "read only\n", "Allow: GET, HEAD\r\n");
-                        else if (request.path == "/") respond_(conn, 301, "text/plain", "docs\n", "Location: /docs/\r\n");
-                        else if (request.path == "/docs" || request.path.starts_with("/docs/")) docs_(conn, request);
-                        else respond_(conn, 404, "text/plain", "only the documentation here: /docs/\n");
-                    }
-                } catch (const std::exception&) {} // a request: never the end of the server
-                ::close(client);
-                --busy;
-            }).detach();
-        } catch (const std::system_error&) { // no thread left: this request refused
-            ::close(client);
-            --busy;
-        }
-    }
-}
-
 _cold cluster::Web::Web(cluster::Manager& manager, cluster::Voice* voice, const std::optional<bool> force)
     : _manager(manager), _voice(voice), _speech(voice != nullptr ? std::make_unique<cluster::WebVoice>(manager, *voice) : nullptr), _force(force)
 {
@@ -1676,7 +1609,8 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
         if (const std::size_t at = page.find("<script>"); at != std::string::npos) page.replace(at, 8, "<script nonce=\"" + nonce + "\">");
         respond_(conn, 200, "text/html; charset=utf-8", page,
             "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; img-src 'self' data: blob:; "
-            "media-src 'self' data: blob:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'\r\nPermissions-Policy: microphone=(self)\r\n");
+            "media-src 'self' data: blob:; worker-src 'self'; frame-src 'self' " + cluster::docs_origin() + "; object-src 'none'; base-uri 'none'; form-action 'self'\r\n"
+            "Permissions-Policy: microphone=(self)\r\n");
         return;
     }
     if (request.path == "/api/login") {
@@ -1721,9 +1655,9 @@ self.addEventListener("notificationclick", (e) => {
         json_(conn, 200, {{"version", CLUSTER_VERSION}, {"app_min", 1}, {"app_version", cluster::trim(built)}, {"app", std::filesystem::exists(app / "xcluster.apk")}});
         return;
     }
-    if (request.method == "GET" && request.path == "/app.apk") { // the Android app built by setup.sh (no secret in it)
+    if (request.method == "GET" && request.path == "/app.apk") { // the Android app built on this computer by xcluster app build (no secret in it)
         std::error_code missing;
-        if (!std::filesystem::is_regular_file(app / "xcluster.apk", missing)) respond_(conn, 404, "text/plain", "no Android app built on this computer (the Android SDK: setup.sh install xcluster)\n");
+        if (!std::filesystem::is_regular_file(app / "xcluster.apk", missing)) respond_(conn, 404, "text/plain", "no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n");
         else respond_file_(conn, app / "xcluster.apk", "application/vnd.android.package-archive", "Content-Disposition: attachment; filename=\"xcluster.apk\"\r\n");
         return;
     }

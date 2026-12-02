@@ -675,7 +675,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "the voice of the core: listening or not, what it hears now (what is being said, the transcriptions waiting), what it misses", false,
                 [](const cluster::Config&) {return std::string("voice");}},
             {"services", "svc_update", "Update", SettingKind::Action, {},
-                "the version running and the one installed on disk (./setup.sh install xcluster): a newer one is offered in a popup (Update / Ignore / "
+                "the version running and the one installed on disk (its package, or cmake --install): a newer one is offered in a popup (Update / Ignore / "
                 "Quit); ignored, it comes back here.\n• Update now: the smooth update (the turns end first, the sessions kept)\n• Offer it again: its popup back "
                 "(no longer ignored)\n• Check again: the binary on disk read again (also /update)", false, [](const cluster::Config&) {return std::string("update");}},
             {"services", "svc_mcp", "MCP servers", SettingKind::Action, {},

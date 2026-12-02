@@ -2943,9 +2943,9 @@ class Window: public QMainWindow {
 
         void openDocs(const std::string& screen)
         {
-            // the documentation embedded in this binary, in the browser of the desktop (its copy on disk: nothing to serve, no web access needed)
+            // the documentation online, in the browser of the desktop
             const cluster::DocOpened docs = cluster::docs_open(screen);
-            this->message(docs.url.empty() ? "the documentation is not in this build" : (docs.opened ? "docs: " : "docs, open it in a browser: ") + docs.url, docs.url.empty());
+            this->message((docs.opened ? "docs: " : "docs, open it in a browser: ") + docs.url, false);
         }
 
         void settings(const std::string& focus = "", const bool search = false)
@@ -3335,10 +3335,8 @@ class Window: public QMainWindow {
                 if (this->confirmDangers(now, &dialog)) dialog.accept(); // back: the page stays open
             });
             QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-            if (cluster::docs_built()) { // the help of this page: its docs page in the browser of the desktop
-                QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole);
-                QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("settings");});
-            }
+            QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole); // the help of this page: its docs page in the browser of the desktop
+            QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("settings");});
             // Ctrl+S: saved, the page stays (the values written become the current ones); F10: save and close
             QShortcut* saveKey = new QShortcut(QKeySequence("Ctrl+S"), &dialog);
             QObject::connect(saveKey, &QShortcut::activated, [this, &fields, &dialog, &opened, changed]() {
@@ -4370,7 +4368,6 @@ class Window: public QMainWindow {
                 {"Devices", "devices"}, {"Settings", "settings"}, {"Docs", "docs"}};
             for (const auto &[label, action]: topActions) {
                 if (action == "devices" && !cluster::web_status(this->manager)) continue;
-                if (action == "docs" && !cluster::docs_built()) continue;
                 QPushButton* button = new QPushButton(q_(label), topbar);
                 button->setCursor(Qt::PointingHandCursor);
                 const std::string name = action;
@@ -5191,10 +5188,8 @@ class Window: public QMainWindow {
                 if (done.empty()) chatInput->clear();
                 else this->message(done, true);
             });
-            if (cluster::docs_built()) {
-                QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole);
-                QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("question");});
-            }
+            QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole);
+            QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("question");});
             QPushButton* chatButton = buttons->addButton("Chat about this", QDialogButtonBox::ActionRole);
             QObject::connect(chatButton, &QPushButton::clicked, &dialog, [chatBox, chatInput]() {
                 chatBox->setVisible(!chatBox->isVisible());

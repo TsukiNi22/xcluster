@@ -1472,20 +1472,17 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 {"action", action}, {"kicked", kicked}, {"devices", list(status.devices)},
                 {"trusted", list(status.trusted)}, {"banned", list(status.banned)}, {"ping", status.ping}};
         } else if (cmd == "docs") {
-            // the documentation embedded in this binary: searched, the page of a screen of the app, or opened in the browser of the desktop (a web device opens its own panel)
-            if (!cluster::docs_built())
-                throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "the documentation is not in this build of xcluster (python3 3.11+ is needed to build it)");
+            // the documentation online: searched (the index of the site), the page of a screen of the app, or opened in the browser of the desktop (a web device opens its own panel)
             const std::string action = arg_(request, "action").empty() ? "search" : arg_(request, "action");
             const std::string lang = arg_(request, "lang") == "fr" ? "fr" : "en";
             const std::string target = arg_(request, "page").empty() ? arg_(request, "screen") : arg_(request, "page");
             if (action == "search") {
                 data = cluster::docs_search(arg_(request, "query"), lang, static_cast<std::size_t>(std::clamp(request.value("limit", 8), 1, 20)));
             } else if (action == "page") {
-                data = {{"page", cluster::docs_page(target)}};
+                data = {{"page", cluster::docs_page(target)}, {"url", cluster::docs_url(cluster::docs_page(target))}};
             } else if (action == "open") {
                 if (from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the page opens the documentation in its own panel (/docs/)");
-                const cluster::Web* web = manager.web();
-                const cluster::DocOpened opened = cluster::docs_open(target, web != nullptr && web->status().on ? web->status().url : std::string());
+                const cluster::DocOpened opened = cluster::docs_open(target);
                 data = {{"url", opened.url}, {"opened", opened.opened}};
             } else {
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "docs: action search | page | open");

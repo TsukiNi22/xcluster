@@ -381,6 +381,7 @@ _cold void cluster::Core::run(void)
     else if (cmd == "auth") this->_exit = this->auth_();
     else if (cmd == "engines") this->_exit = this->engines_();
     else if (cmd == "docs") this->_exit = this->docs_();
+    else if (cmd == "app") this->_exit = this->app_();
     else if (cmd == "vt-test") this->_exit = cluster::vt_test(this->_words);
     else if (cmd == "icon") this->_exit = this->icon_();
     else if (cmd == "web" && this->_words.size() > 1 && (this->_words[1] == "trust-ca" || this->_words[1] == "untrust-ca")) this->_exit = this->trustCa_();
@@ -1186,27 +1187,8 @@ _cold int cluster::Core::engines_(void)
 
 _cold int cluster::Core::docs_(void)
 {
-    // xcluster docs [open [page|screen]] | search <words> | url [page|screen] | serve [port] [lan]: the documentation embedded in this binary
-    if (!cluster::docs_built()) {
-        std::cerr << "the documentation is not in this build (python3 3.11+ is needed to build xcluster with it)" << std::endl;
-        return 1;
-    }
+    // xcluster docs [open [page|screen]] | search <words> | url [page|screen]: the documentation online (the gh-pages of xcluster)
     const std::string sub = this->_words.size() > 1 ? this->_words[1] : "open";
-    if (sub == "serve") { // a read only server of the documentation alone (no core): 8790 by default, this computer only unless 'lan'
-        int port = 8790;
-        bool lan = false;
-        for (std::size_t i = 2; i < this->_words.size(); ++i) {
-            if (this->_words[i] == "lan") lan = true;
-            else if (const std::string& word = this->_words[i]; !word.empty() && word.size() <= 5 && std::all_of(word.begin(), word.end(), ::isdigit)
-                && std::stoi(word) > 0 && std::stoi(word) < 65536)
-                port = std::stoi(word);
-            else {
-                std::cerr << "xcluster docs serve [port] [lan]" << std::endl;
-                return 1;
-            }
-        }
-        return cluster::docs_serve(port, lan);
-    }
     const bool known = sub == "open" || sub == "search" || sub == "url";
     std::string rest;
     for (std::size_t i = known ? 2 : 1; i < this->_words.size(); ++i)
@@ -1216,17 +1198,55 @@ _cold int cluster::Core::docs_(void)
         const cluster::Json found = cluster::docs_search(rest, lang, 8);
         for (const cluster::Json& hit: found["results"])
             std::cout << hit.value("k", std::string()) << "  " << hit.value("t", std::string()) << "  " << hit.value("u", std::string()) << "\n";
-        if (found["results"].empty()) std::cout << "nothing found\n";
+        if (found["results"].empty())
+            std::cout << (found.contains("error") ? found.value("error", std::string()) : std::string("nothing found")) << "\n" << found.value("url", std::string()) << "\n";
         return found["results"].empty() ? 1 : 0;
     }
-    const std::string page = cluster::docs_page(rest);
     if (sub == "url") {
-        std::cout << "file://" << (cluster::docs_extract() / page.substr(0, page.find('#'))).string() << (page.find('#') == std::string::npos ? "" : page.substr(page.find('#'))) << "\n";
+        std::cout << cluster::docs_url(cluster::docs_page(rest)) << "\n";
         return 0;
     }
     const cluster::DocOpened opened = cluster::docs_open(rest);
     std::cout << (opened.opened ? "opened " : "no display, open it in a browser: ") << opened.url << "\n";
     return 0;
+}
+
+_cold static std::filesystem::path android_dir_(void)
+{
+    // the sources of the Android app: $XCLUSTER_ANDROID_DIR, else installed next to the binary (<prefix>/share/xcluster/android), else the
+    // source tree of this build
+    std::error_code error;
+    if (const char* dir = std::getenv("XCLUSTER_ANDROID_DIR"); dir != nullptr && *dir != '\0') return dir;
+    const std::filesystem::path installed = cluster::self_exe().parent_path().parent_path() / "share" / "xcluster" / "android";
+    if (std::filesystem::is_regular_file(installed / "build.sh", error)) return installed;
+    return std::filesystem::path(CLUSTER_SOURCE_DIR) / "android";
+}
+
+_cold int cluster::Core::app_(void)
+{
+    // xcluster app [build]: the Android app served by the web access (/app.apk), built on this computer (its own signing key)
+    const std::filesystem::path out = cluster::data_dir() / "app";
+    const std::string sub = this->_words.size() > 1 ? this->_words[1] : "";
+    if (sub.empty()) {
+        std::ifstream file(out / "version.txt");
+        std::string built;
+        std::getline(file, built);
+        if (built.empty()) std::cout << "no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n";
+        else std::cout << "android app " << built << ": " << (out / "xcluster.apk").string() << " (the web access serves it: /app.apk)\n";
+        return built.empty() ? 1 : 0;
+    }
+    if (sub != "build") {
+        std::cerr << "xcluster app [build]" << std::endl;
+        return 1;
+    }
+    const std::filesystem::path script = android_dir_() / "build.sh";
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(script, error)) {
+        std::cerr << "the sources of the Android app are not found (" << script.string() << "): set XCLUSTER_ANDROID_DIR" << std::endl;
+        return 1;
+    }
+    return cluster::run_logged({"bash", script.string(), CLUSTER_VERSION, cluster::self_exe().string(), out.string()},
+        [](const std::string& line) {std::cout << line << std::endl;});
 }
 
 _cold int cluster::Core::auth_(void)

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # xcluster for Android: its APK built with the Android SDK alone (aapt2, javac, d8, apksigner; no Gradle).
-# Usage: android/build.sh <version> <xcluster binary> [out dir]   (default: ~/.local/share/xcluster/app)
+# Usage: android/build.sh <version> <xcluster binary> [out dir] [label]   (default: ~/.local/share/xcluster/app, xcluster)
+# Run by `xcluster app build` (the label: the name of xcluster on this computer, `xcluster name`).
 # The signing key is made once (~/.config/xcluster/android/release.jks): the updates of the app need the same one.
 set -euo pipefail
 
 version="${1:?version}"
 binary="${2:?xcluster binary (its icon)}"
 out="${3:-${XDG_DATA_HOME:-$HOME/.local/share}/xcluster/app}"
+label="${4:-xcluster}"
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 
@@ -14,8 +16,8 @@ sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 platform="$(ls -d "$sdk"/platforms/android-* 2> /dev/null | sort -V | tail -1 || true)"
 tools="$(ls -d "$sdk"/build-tools/* 2> /dev/null | sort -V | tail -1 || true)"
 if [[ -z "$platform" || -z "$tools" || ! -x "$tools/aapt2" ]] || ! command -v javac > /dev/null || ! command -v keytool > /dev/null; then
-    echo "skip the Android app: the Android SDK (platforms, build-tools) and a JDK are needed (ANDROID_HOME)"
-    exit 0
+    echo "the Android app needs the Android SDK (platforms, build-tools) and a JDK (ANDROID_HOME)" >&2
+    exit 1
 fi
 android="$platform/android.jar"
 IFS=. read -r major minor patch <<< "$version"
@@ -62,9 +64,18 @@ if command -v magick > /dev/null; then
         \( -size 256x256 xc:none -fill '#1e2128' -draw "roundrectangle 0,0,255,255,52,52" \) +swap -composite "$work/res/drawable-nodpi/ic_large.png"
 fi
 
+# its name under the icon: the label given (XML escaped) in a copy of the manifest
+shopt -u patsub_replacement 2> /dev/null || true
+escaped="${label//&/&amp;}"
+escaped="${escaped//</&lt;}"
+escaped="${escaped//>/&gt;}"
+escaped="${escaped//\"/&quot;}"
+manifest="$(< "$here/AndroidManifest.xml")"
+printf '%s\n' "${manifest//android:label=\"xcluster\"/android:label=\"$escaped\"}" > "$work/AndroidManifest.xml"
+
 # resources, then the code (its version as BuildConfig), then the dex, then signed
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
-"$tools/aapt2" link -I "$android" --manifest "$here/AndroidManifest.xml" -o "$work/base.apk" --java "$work/gen" \
+"$tools/aapt2" link -I "$android" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk" --java "$work/gen" \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" "$work/res.zip"
 printf 'package com.xcluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" \
     > "$work/gen/com/xcluster/app/BuildConfig.java"

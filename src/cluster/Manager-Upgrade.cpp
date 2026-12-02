@@ -69,8 +69,8 @@ _cold static std::vector<std::string> notes_of_(const std::filesystem::path& exe
 
 _cold std::vector<std::string> cluster::release_notes(const std::string& since)
 {
-    // the subjects of the commits embedded at build time: "type(xcluster): 1.4.103 - what it does"
-    static const std::regex line(R"(^(\w+)\(xcluster\): (\d+\.\d+\.\d+) - (.*)$)");
+    // the entries of the CHANGELOG.md embedded at build time (cmake/scripts/generate_notes.py): "feat 1.4.103 what it does" (feat, fix, edit, drop)
+    static const std::regex line(R"(^(\w+) (\d+\.\d+\.\d+) (.*)$)");
     std::vector<std::string> notes;
     for (const std::string& subject: cluster::split(CLUSTER_NOTES, '\n')) {
         std::smatch m;

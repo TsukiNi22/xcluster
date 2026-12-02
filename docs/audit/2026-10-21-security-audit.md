@@ -1,6 +1,6 @@
 # xcluster: security audit
 
-**Date**: October 21, 2026 · **Version**: 1.4.62 · **Commit read**: `2139c37` (integration tree, branch `integ`) · **Sources**: `ai/xcluster/src/cluster/` (`Web.cpp`, `Control.cpp`, `Auth.cpp`, `Attachments.cpp`, `Settings.cpp`, `Session.cpp`, `Manager*.cpp`, `Orchestrator*.cpp`, `Display.cpp`, `Tools.cpp`, `Mcp.cpp`), `templates/config.toml`, `README.md`
+**Date**: October 21, 2026 · **Version**: 1.4.62 · **Commit read**: `2139c37` (integration tree, branch `integ`) · **Sources**: `src/cluster/` (`Web.cpp`, `Control.cpp`, `Auth.cpp`, `Attachments.cpp`, `Settings.cpp`, `Session.cpp`, `Manager*.cpp`, `Orchestrator*.cpp`, `Display.cpp`, `Tools.cpp`, `Mcp.cpp`), `templates/config.toml`, `README.md`
 
 > **How to read this document**
 > This is a **code-reading audit**: the findings come from reading the sources listed above and following each guard from its entry point to the action it protects. Nothing was exploited on a running instance and no dynamic tool was run.

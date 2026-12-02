@@ -4682,7 +4682,7 @@ function closePanels() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanels(); });
 
-// ---- the documentation: the pages of this computer (/docs, embedded in xcluster, no network needed) in a panel; a ? opens the page of its screen ----
+// ---- the documentation: online (/docs sends to the gh-pages of xcluster) in a panel; a ? opens the page of its screen (its map: /docs/docs-map.json) ----
 let docsMap = null;
 async function docsPage(screen) {
     // docs-map.json: the screens of the app and their page ("settings", "question" -> "callbacks-mcp#questions")
@@ -4708,7 +4708,7 @@ async function openDocs(screen, query) {
     $("docsPhone").classList.toggle("hidden", !(window.ClusterApp && ClusterApp.openDocs));
     $("docs").classList.remove("hidden");
     $("docsFrame").onload = () => { // the search box of the docs ready to type (Ctrl+K)
-        try { if (!screen) $("docsFrame").contentWindow.document.querySelector(".sbox input").focus(); } catch (e) { /* the same origin: not expected to fail */ }
+        try { if (!screen) $("docsFrame").contentWindow.document.querySelector(".sbox input").focus(); } catch (e) { /* another origin (the site online): its own focus */ }
     };
 }
 function helpButton(screen) {

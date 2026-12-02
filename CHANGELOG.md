@@ -1,0 +1,727 @@
+# Changelog
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+| Scope | Content |
+| ----- | ------- |
+| `In Progress` | Work that hasn't been completed yet (typically listed under [pre-release]) |
+| `Added`       | New features, files, or sections introduced in this release |
+| `Removed`     | Existing features, files, or sections that have been deleted |
+| `Changed`     | Existing features or sections that were modified (behavior, structure, or content) |
+| `Fixed`       | Bugs or issues that have been resolved |
+
+> [!NOTE]
+> The `(unofficial)` version are sub-versions (typically fixes) that don't have associated tag.
+> A package built at this version is not guaranteed!
+
+---
+
+## [pre-release]
+### Changed
+- **[MAJOR]** Own repository [TsukiNi22/xcluster](https://github.com/TsukiNi22/xcluster), moved out of `tools/claude-cluster` of [ai-utils](https://github.com/TsukiNi22/ai-utils) with its history (no longer built by the `setup.sh` of ai-utils); the versions 1.0.0 to 1.10.1 below were made there, as `claude-cluster` (tags only, no packages)
+- **[MAJOR]** Renamed `xcluster`, with no compatibility kept: the binary and its helper `xcluster-run` (was `cluster-run`), the variables `XCLUSTER_*`, the folders `~/.config/xcluster` and `~/.local/share/xcluster`, the Android package `com.xcluster.app` (a new app: the old one is removed by hand), the `xc-` abbreviations (was `cc-`)
+- libutils 5.0.0 required (its own major only)
+- **[MAJOR]** The documentation is online ([tsukini22.github.io/xcluster/docs](https://tsukini22.github.io/xcluster/docs/), the gh-pages of the repository) instead of embedded in the binary: `/docs` of the web access sends there (its query kept: `embed`, `lang`, `theme`, `q`), the window, the terminal, the app and `xcluster docs open` open it in the browser, `xcluster docs url` gives its address; the frame of the web page allows that site only (CSP `frame-src`)
+- The search of the documentation (`xcluster docs search`, the web page, the MCP tool `docs`) reads the index of the site, kept a day in `<data>/docs` (offline: the copy kept, else the address of the search online)
+- The map of the contextual help (the `?` of each screen) generated from the `[contexts]` of the docs site at build time, served by the web access as `/docs/docs-map.json`
+- The notes of the update popup generated from this CHANGELOG at build time (`cmake/scripts/generate_notes.py`: the entries of the last 40 versions)
+### Added
+- `xcluster app [build]`: the Android app of the web access, where it is or built on this computer (the Android SDK and a JDK, its own signing key); its sources installed in `<prefix>/share/xcluster/android`, `XCLUSTER_ANDROID_DIR` to use others
+### Removed
+- **[MAJOR]** `xcluster docs serve` (the documentation alone on a port) and the copy of the site in the binary
+- The build of the Android app at install time (`post-install.sh`): `xcluster app build` instead
+
+## v1.10.1 - 2026-11-13
+### Changed
+- `xstyle`: Move xstyle to its own repository TsukiNi22/xstyle (history kept), installed from its packages (my-universe) instead of the setup.sh
+- `repo`: Fewer folders at the root - the 13 categories and the routers under skills/, xcluster under tools/, the reports alone in audit/; README cut from 287 to ~150 lines in the readme-style layout (quick setup, the main commands, an "I want to..." table, routers, categories, tools, context, layout), the details in INSTALL.md (every setup.sh command, selections, tools build, plugin marketplace, claude.ai) and in one README per category (what each skill does, what it installs with it, examples) plus skills/README.md (anatomy of a skill, adding one); every table generated from the skills by scripts/readme.py (a metadata.summary line in each SKILL.md, requires.txt, marketplace.json) and checked by scripts/check.py (frontmatter, summary, requirements, files named, routers, marketplace, README links and tables, setup.sh) in a new CI workflow; setup.sh reads skills/ and tools/, gets doctor [--fix] (links to a moved or removed skill, stale copies, missing requirements) run by update so the old installs repair themselves, tools/ as a category; marketplace, claude.ai build, xcluster CMake / docs site / workflow paths follow (its changelog keeps the history of ai/xcluster), the docs workflow no longer fails on an unset RUNNER variable, .xcluster files ignored
+### Fixed
+- Sources moved to tools/xcluster (CMake, docs site and its checks find html-style in skills/docs, the changelog reads the history of both folders), docs links to the new folder and to the pages of the ai-utils repository (pages_url was the old skills address)
+
+## v1.10.0 - 2026-11-03
+### Added
+- Security and bug audit in 7 passes (184 fixes: 6 critical, 37 high, 79 medium, 62 low, each with a regression test; report audit/2026-11-03-security.pdf): a paired device can no longer get a shell with [web] shell = false, JSON nested deep, exceptions out of threads, the use after free at quit, two saves at once on state.json, config readers on stale settings, whole output files of shells read per frame (only their end now); new setting [agent] workflow (the model's own workflows allowed or not), a progress popup while a big image or text is imported, the Other answer of a question kept without Enter, a timer before the reset of the 5h / 7d limits (3d5h, 4h40m, 40m12s), a soundboard in the debug page, agents shown next to the shells (background / foreground, /jobs, /shells, /kill <task id>), callbacks of ended shells and agents reaching the chat (report_status, what a task can use told in the prompts); README, docs (EN / FR); tests
+
+## v1.9.4 - 2026-11-02
+### Fixed
+- Keep warm no longer fooled by a wake-up that failed: the cache counts from the last request the agent answered (a wake-up sent and never answered used to look like a refresh, so no new try and the cache expired unseen), the wake-up tried again every 10 s until the cache really expires; what stops it is now told in a notice of the session (wake-up refused, cache expired before a wake-up could run, keep_warm_hours reached) and in the debug log (topic keepwarm); README, docs (Settings > Context and keep warm, EN / FR)
+
+## v1.9.3 - 2026-11-01
+### Fixed
+- Keep warm checked on every case: the sessions marked (/keepwarm) are saved in state.json (the mark was lost at every restart or update: they cooled); the wake-ups no longer held while an update waits for the turns / agents of another session (an hour at most: every session cooled meanwhile), the update waiting for a wake-up turn as for any turn; the check made by time (every 10 s) not by the second of the tick (a slow tick skipped its second and a narrow window with it); README, docs (Settings > Context and keep warm, EN / FR); tests keep_warm_update, keep_warm_restart
+
+## v1.9.2 - 2026-11-01
+### Fixed
+- Keep warm also while the background of an idle session runs: in the chosen / all modes a session whose shells / agents were still running was skipped (its cache expired with the ♨ shown, a long compilation unloading its context); now woken up like any idle session, the background mode still keeping warm only those; README, docs (Settings > Context and keep warm, EN / FR); test keep_warm_all_background
+
+## v1.9.1 - 2026-10-31
+### Fixed
+- A keep-warm wake-up is silent: its turn flagged when its prompt is written (warming, a real prompt given during it makes it a real turn), so its sending and its "ok" give no notification (desktop, page, app), sound, face, notice, reply to the global session nor failure popup, and the device of the last real prompt stays the one told of the next turn (a wake-up no longer took its origin); its wake-up never missed: the margin is 16 s at least (checked every 15 s: a shorter window could fall between two checks and the cache was lost); docs: the search of a phone stuck right under the top bar as it is drawn (the embedded copy of the page and the app: at the very top, it floated 56 px down over the text; 48 px sideways); README, docs (Settings > Context and keep warm, EN / FR); tests keep_warm (a wake-up tells nothing), keep_warm_background
+
+## v1.9.0 - 2026-10-29
+### Added
+- Keep warm never piles up: the previous wake-up, still the last prompt, taken back first (a rewind, no backup kept) and the same prompt sent again on the same cached prefix (one in the conversation at most); its cache counted from the last request of the agent (kept over a take-back: a session taken back by Esc stays warm, a take-back counts as a use for keep_warm_hours); context at most per session ([global] context, [sessions] context: auto or 100k to 1M, CLAUDE_CODE_AUTO_COMPACT_WINDOW given at every start) and session_spawn context (the global session sizes a sub-session to its task, kept with it, out of range refused); a model changed while the context is still loaded (its cache alive, a turn running) asked first in every interface - the tokens it reads again told (this session, or the N sessions of every session), Cancel first / focused, Change anyway, a cache already expired changed at once (palette, /model, the page / app); config.toml template, settings rows, README, docs (Settings > Context and keep warm, Permissions and models > Changing the model of a loaded session, Sub-sessions, EN / FR); tests keep_warm (one wake-up, woken again after a take-back), context_window, model_warn
+
+## v1.8.3 - 2026-10-29
+### Fixed
+- The terminal fast with big transcripts: a session found without copying every other one (snapshot / resolve), the session list kept while the core's version is the same, the sync of an interface never blocking it (sessions converted before its lock, the unchanged ones moved, not copied), a light list without the entries for the actions and the menus, the markdown of every line without regex (a key: 0.5-1.4 s before, under 30 ms now; a frame 40-70 ms); Ctrl+K: its list kept and refreshed in the background, a long title scrolled with ← / → (… on the cut side, a hint); slow frames / keys in the debug log (topic render)
+
+## v1.8.2 - 2026-10-29
+### Fixed
+- Ctrl+K: the archived sessions and the conversations of the other agents no longer listed one by one - Archived sessions… (their list, each one restored or deleted for good, the trash emptied) and Import a session from another agent… (the agents with their count, opencode read when opened, then the conversations, imported when picked); the restore shortcut opens that list; tests/palette_handlers.py
+
+## v1.8.1 - 2026-10-29
+### Fixed
+- Supervisor: update all (U) asks every xcluster at once (the answer of a core read as {data: {done}} instead of a text threw after the first one, so the next ones were never asked), one failing never stops the others
+
+## v1.8.0 - 2026-10-29
+### Added
+- Schedule a prompt by its steps (the palette's Schedule a prompt…, /schedule; terminal, window, page, app): to whom (the global session by default, this one, another, a new one in a folder), when (once in / at, every N, every day / weekday / week at, a cron), then the prompt, a wrong time refused at its step; the prompt cache of a session counted down (the Cost panel, the session line of the page: left / in use / expired since), keep warm counted from the last turn and asked first when the cache already expired (Cancel the default; anyway: one wake-up at once); an @path with escaped spaces coloured whole; the keys of the question popup wrapped, not cut; supervisor: the window's popup of an outside agent (Cancel the default); one-liners aligned (xstyle CPP-ONELINER-ALIGN); tests/schedule_prompt.py, tests/keep_warm.py
+### Fixed
+- Its version number (left at 1.7.5 by the release commit)
+
+## v1.7.5 - 2026-10-26
+### Fixed
+- Supervisor: every popup opens on Cancel (first, focused: a stray Enter does nothing; arrows move, Esc cancels); an agent outside xcluster or a Claude Code job gets real choices (Claude Code's agents view in a new terminal - reply there, a terminal in its folder, copy its folder, open in xcluster when it has a conversation), its question in its popup, a job named by its id (not pid 0); the same in the window (Cancel the default and Esc)
+
+## v1.7.4 - 2026-10-26
+### Fixed
+- Supervisor: a Claude Code job waiting for you shows what it needs in full (its question, the reply it suggests) on a line under it; the title of an agent cut to the room left (the columns never squeezed)
+
+## v1.7.3 - 2026-10-26
+### Fixed
+- The settings of the page / app readable on a phone (a rule of the ? button held every help text to 22 px: it ran over the next settings), a row of three (a source, an account) with its note full width; the docs on a phone: one search (under the top bar), not also the big one in the middle (the docs site and better-html-style), the build of the docs depends on html-style's style.css; supervisor: the state of a Claude Code session from its own status file (~/.claude/sessions/<pid>.json) or its transcript (the last entry), its background jobs listed (working / waits for you), the app's Another computer on its page
+
+## v1.7.2 - 2026-10-26
+### Fixed
+- The Android app updates again: its versionCode major*1000000 + minor*1000 + patch (1.5.0 was below 1.4.123: Android refused it as a downgrade); every core (an independent instance, the web access of the supervisor) serves the app of the main xcluster (/api/version, /app.apk: it said there was none); the page of the supervisor checks for a newer app too
+
+## v1.7.1 - 2026-10-26
+### Fixed
+- Supervisor: its outside address (tailscale / router) shown in the header and F9, or why it is not reached, with r ask again / T tailscale up / O allow the tailscale certificates; the code copied by a click on it or c (desktop clipboard + OSC 52); D its devices like a session's Web devices (sections, ticks, ping, ages, kick / kick all / ban asked again / unban / untrust, a / t / d a waiting one); a mouse drag selects and copies like in a session; Ctrl+C quits again (its web access closed with it); the window: Copy the code, the outside address and its actions in Web settings
+
+## v1.7.0 - 2026-10-25
+### Added
+- Supervisor: Enter opens a popup of what to do (open, update, force, stop, start), the risky ones asked again (Yes / No); faces like a session's (>_< working, •_• ! waits for you, -_- idle, z_z stopped) and kinds (◆ main, ◇ independent, ◆ global); the focus a lit bar; F1 the keys, F9 its web access (its settings, its devices: allow / trust / deny, kick, untrust, ban), P the performance of the computer live (CPU model / cores / MHz / °C / use / load, RAM, swap, GPU VRAM / use / °C, disk, pressure, the memory of each core); a device asking to use its web access pops up at once; the other agents of the computer (Claude Code, Codex, OpenCode, Qwen, Gemini, Aider, Ollama in their own terminals) listed live with a coloured state, opened in xcluster as a copy; stopping a xcluster never closes the supervisor (it registers itself), its web access closed when it quits and its core stopped by itself when the supervisor is gone (a crash too); Ctrl+C never quits it; the window in the colours of xcluster with the same (tree, popups, Web settings, Performance); start menu: the descriptions wrapped (its width kept)
+
+## v1.6.0 - 2026-10-25
+### Added
+- Settings profiles: Settings > Profiles (terminal, window, web page / app) - Save the settings of now as… (any name), and on each profile Apply (asked first; the settings before kept, Undo the last apply), Save the settings of now into it, Rename…, Note…, Archive / Unarchive, Delete (a trash kept 7 days: Restore, Delete for good, then removed with its file); <config>/profiles (index.json, one private .toml each); every xcluster of the computer follows an applied profile at once (they share config.toml and read it again when it changes); service cards: ask:<action>:<question> buttons ask a text first (a field under the card, a dialog, a prompt); control commands profiles / profile; tests profiles (sync between two cores, every action)
+
+## v1.5.0 - 2026-10-25
+### Added
+- The supervisor (xcluster --supervisor, s in the start menu, the Supervisor button of the window's start dialog): every xcluster of this computer at a glance - the main one and the independent instances, running or stopped with sessions kept - with its version and the one installed, its sessions by state (working, idle, waiting for you, background, queued, errors), its web access and its update; F2 the details (each session: state, queue, agents, keep warm, model); open, smooth update (one / all behind), forced switch (one / all, asked first), stop (asked first) / start, its own web access (w: a core of its own on [web] supervisor_port, the page and the app then show the supervisor and its actions), it runs a newer binary again by itself; control commands supervisor / supervisor_act, hello tells the update offered / running, Control::requestAt; a window version (tree, buttons); keep warm: a background choice ([sessions] keep_warm = background, off by default) - only a session waiting on its background (shells / agents: a long compilation) is woken up before its prompt cache expires, left to cool once it ends; tests supervisor, keep_warm_background
+
+## v1.4.122 - 2026-10-25
+### Added
+- /update (an ignored version too, /update check: its popup back) and an Update card in Settings > Services (running / installed / offered / ignored; Update now, Offer it again, Check again); a core of another version: a third choice, Force the switch - nothing waited for (its turns and background shells / agents stopped, continued / asked to run again by the new core), the old core asked to update itself (its terminals and windows follow it in place), else stopped by hand after 15 s; keep warm: an idle session woken up a little before its prompt cache expires ([sessions] keep_warm off by default / chosen / all, cache life, margin, for how long), /keepwarm and the palette mark a session, a ♨ on the sessions kept warm (terminal, window, web); tests update_ask, force_switch, keep_warm
+
+## v1.4.121 - 2026-10-25
+### Fixed
+- A file opened by xcluster (a PDF or picture of a display, a folder, the log) no longer closes by itself after 30 s: the viewer is started really detached (its own session, a child of init, /dev/null for its input and outputs, none of the descriptors of the core) instead of a capture with a timeout that killed its group - terminal, window, core; test detach_open
+
+## v1.4.120 - 2026-10-25
+### Added
+- The Plugins browser opened from Settings > Plugins goes back to the settings on Esc / close (their page, the changes not saved kept), not to the sessions - terminal, web (the window keeps its settings under it); the failure popup gets a third choice when one fits: the web access not opened on a port in use offers Use port N (the next free one, saved in the settings, the access opened on it) - terminal (u), window, web page / app; tests plugins_settings_back, web_port_other
+
+## v1.4.119 - 2026-10-25
+### Added
+- Transcripts back to their very start: kept in memory by size ([sessions] memory_mb 1 MB each, memory_total_mb 100 MB all, memory_entries off), their top drawing more then reading the older entries again from the log (older command, a mark with the count) - terminal, window, web; the account usage refreshed past [usage] account_refresh (120 s) and shared by every core of the user (one read, a copy in the cache folder, a lock); Settings > Plugins as one row per source like the Services (counts, last sync, paused / by hand; Enter opens its page in the Plugins browser; + Add a source) - terminal, window, web; the update and the background: every background shell / agent / job labelled safe or dangerous at its start (a tag in the lists), a young safe one stopped and run again after the update, the others and the orchestrator jobs waited for; queues kept over a quit (the sessions stopped after them); tests transcript_memory, account_shared, update_background
+
+## v1.4.118 - 2026-10-25
+### Added
+- Command triggers for tasks / schedules (on_event command and if.command: stdout exact / contains / regex or exit code, checked every N s or constantly, gives up after N failures or at the first, the owner told); replace of a core of another version without waiting (handoff.json: web access reopened, running turns continued, queued prompts carried over, its watcher stopped too); queues kept over a quit / crash (saved with the state, sent again in order); agent / shell detail whole and wrapped (folded only when very long, f shows all; web title wraps, click for all); terminal graph as a tree, window graph always the tree (hub stays the ring); the window -g start dialog; app disconnect button; desktop notifications fixed (gdbus / notify-send read -1 and a body starting with - as options); https kept with a long host name (a reverse DNS name: the certificate CNs cut at 64, openssl refused them and the web fell back to http); docs home centered on wide screens; better-html-style: the home column centered from 1340px; tests queue_persist, tasks (triggers)
+
+## v1.4.117 - 2026-10-24
+### Added
+- Callbacks: the ones owed saved with the state (an update or a crash of the core loses none), a task with a session of its own queued by a sub-session calls that sub-session back (its result and its later woken turns), [closed: ...] / [stopped: ...] when a session awaited is closed or its agent stops (its task failed, never left running), a reply whose background still runs says its result follows, system prompts explicit (the final message of each turn is the callback); the unsent prompt kept over a quit / crash (terminal, window: drafts.json; web page / app: their browser) and given back at the next start; the stash tied to its session like the history (its prompts first, taken back first, sessions shown by name); a line kept above / below the cursor in a tall prompt; tests prompt_draft, callbacks (sub-session tasks, close, saved state), line_editor
+
+## v1.4.116 - 2026-10-24
+### Added
+- Plugins page by source (marketplaces / links first: counts available / installed / enabled, last sync and commit, auto sync every sync_hours, pause; its skills in a checklist: enable / disable / download / remove, update all or some, bulk actions - terminal, window, web); a core crashed is started again from the binary on disk (two updates in a row no longer bring the old version back); callbacks: a sub-session woken by xcluster (task-notification of its command done, a job / tasks result, origin wake, shown woken) calls the global session back with its real result, a one-shot session kept while its background runs; Next / Review / Submit row in the multiple choice questions (terminal); every paste told to the agent between <pasted> and </pasted> (invisible marks, the plain text shown); Ctrl+(Shift+)arrows stop at a line break; tests, README / docs
+
+## v1.4.115 - 2026-10-24
+### Changed
+- Follow_build - the interface quit from the Reconnecting popup ends whole within 3 s (no thread left behind: it lingered ~20 s once)
+### Added
+- Simple mode (--simple / --ipad-kid: home of what needs you then a card per session, new task, six settings pages, EN / FR) in the terminal, the window, the page and the app; a session working in its background shown active in every view; settings lists circular; memory guard of the orchestrator (the biggest command / job / agent killed before the system's OOM, the session told why, Processes page: memory per session, the kills) and restart_core setting; heavy jobs opened from the Tasks like an agent (details, output live, actions); a running prompt taken back by Esc Esc only; /close takes the session out of the lists at once and the sync version only grows (a closed session stayed shown); commands / skills of the same name both listed, the one picked kept as a hidden id read by the core; tests memory_guard, slash_ids, close_fast; docs.sh / notify_app.sh / orch_sync / task_states stop their core
+
+## v1.4.114 - 2026-10-24
+### Added
+- The app finds the computer on the LAN by itself: while the web access is open the core answers its broadcast (UDP 8789, this network only, once per address every 0.5 s) with its name, its port, https and the fingerprint of its authority - never its code; the setup page of the app lists the computers of this network (Search this network, at once when it shows; the one trusted already marked, one tap connects), and when the address it knows no longer answers the app and its notifications find the computer trusted again at its new address before the one from outside; [web] discovery (on by default, protected), README, docs (troubleshooting, security); tests/discovery.py
+
+## v1.4.113 - 2026-10-24
+### Added
+- Cancelled != finished != stopped: a task whose turn is interrupted is stopped (not done, not failed), the tasks after it never run as if it finished, groups show each end (cancelled ⊘, stopped ⏸) in the terminal, the window and the page, Run again offered for it; session_wait tells how the last turn ended (outcome finished / cancelled / error / closed, finished true only for a real end); smooth update: a session waiting on a question or a permission no longer holds the switch back - its request held (what it asked), its turn stopped, told again by the new version so it asks it again; an interrupted turn drops what it still asked (never Waiting on it); popups: the long help and Reconnecting lines wrapped in their box instead of cut; tests/update_ask.py, tests/task_states.py
+
+## v1.4.112 - 2026-10-24
+### Fixed
+- A heavy job active (queued, running) no longer breaks the sync of every interface (its count read on a null entry: "cannot use value() with null", Reconnecting right after each start while a job ran); a question past its last one (the review page, a malformed ask) read as an empty one, never a null read; serve runs under a small watcher: a core that crashes (a fault signal, an abort) is started again with its sessions restored - never after a normal end (quit, its last interface gone, a stop), never over another core answering already, at most 5 times in 10 minutes, an update in place still watched; tests/orch_sync.py, tests/core_supervisor.py
+
+## v1.4.111 - 2026-10-24
+### Added
+- The page and the app take a prompt back like the terminal: ↑ in the empty prompt (or Esc) the prompt queued last out of the queue, else the one sent and not answered yet (Esc: a running turn too; not in the transcript of claude yet: its turn stopped, its text back), unqueue / rewind allowed to the web access; a prompt already given to the agent (sending, its turn running) is taken back with two presses only (↑↑ / Esc Esc within 0.8 s, the first one tells it, never by mistake) - terminal, window, page; a queued one still with one; tests/web_takeback.py, tests/sending_back.py
+
+## v1.4.110 - 2026-10-24
+### Added
+- A session whose turn is over but whose shells / tasks / agents still run: purple, ~_~ background (terminal, window, page), grey only once they all ended; the agents / shells popup: Alt+B as well as F7, the chosen row a soft full-width bar, a running shell's last lines live in the list, its time going on, its output file found where Claude Code writes it when claude does not tell it, a task matched by its id first (never another agent of the same call); Settings > Services > Processes and version: this interface and the core (version, pid, uptime, build), what the last versions brought, the memory of the core, the interfaces and each session with what runs under it, the tokens of this launch, the shells of a session (or all) stopped; the folder of the session header shortened from its start before anything else is dropped; tests/agents_tty.py, tests/processes_card.py
+
+## v1.4.109 - 2026-10-24
+### Fixed
+- The core no longer crashes when the voice of the page stops (a wait after kill: always thrown, the web thread ended it - what stopped the core during the last update) nor on a /proc or /sys file gone at its read, a command run in a thread never ends the core (capture); an interface whose core comes back as another build of its own binary runs it (never stuck in Reconnecting), its real error told; the session header fits its width (the (default) marks, a short mode, the folder name dropped in turn, never a field cut, the folder apart); the popups of a choice with ←/→ / Tab and Enter (Reconnecting, map of the computer, a device asking, web confirmations); the code page of the web access and the app in the colours of xcluster (no more orange); builds bounded in memory whatever the -j (cmake/jobs-gate.sh, BUILD_MEMORY_MB / BUILD_JOBS); tests/follow_build.py, tests/header_fit.py
+
+## v1.4.108 - 2026-10-24
+### Fixed
+- The apk builds again (its Java broken since the attachments: the phones stayed on 1.4.25, without the notification icons nor updates) and its notifications reliable (a loop of a service stopped never stops the one started after it, the network back = the computer asked again at once, a 404 while it restarts not the old mode for good, cookies on disk for a service started again); ↑ on a prompt sent but not answered yet (sending, like Claude Code) takes it back, its turn stopped (terminal, window); tests/android_app.py, tests/sending_back.py
+
+## v1.4.107 - 2026-10-24
+### Fixed
+- What is on for a run kept across a smooth update: the web access opened (or closed) by hand and a core kept in background are set again by the new version (written just before the switch, read once at its start; Remote Control and the settings were kept already), told in a notice; tests/update_keep.py
+
+## v1.4.106 - 2026-10-24
+### Added
+- The update tells what it brings: the notes of the versions between (fix / new, embedded in the binary at build time, --notes <version>) and the size of the step (patch / minor / major) in its popup (terminal, window); an update not done yet always visible (top bar of the terminal, the window and its title, the page: waiting for what, installed); a newer version installed while one waits: offered again, Update moves the waiting update to it (one update only, the binary on disk tested again before the switch, a failure sends the held prompts back); each step of a turn summed up in a line from its thinking or its words, like Claude Desktop (terminal, window, page); Remote Control told connected in the conversation once its bridge is up; tests/update_notes.py
+
+## v1.4.105 - 2026-10-23
+### Added
+- What a session runs itself, seen and managed: its sub-agents (its Agent tool: their type, model, thinking, time, tokens, tools, activity) and its shells in the background (their output), a stop for one alone (stop_task, the session goes on), and the session woken when one ends while it is idle (its task-notification, the callback of Claude Code); terminal (⧉ on the header, F7, /agents, the palette: a list, its activity, small / whole screen), window (a chip, a list with Open / Stop, the window of one small / big), page (⧉ button, a panel, a small window / a big popup); queued prompts kept until the end of the turn by default (editable, cancelled, F8 sends them now; queue_given = step: given to claude at its next step); the Tasks cell of the grid only focused, Enter opens it in the list; the demo with agents; tests/subagents.py
+
+## v1.4.104 - 2026-10-23
+### Fixed
+- A multiple choice answered by its Other alone: Enter validates it (it no longer unticks it, the answer was lost), its text found again when coming back to it, and Other unticked once its text is emptied (every interface); tests/question_other.py
+
+## v1.4.103 - 2026-10-23
+### Fixed
+- The smooth update no longer loops until a session stops: once it waits for the turns running, nothing starts a new turn (the queued prompts, the prompts sent meanwhile, the tasks, groups, schedules and wake-ups are held in held.json, in their order), only the running turns are waited for (a permission waiting is named), then the new version sends what was held once its sessions are back; tests/update_hold.py
+
+## v1.4.102 - 2026-10-23
+### Fixed
+- What a sub-session in auto or dontAsk still asks (a command the classifier cannot check, the safety check of Claude Code) is decided by the global session like in bypassPermissions (it asks the user when it may destroy data); ↑ in the prompt takes the last queued prompt back (out of the queue, the text being written stashed first, never lost); tests/queue_back.py
+
+## v1.4.101 - 2026-10-23
+### Fixed
+- A sleep / lock of the computer no longer stops the core: its interfaces are timed on the awake clock (a suspend made them look gone for minutes, the core of the interfaces stopped with its sessions, a new one asked the previous run again), a core started again by an interface that lost its own resumes the sessions without asking; the question of an agent never pops up over the Tasks session (terminal, window)
+
+## v1.4.100 - 2026-10-23
+### Fixed
+- A restored conversation is drawn at once, never typed again word by word (terminal, window): the typewriter only types an answer that arrives live, an answer older than 30 s (a restored transcript, a global session restored after its placeholder, a sync catching up) is shown whole; tests/reveal_restore.py
+
+## v1.4.99 - 2026-10-23
+### Fixed
+- A global session no longer loads forever at the start of a core opened by its interface (an independent instance...): the control socket of the core opens once the restore question is set (an interface attached before saw no question while the core waited for its answer), and the terminal asks it as soon as the core tells it is waiting
+
+## v1.4.98 - 2026-10-23
+### Added
+- `skills`: Legal-check and legal-setup (GDPR / RGPD, cookies, mentions legales, terms, consumer law, RGAA / EAA, language, licenses and credits, mandatory mentions, DSA, AI Act, CRA, NIS2, Data Act; global and web scopes, primary sources dated, document templates) and ux skills i18n, i18n-web, theming, theming-web; legal / audit / dev routers, legal-skills and ux-skills plugins, README
+### Fixed
+- A paste into an answer (question popup) no longer freezes or crashes: Ctrl+V in a text field asks the clipboard for text only (an image there pasted its megabytes of binary), a terminal paste outside the prompt given at once (one request, not one per byte) in valid UTF-8 without C0 / C1 controls, 2000 bytes at most; the core cleans and caps the typed answer of any interface; an action failing in the terminal (Esc while the global session loads...) is told instead of aborting; reading /proc of a process that just ended no longer kills the core; tests/paste_question.py
+
+## v1.4.97 - 2026-10-23
+### Added
+- Settings: a key given to two actions of the same view marked ! in the warning colour (its line, its keys, the Keys tab; the actions named under it) in the terminal, the window and the page / app; the settings reopened on the page they were left on (terminal, window; the page already did); window screenshot hook waits for a dialog being shot; tests/settings_keys.py
+
+## v1.4.96 - 2026-10-23
+### Changed
+- Site content - user guide, advanced concepts, reference, FAQ and glossary, EN + FR
+- Security overview, security audit report (md + PDF, 13 findings) and its page, contextual help map check
+- Docs tool actions
+- Docs generator - single empty lines
+- System prompts page (EN + FR) with the full texts generated from templates/, and global.md / sessions.md / rendering.md as downloads
+### Added
+- Documentation site generator - Markdown sources (EN + FR) to self-contained html-style pages, search index, link / style checker, home + install + sub-sessions pages
+- Docs reference generators - MCP tools (parsed from the tool schemas), settings page keys, config.toml, key bindings; search entries for tools / settings / keys
+- Docs search - word based ranking, typo tolerance, tests (node)
+- Docs - gh-pages publication script and workflow (xcluster/ folder only, not enabled until pushed), embedded build (split assets, C++ source), docs tool in the reference
+- Documentation embedded in the binary - /docs served by the core (search with c2dmp-hsm, ETag, copy on disk for a browser), docs command and MCP tool, palette entries, ? buttons and docs panel in the web page, apk Open docs, Qt and terminal help, CMake step (python3, optional), tests/docs.sh
+- The documentation site integrated (embedded in the binary, /docs of the web access, Ctrl+K and ? in every interface, the apk), xcluster docs serve [port] [lan]: the documentation alone, read only (GET of /docs only, no core, port 8790, this computer unless lan); docs pages updated (five views, docs serve), the site checker reads site.css; start menu: the name of a new instance checked again at every key (a deleted character too), the refused characters named
+### Fixed
+- Docs search - typo tolerant fallback, deferred index, ?q= prefill, wider results
+
+## v1.4.95 - 2026-10-23
+### Fixed
+- Window: popups centred, list rows fitted to its width (names and summaries elided, chips wrapped), the grid scrolls instead of enlarging the window, grid cells chosen with a click, the arrows (empty prompt), Alt+arrows, Shift+Enter / Alt+O open the cell, the graph / hub keys of the terminal (zqsd, e / a, Tab a node, Enter, F, Esc) no longer eaten by window shortcuts, the tree opens with Enter
+
+## v1.4.93 - 2026-10-23
+### Added
+- Window: the Tasks session a cell of the grid, like in the terminal
+
+## v1.4.92 - 2026-10-23
+### Fixed
+- Window: the Tasks panel outlined like a session card (1.5 px, rounded, antialiased, the accent), visible on its four sides
+
+## v1.4.91 - 2026-10-23
+### Fixed
+- Window: rounded pills for the chips (the state, the model, the face, the categories and tags, the title: drawn as pictures, rich text has no rounded corners), the title drawn at once after a change of view (no blink), the Tasks session kept and framed when the view changes
+
+## v1.4.90 - 2026-10-23
+### Fixed
+- Window: the title kept when the view changes, the graph fitted once drawn and without empty categories, the grid from one session, the Tasks panel framed like a session, the tree and the view buttons rounded like the page, the settings no longer report changes never made (compared with what the page showed); window and page start on the list at each start
+
+## v1.4.89 - 2026-10-23
+### Fixed
+- The terminal page (and the window in terminal mode) underlined and bolded the whole screen: the key mode sequence CSI > 4 ; 1 m was read as a style - the private markers and intermediate bytes are now ignored by both VT parsers
+
+## v1.4.88 - 2026-10-23
+### Added
+- The five views everywhere (list, grid, graph, hub, tree; F2 / the layout key through them): the graph with the global session in the middle, its categories / sub-globals then their sessions and tags (radial on the page, the taxonomy in the terminal and the window), the hub around it, the tree by folder; the page Grid is the old Board; the phone: a tab per view, themed scroll bars, the prompt buttons aligned
+
+## v1.4.87 - 2026-10-23
+### Added
+- Demo: one folder per launch (never shared, removed when it stops), quitting stops the core and its agents (no keep in background), the settings read only; the quit key works under a failure popup; chips of the web cards spaced and never clipped
+
+## v1.4.86 - 2026-10-23
+### Fixed
+- The demo never reaches a real model: every agent but its fake one is a command that fails at once, no account read, no API key read, no local model server asked; the test checks with decoy agents first in the PATH
+
+## v1.4.85 - 2026-10-23
+### Added
+- The demo loads behind one progress popup (every session, the labels, the agents started together, the tasks and schedules); a restore shows its popup from one session with its count
+
+## v1.4.84 - 2026-10-22
+### Added
+- Start menu: the independent instances in a list of their own (valid ones only, scrolling, the time since their last use), named when created, deleted with d after a confirmation; the last use of the global session next to Restore
+
+## v1.4.82 - 2026-10-22
+### Added
+- The start menu, always shown at the start of a terminal: open the running xcluster, an independent instance of its own (sessions, global session, socket; no web access), restore the previous run, start new, quit; [ui] start_menu; README, test
+
+## v1.4.81 - 2026-10-22
+### Added
+- Demo mode (xcluster --demo [--web]): an instance of its own with fictional projects, sessions, categories, tags, tasks, schedules, usage and a fake agent that thinks and works without end; its web access read only; README, test
+
+## v1.4.80 - 2026-10-22
+### Added
+- Debug page: the update popup (a pretend version, nothing installed or stopped) and questions whose options carry previews (markdown, diff, table, chart, mock-up, picture)
+
+## v1.4.79 - 2026-10-22
+### Added
+- [service] keep_awake (no idle suspend while a session works, systemd-inhibit renewed), the update popup choices with the arrows / Tab / Enter and a filled focus
+
+## v1.4.77 - 2026-10-22
+### Added
+- The Tasks cell of the grid opens in the list layout like the sessions (Shift+Enter / Alt+O, and o)
+
+## v1.4.76 - 2026-10-22
+### Added
+- F2 leaves the graph (list -> grid -> graph -> list), the top bar kept in the graph, the arrows leave the Tasks cell in the grid, every terminal start on the list layout
+
+## v1.4.74 - 2026-10-22
+### Fixed
+- The interface froze (no key answered): the default model was resolved at every frame by scanning the whole usage ledger - read at most once a minute now, thread safe
+
+## v1.4.73 - 2026-10-22
+### Added
+- Code blocks - selection limited to the code text (no box, padding, header; wrapped long lines joined), clearer copy button (plate, hover, pressed, copied for 1.5 s) in the terminal and the web page
+- The global session always listed (a placeholder says loading / not running, started again / waiting for r-n-q, never an empty interface); Keys page - invalid alternatives in red, key suggestions; model and thinking shown with (default) in the header, Ctrl+K and the web; API providers in the provider suggestions; /clear starts the tokens and cost again (they were reset after the new session read them); Ctrl+K filters a cached list (no more lag at each letter); the palette Update runs the update with its progress popup; edit field fits its text; prettier copy button; previous-run question (r / n / q) asked at every start again
+- Previews in the question popups - an option may carry a preview shown beside the options (terminal of 120+ columns, window, web page / app), following the option chosen or pointed at: markdown with aligned tables and code, a coloured diff, a picture (path or ![](path), read by the core for the page: ask_preview), a table / chart display block, a fixed-width mock-up; the system prompts and the README tell the agents to use it
+- The default model and thinking level shown before any message (claude/claude-sonnet-5-5 (default), think medium (default), read from the Claude Code settings); the grid layout works with a single session and shows the Tasks as a cell like the others instead of taking the whole screen; the global session loading / restarting / waiting for r-n-q in a popup in the middle of its view; the web header and the session JSON carry the labels
+- The grid cells all the same size (Tasks included, reachable with the arrows; Enter on an empty prompt opens the focused session in the list), F2 cycles list / grid / graph, the global loading popup centred in its transcript, the upgrade failure popup shows the running and installed versions
+### Fixed
+- Terminal mouse selection - the right click pin menu no longer takes every left press, code blocks test (code_select_tty.py)
+- The core no longer dies on an invalid UTF-8 string - every JSON dump replaces bad bytes, cuts at 6000 / 4000 bytes keep whole characters (head_utf8), the global session is started again every 15 s until it runs
+- The global session always exists and a failing update changes nothing - a core of the interfaces restoring the previous run never started the global session (its start waited for a question nobody asked): started now, and by the tick whenever it is missing; the live update first runs the new binary in isolation and is cancelled (nothing stopped, version kept) when it does not start; the Android manifest provider put back under application (the install post-install failed), the Android app step never fails the install; setup remove deletes a tool binary only, --purge also the build trees; previous sessions restored without asking by default; token economy rules and the orchestration mode (compact / hybrid / ultra) in the prompts; /jobs and /kill <id> for every background job
+- Xcluster-run told nothing when the core stopped the command itself - the command ended on the SIGTERM of the core before the wrapper read the event telling who killed it; the event is now waited for a moment (tests/orchestrator.sh passes)
+- Enter inserted a new line instead of sending the prompt - the Ctrl+J line feed added with Shift+Enter is what the terminal library delivers for Enter itself; only Shift+Enter (modifyOtherKeys) and Alt+Enter make a new line
+- Settings search finds a setting by its key written with spaces (shell context -> shell_context) before descriptions; palette and settings values suggested in the window (completer) and the web page (settings_suggest, names only, never the files of the computer); the graph legend shortened instead of squeezed; every value with a bracket kept for actions; graph_tty test updated (first-start question, root node name); style of the new code
+- The Keys page flagged the plus key as invalid (E|+|= drew its + in red, splitting the value in boxes) - the plus itself ("+", "Ctrl++") is a key
+
+## v1.4.72 - 2026-10-21
+### Fixed
+- Integration of the merged features - garbled hunks put back in place (Tty, Gui, Web, Mcp, Control, Actions, Settings, Manager, web page), job origin of the orchestrator no longer the caller's, prompt origin of a typed prompt, archived sessions in the list, exit of the core with the notification monitor, prompts of the config dir never built from HOME, sub_add off by default (F1: no permission asked on the MCP path), tests isolated (isolate.sh) and updated
+
+## v1.4.71 - 2026-10-21
+### Added
+- Esc takes the prompt back or rewinds - a running / queued prompt returns to the editor, an empty prompt opens the chooser of the point of the conversation to go back to (backup in rewind/, optional stash), Esc Esc clears a written prompt, [keys] take_back
+
+## v1.4.70 - 2026-10-21
+### Added
+- Prompt stash list - Ctrl+L lists the stashed prompts (load removes it from the stash, replace / append / cancel over a prompt, remove with undo, clear all in two steps), global stash.json with time and session, [ui] stash_max / stash_full
+
+## v1.4.69 - 2026-10-21
+### Added
+- Prompt ↑ / ↓ by visual row - a wrapped prompt moves by screen row with a remembered target column (wide characters, chips, grid / list width), the history only on the first / last row
+
+## v1.4.68 - 2026-10-21
+### Added
+- Graph view labels - no label drawn over another node (placed around its node, status dropped first, then the title shortened, then a dot), the selected node whole on top
+
+## v1.4.67 - 2026-10-21
+### Added
+- Graph view in the terminal - Alt+G / palette, global and its sessions as boxes and braille links, pan / zoom (mouse, Z Q S D, A E), select, open, legend, minimap, keys graph_* in [keys]
+
+## v1.4.66 - 2026-10-21
+### Fixed
+- Orchestrator in the schedules and the sub-sessions - the sources of the merged features in CMake, the orchestrator tools of a sub-session, heavy commands of the schedules through the queue, prompt origin of a schedule
+
+## v1.4.65 - 2026-10-21
+### Added
+- Hub as a tree of the taxonomy, window and web page (and the app) - folds, focus, node filter of the list, archived greyed, set parent / rename / merge / delete, nested list heads, labels placed without collision (grid, plates, level of detail)
+
+## v1.4.64 - 2026-10-21
+### Added
+- Terminal list - the groups nested by the taxonomy of the categories and tags (one head per level of the path)
+
+## v1.4.63 - 2026-10-21
+### Changed
+- Editing keys of the text fields - table in the help (F1) and in the README keys section
+### Added
+- Taxonomy of the categories and tags - a parent per node under global (taxonomy.json, replicated), MCP tool taxonomy, CLI, palette, setting taxonomy_edit, descendants in the session_list filters, nested order of the grouped list
+
+## v1.4.62 - 2026-10-21
+### Added
+- Text fields as line editors - the Other answer and the chat of a question (several lines), forms (text / number / date), settings values and search, palette / history / transcript filters, rename / describe / cd / vocabulary and the plugin source take the cursor, selection, words, kill ring, undo, clipboard and mouse of the prompt; cursor drawn in the frame; a value stays in its field (a password stays blind)
+
+## v1.4.61 - 2026-10-21
+### Added
+- Line editor - the prompt editor's cursor, words, selection and undo as one shared class (LineEditor on cluster::Editor): cells (emoji, accents), kill ring (Ctrl+W / Ctrl+U / Ctrl+K / Ctrl+Y, Alt+d), Ctrl+Backspace / Ctrl+Delete, select word, visual-line Up / Down, mouse click / drag / double click, cursor and selection drawn in the frame, long line scrolled with … marks; the prompt gets the keys it did not have, unit test line_editor_test
+
+## v1.4.60 - 2026-10-21
+### Fixed
+- Scroll anchoring, web page and apk - the transcript keeps its first message shown when it is drawn again (it jumped to the top), per-session place, ↓ new output button, a prompt sent follows the end, lists and pin keep their scroll
+
+## v1.4.59 - 2026-10-21
+### Fixed
+- Scroll anchoring, window - the transcript keeps its first line shown (entry anchor + pixels) when text is added or resized above, a ↓ new output button when scrolled up
+
+## v1.4.58 - 2026-10-21
+### Fixed
+- Scroll anchoring, terminal - scrolled up, the first line shown stays on its entry when text is added, grown or folded (new output cue ↓ n new line(s), click / Shift+PageDown: the end)
+
+## v1.4.57 - 2026-10-21
+### Added
+- Pin for the sub-sessions - session_pin / session_unpin / session_pin_get in the tools of a sub-session (its own view only, setting sub_pin)
+
+## v1.4.56 - 2026-10-21
+### Added
+- Pin, window and web page - the pinned item above the prompt (live, folds by its title, Unpin, scrolls inside), right click on a message or a block: Pin / Unpin, Alt+P in the web page
+
+## v1.4.55 - 2026-10-21
+### Added
+- Tasks and schedules for the sub-sessions - their own scoped MCP (task_add, task_list, task_act, schedule_*), settings sub_read / sub_tasks / sub_schedules / sub_spawn / sub_spawn_cap
+
+## v1.4.54 - 2026-10-21
+### Added
+- Task queue and schedules - triggers (sessions idle, events), own session, priority / timeout / retry / budget, chained results {{tN.result}}; cron, windows, timezone, conditions, spawn / task / command (no model) actions, pause / snooze / ack / dry run
+
+## v1.4.53 - 2026-10-21
+### Changed
+- Orchestrator in the prompts of the global session and of the sub-sessions (xcluster-run / heavy_run, low profile, job_status instead of polling) and in the README
+### Added
+- Pin, terminal - the pinned item above the prompt (compact bordered area, folds by its title, Unpin, scrolls inside, live), right click on a message or a block: Pin / Unpin
+
+## v1.4.52 - 2026-10-21
+### Added
+- Pin, core and MCP - a message or a display block pinned at the bottom of a session's view (session_pin / session_unpin / session_pin_get, settings global_pin and sub_pin, kept with the session, palette Pin / Unpin)
+
+## v1.4.51 - 2026-10-21
+### Added
+- Heavy jobs in the Tasks session - gauges, queue and kill / stop / resume / priority actions (terminal, window, web page), job menu in the palette
+
+## v1.4.50 - 2026-10-21
+### Added
+- Work method - presets (task list then review until good, one task at a time, plan first, free) + free text injected in the prompts of the sub-sessions and of the global session; detection proposed by the global session, answered Allow / Deny by the user
+
+## v1.4.49 - 2026-10-21
+### Added
+- Resource orchestrator - heavy jobs queued and limited (hardware scan, live load / memory / pressure, priorities, kill / stop / resume), xcluster-run wrapper, heavy_run / jobs_* MCP tools, [orchestrator] settings, design note
+
+## v1.4.48 - 2026-10-21
+### Added
+- Categories and tags of sessions - set by the global session (session_describe) or the user, kept by archive / restore / clear, chips in the lists, session_list filters (category, tag, state), search #tag, list grouped by category
+
+## v1.4.47 - 2026-10-21
+### Added
+- Prompts coloured by origin - user / mcp / task + scheduled with a header label (terminal, window, web page), origin stored in the transcript, [ui] prompt_origin and prompt_color_*
+
+## v1.4.46 - 2026-10-21
+### Added
+- Attachments in the apk - the WebView file chooser (Android picker for files and photos, camera photo / video through a small content provider, CAMERA asked once with its reason), content:// URIs uploaded by the page
+
+## v1.4.45 - 2026-10-21
+### Added
+- Attachments in the window and the terminal - paperclip with Files / Images / Link files (QFileDialog, several files), drop and paste of files and pictures with the link / copy choice, [Image #N] and @path chips, the clipboard image of the terminal stored with the attachments of the session
+
+## v1.4.44 - 2026-10-21
+### Added
+- Attachments in the web page - paperclip menu (Files, Photo library, Take a photo / video on a phone, Link a file on this computer), drop and paste, chips with thumbnails and a remove, prompts sent with [Image #N] / @path, thumbnails and downloads in the transcript
+
+## v1.4.43 - 2026-10-21
+### Added
+- The /commands and skills typed in the prompt are coloured like the @files and :: sessions (terminal, window, web page), a first /word that does not exist in red
+
+## v1.4.42 - 2026-10-21
+### Added
+- Skills and commands told apart by source - /<plugin>:<skill>, /<link>:<skill> for an imported link (the plain /<skill> still works), a coloured source badge in the / completion (terminal, window, web page), the source in the plugin browser and the settings list
+
+## v1.4.41 - 2026-10-21
+### Added
+- Attachments in the core - per-session storage (size / count caps, MIME sniffing, safe names, images downscaled and stripped of EXIF), link by symlink, /api/attach upload / list / remove / file, session_send attachments for the global session, session_messages shows them, settings page
+
+## v1.4.40 - 2026-10-21
+### Added
+- Grid navigation and open - arrows move between the cells on an empty prompt, Shift+Enter (grid_open, Alt+O) opens the focused session in the list
+
+## v1.4.39 - 2026-10-21
+### Added
+- Scrollable session list and grid - wheel over the list, minimum grid cell 38x8 with scrolling rows (rows 1-3 of 5), Alt+arrows / Alt+PageUp / PageDown / Home / End, Ctrl+B then PageUp / PageDown / Home / End
+
+## v1.4.38 - 2026-10-21
+### Added
+- Terminal without the tabs layout - list and grid only, a stored tabs value shows the list (tabs stays for the window and the web page)
+
+## v1.4.37 - 2026-10-21
+### Fixed
+- Build - the transcript start / end keys were applied in the wrong functions (palette list, help list, key names, shortcut_, config [keys]), put back in place
+
+## v1.4.36 - 2026-10-21
+### Added
+- Notifications published to the Android app - the same ones as the desktop logged (last 100) and served by GET /api/notify long poll, setting notify_app
+- The apk shows the notifications of the computer - channels per family, one group per session, tap opens it, POST_NOTIFICATIONS, boot / reconnect watch service, per-phone kinds in This device, the xcluster logo as status icon, large icon and accent
+
+## v1.4.35 - 2026-10-21
+### Fixed
+- Terminal cursor flicker - a frame identical to the last one is no longer written (the timers hid and showed the cursor again every second), the window's terminal paints whole frames only
+
+## v1.4.34 - 2026-10-21
+### Added
+- Jump to the start / end of a transcript - Shift+PageUp / Shift+PageDown and Ctrl+Home / Ctrl+End (keys transcript_top / transcript_bottom, palette, help, web page and apk), the end follows again
+
+## v1.4.33 - 2026-10-21
+### Added
+- Archive one-shot sessions - session_spawn one_shot closes the session to the trash once its answer is relayed (setting archive_one_shot, on by default; kept when the user typed in it / shows it / it waits)
+
+## v1.4.32 - 2026-10-21
+### Added
+- System prompts - dangerous aliases, never signal xcluster processes, rtk (global and sub-sessions defaults)
+
+## v1.4.30 - 2026-10-21
+### Fixed
+- Terminal lag - a working session redrew the whole screen 25 times a second for a spinner that turns every 120 ms, 8 now (client CPU 50% -> 20%)
+
+## v1.4.29 - 2026-10-21
+### Fixed
+- Question popups - Enter ticks a multi choice and never goes on, browsing between questions never changes a validated answer (cursor is not an answer), same in terminal / window / web / voice
+
+## v1.4.28 - 2026-10-20
+### Fixed
+- Popups on phones and the apk - inside the visible viewport (dvh / visualViewport, safe areas, keyboard), buttons always reachable, 44 px targets, bars of the theme
+
+## v1.4.27 - 2026-10-20
+### Added
+- Toolbox in the two system prompts - the MCP tools by family with when to use them, callbacks, what not to do (global); answers, popups, cluster commands (sub-sessions)
+### Fixed
+- The build of main - three hunks of 049ccc1 landed in the wrong functions (the resend of the unfinished prompts in close(), Session::unfinished inside stop(), replicaPatchUi after setUi), put back in place
+
+## v1.4.25 - 2026-10-20
+### Added
+- Two settings for the system prompts of the global session
+
+## v1.4.24 - 2026-10-20
+### Fixed
+- Task queue - a task to a missing session or after a failed one fails with its reason (error in task_list, told to its author), a global task is answered, finished tasks archived after 30 min
+
+## v1.4.23 - 2026-10-20
+### Fixed
+- The global session got no reply for the first prompt of a spawned session nor for the turns woken up by a Monitor / background task - every end of turn (done, error, interrupted, exited) calls it back once
+
+## v1.4.22 - 2026-10-20
+### Fixed
+- /clear kept the old conversation's tokens and cost in the session list - reset with the new conversation (the usage ledger keeps the spent ones)
+
+## v1.4.21 - 2026-10-20
+### Fixed
+- /model and /effort - the apply popup showed nothing (stale replica state), a change while working lost the running and queued prompts
+
+## v1.4.20 - 2026-10-20
+### Added
+- One provider setting for every session ([agent] provider)
+### Fixed
+- Session_send prompts arrived empty - the text given as prompt was lost; taken as text, an empty send refused
+
+## v1.4.19 - 2026-10-20
+### Added
+- Settings Accounts & limits - every provider with its key / login state (store, replace or remove a key from the terminal and the window, never in config.toml), limits per day / week / month across the sessions (counted: keys or all, block or warn, warn share), the spending shown, enforced at send and warned once per window; [limits] and the session budget protected from the global session
+- An indicator of how the session in focus runs - provider / model, api | auth | local, think <effort> - in the terminal, the window and the web page / app, and a popup with everything about it (/info, /status, Ctrl+K Session info: model, thinking, billing, folder, conversation, tokens, context, cost, limits, budget, account windows), never in the conversation
+- Model / thinking policy - settings Model policy ([policy]: default model and thinking advised or forced, allowed ones, costly ones asked first), the global session sets the model and thinking of the sub-sessions (session_set_model, session_spawn under the default, /model /effort) under it, a costly choice asks the user in a popup on every interface (Allow / Deny, a notification) and the global session cannot answer it, the tool models_policy
+- Question popups move like Claude Code - Tab / Shift+Tab and the arrows go to the next / previous question even when not answered (the selection kept), the header shows the questions answered / current / not answered, the review flags the ones left and Submit is refused (it takes you to the first one) until every question is answered, an answer given from the review goes back to it
+- The global session routes the model and thinking of the sub-sessions by task difficulty - a routing guide always in its system prompt (cheap / balanced / premium, start low, never move a large session to a stronger model but open a sub-session with a short brief per sub-task) and a richer models_policy tool (tier, price, costly / allowed, the average turn cost of the user, efforts ranked, limits); the state of the providers read in a thread (a keyring read took seconds and blocked the core)
+- The Stats session (F10, /stats, palette) - usage (cost and tokens today / 7 days / month and per day, by model and provider, sessions ranking, cache and thinking shares) and activity (core uptime and availability, working time, heatmap of the turns, tools and permissions, limits and errors) as display blocks refreshed in place every minute; the activity recorded in stats.jsonl (start, up, stop, tool, perm, limit, error) and the turn duration in the usage ledger
+- The question popups answer at once (cursor, ticks and typed text shown here, the core told in the background in order), Submit / Esc like Claude Code even with questions left; modified function keys (Alt+F10, Ctrl+F5, Shift+F2...) read by the terminal; the model / think / mode / api|auth chips of the header are clickable, Billing: auth / api switch of a session (palette); the Stats and showcase sessions start on the smallest model with the lowest thinking
+### Fixed
+- The ! mode - a program that needs a terminal (vim, less, top, ssh, a REPL...) was run without one and spun for ever: it is now detected and the terminal interface hands it its terminal (taken back when it quits), the window opens a terminal emulator; the other commands run as jobs - a long one goes to the background after 8 s (/shells, /kill, Ctrl+K, its output and end told in the conversation) like the background shells of Claude Code; a stopped or timed out command kills its whole process group (nothing left running)
+
+## v1.4.18 - 2026-10-17
+### Added
+- Hot update - a newer binary installed over the running one is offered in every terminal and window (Update / Ignore this version / Quit, the palette too); Update: a progress popup, the running turns end, the sessions saved, the core runs the new binary in place (same pid and arguments, the sessions resumed), its terminals and windows follow by themselves, the web pages reload; ::name completes the sessions (open and closed) to point at one, coloured like @files, the agents told; the markdown display blocks drawn like the answers (tables, code boxes); a form drawn as a form in the conversation (slots, (•) choices, yes-no, a click opens it there); an audio with its length and its progress (a click plays / stops)
+
+## v1.4.17 - 2026-10-17
+### Added
+- The answers drawn from their Markdown in the terminal (code blocks boxed and coloured by language with a ⧉ copy, tables boxed, headings, bullets) and a rendering guide always in the system prompts (the display blocks for the global session); the clickable parts of the displays lit under the mouse and flashed when clicked, the form in a real popup; plugins and skills from sources (a repository, a folder, a .zip) listed, installed, turned on / off, removed - settings page and a browser of their files with previews; /usage /status /skills /mcp shown in a popup, never asked to the agent; /command and @files coloured in the prompt; multi choice: Enter validates (Space ticks), → goes to an answered question; the clicks on the displays reach the core again (wrong key of an interface); the showcase notifications shown even when notify is off
+
+## v1.4.16 - 2026-10-17
+### Fixed
+- The Submit of the review of the questions drawn like Cancel (coloured text, no filled background that looked focused)
+
+## v1.4.15 - 2026-10-17
+### Added
+- The Debug page is a showcase of everything the interface can show (31 display blocks with how this platform draws them, the questions / permission / progress / failure popups, states, notifications) in a showcase session that never sends anything to an agent; the review page of the questions (Submit / Cancel / back to edit) like Claude Code; the Service page of the settings merged into Interface / Voice; limits of the prompt history (1000) and of each transcript (25 MB); a Reconnecting popup (tries, next one, Retry now / Quit) when an interface loses its core
+
+## v1.4.13 - 2026-10-17
+### Added
+- Debug mode ([debug] enabled / topics: core, interfaces, render, voice, service, web, platform -> debug.log, every process named, its platform first) and a richer Core card in Services (who started it, platform, memory, interfaces by kind, sessions working, in background since when, socket / log, debug; Keep / Leave background, Open its log, Open the debug log - never from the page); the questions of the terminal settings as popups (save the changes, a risky service action with what it does) with opaque text lines; the terminal given back clean (mouse, screen, cursor) even on a crash
+
+## v1.4.12 - 2026-10-17
+### Fixed
+- The core kept in background no longer stops when its terminal quits - an interface sent its detach twice and the second one was taken for an interface coming back (the background cancelled, the core stopped, the turn interrupted): one detach per interface, a detach never counts as a return; the web access closed by the background opens again when an interface comes back
+
+## v1.4.11 - 2026-10-17
+### Added
+- The question popup of the terminal wraps its options, descriptions, Other and chat (nothing cut), the answer on Other edited with a cursor, the answers kept per question (back / forward), Enter ticks in a multi choice, its "chat about this" in a frame of its own within the screen (scrolled: PgUp / PgDn, Ctrl+Up / Down, the wheel); quit with a session working: keep it running in background (the core goes on without interface, web closed, stops once every session is idle; opened again: attached) or stop everything ([ui] quit_background); the queued prompts of a Claude Code session given to claude after 1.5 s and taken at its next step ([sessions] queue_given); the rounds of a turn told in words, a picture a tool read or made opened from them; the side panels scrolled; a notification clicked raises the window (DBus activation token) or the terminal (wmctrl); the context window widened when a request is larger than told; the global session asks (AskUserQuestion) which session takes a request when in doubt; /pwd
+
+## v1.4.10 - 2026-10-16
+### Added
+- Exact usage - the tokens of a turn with the API's breakdown (input, cache written 5 min / 1 h, cache read, output, thinking) in the panels and the snapshot, the usage of Anthropic from the transcripts of every Claude Code session of this computer (read as they grow without holding anything, a streamed message once, by day and model; equal to a reference on 11 208 real turns), the price of a model from [usage.prices], else learned from the cost Claude Code tells, else the public table (unknown: said), the windows of the account from the usage endpoint of claude.ai (5 h, 7 d, a model's 7 d, the extra usage; the token of Claude Code by a 0600 header file, never from the config, 60 s between reads), /pwd and :pwd (where the session runs, shown only); security audit: the keys of the pty written outside the screen mutex (a big paste never stalls its reader), the voice keys and the palette never from the global session or the page, the threads of the usage joined by the manager (ASan clean), a server ping keeps the terminal page's WebSocket alive in a background tab
+
+## v1.4.9 - 2026-10-16
+### Changed
+- The terminal page over one WebSocket - the keys and the screen on one wss connection (no TLS handshake per key / read, TCP_NODELAY), the computer keeps the screen (its Vt) and sends only the rows changed when the terminal ends a frame (?2026l), the page draws only those rows, ping / fps in its bar, polling as a fallback; checked: the device's cookie and address (kicked: closed), the Origin, never the app, masked frames of 1 MB at most, 4 per device, 30 s of silence
+
+## v1.4.8 - 2026-10-16
+### Fixed
+- The question popup of an agent shown again in the terminal and the window attached to the core (they read their own empty question, never the core's), Enter never taken for a paste when typed keys are handled in a burst (only text right after it is a paste), Enter on a completion that changes nothing sends
+
+## v1.4.7 - 2026-10-16
+### Fixed
+- The voice shown again in the terminal and the window - an interface of the shared core showed its own idle voice: now a relay of the core's (listening, the live text, the sentences waiting and their countdown, the reading; F5 / send / drop / correct / mute run by the core), the voice bar with its buttons Send now / Drop / Correct, Enter on an empty prompt sends; the cursor of the prompt on the first cell of an image / pasted block (it was drawn on its "]")
+
+## v1.4.6 - 2026-10-16
+### Fixed
+- Audit, passes 1 and 2 - the terminals of the page shared (a long poll never outlives its terminal, the pty killed before its fd is closed), the page emulator's reset then attributes, Tab and the paste keys in the terminal mode, a program run for a popup never reads the terminal (setsid -w, stdin closed), the ports checked (0-65535) and the integers, the page (its terminal too) never maps the computer, reads or rewrites a config file, exports out of .md / .txt, gives a hidden file as a context or a display, runs the shell when it is off - the core checks it, not only the page; the terminal page port in the Services tab; a phone: Enter in the prompt is a new line, the Send button sends
+- Audit, third pass - the app shows the page of its computer only (any other link opens in the browser: its bridge ClusterApp never reaches another site)
+
+## v1.4.5 - 2026-10-16
+### Added
+- Terminal mode - the terminal interface in the browser (a terminal page on [web] tty_port 2222 / tty_remote_port, a pty per device, a small VT emulator in the page, fullscreen with the keyboard locked, the rules of the page inside it, never the app) and in the window (-g --tty-mode, [ui] gui_mode = tty: a TermView on a pty, the same emulator in C++), vt-test
+
+## v1.4.4 - 2026-10-16
+### Added
+- The hub as a graph moved and zoomed (a drag, the arrows, the wheel, a / e, two fingers) in the page and the window (a hub layout), its notes at the bottom
+### Fixed
+- The terminal no longer dies at the first !command (the shell asked for its aliases took the terminal: capture under setsid), the tailnet certificate got apart, [web] settings: the sections the page may change (none by default), the app: Chat = the last chat, This device (version, build, phone, Check for updates), the settings wide on a desktop
+
+## v1.4.3 - 2026-10-16
+### Added
+- An app older than the one served blocked by an update popup (the app itself, the page inside it), checked at start, in front again and live
+### Fixed
+- Security audit, second pass - the API keys of the agents by a pipe (never a command line), a CSP nonce, constant-time compares, TLS without renegotiation, the file names of the downloads cleaned, install_package bounded, the programs run as the user confirmed, the app saving from the page only
+- Security audit, third pass - the global session never writes a file but a .md / .txt out of the hidden folders, never gives a hidden file to a session or the page, rewrites the system prompts only when allowed (off); a big body with the cookie of a connected device only, 8 connections per address
+- Security audit, fourth and fifth passes - a request of the control socket never stops the core, agent.extra_args protected, a key typed in the palette never shown, the global bypass mode documented
+
+## v1.4.2 - 2026-10-16
+### Fixed
+- Security audit - the markdown link escaped whole, the protected settings refused to the global session, 64 web requests at once, the LAN lockout, HSTS, private folders, the app trusting the system or the pinned authority only
+
+## v1.4.1 - 2026-10-15
+### Added
+- Sessions by hand - a project by its name, a right-click menu, delete for good asked
+- Dangerous settings asked once at the save, a ⚠ mark next to them
+- The web line at the bottom right, its public address, Ctrl+Q asks in the settings, a lit hover
+- The search of the settings drawn clearer
+- The Tasks session - todo lists, the task queue and the schedules, acted on by hand
+- No prompt in the Tasks session, reached by the session switches; Ctrl+Q closes the settings without saving
+- Send the next queued prompt now (F8, /now, a click), a core stopping no more taken for an older one
+- The trusted and banned web devices listed and edited while the web access is closed
+- What a setting needs and is missing told in red, installed in one step, listed at the save
+- A progress popup for long operations (installs, the previous run restored), its steps and greyed log
+- A failure popup (OK / Retry) for what the user did, the slow actions in a progress popup, the web from outside told as it is
+- The Tasks session without the mouse (arrows, j / k, Tab by part, Enter), shown with no session too
+- A Services tab in the settings (service systemd, web, core, voice heard live, MCP, outside) with their state and actions
+- The real certificate of the tailnet served by its name (no browser warning), the authority of this computer for the LAN, told
+### Fixed
+- The face of the titles at once, the code copied in the web page, hover feedback
+- The progress popups shown while the operations run, in a queue, the failure popup after them
+- The Android app kept out of the status bar, the navigation bar and the keyboard (edge to edge)
+
+## v1.4.0 - 2026-10-15
+### Added
+- `libutils`: Libutils v4.1.0, its Windows packages mingw64-libutils*; no leak at the quit of xcluster
+- Prompt modes, !command in the shell and :commands like vim
+- !command given to the agent or not, chosen after it ran
+- C2dmp-hsm matching of the lists, the terminal kept in the foreground
+- Search a setting by its name or its description, opened at its place
+- The web line at the top again, devices with their ping, ban / unban, dangerous settings confirmed
+- Another version running the core asked first (replace it or quit)
+
+## v1.3.0 - 2026-10-15
+### Added
+- /model, /mode, /effort alone open a picker; a mode change no longer ends xcluster
+- The short descriptions written by any provider, not only haiku
+- "the global session answers" for the questions of an agent, by a key, a button or the voice
+- "Chat about this" inside the question popups, the session untouched
+- Few tokens between sessions (rtk), what the user reads unchanged
+- Retry now and Continue as controls (F4, /continue, buttons, MCP)
+- A model, mode or effort applied where you choose
+- Several terminals and windows at once, all in sync on one core
+
+## v1.2.0 - 2026-10-15
+### Added
+- File displays (open, download), a card under an answer naming files it made
+- Where a session runs (folder, branch, computer, pid), its folder / a terminal there
+- Why a turn waits, told under its step
+- A short description under each session, the trash too
+- Groups of the global session on several projects, parallel sessions, a bounded task queue, start over
+- The web access beyond the LAN (tailscale, a port of the router), the app falls back on it
+### Fixed
+- The skills completed anywhere in the prompt, from the start
+- A second xcluster told at once, nothing left behind
+- A long line of the prompt wrapped, the web page and the app live
+
+## v1.1.1 - 2026-10-14
+### Added
+- Notifications never twice (the one who sent the prompt is notified)
+- Notified when something slow is ready
+- The window restyled, one look with the web page
+### Fixed
+- Window cards, the app downloaded and notifying, notifications opening their session, steps by round
+
+## v1.1.0 - 2026-10-14
+### Added
+- Completion like xstyle, permission modes, trash delete, global bypass
+- Settings page like a BIOS setup
+- Reopen a closed session key, Ctrl+B + arrows between sessions
+- Prompt like Claude Code (@ files, / commands, completion, images, undo, stash, history)
+- Queue kept by the cluster, multi-line prompt, search, external editor, help
+- Vim mode, atomic pasted blocks, chafa preview, voice and Remote Control fixes
+- Service, machine map, remote control in session, replies, schedules
+- Model / effort, usage, history per session, clean quit, service logs
+- Voice commands, vocabulary, window or terminal from the service
+- Questions popup, files over MCP, speech model, voice stop, agents found
+- Countdown paused while speaking, "." ignored, MCP cluster_info
+- The live text of the voice shown by its end
+- The engines of the voice chosen in the settings, local or free-tier APIs
+- Web access from a browser of the same LAN, a 6-digit code, one browser at a time
+- The web page with voice, read answers, completion and https
+- Conversations of the other agents, fork, transcripts, contexts, edits, the safety check asked
+- The questions of the sub-sessions on the global session, answered by voice too
+- Rich displays in the transcripts (MCP session_display)
+- 16 more displays, interactive (checklists, actions, forms, audio)
+- An MCP page in the settings, tools on / off, custom servers
+- Mouse clicks in the terminal
+- The turn running in detail, the auto mode classifier without a verdict
+- The icon with its faces, styled notifications
+- Several web devices, approved by the host, trusted ones; notifications settings
+- Https without the warning of the browsers (an authority of this computer)
+- The web page much more interactive (views, board, hub, notifications, settings)
+- The Android app (built here, served to the phones, updated from the computer)
+### Fixed
+- Settings saved with Ctrl+S, Esc asks to save the changes (y / n)
+- A transcription waiting held while the user speaks, [voice] end_silence
+- Web command readable, the MCP config of an instance its own
+- The cursor of the prompt back in the terminal
+- The wait of a turn explained, the web completion over the page
+
+## v1.0.0 - 2026-10-09
+### Added
+- Run and drive several agent sessions in parallel

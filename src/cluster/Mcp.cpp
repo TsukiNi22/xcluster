@@ -260,7 +260,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"index", {{"type", "integer"}, {"description", "an entry of the transcript (negative: from the end)"}}}, {"title", str_("its title")}}, {"session"}),
         tool_("session_unpin", "Remove the pin of a session (its item stays in the transcript).", {{"session", session}}, {"session"}),
         tool_("session_pin_get", "What is pinned on a session: {kind, id, title, by}, or nothing.", {{"session", session}}, {"session"}),
-        tool_("docs", "The documentation of xcluster itself (its sessions, tools, settings, keys, interfaces, security), embedded in the program: action search (default) "
+        tool_("docs", "The documentation of xcluster itself (its sessions, tools, settings, keys, interfaces, security), online (its index read once a day): action search (default) "
             "finds the pages, settings, tools and keys that answer a question (typos are tolerated); page gives the page of a screen of the app or a page name; open shows it to the user "
             "in their browser. Use it to answer a question about how xcluster works instead of guessing.",
             {{"action", str_("search (default) | page | open")}, {"query", str_("what to look for (search)")}, {"page", str_("a page (settings, orchestrator, taxonomy...) or a screen of the app (settings, question, graph...) (page, open)")},
