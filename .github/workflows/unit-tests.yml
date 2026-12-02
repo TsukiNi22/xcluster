@@ -1,0 +1,64 @@
+name: Unit Tests (CI)
+
+on:
+  workflow_dispatch: # Triggered by Dispatch (CI/CD)
+
+jobs:
+  build-unit-tests:
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: ghcr.io/tsukini22/unit-tests:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          # Not in the image: toml++ (config.toml), nlohmann/json, Qt6 Widgets (the window front-end); pyte (the terminal checks)
+          dnf install -y tomlplusplus-devel json-devel qt6-qtbase-devel python3-pyte curl
+        timeout-minutes: 15
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: /github/home/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('**/*.cpp', '**/*.hpp', 'CMakeLists.txt') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Build unit-tests
+        run: |
+          set -e
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
+          cmake --build build --parallel $(nproc)
+        timeout-minutes: 60
+
+      - name: Show ccache stats
+        run: ccache -s
+
+      - name: Check binary
+        run: |
+          set -euo pipefail
+          for exe in unit_tests xcluster; do
+            if [ ! -f "./$exe" ]; then
+              echo "::error title=Missing binary::$exe binary not found at repo root"
+              exit 1
+            fi
+            echo "✓ $exe binary found"
+          done
+
+      - name: Run unit-tests
+        working-directory: build
+        run: |
+          # One at a time: the checks of the binary start its core on fixed local ports
+          ctest --output-on-failure
+        timeout-minutes: 40

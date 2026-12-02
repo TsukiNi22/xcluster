@@ -1,0 +1,61 @@
+name: Build (CI)
+
+on:
+  workflow_dispatch: # Triggered by Dispatch (CI/CD)
+
+env:
+  NAME: "xcluster" # the executable, with its helper <name>-run
+
+jobs:
+  build:
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: ghcr.io/tsukini22/ci:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          # Not in the image: toml++ (config.toml), nlohmann/json, Qt6 Widgets (the window front-end)
+          dnf install -y tomlplusplus-devel json-devel qt6-qtbase-devel
+        timeout-minutes: 15
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: /github/home/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('**/*.cpp', '**/*.hpp', 'CMakeLists.txt') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Build (Release)
+        run: |
+          set -e
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
+          cmake -S . -B build
+          cmake --build build --target release --parallel $(nproc)
+        timeout-minutes: 120 # Debug, Asan and Optimized, the compilations bounded by the memory (cmake/jobs-gate.sh)
+
+      - name: Show ccache stats
+        run: ccache -s
+
+      - name: Check outputs
+        run: |
+          set -euo pipefail
+          for exe in "$NAME" "$NAME-run"; do
+            if [ ! -x "./$exe" ]; then
+              echo "::error title=Missing executable,file=$exe::Executable '$exe' not found at repo root (or not executable)"
+              exit 1
+            fi
+            echo "✓ Executable '$exe' ok"
+          done
+          "./$NAME" --version

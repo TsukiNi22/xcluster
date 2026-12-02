@@ -1,0 +1,300 @@
+name: Build - Packages (CI/CD)
+
+on:
+  workflow_dispatch: # Triggered by Dispatch (CI/CD)
+    inputs:
+      stable:
+        description: 'Stable release build'
+        required: true
+        type: string
+        default: 'OFF'
+
+concurrency:
+  group: packages-${{ github.repository }}
+  cancel-in-progress: false # queue the syncs, never cancel a publication
+
+env:
+  NAME: "xcluster" # the packages <name>-op / -db / -as (the executable) and the global <name>, each in the stable or the -pre channel
+
+jobs:
+  build-packages:
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: ghcr.io/tsukini22/ci:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          # Not in the image: toml++ (config.toml), nlohmann/json, Qt6 Widgets (the window front-end)
+          dnf install -y tomlplusplus-devel json-devel qt6-qtbase-devel
+        timeout-minutes: 15
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: /github/home/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('**/*.cpp', '**/*.hpp', 'CMakeLists.txt') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-
+
+      - name: Build packages (Release)
+        run: |
+          set -e
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
+          cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }}
+          cmake --build build --target package_release --parallel $(nproc)
+        timeout-minutes: 150 # Debug, Asan and Optimized, the compilations bounded by the memory (cmake/jobs-gate.sh)
+
+      - name: Show ccache stats
+        run: ccache -s
+
+      - name: Check packages
+        run: |
+          set -euo pipefail
+          # Expected files: <name>-<variant>-<version>-Linux-bin.<ext> and <name>-<version>-Linux.<ext> (<version> = X.Y.Z or pre-X.Y.Z)
+          check() { # <package> <file pattern>
+            for ext in rpm deb; do
+              pattern="${2//@ext@/$ext}"
+              FILE=$(find ./build -maxdepth 1 -name "$pattern" -print -quit)
+              if [ -z "$FILE" ]; then
+                echo "::error title=Missing package (${ext^^})::Package '$1' (.$ext) not found (pattern: $pattern)"
+                exit 1
+              fi
+              echo "✓ Package '$1' (.$ext) ok -> $(basename "$FILE")"
+            done
+          }
+
+          for variant in op db as; do
+            check "$NAME-$variant" "$NAME-$variant-*-Linux-bin.@ext@"
+          done
+          check "$NAME" "$NAME-*-Linux.@ext@"
+
+      - name: Check packages (Arch)
+        run: |
+          set -euo pipefail
+          # Expected files: <package>-<pkgver>-<pkgrel>-<arch>.pkg.tar.zst, one per package (named like the RPM / DEB packages)
+          check() { # <package> <arch>
+            pattern="$1(-pre)?-[0-9.]+-[0-9]+-$2\.pkg\.tar\.zst"
+            FILE=$(find ./build -maxdepth 1 -regextype posix-extended -regex ".*/$pattern" -print -quit)
+            if [ -z "$FILE" ]; then
+              echo "::error title=Missing package (ARCH)::Package '$1' (.pkg.tar.zst) not found (pattern: $pattern)"
+              exit 1
+            fi
+            echo "✓ Package '$1' (.pkg.tar.zst) ok -> $(basename "$FILE")"
+          }
+
+          for variant in op db as; do
+            check "$NAME-$variant" x86_64
+          done
+          check "$NAME" any
+
+      - name: Upload compiled packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: compiled-packages
+          path: |
+            build/*.rpm
+            build/*.deb
+            build/*.pkg.tar.zst
+          retention-days: 1
+
+  # >>> gh-pages >>> (removed by setup.sh without the gh-pages option: the packages stay as artifacts of the run)
+  sync-online-packages:
+    needs: build-packages
+    if: needs.build-packages.result == 'success'
+    permissions:
+      contents: write
+
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: ghcr.io/tsukini22/package:latest
+
+    steps:
+      - name: Download compiled packages
+        uses: actions/download-artifact@v7
+        with:
+          pattern: compiled-packages*
+          merge-multiple: true
+          path: build
+
+      - name: Checkout xcluster - gh-pages
+        uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: gh-pages
+          fetch-depth: 1
+
+      - name: Import GPG key
+        run: |
+          set -e
+          echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d | gpg --batch --import
+          echo "allow-loopback-pinentry" >> ~/.gnupg/gpg-agent.conf
+          echo "pinentry-mode loopback" >> ~/.gnupg/gpg.conf
+
+      - name: Sign packages (RPM)
+        run: |
+          set -e
+          # Import public key into RPM before verification
+          gpg --armor --export "${{ secrets.GPG_KEY_ID }}" > /tmp/pubkey.asc
+          rpm --import /tmp/pubkey.asc
+
+          # Configure RPM to use the GPG key and non-interactive signing.
+          cat > ~/.rpmmacros <<EOF
+          %_signature gpg
+          %_gpg_name ${{ secrets.GPG_KEY_ID }}
+          %__gpg $(command -v gpg)
+          %_gpg_sign_cmd_extra_args --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}"
+          EOF
+
+          # Sign RPM packages
+          rpm --addsign build/*.rpm
+
+          # Check of the signature
+          for f in build/*.rpm; do
+            echo "Checking signature: $f"
+            rpm -Kv "$f"
+          done
+
+      - name: Sync files into gh-pages (RPM)
+        run: |
+          set -euo pipefail
+          REPO_DIR="gh-pages/fedora/44/x86_64"
+          mkdir -p "$REPO_DIR" # Security
+          mv build/*.rpm $REPO_DIR/
+
+          # Keep every release, only the 5 last versions of each pre-release package
+          prune_pre() {
+              local dir="$1" ext="$2" keep=5
+              find "$dir" -maxdepth 1 -name "*-pre-[0-9]*.${ext}" -printf '%f\n' \
+                  | sed -E 's/^(.+-pre)-([0-9]+\.[0-9]+\.[0-9]+)-(.+)$/\1 \2 \3/' \
+                  | sort -k1,1 -k3,3 -k2,2V \
+                  | awk -v keep="$keep" '{key = $1 " " $3; n[key]++; f[key, n[key]] = $1 "-" $2 "-" $3} END {for (k in n) for (i = 1; i <= n[k] - keep; i++) print f[k, i]}' \
+                  | while read -r file; do echo "Prune old pre-release: $file"; rm -f "$dir/$file"; done
+          }
+          prune_pre "$REPO_DIR" rpm
+
+      - name: Update metadata and signature (RPM)
+        working-directory: gh-pages/fedora/44/x86_64
+        run: |
+          set -e
+          createrepo_c --update .
+          rm -f repodata/repomd.xml.asc
+          gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" --detach-sign --armor repodata/repomd.xml
+
+      - name: Sync files into gh-pages (DEB)
+        run: |
+          set -euo pipefail
+          POOL_DIR="gh-pages/debian/pool/main"
+          mkdir -p "$POOL_DIR"
+          mv build/*.deb "$POOL_DIR/"
+
+          # Keep every release, only the 5 last versions of each pre-release package
+          prune_pre() {
+              local dir="$1" ext="$2" keep=5
+              find "$dir" -maxdepth 1 -name "*-pre-[0-9]*.${ext}" -printf '%f\n' \
+                  | sed -E 's/^(.+-pre)-([0-9]+\.[0-9]+\.[0-9]+)-(.+)$/\1 \2 \3/' \
+                  | sort -k1,1 -k3,3 -k2,2V \
+                  | awk -v keep="$keep" '{key = $1 " " $3; n[key]++; f[key, n[key]] = $1 "-" $2 "-" $3} END {for (k in n) for (i = 1; i <= n[k] - keep; i++) print f[k, i]}' \
+                  | while read -r file; do echo "Prune old pre-release: $file"; rm -f "$dir/$file"; done
+          }
+          prune_pre "$POOL_DIR" deb
+
+      - name: Update metadata and signature (DEB)
+        working-directory: gh-pages/debian
+        run: |
+          set -euo pipefail
+          DIST_DIR="dists/stable/main/binary-amd64"
+          mkdir -p "$DIST_DIR"
+
+          # Generate Packages index
+          dpkg-scanpackages --multiversion pool/main /dev/null > "$DIST_DIR/Packages"
+          gzip -k -f "$DIST_DIR/Packages"
+          xz -k -f "$DIST_DIR/Packages"
+
+          # Generate Release file
+          cat > dists/stable/Release <<EOF
+          Origin: TsukiNi22
+          Label: xcluster
+          Suite: stable
+          Codename: stable
+          Architectures: amd64
+          Components: main
+          Description: xcluster APT repository
+          Date: $(date -Ru)
+          EOF
+
+          apt-ftparchive release dists/stable >> dists/stable/Release
+
+          # Sign the Release file
+          rm -f dists/stable/Release.gpg dists/stable/InRelease
+          gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
+            --default-key "${{ secrets.GPG_KEY_ID }}" \
+            --detach-sign --armor -o dists/stable/Release.gpg dists/stable/Release
+          gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
+            --default-key "${{ secrets.GPG_KEY_ID }}" \
+            --clearsign -o dists/stable/InRelease dists/stable/Release
+
+      - name: Sync files into gh-pages (Arch)
+        run: |
+          set -euo pipefail
+          REPO_DIR="gh-pages/arch/x86_64"
+          mkdir -p "$REPO_DIR"
+
+          # Sign the packages (detached binary signatures, read by repo-add and pacman)
+          for f in build/*.pkg.tar.zst; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
+              --default-key "${{ secrets.GPG_KEY_ID }}" --detach-sign --no-armor -o "$f.sig" "$f"
+          done
+          mv build/*.pkg.tar.zst build/*.pkg.tar.zst.sig "$REPO_DIR/"
+
+          # Keep every release, only the 5 last versions of each pre-release package (<name>-pre-<pkgver>-<pkgrel>-<arch>)
+          find "$REPO_DIR" -maxdepth 1 -name "*-pre-[0-9]*.pkg.tar.zst" -printf '%f\n' \
+              | sed -E 's/^(.+-pre)-([0-9.]+-[0-9]+)-([a-z0-9_]+)\.pkg\.tar\.zst$/\1 \2 \3/' \
+              | sort -k1,1 -k2,2V \
+              | awk -v keep=5 '{n[$1]++; f[$1, n[$1]] = $1 "-" $2 "-" $3 ".pkg.tar.zst"} END {for (k in n) for (i = 1; i <= n[k] - keep; i++) print f[k, i]}' \
+              | while read -r file; do echo "Prune old pre-release: $file"; rm -f "${REPO_DIR:?}/${file:?}" "${REPO_DIR:?}/${file:?}.sig"; done
+
+      - name: Update metadata and signature (Arch)
+        working-directory: gh-pages/arch/x86_64
+        run: |
+          set -euo pipefail
+          # Database rebuilt from every package, oldest first (the last version of a package wins)
+          rm -f xcluster.db* xcluster.files*
+          find . -maxdepth 1 -name "*.pkg.tar.zst" -printf '%f\n' | sort -V | xargs repo-add -q --include-sigs xcluster.db.tar.gz
+
+          # GitHub Pages: real files instead of the symbolic links of repo-add, signed databases
+          for db in xcluster.db xcluster.files; do
+            cp --remove-destination "$db.tar.gz" "$db"
+            gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
+              --default-key "${{ secrets.GPG_KEY_ID }}" --detach-sign --no-armor -o "$db.sig" "$db"
+            cp "$db.sig" "$db.tar.gz.sig"
+          done
+
+      - name: Commit and push
+        working-directory: gh-pages
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          if git diff --cached --quiet; then
+            echo "No changes to sync."
+            exit 0
+          fi
+          git commit -m "chore: sync packages from main (${{ github.sha }})"
+          git push origin gh-pages
+  # <<< gh-pages <<<
