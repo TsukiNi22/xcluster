@@ -98,6 +98,7 @@ set(SRC
     src/cluster/Auth.cpp
     src/cluster/Tools.cpp
     src/cluster/Docs.cpp
+    src/cluster/Name.cpp
 
     # Core (sub-part: sessions)
     src/cluster/Session.cpp

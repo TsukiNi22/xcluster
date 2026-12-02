@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/RewindChooser.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/LineEditor.hpp"
@@ -1668,8 +1669,9 @@ class TtyUi {
             this->status_("opened " + std::filesystem::path(path).filename().string());
         }
 
-        void status_(const std::string& text, const bool error = false)
+        void status_(const std::string& given, const bool error = false)
         {
+            const std::string text = cluster::display_named(given); // the name of xcluster on this computer
             if (text.find('\n') != std::string::npos) {
                 this->_message = text;
                 this->_messageError = error;
@@ -2447,7 +2449,7 @@ class TtyUi {
                 } else if (event == ftxui::Event::Character('r') && !slug.empty()) {
                     if (confirm != "r" + slug) {
                         this->_plugConfirm = "r" + slug;
-                        this->status_("r again: remove every plugin / skill of " + slug + " installed by xcluster", true);
+                        this->status_("r again: remove every plugin / skill of " + slug + " installed by " + cluster::display_name(), true);
                     } else {
                         cluster::Json changes = cluster::Json::array({{{"table", "select"}, {"key", slug + ":*"}, {"value", false}}});
                         for (const cluster::Json& i: source.value("items", cluster::Json::array()))
@@ -3001,7 +3003,7 @@ class TtyUi {
                     } catch (const utils::exception::IException& e) {
                         std::cerr << e.info() << std::endl;
                     }
-                    std::cout << "\n[Enter] back to xcluster" << std::flush;
+                    std::cout << "\n[Enter] back to " << cluster::display_name() << std::flush;
                     std::string line;
                     std::getline(std::cin, line);
                 })();
@@ -3384,7 +3386,7 @@ class TtyUi {
                         rows.push_back({words + (twice.empty() ? "" : " !"), keys[s.key] + (twice.empty() ? "" : "  " + twice), "keys", s.key, {}, "full"});
                     }
             } else {
-                rows.push_back({this->sw_("about_version"), "xcluster " + std::string(CLUSTER_VERSION), "", "", {}, "info"});
+                rows.push_back({this->sw_("about_version"), cluster::display_version(CLUSTER_VERSION), "", "", {}, "info"});
                 rows.push_back({this->sw_("about_docs"), this->sw_("about_docs_d"), "", "", {}, "docs"});
                 rows.push_back({this->sw_("full_settings"), "", "", "", {}, "full"});
             }
@@ -3844,7 +3846,7 @@ class TtyUi {
             if (!global) { // none: the app itself in the middle
                 cluster::GraphNode root;
                 root.id = GLOBAL_ID;
-                root.name = "xcluster";
+                root.name = cluster::display_name();
                 root.kind = cluster::GraphKind::Global;
                 nodes.insert(nodes.begin(), root);
             }
@@ -4266,9 +4268,9 @@ class TtyUi {
                 line += " " + part;
             int code = 0;
             this->_screen.WithRestoredIO([&]() {
-                std::cout << "\n  xcluster: installing " << package << " (" << line << ")\n\n" << std::flush;
+                std::cout << "\n  " << cluster::display_name() << ": installing " << package << " (" << line << ")\n\n" << std::flush;
                 code = std::system(line.c_str());
-                std::cout << "\n  " << (code == 0 ? "installed" : "not installed") << ": back in xcluster…" << std::flush;
+                std::cout << "\n  " << (code == 0 ? "installed" : "not installed") << ": back in " << cluster::display_name() << "…" << std::flush;
                 std::this_thread::sleep_for(std::chrono::milliseconds(800));
             })();
             this->_note = code == 0 ? package + " installed" : package + " not installed (exit " + std::to_string(code) + ")";
@@ -4932,7 +4934,7 @@ class TtyUi {
                 ftxui::vbox(helpLines(help)),
                 ftxui::vbox(std::move(choice)),
                 ftxui::text(""),
-                restart ? ftxui::paragraph("Applied at the next start of xcluster") | ftxui::color(t.warn) : ftxui::emptyElement(),
+                restart ? ftxui::paragraph("Applied at the next start of " + cluster::display_name()) | ftxui::color(t.warn) : ftxui::emptyElement(),
                 ftxui::filler(),
                 ftxui::text(std::to_string(this->_changes.size()) + " change(s) not saved") | ftxui::color(this->_changes.empty() ? t.muted : t.warn),
                 ftxui::paragraph(cluster::short_path(this->_manager.config().path().string())) | ftxui::color(t.muted) | ftxui::dim,
@@ -5025,7 +5027,7 @@ class TtyUi {
             }
             const ftxui::Element tabBar = ftxui::vbox(std::move(tabRows));
             return ftxui::dbox({ftxui::vbox({
-                ftxui::hbox({ftxui::text(" xcluster setup ") | ftxui::bold | ftxui::color(t.bg) | ftxui::bgcolor(t.accent), ftxui::filler(),
+                ftxui::hbox({ftxui::text(" " + cluster::display_name() + " setup ") | ftxui::bold | ftxui::color(t.bg) | ftxui::bgcolor(t.accent), ftxui::filler(),
                     ftxui::text(" config.toml ") | ftxui::color(t.muted)}),
                 tabBar,
                 ftxui::separatorHeavy() | ftxui::color(t.accent),
@@ -6600,7 +6602,7 @@ class TtyUi {
                 // the list: each agent, its state and its time; Enter its activity, s stops it
                 rows.push_back(ftxui::hbox({ftxui::text(" Agents of " + owner) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::filler(),
                     ftxui::text(std::to_string(agents.size()) + " ") | ftxui::color(this->_theme.muted)}));
-                rows.push_back(ftxui::text(" what it runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the background; a stop ends one, its session goes on")
+                rows.push_back(ftxui::text(cluster::display_named(" what it runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the background; a stop ends one, its session goes on"))
                     | ftxui::color(this->_theme.muted) | ftxui::dim);
                 rows.push_back(ftxui::separatorLight() | ftxui::color(this->_theme.border));
                 this->_agentsCursor = std::clamp(this->_agentsCursor, 0, std::max(0, static_cast<int>(agents.size()) - 1));
@@ -7186,7 +7188,7 @@ class TtyUi {
                 }
                 if (offer.notes.size() > 8) notes.push_back(ftxui::text("  … " + std::to_string(offer.notes.size() - 8) + " more") | ftxui::color(this->_theme.muted));
                 if (notes.empty()) notes.push_back(ftxui::text(" (no notes in that binary)") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                return box(ftxui::vbox({ftxui::text(offer.started ? " A newer xcluster came while the update waits" : " A newer xcluster is installed") | ftxui::bold
+                return box(ftxui::vbox({ftxui::text(offer.started ? " A newer " + cluster::display_name() + " came while the update waits" : " A newer " + cluster::display_name() + " is installed") | ftxui::bold
                         | ftxui::color(this->_theme.text), ftxui::text(""),
                     ftxui::hbox({ftxui::text(std::string(" ") + CLUSTER_VERSION + "  →  " + offer.version) | ftxui::bold | ftxui::color(this->_theme.accent),
                         ftxui::text(offer.jump.empty() ? std::string() : "   " + offer.jump + (offer.jump == "patch" ? " (fixes and small additions)" : offer.jump == "minor" ? " (new features)" : " (big changes)"))
@@ -7198,14 +7200,14 @@ class TtyUi {
                     ftxui::text(""),
                     ftxui::hbox({choice(0, " Update ", "u", this->_theme.accent, ftxui::Event::Character('u')), ftxui::text("  "),
                         choice(1, " Ignore this version ", "i", this->_theme.text, ftxui::Event::Character('i')), ftxui::text("  "),
-                        choice(2, " Quit xcluster ", "q", this->_theme.error, ftxui::Event::Character('q'))}),
+                        choice(2, " Quit " + cluster::display_name() + " ", "q", this->_theme.error, ftxui::Event::Character('q'))}),
                     ftxui::paragraph(" ←/→ / Tab: choose · Enter: do it · Esc: later (the palette or a new start ask again)") | ftxui::color(this->_theme.muted) | ftxui::dim}), 92);
             }
             if (const cluster::Link link = this->_manager.link(); link.lost && link.upgrading) {
                 // the core being updated: this terminal follows it (the new binary run in place of this one)
                 this->_spinning = true;
                 static const std::array<const char*, 10> turn = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
-                return box(ftxui::vbox({ftxui::text(std::string(" ") + turn[static_cast<std::size_t>(cluster::now_ms() / 100 % 10)] + " Updating xcluster…")
+                return box(ftxui::vbox({ftxui::text(std::string(" ") + turn[static_cast<std::size_t>(cluster::now_ms() / 100 % 10)] + " Updating " + cluster::display_name() + "…")
                     | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text(""),
                     ftxui::paragraph(" the core runs the new version; this terminal switches to it as soon as it is up") | ftxui::color(this->_theme.text)}), 84);
             }
@@ -7215,7 +7217,7 @@ class TtyUi {
                 static const std::array<const char*, 10> spin = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
                 const std::int64_t now = cluster::now_ms();
                 const std::int64_t next = std::max<std::int64_t>(0, link.next - now);
-                return box(ftxui::vbox({ftxui::hbox({ftxui::text(std::string(" ") + spin[static_cast<std::size_t>(now / 100 % 10)] + " Reconnecting to xcluster…")
+                return box(ftxui::vbox({ftxui::hbox({ftxui::text(std::string(" ") + spin[static_cast<std::size_t>(now / 100 % 10)] + " Reconnecting to " + cluster::display_name() + "…")
                         | ftxui::bold | ftxui::color(this->_theme.warn)}), ftxui::text(""),
                     ftxui::text(" its core is not reached since " + cluster::took((now - link.since))) | ftxui::color(this->_theme.text),
                     ftxui::paragraph(" try " + std::to_string(link.tries) + " · the next one in " + std::to_string((next + 999) / 1000) + " s (the core started again "
@@ -7820,7 +7822,7 @@ class TtyUi {
                 lines.push_back(ftxui::text(""));
                 lines.push_back(press(ftxui::paragraph(" [b] / Enter  keep them running in background: the core goes on without interface, its web access closed, and stops")
                     | ftxui::color(this->_theme.accent), ftxui::Event::Character('b')));
-                lines.push_back(ftxui::paragraph("              by itself once every session is idle (xcluster opened again meanwhile shows them)") | ftxui::color(this->_theme.muted));
+                lines.push_back(ftxui::paragraph("              by itself once every session is idle (" + cluster::display_name() + " opened again meanwhile shows them)") | ftxui::color(this->_theme.muted));
                 lines.push_back(press(ftxui::text(" [s] / " + this->_manager.config().keys.at("quit") + "  stop everything: the turns interrupted, the sessions kept for the next start")
                     | ftxui::color(this->_theme.warn), ftxui::Event::Character('s')));
                 lines.push_back(press(ftxui::text(" [Esc]  back") | ftxui::color(this->_theme.muted), ftxui::Event::Escape));
@@ -7976,7 +7978,7 @@ class TtyUi {
             this->_rowSessions.clear();
             // the face of the app (>_< running, •_• waiting on you...): in the bar, the title of the terminal, the dock
             const cluster::AppFace face = this->_manager.appFace(this->_app.voice->listening());
-            const std::string title = std::string("(") + cluster::face_text(face.face) + ") " + (face.badge > 0 ? std::to_string(face.badge) + " · " : "") + "xcluster";
+            const std::string title = std::string("(") + cluster::face_text(face.face) + ") " + (face.badge > 0 ? std::to_string(face.badge) + " · " : "") + cluster::display_name();
             if (title != this->_title) {
                 this->_title = title;
                 std::cout << "\x1b]0;" << title << "\x07" << std::flush;
@@ -8009,7 +8011,7 @@ class TtyUi {
             };
             const std::function<ftxui::Element(void)> dot = [this]() {return ftxui::text(" · ") | ftxui::color(this->_theme.muted);}; // new each time: drawn once
             ftxui::Element top = ftxui::hbox({
-                this->tap_(ftxui::text(std::string(" ") + cluster::face_text(face.face) + " xcluster ") | ftxui::bold | ftxui::color(this->_theme.bg)
+                this->tap_(ftxui::text(std::string(" ") + cluster::face_text(face.face) + " " + cluster::display_name() + " ") | ftxui::bold | ftxui::color(this->_theme.bg)
                     | ftxui::bgcolor(face.face == cluster::Face::Waiting ? this->_theme.warn : this->_theme.accent), 0,
                     [this]() {(void)this->shortcut_("settings");}),
                 cluster::demo_enabled() ? ftxui::text(" DEMO ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn) : ftxui::emptyElement(),

@@ -42,7 +42,7 @@ public class WatchService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
         Alerts.channels(this);
-        Notification quiet = Alerts.builder(this, "watch").setContentTitle("xcluster")
+        Notification quiet = Alerts.builder(this, "watch").setContentTitle(BuildConfig.NAME)
             .setContentText("following your sessions").setContentIntent(Alerts.open(this, null)).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, quiet, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, quiet);

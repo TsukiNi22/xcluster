@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark light">
-<title>xcluster</title>
+<title>@@XC_NAME@@</title>
 <style>
 :root {
     /* the styles html-light / html-dark of xcluster: the page before its state (the code page) already in its colours */
@@ -620,8 +620,8 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 <body>
 <div id="login">
     <form id="loginForm" autocomplete="off">
-        <h1>xcluster</h1>
-        <p>The 6-digit code shown by xcluster on the computer</p>
+        <h1>@@XC_NAME@@</h1>
+        <p>The 6-digit code shown by @@XC_NAME@@ on the computer</p>
         <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" autofocus>
         <input id="deviceName" maxlength="40" placeholder="Name of this device (optional)" spellcheck="false">
         <button class="primary" type="submit">Connect</button>
@@ -637,14 +637,14 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <details open><summary>Android</summary><ol><li>Download it (above).</li><li>Settings › Security › More security settings › Encryption &amp; credentials › Install a certificate › CA certificate.</li><li>Pick <code>xcluster-ca.crt</code>, then reload this page.</li></ol></details>
         <details><summary>iPhone / iPad</summary><ol><li>Download it (above), then Settings › Profile downloaded › Install.</li><li>Settings › General › About › Certificate Trust Settings: turn on <i>xcluster</i>.</li></ol></details>
         <details><summary>Firefox (any system)</summary><ol><li>Download it, then Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import.</li><li>Tick <i>Trust this CA to identify websites</i>.</li></ol></details>
-        <details><summary>Windows / macOS / Linux (Chrome, Edge, Safari)</summary><ol><li>Windows: open the file › Install › Local machine › Trusted Root Certification Authorities.</li><li>macOS: open it in Keychain Access › System › Always trust.</li><li>Linux: <code>sudo trust anchor --store xcluster-ca.crt</code> (on the computer of xcluster itself: its palette, <i>Web access: trust its certificate</i>).</li></ol></details>
+        <details><summary>Windows / macOS / Linux (Chrome, Edge, Safari)</summary><ol><li>Windows: open the file › Install › Local machine › Trusted Root Certification Authorities.</li><li>macOS: open it in Keychain Access › System › Always trust.</li><li>Linux: <code>sudo trust anchor --store xcluster-ca.crt</code> (on the computer of @@XC_NAME@@ itself: its palette, <i>Web access: trust its certificate</i>).</li></ol></details>
         <button type="button" id="caBack">Back</button>
     </div>
 </div>
 <div id="app" class="hidden">
     <header>
         <button id="picker" title="Sessions">☰</button>
-        <span class="title"><span id="brandFace" class="face">^_^</span> xcluster</span>
+        <span class="title"><span id="brandFace" class="face">^_^</span> @@XC_NAME@@</span>
         <nav id="views" class="segmented" aria-label="View">
             <button data-view="chat" title="The list of the sessions and the conversation of one">List</button>
             <button data-view="grid" title="Every session as a tile: ordered and sized as you want">Grid</button>
@@ -656,7 +656,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <span class="muted" id="who"></span>
         <span id="updateMark" class="update-mark hidden"></span>
         <button id="bell" title="Notifications" aria-label="Notifications">🔔<span id="bellCount" class="count hidden"></span></button>
-        <button id="ttyButton" class="hidden" title="The terminal interface of xcluster in this browser (its own port)">⌨</button>
+        <button id="ttyButton" class="hidden" title="The terminal interface of @@XC_NAME@@ in this browser (its own port)">⌨</button>
         <button id="appDisconnect" class="hidden" title="Disconnect: another computer, address or port" aria-label="Disconnect">⏏</button>
         <button id="docsButton" title="Documentation (Ctrl+K)" aria-label="Documentation">?</button>
         <button id="settingsButton" title="Settings">⚙</button>
@@ -671,7 +671,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
             <label class="field">Answers read aloud
                 <select id="sayMode">
                     <option value="off">Off</option>
-                    <option value="server">Voice of xcluster</option>
+                    <option value="server">Voice of @@XC_NAME@@</option>
                     <option value="device">Voice of this device</option>
                 </select>
             </label>
@@ -759,7 +759,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 </aside>
 <aside id="agents" class="panel hidden" aria-label="Agents of the session">
     <div class="panel-head"><b id="agentsTitle">Agents</b><span class="grow"></span><button id="agentsClose" aria-label="Close">✕</button></div>
-    <div class="muted agents-note">What this session runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the background. Stop one: the session goes on.</div>
+    <div class="muted agents-note">What this session runs itself: its agents (its Agent tool, not the sessions of @@XC_NAME@@) and its shells in the background. Stop one: the session goes on.</div>
     <div id="agentsList"></div>
 </aside>
 <section id="agentWin" class="hidden" role="dialog" aria-label="An agent">
@@ -1127,7 +1127,7 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("click", async (e) => {
     if (e.target.id !== "sessionDesc" || current === "g") return;
     const s = lastState && lastState.session;
-    const text = prompt("Its short description (empty: written again by xcluster)", s && s.summary ? s.summary : "");
+    const text = prompt("Its short description (empty: written again by @@XC_NAME@@)", s && s.summary ? s.summary : "");
     if (text === null) return;
     try { await cmd({cmd: "describe", session: current, text}); refresh(); } catch (error) { alert(error.message); }
 });
@@ -1142,7 +1142,7 @@ function renderSupervisor(sup) {
     if (!box) { box = el("div", "supervisor-view"); box.id = "supervisorView"; document.body.append(box); }
     box.textContent = "";
     const head = el("div", "sup-head");
-    head.append(el("b", "", "xcluster supervisor"), el("span", "muted", " " + sup.supervisor + (sup.installed !== sup.supervisor ? " (installed " + sup.installed + ")" : "")));
+    head.append(el("b", "", "@@XC_NAME@@ supervisor"), el("span", "muted", " " + sup.supervisor + (sup.installed !== sup.supervisor ? " (installed " + sup.installed + ")" : "")));
     const toggle = el("button", "", supDetails ? "Normal (F2)" : "Details (F2)");
     toggle.addEventListener("click", () => { supDetails = !supDetails; renderSupervisor(sup); });
     const all = el("button", "", "Update all");
@@ -1206,7 +1206,7 @@ function renderSupervisor(sup) {
 }
 async function supAct(name, action) {
     if (action === "stop" && !confirm("Stop " + name + "? Its terminals / windows closed, its sessions kept.")) return;
-    if (action === "force" && !confirm("Force the switch of " + (name === "*" ? "every xcluster that is behind" : name) + "? Its turns and its background stopped now, then continued.")) return;
+    if (action === "force" && !confirm("Force the switch of " + (name === "*" ? "every @@XC_NAME@@ that is behind" : name) + "? Its turns and its background stopped now, then continued.")) return;
     try { const done = await cmd({cmd: "supervisor_act", name, action}); if (done && done.message) alert(done.message); } catch (error) { alert(error.message); }
     refresh();
 }
@@ -1536,7 +1536,7 @@ async function checkAppUpdate(coreVersion) {
     veil.id = "appUpdate";
     veil.textContent = "";
     const card = el("div", "card");
-    card.append(el("h2", "", "Update the app"), el("p", "", "The computer has xcluster " + theirs + "; this app is " + mine + ". Install the new one to go on."));
+    card.append(el("h2", "", "Update the app"), el("p", "", "The computer has @@XC_NAME@@ " + theirs + "; this app is " + mine + ". Install the new one to go on."));
     const button = el("button", "primary button", "Update now");
     button.addEventListener("click", () => {
         button.disabled = true;
@@ -2318,7 +2318,7 @@ function renderFace(face) {
     if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.append(link); }
     link.type = "image/svg+xml";
     link.href = "data:image/svg+xml," + encodeURIComponent(face.svg);
-    document.title = `(${face.text}) ${face.badge ? face.badge + " · " : ""}xcluster`;
+    document.title = `(${face.text}) ${face.badge ? face.badge + " · " : ""}@@XC_NAME@@`;
 }
 
 let turnOpen = false;    // the steps of the turn unfolded (kept from one refresh to the next)
@@ -3621,7 +3621,7 @@ function micState(text) { $("micState").textContent = text || ""; }
 
 async function startMic() {
     if (!window.isSecureContext) { toast("The microphone needs https (settings page > Web > HTTPS)"); return; }
-    if (!voiceInfo.available) { toast("No voice in this xcluster"); return; }
+    if (!voiceInfo.available) { toast("No voice in this @@XC_NAME@@"); return; }
     stopReading();
     try {
         mic.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, channelCount: 1}});
@@ -4106,7 +4106,7 @@ function renderHub(pane, sessions) {
         const face = svgOf("text", {"text-anchor": "middle", y: 5, "font-family": "var(--mono)", "font-size": 15, fill: "var(--accent)"});
         face.textContent = lastState && lastState.face ? lastState.face.text : "^_^";
         const name = svgOf("text", {"text-anchor": "middle", y: 58, "font-size": 12, fill: "var(--muted)"});
-        name.textContent = "xcluster";
+        name.textContent = "@@XC_NAME@@";
         g.append(face, name);
         world.append(g);
     }
@@ -4402,7 +4402,7 @@ function renderHubTree(pane, sessions, graph) {
             face.textContent = global ? faceOf(global) : "^_^";
             const label = svgOf("text", {x: 22, y: 42, "text-anchor": "middle", "font-size": 12, fill: "var(--muted)"});
             label.textContent = "global · " + below("");
-            title.textContent = global ? "The global session (click: open it)" : "xcluster";
+            title.textContent = global ? "The global session (click: open it)" : "@@XC_NAME@@";
             g.append(face, label, title);
             if (global) g.addEventListener("click", () => { if (!drag.moved) openSession("g"); });
         } else if (node.kind === "label") {
@@ -4648,7 +4648,7 @@ async function offerApp() {
         const info = await (await fetch("/api/version", {cache: "no-store"})).json();
         if (!info.app) return;
         const bar = el("div", "appbar");
-        const text = el("span", "", "xcluster has an app " + (info.app_version || "") + ": no warning, notifications");
+        const text = el("span", "", "@@XC_NAME@@ has an app " + (info.app_version || "") + ": no warning, notifications");
         const get = el("a", "primary button", "Install");
         get.href = "#";
         get.addEventListener("click", (e) => { e.preventDefault(); saveFile("/app.apk", "xcluster.apk", get); });
@@ -5030,10 +5030,10 @@ function drawDevice(body) {
     name.addEventListener("change", () => store.set("xc-device-name", name.value.trim()));
     field("Name of this device", "shown on the computer when it connects", name);
     const theme = el("select");
-    for (const [v, t] of [["cluster", "The style of xcluster"], ["light", "Light"], ["dark", "Dark"]]) { const o = el("option", "", t); o.value = v; theme.append(o); }
+    for (const [v, t] of [["cluster", "The style of @@XC_NAME@@"], ["light", "Light"], ["dark", "Dark"]]) { const o = el("option", "", t); o.value = v; theme.append(o); }
     theme.value = store.get("xc-theme", "cluster");
     theme.addEventListener("change", () => { store.set("xc-theme", theme.value); styleShown = ""; applyStyle(lastState && lastState.style); });
-    field("Theme", "its colors: the style chosen in xcluster (the same as the terminal and the window), or this page's own", theme);
+    field("Theme", "its colors: the style chosen in @@XC_NAME@@ (the same as the terminal and the window), or this page's own", theme);
     const start = el("select");
     for (const [v, label] of [["chat", "list"], ["grid", "grid"], ["graph", "graph"], ["hub", "hub"], ["tree", "tree"]]) { const o = el("option", "", label); o.value = v; start.append(o); }
     start.value = view;
@@ -5043,7 +5043,7 @@ function drawDevice(body) {
     voice.classList.remove("hidden");
     voice.style.position = "static"; voice.style.boxShadow = "none"; voice.style.width = "auto"; voice.style.border = "none"; voice.style.padding = "10px 0";
     $("voiceNote").textContent = (window.isSecureContext ? "" : "Microphone: needs https. ") + "Speech recognition: " + (voiceInfo.listen || "the default model")
-        + "; voice: " + (voiceInfo.say || "piper") + " (settings of xcluster › Voice).";
+        + "; voice: " + (voiceInfo.say || "piper") + " (settings of @@XC_NAME@@ › Voice).";
     body.append(el("div", "label", "Voice"), voice);
     // the Android app: offered on Android (no warning, notifications, updates), or its own actions inside it
     if (window.ClusterApp) {
@@ -5458,7 +5458,7 @@ function pluginsWindow(open) {
     const items = (action) => {
         const s = source();
         if (!s || !marked.size) return;
-        if (action === "remove" && !confirm("Remove the ticked plugins / skills (the ones installed by xcluster)?")) return;
+        if (action === "remove" && !confirm("Remove the ticked plugins / skills (the ones installed by @@XC_NAME@@)?")) return;
         const changes = [];
         if (action === "remove" && s.all) {
             changes.push({table: "select", key: s.slug + ":*", value: false});
@@ -5507,7 +5507,7 @@ function pluginsWindow(open) {
             button("Sync now", async () => { await cmd({cmd: "plugins_refresh", source: s.slug}).catch((e) => { status.textContent = e.message; }); status.textContent = "syncing " + s.slug + "…"; }),
             button("Install all", () => set({items: [{table: "select", key: s.slug + ":*", value: true}]}, "installing everything of " + s.slug + "…")),
             button("Remove all", () => {
-                if (!confirm("Remove every plugin / skill of " + s.slug + " installed by xcluster?")) return;
+                if (!confirm("Remove every plugin / skill of " + s.slug + " installed by @@XC_NAME@@?")) return;
                 set({items: [{table: "select", key: s.slug + ":*", value: false}, ...(s.items || []).map((i) => ({table: "select", key: i.id, value: false}))]}, "removing everything of " + s.slug + "…");
             }, "danger"),
             button("Drop source", () => {
@@ -5714,7 +5714,7 @@ async function simpleSettings() {
                 body.append(row);
             }
         } else {
-            body.append(simpleRow(sw("about_version"), "xcluster " + (lastState && lastState.version_app || ""), null));
+            body.append(simpleRow(sw("about_version"), "@@XC_NAME@@ " + (lastState && lastState.version_app || ""), null));
             const docs = el("button", "", sw("open"));
             docs.addEventListener("click", () => { done(); openDocs(""); });
             body.append(simpleRow(sw("about_docs"), sw("about_docs_d"), docs));

@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Core.hpp"
 #include "cluster/Demo.hpp"
 #include <algorithm>
@@ -39,16 +40,17 @@ _cold int main(int argc, char* argv[])
     try {
         // Call to the main endpoint
         cluster::set_program_args(argc, argv);
+        cluster::name_load(); // its name on this computer, for what it says from the start (the help, the errors)
         core.init(argc, argv);
         core.run();
         if (cluster::upgrade_requested()) cluster::upgrade_exec(); // updated: the new binary in place of this one (back here: it failed)
     } catch (const utils::exception::IException& e) { // Custom error
         if (e.isNone() && e.getCode() == utils::exception::InternalCode::Exit) return OK; // Exit - no error
-        if (rtk_mode(argc, argv)) std::cerr << "xcluster: error: " << e.what() << ": " << e.info() << std::endl; // one plain line
-        else std::cerr << "xcluster: " << e.what() << ": " << e.info() << std::endl;
+        if (rtk_mode(argc, argv)) std::cerr << cluster::display_name() << ": error: " << e.what() << ": " << cluster::display_named(e.info()) << std::endl; // one plain line
+        else std::cerr << cluster::display_name() << ": " << e.what() << ": " << cluster::display_named(e.info()) << std::endl;
         return KO;
     } catch (const std::exception& e) { // Standard error
-        std::cerr << "xcluster: " << e.what() << std::endl;
+        std::cerr << cluster::display_name() << ": " << cluster::display_named(e.what()) << std::endl;
         return KO;
     }
 

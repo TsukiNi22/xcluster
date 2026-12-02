@@ -282,6 +282,7 @@ class Config {
         std::string guiMode = "gui";            // the window: gui (its own interface) | tty (the terminal interface in it)
         std::string uiMode = "classic";         // classic (every view, every setting) | simple (what needs you, cards, the useful settings: --simple)
         std::string uiLanguage = "en";          // the words of the simple mode: en | fr
+        std::string uiName;                     // the name of xcluster on this computer: shown everywhere, a command of its own (empty: xcluster)
         std::string style = "html-dark";
         std::vector<std::string> panels = {"skills", "tokens", "context", "cost", "usage", "git"};
         std::string restore = "ask";

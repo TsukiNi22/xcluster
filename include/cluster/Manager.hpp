@@ -251,6 +251,7 @@ class Manager {
         std::unique_ptr<cluster::Asking> _asking;       // the question of an agent being answered (the interfaces, the voice)
         mutable std::mutex _statsMutex;                 // stats.jsonl
         std::int64_t _statsUp = 0;                      // the last sign of life written
+        std::optional<std::string> _nameApplied;        // ui.name its command was made for (empty at first: what xcluster name made)
         std::vector<cluster::UsageRecord> _usage;       // the usage ledger (usage.jsonl), in time order
         std::map<std::string, cluster::UsageReport> _limits; // per vendor: the last limits seen (5 h / 7 d windows), the account's
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)

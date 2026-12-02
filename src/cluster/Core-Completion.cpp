@@ -103,6 +103,7 @@ _cold const std::vector<cluster::Command>& cluster::commands(void)
         {"notices", "", "last events", {}},
         {"auth", "list|login|logout <provider>", "providers and their credentials", {"auth_sub", "provider"}},
         {"engines", "", "the engines of the voice: what each one handles, its limits, its free use, its link", {}},
+        {"name", "[name|default]", "the name of xcluster on this computer: shown everywhere and a command of its own (~/.local/bin), default: the default name again", {}},
         {"app", "[build]", "the Android app of the web access: where it is, or built on this computer (the Android SDK and a JDK)", {}},
         {"docs", "[open|search|url] [words|page]", "the documentation of xcluster, online: opened in the browser, searched, or its address", {}},
         {"icon", "[face] [badge]", "the SVG of the icon: a face (happy, grin, attentive, waiting, idle, working) or the one of xcluster now", {}},

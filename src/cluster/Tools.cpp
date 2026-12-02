@@ -878,9 +878,12 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
 _cold std::string cluster::binary_version(const std::filesystem::path& binary)
 {
     const cluster::Captured got = cluster::capture({binary.string(), "--version"}, "", 10);
-    const std::size_t at = got.out.find("xcluster ");
+    static const std::string head = "xcluster "; // its --version: "xcluster 2.0.0" (whatever its name on this computer)
+    const std::size_t at = got.out.find(head);
     if (got.code != 0 || at == std::string::npos) return "";
-    const std::string version = cluster::trim(got.out.substr(at + 15, got.out.find('\n', at) == std::string::npos ? std::string::npos : got.out.find('\n', at) - at - 15));
+    const std::size_t from = at + head.size();
+    const std::size_t line = got.out.find('\n', from);
+    const std::string version = cluster::trim(got.out.substr(from, line == std::string::npos ? std::string::npos : line - from));
     return version.find_first_not_of("0123456789.") == std::string::npos && !version.empty() ? version : "";
 }
 

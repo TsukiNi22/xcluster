@@ -23,7 +23,7 @@ public class InstallReceiver extends BroadcastReceiver {
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             final String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(context, "xcluster: update not installed" + (message == null ? "" : " (" + message + ")"), Toast.LENGTH_LONG).show();
+            Toast.makeText(context, BuildConfig.NAME + ": update not installed" + (message == null ? "" : " (" + message + ")"), Toast.LENGTH_LONG).show();
         }
     }
 }

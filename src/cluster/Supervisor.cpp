@@ -21,6 +21,7 @@ File Description:
 #define _Attribute
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Supervisor.hpp"
 #include "cluster/StartMenu.hpp"
 #include "cluster/Settings.hpp"
@@ -215,7 +216,7 @@ namespace {
     {
         for (const cluster::SupInstance& it: cluster::supervisor_scan())
             if (it.name == name) return it;
-        throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no xcluster named " + name);
+        throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, cluster::display_named("no xcluster named ") + name);
     }
 
     // the environment of an instance for what is started now (its core), on its command line of env: never lent by this process (setenv with its threads
@@ -362,7 +363,7 @@ _cold std::string cluster::supervisor_act(const std::string& name, const std::st
                 }
                 done += (done.empty() ? "" : "\n") + one;
             }
-        return done.empty() ? "every xcluster runs " + installed + " already" : done;
+        return done.empty() ? cluster::display_named("every xcluster runs ") + installed + " already" : done;
     }
     const cluster::SupInstance it = find_(name);
     if (action == "update") return update_(it);
@@ -585,7 +586,7 @@ _cold void cluster::supervisor_perf(cluster::SupPerf& meter, const std::vector<c
         if (!it.alive || it.pid <= 0) continue;
         std::ifstream status("/proc/" + std::to_string(it.pid) + "/status");
         for (std::string line; std::getline(status, line);)
-            if (line.starts_with("VmRSS:")) meter.cores.push_back({"xcluster " + it.name + " (its core)", std::atol(line.substr(6).c_str()) / 1024});
+            if (line.starts_with("VmRSS:")) meter.cores.push_back({cluster::display_named("xcluster ") + it.name + " (its core)", std::atol(line.substr(6).c_str()) / 1024});
     }
     meter.at = now;
 }
@@ -844,8 +845,8 @@ _cold std::string cluster::supervisor_agent_open(const cluster::SupAgent& agent)
     const cluster::Json done = ask_(main_socket_(), {{"cmd", "import"}, {"agent", agent.agent}, {"id", agent.id},
         {"name", cluster::one_line(agent.title.empty() ? agent.agent : agent.title, 30)}, {"fork", true}});
     if (!done.value("ok", false))
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, done.value("error", std::string("the main xcluster does not run (start it first)")));
-    return "opened in the main xcluster as a copy (its terminal keeps the original)";
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, done.value("error", std::string(cluster::display_named("the main xcluster does not run (start it first)"))));
+    return cluster::display_named("opened in the main xcluster as a copy (its terminal keeps the original)");
 }
 
 namespace {
@@ -1027,7 +1028,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         cluster::Config config = loaded_();
         (void)cluster::settings_set(config, "web", s.key, value);
         webList = web_settings();
-        note = s.label + " = " + value + " (every xcluster of this computer; the supervisor's access: closed and opened again to use it)";
+        note = s.label + " = " + value + cluster::display_named(" (every xcluster of this computer; the supervisor's access: closed and opened again to use it)");
     };
     const std::function<std::vector<cluster::Json>(void)> web_rows = [&]() { // F9 > Devices: connected / waiting, trusted, banned
         std::vector<cluster::Json> rows;
@@ -1056,7 +1057,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         std::lock_guard<std::mutex> lock(mutex);
         const bool webOn = webState.value("on", false);
         ftxui::Elements rows;
-        rows.push_back(ftxui::hbox({ftxui::text(" ^_^ xcluster supervisor ") | ftxui::bold | ftxui::color(accent),
+        rows.push_back(ftxui::hbox({ftxui::text(cluster::display_named(" ^_^ xcluster supervisor ")) | ftxui::bold | ftxui::color(accent),
             ftxui::text(std::string(CLUSTER_VERSION) + (installed != CLUSTER_VERSION ? " (installed " + installed + ")" : "")) | ftxui::color(muted), ftxui::filler(),
             (ftxui::text(webOn ? " web " + webState.value("url", std::string()) + (webState.value("remote_ok", false) ? " · " + webState.value("remote_url", std::string()) : "")
                 + "  code " + webState.value("pin", std::string()) + " " : " web off ") | ftxui::color(webOn ? teal : muted)) | ftxui::reflect(codeBox),
@@ -1136,10 +1137,10 @@ _cold int cluster::supervisor_tty(std::string& open)
             }
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::text(" ↑↓ choose · Enter do it · Esc cancel") | ftxui::color(muted));
-            over = popup(a.agent + " outside xcluster", std::move(body));
+            over = popup(a.agent + cluster::display_named(" outside xcluster"), std::move(body));
         } else if (pop == Pop::Menu && chosen() != nullptr) {
             const cluster::SupInstance& it = *chosen();
-            ftxui::Elements body = {ftxui::text(" " + std::string(it.main ? "◆ the main xcluster" : "◇ an independent instance") + " · " + (it.alive ? it.version + " · "
+            ftxui::Elements body = {ftxui::text(" " + std::string(it.main ? cluster::display_named("◆ the main xcluster") : "◇ an independent instance") + " · " + (it.alive ? it.version + " · "
                 + std::to_string(it.sessions.size()) + " session(s)" : std::string("stopped"))) | ftxui::color(muted), ftxui::text("")};
             for (std::size_t i = 0; i < menu.size(); ++i) {
                 const bool on = static_cast<int>(i) == menuAt;
@@ -1158,17 +1159,17 @@ _cold int cluster::supervisor_tty(std::string& open)
             over = popup("Sure?", std::move(body));
         } else if (pop == Pop::Help) {
             ftxui::Elements body;
-            for (const auto &[key, what]: std::vector<std::pair<std::string, std::string>>{{"↑ ↓", "choose a xcluster"}, {"Enter", "what to do with it: open, update, force, stop, start (asked again)"},
+            for (const auto &[key, what]: std::vector<std::pair<std::string, std::string>>{{"↑ ↓", cluster::display_named("choose a xcluster")}, {"Enter", "what to do with it: open, update, force, stop, start (asked again)"},
                 {"u / U", "its smooth update / every one behind the binary installed"}, {"f / F", "force its switch / every one behind (asked again)"},
                 {"s / S", "stop it (asked again) / start a stopped one"}, {"F2", "normal / details (the sessions of each one)"},
                 {"w", "the web access of the supervisor on / off"}, {"F9", "the web access: its settings, its outside address (tailscale / router), its devices"}, {"D", "the devices of its web access (tick, kick, ban, unban, untrust, allow)"},
                 {"c / a click", "the code of its web access copied (on the address at the top)"},
-                {"P", "the performance of the computer, live (CPU, memory, GPU, disk)"}, {"↓ below", "the other agents of the computer (Claude Code, Codex, Ollama...): Enter opens one in xcluster"}, {"F1", "this help"}, {"q / Esc / Ctrl+C", "quit (its web access closed with it)"}, {"mouse", "a drag selects, released: copied"}})
+                {"P", "the performance of the computer, live (CPU, memory, GPU, disk)"}, {"↓ below", cluster::display_named("the other agents of the computer (Claude Code, Codex, Ollama...): Enter opens one in xcluster")}, {"F1", "this help"}, {"q / Esc / Ctrl+C", "quit (its web access closed with it)"}, {"mouse", "a drag selects, released: copied"}})
                 body.push_back(ftxui::hbox({ftxui::text("  " + key) | ftxui::bold | ftxui::color(accent) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12), ftxui::text(what)}));
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::hbox({ftxui::text("  faces  ") | ftxui::color(muted), ftxui::text(">_< working  ") | ftxui::color(ok), ftxui::text("•_• ! waits for you  ") | ftxui::color(warn),
                 ftxui::text(">_< ~ background  ") | ftxui::color(busy), ftxui::text("o_o error  ") | ftxui::color(bad), ftxui::text("-_- idle  z_z stopped") | ftxui::color(muted)}));
-            body.push_back(ftxui::hbox({ftxui::text("  kinds  ") | ftxui::color(muted), ftxui::text("◆ the main xcluster  ") | ftxui::color(accent),
+            body.push_back(ftxui::hbox({ftxui::text("  kinds  ") | ftxui::color(muted), ftxui::text(cluster::display_named("◆ the main xcluster  ")) | ftxui::color(accent),
                 ftxui::text("◇ an independent instance  ") | ftxui::color(teal), ftxui::text("◆ global: the global session") | ftxui::bold}));
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::text(" any key closes it") | ftxui::color(muted));
@@ -1199,7 +1200,7 @@ _cold int cluster::supervisor_tty(std::string& open)
                 if (webAt >= 0 && webAt < static_cast<int>(webList.size()))
                     body.push_back(ftxui::paragraph(" " + cluster::one_line(webList[static_cast<std::size_t>(webAt)].description, 300)) | ftxui::color(muted)
                         | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 96));
-                body.push_back(ftxui::text(" shared by every xcluster of this computer (but its port); the access closed and opened again uses them") | ftxui::color(muted));
+                body.push_back(ftxui::text(cluster::display_named(" shared by every xcluster of this computer (but its port); the access closed and opened again uses them")) | ftxui::color(muted));
                 body.push_back(ftxui::text(" ↑↓ · Enter edit / switch · ←→ a choice · Tab devices · c copy the code · Esc close") | ftxui::color(muted));
                 body.push_back(ftxui::text(" outside: r ask the router / tailscale again · T tailscale up · O allow the tailscale certificates") | ftxui::color(muted));
             } else {
@@ -1557,7 +1558,7 @@ _cold int cluster::supervisor_tty(std::string& open)
             if (a.agent.starts_with("claude"))
                 menu.push_back({a.agent == "claude job" && a.state == "question" ? "Reply: Claude Code's agents view (a new terminal; Space replies)"
                     : "Claude Code's agents view (a new terminal)", "agent_agents"});
-            if (!a.id.empty()) menu.push_back({"Open in xcluster (a copy: its terminal keeps the original)", "agent_open"});
+            if (!a.id.empty()) menu.push_back({cluster::display_named("Open in xcluster (a copy: its terminal keeps the original)"), "agent_open"});
             if (!a.cwd.empty()) {
                 menu.push_back({"A terminal in its folder", "agent_terminal"});
                 menu.push_back({"Copy its folder", "agent_copy"});
@@ -1588,7 +1589,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         } else if (event == ftxui::Event::Character('f') && chosen() != nullptr) {
             ask_again(chosen()->name, "force", "Force the switch of " + chosen()->name + "? Its turns and its background are stopped now, then continued by the new version.");
         } else if (event == ftxui::Event::Character('F')) {
-            ask_again("", "force*", "Force the switch of every xcluster behind the binary installed? Their turns and background are stopped now, then continued.");
+            ask_again("", "force*", cluster::display_named("Force the switch of every xcluster behind the binary installed? Their turns and background are stopped now, then continued."));
         } else if (event == ftxui::Event::Character('s') && chosen() != nullptr) {
             ask_again(chosen()->name, "stop", "Stop " + chosen()->name + "? Its terminals and windows close, its sessions are kept (Start brings them back).");
         } else if (event == ftxui::Event::Character('S') && chosen() != nullptr) {

@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Simple.hpp"
 #include "cluster/Config.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Name.hpp"
 #include <algorithm>
 #include <ctime>
 #include <map>
@@ -120,7 +121,7 @@ _cold std::string cluster::simple_word(const std::string& key, const std::string
 {
     const auto found = words_().find(key);
     if (found == words_().end()) return key;
-    return lang == "fr" ? found->second.second : found->second.first;
+    return cluster::display_named(lang == "fr" ? found->second.second : found->second.first);
 }
 
 _cold std::string cluster::simple_fill(std::string text, const std::map<std::string, std::string>& values)

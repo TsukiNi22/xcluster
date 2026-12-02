@@ -68,7 +68,7 @@ final class Alerts {
         manager.createNotificationChannel(channel("sessions", "Sessions", "A session or the global session finished, the task queue done", NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(channel("problems", "Errors and limits", "An error, a crash, a limit close or reached", NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(channel("reminders", "Reminders and messages", "Schedules and the notify tool of the agents", NotificationManager.IMPORTANCE_HIGH));
-        manager.createNotificationChannel(channel("info", "Information", "xcluster ready, the devices of the web access", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(channel("info", "Information", BuildConfig.NAME + " ready, the devices of the web access", NotificationManager.IMPORTANCE_LOW));
     }
 
     private static NotificationChannel channel(String id, String name, String description, int importance) {
@@ -87,7 +87,7 @@ final class Alerts {
     static void post(Context context, JSONObject event) {
         String kind = event.optString("kind", "message");
         String session = event.optString("session");
-        String title = event.optString("title", "xcluster");
+        String title = event.optString("title", BuildConfig.NAME);
         String body = event.optString("body");
         String channel = channelOf(kind);
         String group = "xc-" + (session.isEmpty() ? "core" : session);

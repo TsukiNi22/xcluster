@@ -6,6 +6,7 @@ frontend = "auto"          # auto | tty | gui (the --tty / --gui flags win)
 layout = "list"            # list (list + active panel) | grid | tabs (window / web page; the terminal shows the list)
 mode = "classic"           # classic (every view, every setting) | simple (what needs you, a card per session, the useful settings; --simple)
 language = "en"            # the words of the simple mode: en | fr
+name = ""                  # the name of xcluster on this computer: shown everywhere and a command of its own (xcluster name <name>), empty: xcluster
 style = "html-dark"        # html-light | html-dark | nord | gruvbox | solarized-light | mono, or a [styles.<name>] below
 panels = ["skills", "tokens", "context", "cost", "usage", "git"] # default panels of a new session (+ "diff", "tools", "files")
                            # usage: the vendor of the session today / 7 days / lifetime (tokens, cost), limits left

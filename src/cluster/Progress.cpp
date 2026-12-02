@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Wire.hpp"
@@ -47,7 +48,7 @@ _cold std::uint64_t cluster::Manager::progressBegin(const std::string& title, co
     std::erase_if(this->_progresses, [now](const cluster::Progress& p) {return p.done && now - p.ended >= PROGRESS_END_MS;}); // the old results
     cluster::Progress p;
     p.id = this->_progressNext++;
-    p.title = title;
+    p.title = cluster::display_named(title);
     p.session = session;
     p.started = now;
     this->_progresses.push_back(p);
@@ -59,7 +60,7 @@ _cold void cluster::Manager::progressStep(const std::uint64_t id, const std::str
 {
     std::lock_guard<std::mutex> lock(this->_progressMutex);
     if (cluster::Progress* p = progress_find_(this->_progresses, id)) {
-        p->now = now;
+        p->now = cluster::display_named(now);
         p->percent = std::clamp(percent, -1, 100);
     }
     ++this->_version;
@@ -73,7 +74,7 @@ _cold void cluster::Manager::progressAdvance(const std::uint64_t id, const std::
     if (p == nullptr) return;
     if (!p->now.empty()) p->log.push_back("✓ " + p->now);
     if (p->log.size() > 8) p->log.erase(p->log.begin());
-    p->now = now;
+    p->now = cluster::display_named(now);
     p->percent = -1;
     ++this->_version;
 }
@@ -99,7 +100,7 @@ _cold void cluster::Manager::progressEnd(const std::uint64_t id, const bool ok, 
         if (p == nullptr) return;
         p->done = true;
         p->ok = ok;
-        p->now = text;
+        p->now = cluster::display_named(text);
         p->percent = -1;
         p->ended = cluster::now_ms();
     }

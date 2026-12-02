@@ -168,12 +168,12 @@ public class MainActivity extends Activity {
         box.setPadding(56, 120, 56, 56);
         box.setBackgroundColor(Color.parseColor("#15171b"));
         TextView title = new TextView(this);
-        title.setText("^_^  xcluster");
+        title.setText("^_^  " + BuildConfig.NAME);
         title.setTextSize(26);
         title.setTextColor(Color.parseColor("#e6e7ea"));
         TextView help = new TextView(this);
         help.setText("The computers of this network with their web access open are listed below (Search this network); else the address shown "
-            + "at the top of xcluster on the computer (web https://…:8787). Its code is asked next, and the computer approves this phone.");
+            + "at the top of " + BuildConfig.NAME + " on the computer (web https://…:8787). Its code is asked next, and the computer approves this phone.");
         help.setTextColor(Color.parseColor("#9aa0ab"));
         help.setPadding(0, 24, 0, 24);
         EditText address = new EditText(this);
@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
                 final String remote = prefs.getString("remote", "");
                 final String why = String.valueOf(error.getDescription());
                 if (!url.equals(lan)) {
-                    showSetup("Not reached: " + why + " (the same network, or [web] remote? xcluster web on?)");
+                    showSetup("Not reached: " + why + " (the same network, or [web] remote? " + BuildConfig.NAME + " web on?)");
                     return;
                 }
                 new Thread(() -> {
@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
                             carry(lan, remote);
                             open(remote);
                         } else {
-                            showSetup("Not reached: " + why + " (the same network, or [web] remote? xcluster web on?)");
+                            showSetup("Not reached: " + why + " (the same network, or [web] remote? " + BuildConfig.NAME + " web on?)");
                         }
                     });
                 }).start();
@@ -391,7 +391,7 @@ public class MainActivity extends Activity {
                     // asked once, with its reason: refused, the picker alone (files and photos of the gallery need no permission)
                     prefs.edit().putBoolean("camera_asked", true).apply();
                     new AlertDialog.Builder(MainActivity.this).setTitle("Camera")
-                        .setMessage("To attach a photo or a video you take now, xcluster needs the camera. Files and photos already on the phone are picked with the Android picker, which needs no permission.")
+                        .setMessage("To attach a photo or a video you take now, " + BuildConfig.NAME + " needs the camera. Files and photos already on the phone are picked with the Android picker, which needs no permission.")
                         .setPositiveButton("Allow the camera", (d, w) -> requestPermissions(new String[] {Manifest.permission.CAMERA}, 3))
                         .setNegativeButton("Not now", (d, w) -> launchChooser(false))
                         .setOnCancelListener(d -> launchChooser(false)).show();
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 if (found == null || leaf == null || !signedBy(leaf, found)) {
                     handler.cancel();
-                    showSetup("This address does not answer as xcluster (its certificate): check it");
+                    showSetup("This address does not answer as " + BuildConfig.NAME + " (its certificate): check it");
                     return;
                 }
                 new AlertDialog.Builder(this)
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
     private void askAgain(String url) {
         new AlertDialog.Builder(this)
             .setTitle("The computer changed")
-            .setMessage("Its certificate is not signed by the one trusted before (another computer, or xcluster set up again). Trust it again?")
+            .setMessage("Its certificate is not signed by the one trusted before (another computer, or " + BuildConfig.NAME + " set up again). Trust it again?")
             .setPositiveButton("Trust again", (d, w) -> {
                 prefs.edit().remove("ca").apply();
                 open(url);
@@ -561,10 +561,10 @@ public class MainActivity extends Activity {
                 String app = info.optString("app_version", "");
                 ui.post(() -> {
                     if (min > PROTOCOL) {
-                        askUpdate(url, "This app is too old", "xcluster " + info.optString("version") + " no longer supports this app ("
+                        askUpdate(url, "This app is too old", BuildConfig.NAME + " " + info.optString("version") + " no longer supports this app ("
                             + BuildConfig.VERSION + "): install the new one to go on.");
                     } else if (!app.isEmpty() && newer(app, BuildConfig.VERSION)) {
-                        askUpdate(url, "Update the app", "The computer has xcluster " + app + "; this app is " + BuildConfig.VERSION
+                        askUpdate(url, "Update the app", "The computer has " + BuildConfig.NAME + " " + app + "; this app is " + BuildConfig.VERSION
                             + ". Install the new one to go on.");
                     }
                 });
@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
             // the clipboard of the phone (the page's own is not always given to a WebView)
             ui.post(() -> {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("xcluster", text));
+                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText(BuildConfig.NAME, text));
             });
         }
 
@@ -688,7 +688,7 @@ public class MainActivity extends Activity {
             // a notification of this phone, to see what it looks like (and that Android shows it)
             try {
                 Alerts.post(MainActivity.this, new org.json.JSONObject().put("seq", System.currentTimeMillis() % Integer.MAX_VALUE).put("time", System.currentTimeMillis() / 1000)
-                    .put("kind", "message").put("session", "").put("title", "xcluster").put("body", "a test notification: a tap opens the app"));
+                    .put("kind", "message").put("session", "").put("title", BuildConfig.NAME).put("body", "a test notification: a tap opens the app"));
             } catch (Exception e) {
                 // not shown
             }

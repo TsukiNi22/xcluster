@@ -17,6 +17,7 @@ File Description:
 #include "cluster/Attachments.hpp"
 #include "cluster/Templates.hpp"
 #include "cluster/Settings.hpp"
+#include "cluster/Name.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Showcase.hpp"
@@ -1301,7 +1302,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
 
 _cold void cluster::Manager::notice_(const std::string& session, const std::string& text, const bool error)
 {
-    cluster::Notice notice{cluster::now(), session, text, error};
+    cluster::Notice notice{cluster::now(), session, cluster::display_named(text), error};
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->_notices.push_back(notice);
@@ -1668,6 +1669,12 @@ _cold void cluster::Manager::tick(void)
         if (this->config().error().empty()) this->notice_("", "config reloaded");
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
+    if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();
+    if (const std::string name = this->config().uiName; name != *this->_nameApplied) { // ui.name changed (the settings, the file): its command made
+        this->_nameApplied = name;
+        if (const cluster::NameApplied applied = cluster::name_apply(name); !applied.ok)
+            this->notice_("", "name: " + (applied.lines.empty() ? std::string("not applied") : applied.lines.front()), true);
+    }
     this->pluginsSync_();
     // the previous run not decided yet (its question waits, its answer runs): the sessions they name are not back, a task would fail on them, a schedule be consumed
     const bool waiting = this->_restoreAsk || !this->_startDecided;
@@ -1928,10 +1935,13 @@ _cold std::string cluster::Manager::playSound(const std::string& name)
     throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no sound '" + name + "'");
 }
 
-bool cluster::Manager::notify(const cluster::Notification& n, const std::string& kind)
+bool cluster::Manager::notify(const cluster::Notification& given, const std::string& kind)
 {
     // failsafe: no notification daemon, no desktop... nothing said; by DBus (gdbus) when it is there - its clicks come
     // back with their activation token (the window takes the focus with it); else notify-send, its buttons waited for
+    cluster::Notification n = given; // its texts with the name of xcluster on this computer
+    n.title = cluster::display_named(n.title);
+    n.body = cluster::display_named(n.body);
     if (n.face == cluster::Face::Grin || n.face == cluster::Face::Happy) this->_moment = {n.face, cluster::now()};
     this->pushNotice_(n, kind);
     const bool demo = kind == "showcase"; // the Debug page: shown whatever the settings (what a notification looks like)
@@ -1966,7 +1976,7 @@ bool cluster::Manager::notify(const cluster::Notification& n, const std::string&
         actions += "]";
         const std::string hints = "{'desktop-entry': <'xcluster'>, 'urgency': <byte " + std::string(n.urgent ? "2" : "1") + ">}";
         const cluster::Captured got = cluster::capture({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-            "--method", "org.freedesktop.Notifications.Notify", "--", "xcluster", replaces, cluster::face_file(n.face).string(), n.title, markup_(cluster::one_line(n.body, 400)),
+            "--method", "org.freedesktop.Notifications.Notify", "--", cluster::display_name(), replaces, cluster::face_file(n.face).string(), n.title, markup_(cluster::one_line(n.body, 400)),
             actions, hints, n.urgent ? "0" : "-1"}, "", 10); // "--": the -1 (the default timeout) is an argument, never read as an option
         std::string id;
         for (const char ch: got.out)
@@ -1985,7 +1995,7 @@ bool cluster::Manager::notify(const cluster::Notification& n, const std::string&
         }
         return true;
     }
-    std::vector<std::string> args = {"notify-send", "-a", "xcluster", "-i", cluster::face_file(n.face).string(), "-h", "string:desktop-entry:xcluster",
+    std::vector<std::string> args = {"notify-send", "-a", cluster::display_name(), "-i", cluster::face_file(n.face).string(), "-h", "string:desktop-entry:xcluster",
         "-u", n.urgent ? "critical" : "normal", "-p"};
     {
         std::lock_guard<std::mutex> lock(this->_mutex);

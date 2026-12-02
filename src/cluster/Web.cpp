@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Supervisor.hpp"
@@ -93,6 +94,16 @@ _cold static std::string random_digits_(const std::size_t count)
     for (std::size_t i = 0; i < count; ++i)
         out += static_cast<char>('0' + digit(device));
     return out;
+}
+
+_cold static std::string named_(std::string page)
+{
+    // the name of xcluster on this computer in a page (letters, digits, - _ . only: nothing to escape)
+    static const std::string token = "@@XC_NAME@@";
+    const std::string name = cluster::display_name();
+    for (std::size_t at = page.find(token); at != std::string::npos; at = page.find(token, at + name.size()))
+        page.replace(at, token.size(), name);
+    return page;
 }
 
 _cold static std::string random_hex_(const std::size_t bytes)
@@ -1593,7 +1604,7 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
             return;
         }
         const std::string nonce = random_hex_(16);
-        std::string page(cluster::templates::TTY_PAGE);
+        std::string page = named_(std::string(cluster::templates::TTY_PAGE));
         if (const std::size_t at = page.find("<script>"); at != std::string::npos) page.replace(at, 8, "<script nonce=\"" + nonce + "\">");
         if (const std::size_t at = page.find("__PAGE_PORT__"); at != std::string::npos) page.replace(at, 13, std::to_string(this->_port));
         // its WebSocket: this host only (wss / ws of the address it was opened by)
@@ -1605,7 +1616,7 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
     if (request.method == "GET" && (request.path == "/" || request.path == "/index.html")) {
         // its script allowed by a nonce of this response alone: a script injected in the page (an escaping bug) never runs
         const std::string nonce = random_hex_(16);
-        std::string page(cluster::templates::WEB_PAGE);
+        std::string page = named_(std::string(cluster::templates::WEB_PAGE));
         if (const std::size_t at = page.find("<script>"); at != std::string::npos) page.replace(at, 8, "<script nonce=\"" + nonce + "\">");
         respond_(conn, 200, "text/html; charset=utf-8", page,
             "Content-Security-Policy: default-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; img-src 'self' data: blob:; "

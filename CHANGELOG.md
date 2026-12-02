@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The notes of the update popup generated from this CHANGELOG at build time (`cmake/scripts/generate_notes.py`: the entries of the last 40 versions)
 ### Added
 - `xcluster app [build]`: the Android app of the web access, where it is or built on this computer (the Android SDK and a JDK, its own signing key); its sources installed in `<prefix>/share/xcluster/android`, `XCLUSTER_ANDROID_DIR` to use others
+- `xcluster name [name|default]` and `[ui] name` (Settings > General): the name of xcluster on this computer, shown by the window, the terminal, the web and terminal pages, the notifications, the desktop entry and the app built next (`xcluster app build`), and a command of its own (`~/.local/bin/<name>` -> xcluster, its bash / zsh / fish completions); a new name removes the command and the completions of the previous one (only what xcluster made), `default` gives the default name again; the core applies a name written in `config.toml`; the identifiers stay `xcluster` (folders, variables, the MCP server, `--version`)
 ### Removed
 - **[MAJOR]** `xcluster docs serve` (the documentation alone on a port) and the copy of the site in the binary
 - The build of the Android app at install time (`post-install.sh`): `xcluster app build` instead

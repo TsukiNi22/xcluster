@@ -19,6 +19,7 @@ File Description:
 #include "cluster/StartMenu.hpp"
 #include "cluster/Supervisor.hpp"
 #include "cluster/Docs.hpp"
+#include "cluster/Name.hpp"
 #include "cluster/Web.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Services.hpp"
@@ -173,7 +174,7 @@ _cold void cluster::Core::setup_(void)
     this->_parser.setFlag("layout", {"", "", "layout", ""}, {{"layout", true, layouts}}, "list | grid | graph | hub | tree (tabs: the window)");
     this->_parser.setFlag("style", {"", "", "style", ""}, {{"name", true, any}}, "Style of the interface (see the palette)");
     this->_parser.setFlag("voice", {"", "", "voice", ""}, {{"mode", true, [](const std::string& v) {return choice_(v, {"auto", "wake", "push"});}}},
-        "Voice on for this run: auto (every sentence) | wake | push (the service opens xcluster with --voice auto)");
+        cluster::display_named("Voice on for this run: auto (every sentence) | wake | push (the service opens xcluster with --voice auto)"));
     this->_parser.setFlag("fork", {"", "", "fork", ""}, {}, "import: a copy of the conversation (Claude Code), the original untouched");
     this->_parser.setFlag("web", {"", "", "web", ""}, {}, "Web access on for this run: a browser of the same LAN drives it after the code shown");
     this->_parser.setFlag("verbose", {"v", "", "verbose", ""}, {}, "service run: the end of the text of every sound heard (tests)");
@@ -327,7 +328,7 @@ _cold static bool supervise_(std::string& restore, int& code)
         std::erase_if(crashes, [now](const std::int64_t at) {return now - at > 600;});
         crashes.push_back(now);
         if (crashes.size() > 5) {
-            std::cerr << "xcluster: the core crashed " << crashes.size() << " times in 10 minutes (signal " << signal << "): not started again" << std::endl;
+            std::cerr << cluster::display_named("xcluster: the core crashed ") << crashes.size() << " times in 10 minutes (signal " << signal << "): not started again" << std::endl;
             code = 1;
             return true;
         }
@@ -336,7 +337,7 @@ _cold static bool supervise_(std::string& restore, int& code)
             code = 0;
             return true;
         }
-        std::cerr << "xcluster: the core (pid " << child << ") crashed (signal " << signal << "): started again from the binary on disk, its sessions restored" << std::endl;
+        std::cerr << cluster::display_named("xcluster: the core (pid ") << child << ") crashed (signal " << signal << "): started again from the binary on disk, its sessions restored" << std::endl;
         // the binary on disk, never this image in memory: a core that crashed while stopping for an update comes back on the new version
         std::string list;
         for (const std::int64_t at: crashes)
@@ -349,7 +350,7 @@ _cold static bool supervise_(std::string& restore, int& code)
 _cold void cluster::Core::run(void)
 {
     if (this->_version) {
-        std::cout << "xcluster " << CLUSTER_VERSION << std::endl;
+        std::cout << "xcluster " << CLUSTER_VERSION << std::endl; // always xcluster: read by binary_version (the updates), whatever its name here
         return;
     }
     if (this->_options.values.contains("notes")) { // what this binary brings since a version (read by an older core for its update popup)
@@ -382,6 +383,7 @@ _cold void cluster::Core::run(void)
     else if (cmd == "engines") this->_exit = this->engines_();
     else if (cmd == "docs") this->_exit = this->docs_();
     else if (cmd == "app") this->_exit = this->app_();
+    else if (cmd == "name") this->_exit = this->name_();
     else if (cmd == "vt-test") this->_exit = cluster::vt_test(this->_words);
     else if (cmd == "icon") this->_exit = this->icon_();
     else if (cmd == "web" && this->_words.size() > 1 && (this->_words[1] == "trust-ca" || this->_words[1] == "untrust-ca")) this->_exit = this->trustCa_();
@@ -417,14 +419,14 @@ _cold bool cluster::Core::otherBuild_(const bool window)
     if (build == cluster::build_id()) return true;
     if (build.empty() && !older) return true; // never answered (stuck): left to the attach, which tells it
     const std::vector<int> interfaces = cluster::interface_pids();
-    const std::string question = "xcluster " + theirs + " runs the core of your sessions; this one is " + cluster::build_id() + ".\n\n"
+    const std::string question = cluster::display_named("xcluster " + theirs + " runs the core of your sessions; this one is " + cluster::build_id() + ".\n\n"
         "Replace it: its terminals / windows (" + std::to_string(interfaces.size()) + ") and its core stopped (the sessions kept: resumed by this one), "
         "this version started.\nForce the switch: nothing waited for - its turns and its background shells / agents stopped now, then continued / run "
         "again by this version; its terminals / windows kept, they follow the new core (an Updating popup on them meanwhile).\nQuit: nothing changed "
-        "(open the other version, or close it first).\n\nIts service, if any, runs on: xcluster service restart.";
+        "(open the other version, or close it first).\n\nIts service, if any, runs on: xcluster service restart.");
     int choice = -1;
     #ifdef CLUSTER_GUI
-        if (window) choice = cluster::gui_choice("xcluster: another version runs", question, {"Replace it", "Force the switch", "Quit"});
+        if (window) choice = cluster::gui_choice(cluster::display_named("xcluster: another version runs"), question, {"Replace it", "Force the switch", "Quit"});
     #endif
     if (!window) {
         std::cout << question << "\n\n[r] replace it   [f] force the switch   [q] quit (default) > " << std::flush;
@@ -547,7 +549,7 @@ _cold int cluster::Core::ui_(const bool serve)
     app.options = this->_options;
     if (this->_options.values.contains("voice")) app.config.voiceForce = this->_options.values.at("voice");
     app.config.load();
-    if (!app.config.error().empty()) std::cerr << "xcluster: config error (defaults used): " << app.config.error() << std::endl;
+    if (!app.config.error().empty()) std::cerr << cluster::display_named("xcluster: config error (defaults used): ") << app.config.error() << std::endl;
     if (!this->_options.backend.empty()) app.config.backend = this->_options.backend;
     if (!this->_options.global) app.config.globalEnabled = false;
     (void)app.config.currentStyle();
@@ -658,7 +660,7 @@ _cold int cluster::Core::ui_(const bool serve)
     // last one closes); a core already running for serve: told before anything starts (no session, no thread left behind)
     const bool linger = serve && this->_options.values.contains("linger");
     if (serve && cluster::Control::alive())
-        throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning, "xcluster already runs (" + cluster::socket_path().string()
+        throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning, cluster::display_named("xcluster already runs (") + cluster::socket_path().string()
             + "): its terminal or window is open elsewhere, or its service runs (xcluster service status); drive it with the headless commands "
             "(xcluster list, send...) or its web access, or close it first");
     std::vector<std::string> coreArgs; // the options of this run that are the core's
@@ -672,7 +674,7 @@ _cold int cluster::Core::ui_(const bool serve)
     const bool attached = !serve && app.config.sharedCore && (cluster::Control::alive() || cluster::start_core(coreArgs));
     cluster::debug_role(serve ? "core" : attached ? (std::getenv("XCLUSTER_WEB_TTY") != nullptr ? "web terminal" : frontend == "gui" ? "window" : "terminal")
         : (frontend == "gui" ? "window+core" : "terminal+core"));
-    cluster::debug("core", serve ? std::string("started (") + (linger ? "by an interface: it stops with the last one" : "xcluster serve") + ")"
+    cluster::debug("core", serve ? std::string("started (") + (linger ? "by an interface: it stops with the last one" : cluster::display_named("xcluster serve")) + ")"
         : attached ? "interface attached to the core " + cluster::socket_path().string() : "this interface is the core (shared core off)");
     try {
     if (attached) {
@@ -682,8 +684,8 @@ _cold int cluster::Core::ui_(const bool serve)
             app.manager->attach();
         } catch (const utils::exception::IException& e) {
             // a xcluster of a version before the shared core: it can't take interfaces
-            throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning, "a xcluster of an older version runs ("
-                + std::string(e.info()) + "): close it (its service: xcluster service restart), then open it again");
+            throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning, cluster::display_named("a xcluster of an older version runs (")
+                + std::string(e.info()) + cluster::display_named("): close it (its service: xcluster service restart), then open it again"));
         }
         if (!this->_options.layout.empty()) app.manager->setUi("layout", this->_options.layout);
         if (!this->_options.style.empty()) app.manager->setUi("style", this->_options.style);
@@ -732,7 +734,7 @@ _cold int cluster::Core::ui_(const bool serve)
     cluster::catch_quit_signals(); // Ctrl+C, kill, the terminal closed: a normal quit (sessions saved, terminal restored)
     if (serve) {
         // Headless instance: the commands and the MCP server drive it, until a quit signal
-        std::cerr << "xcluster: serving on " << cluster::socket_path().string() << " (Ctrl+C to stop)" << std::endl;
+        std::cerr << cluster::display_named("xcluster: serving on ") << cluster::socket_path().string() << " (Ctrl+C to stop)" << std::endl;
         const std::int64_t started = cluster::awake_s(); // awake seconds: a suspend of the computer is not a minute without interface
         std::int64_t idleSince = 0;
         while (!cluster::quit_requested()) {
@@ -770,8 +772,8 @@ _cold int cluster::Core::ui_(const bool serve)
     }
     if (app.manager->background() && !app.manager->replica() && !cluster::quit_requested()) {
         // the core of this process kept: without interface, until every session is idle (the terminal stays busy; closed: they go on)
-        std::cerr << "xcluster: the sessions keep running in background (this terminal stays busy until they finish; closing it is fine); "
-            "Ctrl+C stops them" << std::endl;
+        std::cerr << cluster::display_named("xcluster: the sessions keep running in background (this terminal stays busy until they finish; closing it is "
+            "fine); Ctrl+C stops them") << std::endl;
         cluster::ignore_hangup();
         std::int64_t idleSince = 0;
         while (!cluster::quit_requested()) {
@@ -906,12 +908,12 @@ _cold int cluster::Core::headless_(void)
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "task " + sub + ": add | list | cancel | retry | force");
         }
     } else {
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command '" + cmd + "' (xcluster --help)");
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command '" + cmd + cluster::display_named("' (xcluster --help)"));
     }
 
     const cluster::Json response = cluster::Control::request(request);
     if (!response.value("ok", false)) {
-        std::cerr << "xcluster: " << cmd << ": " << response.value("error", std::string("error")) << std::endl;
+        std::cerr << cluster::display_named("xcluster: ") << cmd << ": " << response.value("error", std::string("error")) << std::endl;
         return 1;
     }
     this->print_(shown, response.value("data", cluster::Json()));
@@ -942,7 +944,7 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
             else std::cout << std::left << std::setw(9) << c.value("agent", "") << std::setw(10) << c.value("id", "").substr(0, 8) << std::setw(8) << c.value("age", "")
                 << std::setw(34) << cluster::one_line(cluster::short_path(c.value("cwd", "")), 33) << cluster::one_line(c.value("title", ""), 70) << "\n";
         if (data.empty() && !rtk) std::cout << "no conversation of another agent" << "\n";
-        else if (!rtk) std::cout << "\nopen one here: xcluster import <agent> <id> [--name n] [--fork: a copy, the original untouched]" << "\n";
+        else if (!rtk) std::cout << cluster::display_named("\nopen one here: xcluster import <agent> <id> [--name n] [--fork: a copy, the original untouched]") << "\n";
         return;
     }
     if (cmd == "web") {
@@ -956,7 +958,7 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
         const bool on = data.value("on", false);
         if (!on)
             std::cout << "web access closed" << (data.value("error", std::string()).empty() ? "" : " (" + data.value("error", std::string()) + ")")
-                << (action == "off" ? "" : "   open it: xcluster web on") << "\n";
+                << (action == "off" ? "" : cluster::display_named("   open it: xcluster web on")) << "\n";
         if (action == "kick") std::cout << (data.value("kicked", false) ? "disconnected" : "nobody connected") << "\n";
         if (action == "pin") std::cout << "a new code" << "\n";
         if (action == "approve") std::cout << "answered" << "\n";
@@ -977,13 +979,13 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
         devices(data.value("trusted", cluster::Json::array()), "trusted devices (no code, no approval):");
         devices(data.value("banned", cluster::Json::array()), "banned devices (refused):");
         if (on && data.value("devices", cluster::Json::array()).empty()) std::cout << "nobody connected: the code, then your approval here" << "\n";
-        std::cout << "approve: xcluster web approve <id> allow|trust|deny · out: web kick [ids|all] · trust removed: web untrust [ids|all] · "
-            "web ban <ids> / unban [ids|all]" << "\n";
+        std::cout << cluster::display_named("approve: xcluster web approve <id> allow|trust|deny · out: web kick [ids|all] · trust removed: web untrust "
+            "[ids|all] · web ban <ids> / unban [ids|all]") << "\n";
         if (!data.value("remote", std::string()).empty()) std::cout << "from outside: " << data.value("remote", std::string()) << "\n";
         if (on && data.value("https", false))
             std::cout << "certificate SHA-256 " << data.value("fingerprint", std::string()) << " (the browser asks to accept it once: compare)" << "\n";
         else if (on)
-            std::cout << "plain http: no microphone in the page ([web] https = true, then xcluster web off / on)" << "\n";
+            std::cout << cluster::display_named("plain http: no microphone in the page ([web] https = true, then xcluster web off / on)") << "\n";
         return;
     }
     if (cmd == "taxonomy") {
@@ -1014,7 +1016,7 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
         };
         std::cout << "global" << "\n";
         show("", "  ");
-        std::cout << "set the parent: xcluster taxonomy set_parent <node> [parent] · rename / merge <node> <name> · delete <node> [strip]" << "\n";
+        std::cout << cluster::display_named("set the parent: xcluster taxonomy set_parent <node> [parent] · rename / merge <node> <name> · delete <node> [strip]") << "\n";
         return;
     }
     if (cmd == "list") {
@@ -1098,7 +1100,7 @@ _cold int cluster::Core::trustCa_(void)
     const bool remove = this->_words[1] == "untrust-ca";
     const std::filesystem::path ca = cluster::config_dir() / "web" / "ca.pem";
     if (!std::filesystem::exists(ca)) {
-        std::cerr << "no authority yet: open the web access once with https (xcluster web on)" << std::endl;
+        std::cerr << cluster::display_named("no authority yet: open the web access once with https (xcluster web on)") << std::endl;
         return 1;
     }
     if (!cluster::has_command("trust")) {
@@ -1123,8 +1125,8 @@ _cold int cluster::Core::trustCa_(void)
         std::cerr << "not done: " << cluster::one_line(done.out, 300) << std::endl;
         return 1;
     }
-    std::cout << (remove ? "the authority of xcluster is trusted no more by this computer"
-        : "the authority of xcluster is trusted by this computer: its web page opens without warning (restart the browser)") << std::endl;
+    std::cout << (remove ? cluster::display_named("the authority of xcluster is trusted no more by this computer")
+        : cluster::display_named("the authority of xcluster is trusted by this computer: its web page opens without warning (restart the browser)")) << std::endl;
     return 0;
 }
 
@@ -1134,7 +1136,7 @@ _cold int cluster::Core::icon_(void)
     static const std::set<std::string> names = {"happy", "grin", "attentive", "waiting", "idle", "working"};
     const std::string name = this->_words.size() > 1 ? this->_words[1] : "";
     if (!name.empty() && !names.contains(name)) {
-        std::cerr << "xcluster icon [happy | grin | attentive | waiting | idle | working] [badge]" << std::endl;
+        std::cerr << cluster::display_named("xcluster icon [happy | grin | attentive | waiting | idle | working] [badge]") << std::endl;
         return 1;
     }
     int badge = 0;
@@ -1181,7 +1183,7 @@ _cold int cluster::Core::engines_(void)
         for (const std::string& line: cluster::voice_engine_lines(*cluster::voice_engine(kind == "speech to text" ? "listen" : "say", e["id"].get<std::string>())))
             std::cout << "      " << line << "\n";
     }
-    if (!rtk) std::cout << "\n* used   change: settings page > Voice (F9), or config.toml   a key: xcluster auth login <provider>\n";
+    if (!rtk) std::cout << cluster::display_named("\n* used   change: settings page > Voice (F9), or config.toml   a key: xcluster auth login <provider>\n");
     return 0;
 }
 
@@ -1231,12 +1233,12 @@ _cold int cluster::Core::app_(void)
         std::ifstream file(out / "version.txt");
         std::string built;
         std::getline(file, built);
-        if (built.empty()) std::cout << "no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n";
+        if (built.empty()) std::cout << cluster::display_named("no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n");
         else std::cout << "android app " << built << ": " << (out / "xcluster.apk").string() << " (the web access serves it: /app.apk)\n";
         return built.empty() ? 1 : 0;
     }
     if (sub != "build") {
-        std::cerr << "xcluster app [build]" << std::endl;
+        std::cerr << cluster::display_named("xcluster app [build]") << std::endl;
         return 1;
     }
     const std::filesystem::path script = android_dir_() / "build.sh";
@@ -1245,8 +1247,36 @@ _cold int cluster::Core::app_(void)
         std::cerr << "the sources of the Android app are not found (" << script.string() << "): set XCLUSTER_ANDROID_DIR" << std::endl;
         return 1;
     }
-    return cluster::run_logged({"bash", script.string(), CLUSTER_VERSION, cluster::self_exe().string(), out.string()},
+    return cluster::run_logged({"bash", script.string(), CLUSTER_VERSION, cluster::self_exe().string(), out.string(), cluster::display_name()},
         [](const std::string& line) {std::cout << line << std::endl;});
+}
+
+_cold int cluster::Core::name_(void)
+{
+    // xcluster name [name|default]: the name shown; a new one written (ui.name: every interface follows) and its command made, the previous one
+    // removed; default (or xcluster): the default name again, no command of its own
+    cluster::Config config;
+    if (this->_words.size() < 2) {
+        const std::string installed = cluster::name_installed();
+        std::cout << "name: " << cluster::display_name() << (installed.empty() ? " (the default)" : " (the command " + installed + " -> " + cluster::self_exe().string() + ")") << "\n";
+        return 0;
+    }
+    const std::string word = cluster::trim(this->_words[1]);
+    const std::string wanted = word == "xcluster" || word == "default" ? "" : word;
+    const cluster::NameApplied applied = cluster::name_apply(wanted);
+    for (const std::string& line: applied.lines)
+        std::cout << line << "\n";
+    if (!applied.ok) return 1;
+    try {
+        (void)cluster::settings_set(config, "ui", "name", wanted);
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << std::endl;
+        return 1;
+    }
+    cluster::set_display_name(wanted); // this process too: what it says next
+    std::cout << "name: " << cluster::display_name() << (wanted.empty() ? " (the default)" : "") << ", shown by every interface (the app: "
+        << cluster::display_name() << " app build again)\n";
+    return 0;
 }
 
 _cold int cluster::Core::auth_(void)
@@ -1263,7 +1293,7 @@ _cold int cluster::Core::auth_(void)
             else std::cout << (ready ? "ok " : "-- ") << std::left << std::setw(15) << p.name << std::setw(10) << p.driver << detail
                 << (this->_words.size() > 2 || sub == "status" ? "" : "") << "\n";
         }
-        if (!this->_options.rtk) std::cout << "\nbackend = <provider>[/<model>]   login: xcluster auth login <provider>   remove: xcluster auth logout <provider>\n";
+        if (!this->_options.rtk) std::cout << cluster::display_named("\nbackend = <provider>[/<model>]   login: xcluster auth login <provider>   remove: xcluster auth logout <provider>\n");
         return 0;
     }
     if (this->_words.size() < 3) throw utils::exception::ErrorException(utils::exception::InternalCode::ArgumentsNumber, "auth " + sub + " <provider>");
@@ -1284,7 +1314,7 @@ _cold int cluster::Core::machine_(void)
     if (sub == "show") {
         std::ifstream file(cluster::machine_file());
         if (!file) {
-            std::cout << "no map of this computer yet: xcluster machine sync" << std::endl;
+            std::cout << cluster::display_named("no map of this computer yet: xcluster machine sync") << std::endl;
             return 1;
         }
         std::cout << file.rdbuf();
@@ -1336,12 +1366,12 @@ _cold void cluster::Core::help_(void) const
     const std::string green = tty ? utils::iomanip::color(utils::iomanip::Color::Green) : "";
     const std::string reset = tty ? utils::iomanip::reset() : "";
 
-    std::cout << bold << "xcluster " << CLUSTER_VERSION << reset << " - " << this->_parser.getDescription() << "\n\n"
+    std::cout << bold << cluster::display_version(CLUSTER_VERSION) << reset << " - " << this->_parser.getDescription() << "\n\n"
         << bold << "USAGE" << reset << "\n"
-        << "    xcluster [--tty | --gui] [--backend B] [--restore | --fresh]   interface (terminal by default)\n"
-        << "    xcluster <command> [args] [--rtk | --json]                    headless, on the running instance\n"
-        << "    xcluster auth list | login <provider> | logout <provider>      providers and credentials\n"
-        << "    xcluster service setup | enable | disable | status | remove     \"ok claude\" opens xcluster (background)\n\n"
+        << cluster::display_named("    xcluster [--tty | --gui] [--backend B] [--restore | --fresh]   interface (terminal by default)\n")
+        << cluster::display_named("    xcluster <command> [args] [--rtk | --json]                    headless, on the running instance\n")
+        << cluster::display_named("    xcluster auth list | login <provider> | logout <provider>      providers and credentials\n")
+        << cluster::display_named("    xcluster service setup | enable | disable | status | remove     \"ok claude\" opens xcluster (background)\n\n")
         << bold << "COMMANDS" << reset << "\n";
     for (const cluster::Command& command: cluster::commands()) {
         const std::string usage = command.name + (command.usage.empty() ? "" : " " + command.usage);

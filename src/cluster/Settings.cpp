@@ -18,6 +18,7 @@ File Description:
 #include "cluster/VoiceEngines.hpp"
 #include "cluster/Vocabulary.hpp"
 #include "cluster/Settings.hpp"
+#include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Display.hpp"
@@ -169,6 +170,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.uiMode;}},
             {"ui", "language", "Language of the simple mode", SettingKind::Choice, {"en", "fr"}, "the words of the simple interface (English, French)", false,
                 [](const cluster::Config& cf) {return cf.uiLanguage;}},
+            {"ui", "name", "Name of xcluster", SettingKind::Text, {}, "its name on this computer: the window, the terminal, the web page, the "
+                "notifications, the app built next (xcluster app build) and a command of its own (~/.local/bin/<name>, its completion), the previous "
+                "one removed; letters, digits, - _ .; empty: the default name (also: xcluster name <name> | default)", false,
+                [](const cluster::Config& cf) {return cf.uiName;}},
             {"ui", "layout", "Layout", SettingKind::Choice, {"list", "grid", "graph", "hub", "tree", "tabs"}, "the view at the start, the same five everywhere (F2 goes through them): "
                 "list (the sessions and the active one), grid (every session in a cell), graph (the global session in the middle, its categories / tags, then their "
                 "sessions), hub (every session around the global one), tree (the sessions by project folder); tabs: the window only", false,
@@ -904,6 +909,14 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [name](const cluster::Config& cf) {return cf.keys.contains(name) ? cf.keys.at(name) : std::string();}});
     }
     pages.push_back(cluster::orchestrator_settings_page()); // Orchestrator-Settings.cpp
+    for (cluster::SettingsPage& page: pages) { // the name of xcluster on this computer in what is shown
+        page.title = cluster::display_named(page.title);
+        for (cluster::Setting& s: page.settings) {
+            s.label = cluster::display_named(s.label);
+            s.description = cluster::display_named(s.description);
+            if (s.choiceHelp) s.choiceHelp = [help = s.choiceHelp](const std::string& value) {return cluster::display_named(help(value));};
+        }
+    }
     return pages;
 }
 
@@ -953,6 +966,7 @@ _cold std::string cluster::setting_check(const cluster::Setting& setting, const 
     }
     if (setting.kind == cluster::SettingKind::Choice && std::find(setting.choices.begin(), setting.choices.end(), value) == setting.choices.end())
         return "one of the choices only";
+    if (setting.section == "ui" && setting.key == "name") return cluster::name_check(cluster::trim(value));
     return "";
 }
 

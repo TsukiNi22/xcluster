@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Services.hpp"
 #include "cluster/Profiles.hpp"
 #include "cluster/Manager.hpp"
@@ -110,7 +111,7 @@ _cold static cluster::Json core_info_(cluster::Manager& manager)
     }
     const std::string self = read_proc_("/proc/self/cmdline");
     const std::string startedBy = !c.sharedCore ? "this interface (shared core off)" : read_proc_("/proc/self/cgroup").find("xcluster.service") != std::string::npos ? "the systemd service"
-        : self.find(std::string("--linger") + '\0') != std::string::npos ? "an interface (it stops with the last one)" : "xcluster serve";
+        : self.find(std::string("--linger") + '\0') != std::string::npos ? "an interface (it stops with the last one)" : cluster::display_named("xcluster serve");
     std::int64_t rss = 0;
     for (const std::string& line: cluster::split(read_proc_("/proc/self/status"), '\n'))
         if (line.starts_with("VmRSS:")) rss = std::atoll(line.substr(6).c_str());
@@ -213,7 +214,7 @@ _cold cluster::Json cluster::services(cluster::Manager& manager)
         {"debug", slow.value("debug", false)}, {"log", slow.value("log", cluster::Json::array())},
         {"wake", c.service.wakeWord.empty() ? c.voice.wakeWord : c.service.wakeWord},
         {"detector", !installed ? "not installed (Setup writes it, Enable starts it with your session)" : active != "active" ? "stopped"
-            : "paused: xcluster runs (the microphone is the voice's of the core); it listens for the wake phrase again once xcluster is closed"}};
+            : cluster::display_named("paused: xcluster runs (the microphone is the voice's of the core); it listens for the wake phrase again once xcluster is closed")}};
     // web
     const std::optional<cluster::WebStatus> web = cluster::web_status(manager);
     std::size_t connected = 0;
@@ -268,7 +269,7 @@ _cold static std::string run_service_(const std::string& action)
         cluster::busy_log(line);
         if (!cluster::trim(line).empty()) last = cluster::trim(line);
     });
-    if (code != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "xcluster service " + action + ": "
+    if (code != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, cluster::display_named("xcluster service ") + action + ": "
         + (last.empty() ? "exit " + std::to_string(code) : last));
     return "service " + action + ": done" + (last.empty() ? "" : " (" + cluster::one_line(last, 80) + ")");
 }
@@ -350,7 +351,7 @@ _cold static std::string act_(cluster::Manager& manager, const std::string& serv
     }
     if (service == "core") {
         if (!c.sharedCore) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction,
-            "the core is this interface (Several terminals / windows at once: off): close it and open xcluster again");
+            cluster::display_named("the core is this interface (Several terminals / windows at once: off): close it and open xcluster again"));
         if (action == "background_on" || action == "background_off") {
             manager.setBackground(action == "background_on");
             return action == "background_on" ? "kept in background: once its interfaces are closed, it stops when every session is idle (web access closed meanwhile)"
@@ -373,7 +374,7 @@ _cold static std::string act_(cluster::Manager& manager, const std::string& serv
                     (void)::kill(pid, SIGTERM);
             (void)::kill(::getpid(), SIGTERM);
         }).detach();
-        return action == "restart" ? "the core restarts: its terminals / windows start it again, the sessions resumed" : "xcluster stops (the core and its terminals / windows)";
+        return action == "restart" ? "the core restarts: its terminals / windows start it again, the sessions resumed" : cluster::display_named("xcluster stops (the core and its terminals / windows)");
     }
     if (service == "voice") {
         cluster::Voice* voice = manager.voice();
@@ -524,7 +525,7 @@ _cold std::string cluster::service_summary(const std::string& name, const cluste
         if (installed.empty() || cluster::version_compare(installed, running) <= 0) return "up to date (" + running + ")";
         return installed + " installed (running " + running + ")" + (s.value("ignored", std::string()) == installed ? std::string(" · ignored") : std::string(" · offered"));
     }
-    if (name == "processes") return "xcluster " + s.value("version", std::string()) + " · up " + duration_(cluster::now() - s.value("since", cluster::now())) + " · "
+    if (name == "processes") return cluster::display_named("xcluster ") + s.value("version", std::string()) + " · up " + duration_(cluster::now() - s.value("since", cluster::now())) + " · "
         + std::to_string(s.value("total_kb", std::int64_t{0}) / 1024) + " MB in all · " + cluster::human_tokens(s.value("tokens", std::int64_t{0})) + " tokens this launch";
     if (name == "outside") {
         const std::string mode = s.value("mode", std::string("off"));
@@ -577,7 +578,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         }
         if (!s.value("error", std::string()).empty()) out.push_back({"✗ " + s.value("error", std::string()), "error"});
     } else if (name == "core") {
-        out.push_back({"xcluster " + s.value("version", std::string()) + " · build " + s.value("build", std::string()) + " · started by "
+        out.push_back({cluster::display_named("xcluster ") + s.value("version", std::string()) + " · build " + s.value("build", std::string()) + " · started by "
             + s.value("started_by", std::string()), "muted"});
         out.push_back({"on " + s.value("platform", std::string()) + " · " + std::to_string(s.value("rss_kb", 0) / 1024) + " MB", "muted"});
         if (!s.value("shared", true)) out.push_back({"the core is this interface (Interface > Several terminals / windows at once: off): Restart / Stop all not offered", "warn"});
@@ -613,7 +614,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
     } else if (name == "processes") {
         // this interface: the binary drawing it (its own version, the core may be another one)
         const std::int64_t up = cluster::now() - s.value("since", cluster::now());
-        out.push_back({"this interface: xcluster " CLUSTER_VERSION " · the core: " + s.value("version", std::string()) + " (pid " + std::to_string(s.value("pid", 0))
+        out.push_back({cluster::display_named("this interface: xcluster " CLUSTER_VERSION " · the core: ") + s.value("version", std::string()) + " (pid " + std::to_string(s.value("pid", 0))
             + ", up " + duration_(up) + ", build " + s.value("build", std::string()) + ")", s.value("version", std::string()) == CLUSTER_VERSION ? "text" : "warn"});
         out.push_back({"memory " + std::to_string(s.value("total_kb", std::int64_t{0}) / 1024) + " MB in all: the core " + std::to_string(s.value("core_kb", std::int64_t{0}) / 1024)
             + " MB", "text"});
@@ -651,6 +652,8 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         out.push_back({"upnpc: " + std::string(s.value("upnpc", false) ? "installed" : "missing") + " · tailscale: " + s.value("tailscale", std::string()) + " · port outside "
             + std::to_string(s.value("port", 0)), "log"});
     }
+    for (cluster::ServiceLine& line: out) // the name of xcluster on this computer
+        line.text = cluster::display_named(line.text);
     return out;
 }
 

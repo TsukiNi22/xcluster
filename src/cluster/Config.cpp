@@ -17,6 +17,7 @@ File Description:
 #include "cluster/Config.hpp"
 #include "cluster/Origin.hpp"
 #include "cluster/Match.hpp"
+#include "cluster/Name.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Demo.hpp"
 #include <toml++/toml.hpp>
@@ -172,6 +173,8 @@ _cold void cluster::Config::load(void)
     this->guiMode = table["ui"]["gui_mode"].value_or(this->guiMode);
     this->uiMode = table["ui"]["mode"].value_or(this->uiMode);
     this->uiLanguage = table["ui"]["language"].value_or(this->uiLanguage);
+    this->uiName = table["ui"]["name"].value_or(this->uiName);
+    cluster::set_display_name(this->uiName); // every process shows it (and its reloads)
     this->style = table["ui"]["style"].value_or(this->style);
     this->panels = strings_(table["ui"]["panels"], this->panels);
     this->restore = table["ui"]["restore"].value_or(this->restore);

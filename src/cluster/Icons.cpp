@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/Name.hpp"
 #include "cluster/Icons.hpp"
 #include "cluster/Tools.hpp"
 #include <functional>
@@ -141,7 +142,7 @@ _cold void cluster::install_icon(void)
     if (exe.parent_path() != home / ".local" / "bin" && !exe.string().starts_with("/usr/")) return;
     const std::filesystem::path share = std::getenv("XDG_DATA_HOME") && *std::getenv("XDG_DATA_HOME") ? std::filesystem::path(std::getenv("XDG_DATA_HOME")) : home / ".local" / "share";
     write_if_changed_(share / "icons" / "hicolor" / "scalable" / "apps" / "xcluster.svg", cluster::face_svg(cluster::Face::Happy));
-    write_if_changed_(share / "applications" / "xcluster.desktop", "[Desktop Entry]\nType=Application\nName=xcluster\n"
+    write_if_changed_(share / "applications" / "xcluster.desktop", "[Desktop Entry]\nType=Application\nName=" + cluster::display_name() + "\n"
         "Comment=Several Claude Code sessions driven by a global session\nExec=" + exe.string() + " --gui\nIcon=xcluster\nTerminal=false\n"
         "Categories=Development;\nStartupWMClass=xcluster\nX-GNOME-UsesNotifications=true\n");
 }

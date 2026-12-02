@@ -51,12 +51,15 @@ void on_signal_(const int signal)
 
 void say_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
 {
-    if (!g_quiet) (void)!::write(STDERR_FILENO, ("xcluster-run: " + text + "\n").c_str(), text.size() + 14);
+    if (g_quiet) return;
+    const std::string line = "xcluster-run: " + text + "\n";
+    (void)!::write(STDERR_FILENO, line.c_str(), line.size());
 }
 
 void warn_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
 {
-    (void)!::write(STDERR_FILENO, ("xcluster-run: " + text + "\n").c_str(), text.size() + 14);
+    const std::string line = "xcluster-run: " + text + "\n";
+    (void)!::write(STDERR_FILENO, line.c_str(), line.size());
 }
 
 std::string socket_path_(void)

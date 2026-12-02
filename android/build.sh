@@ -72,12 +72,15 @@ escaped="${escaped//>/&gt;}"
 escaped="${escaped//\"/&quot;}"
 manifest="$(< "$here/AndroidManifest.xml")"
 printf '%s\n' "${manifest//android:label=\"xcluster\"/android:label=\"$escaped\"}" > "$work/AndroidManifest.xml"
+# and in its texts (BuildConfig.NAME): Java escaped
+jname="${label//\\/\\\\}"
+jname="${jname//\"/\\\"}"
 
 # resources, then the code (its version as BuildConfig), then the dex, then signed
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$android" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk" --java "$work/gen" \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" "$work/res.zip"
-printf 'package com.xcluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" \
+printf 'package com.xcluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n    public static final String NAME = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" "$jname" \
     > "$work/gen/com/xcluster/app/BuildConfig.java"
 javac --release 17 -nowarn -classpath "$android" -d "$work/classes" $(find "$here/src" "$work/gen" -name '*.java') 2> "$work/javac.log" \
     || { cat "$work/javac.log"; exit 1; }
