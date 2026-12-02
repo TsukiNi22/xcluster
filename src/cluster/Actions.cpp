@@ -89,6 +89,9 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"restore_menu", "Reopen a closed session (the trash)", "", "", true},
         {"start_over", "Start over: every sub-session to the trash (restorable), the queued tasks cancelled, a new conversation for the global session",
             "type yes to confirm", "", false},
+        {"wipe", "Wipe everything (sensitive): like start over, but nothing kept - every session and the trash deleted for good, their transcripts, "
+            "attachments, pictures, prompt history, drafts and the conversations Claude Code kept of them overwritten with zeros, their texts zeroed "
+            "in memory", "type wipe to confirm (nothing can be restored)", "", false},
         {"group", std::string("Group the session list by category: ") + (manager.ui("group_by_category", config.groupByCategory ? "true" : "false") == "true" ? "turn off" : "turn on"), "", "", true},
         {"taxonomy_parent", "Taxonomy: set the parent of a category / tag (the graph and the grouped list nest by it; none: under global)", "node [parent]", "", false},
         {"taxonomy_rename", "Taxonomy: rename a category / tag (on every session)", "node new-name", "", false},
@@ -656,6 +659,13 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             manager.clear(GLOBAL_ID);
             result.focus = GLOBAL_ID;
             result.message = "started over: " + std::to_string(closed) + " session(s) to the trash, a new conversation for the global session";
+        } else if (base == "wipe") {
+            if (cluster::lower(cluster::trim(input)) != "wipe") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not confirmed: nothing changed");
+            const cluster::Json done = manager.wipe();
+            result.focus = GLOBAL_ID;
+            result.message = "wiped: " + std::to_string(done.value("sessions", 0)) + " session(s) deleted for good, " + std::to_string(done.value("files", 0))
+                + " file(s) overwritten with zeros (" + cluster::size_text(done.value("bytes", static_cast<std::uintmax_t>(0))) + "); an interface still open keeps "
+                "what it showed until it is closed";
         } else if (base == "purge_all") {
             if (cluster::lower(cluster::trim(input)) != "yes") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not confirmed: the trash is kept");
             manager.purge("*");

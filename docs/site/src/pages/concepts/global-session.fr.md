@@ -27,7 +27,7 @@ Elle peut créer, solliciter, interrompre, fermer, restaurer, renommer, déplace
 
 ## Rester en vie {#alive}
 
-Elle reste : si son processus s'arrête de lui-même il redémarre sur sa conversation (une fois par minute au plus). **Start over** (palette) envoie toutes les sous-sessions à la corbeille, arrête les tâches et groupes en file, et démarre une nouvelle conversation, après un oui / non. `/clear` ne repart qu'avec le contexte de claude ; la transcription reste. **Remote Control** (`remote on`) met la session globale elle-même sur claude.ai et l'application Claude, en direct dans les deux sens.
+Elle reste : si son processus s'arrête de lui-même il redémarre sur sa conversation (une fois par minute au plus). **Start over** (palette) envoie toutes les sous-sessions à la corbeille, arrête les tâches et groupes en file, et démarre une nouvelle conversation, après un oui / non. **Wipe everything (sensitive)** (palette, `wipe` tapé pour confirmer) ne garde rien : toutes les sessions et la corbeille supprimées pour de bon, leurs journaux, pièces jointes, images, historique des prompts, brouillons et les conversations que Claude Code en gardait écrasés avec des zéros puis supprimés, la mémoire de la session globale aussi, leurs textes mis à zéro dans la mémoire du cœur ; jamais lancé par un agent. `/clear` ne repart qu'avec le contexte de claude ; la transcription reste. **Remote Control** (`remote on`) met la session globale elle-même sur claude.ai et l'application Claude, en direct dans les deux sens.
 
 ## Son mode de permission {#mode}
 

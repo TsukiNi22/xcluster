@@ -918,6 +918,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.purge(id);
         } else if (cmd == "purge") {
             manager.purge(arg_(request, "session"));
+        } else if (cmd == "wipe") {
+            // the sensitive wipe: the user only (never an agent, a sub-session nor the global session)
+            if (from_sub || from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the wipe is the user's only");
+            data = manager.wipe();
         } else if (cmd == "rename") {
             manager.rename(session(), arg_(request, "name"));
         } else if (cmd == "apply") {

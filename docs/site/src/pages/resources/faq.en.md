@@ -28,7 +28,7 @@ keywords = "faq questions privacy data license mit ollama windows mac iphone fre
 
 **Category or tag?** One category per session (its primary label), several tags. Both live in the [taxonomy](page:taxonomy).
 
-**How do I start over?** Palette *Start over*: every sub-session goes to the trash, queued tasks stop and the global session gets a new conversation.
+**How do I start over?** Palette *Start over*: every sub-session goes to the trash, queued tasks stop and the global session gets a new conversation. *Wipe everything (sensitive)* keeps nothing: sessions, trash, history and the conversations Claude Code kept of them overwritten with zeros, then removed.
 
 **A session is stuck.** `Ctrl+C` stops the turn, F4 or `/retry` asks again after an API error, `/continue` goes on after a stop. A session that exited is started again on its conversation.
 

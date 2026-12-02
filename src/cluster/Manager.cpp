@@ -33,6 +33,7 @@ File Description:
 #include <algorithm>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <malloc.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <csignal>
@@ -641,6 +642,92 @@ _cold void cluster::Manager::purge(const std::string& id)
             if (file.path().stem().string().starts_with(gone + "-")) std::filesystem::remove(file.path(), error); // its old conversations
     }
     if (!removed.empty()) this->save();
+}
+
+_cold cluster::Json cluster::Manager::wipe(void)
+{
+    // like start over, but nothing kept: every sub-session and the trash deleted for good, a new conversation for the global session, what
+    // they said overwritten with zeros on the disk (the files of xcluster, the conversations Claude Code kept of them, the memory of the
+    // global session) and in the memory of the core (then given back to the system)
+    if (this->_replica) return this->call({{"cmd", "wipe"}});
+    std::set<std::string> claudeIds;
+    std::vector<std::shared_ptr<cluster::Session>> sessions;
+    std::size_t gone = 0;
+    bool global = false;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[id, session]: this->_sessions) {
+            sessions.push_back(session);
+            global = global || id == GLOBAL_ID;
+        }
+        for (const cluster::SessionSpec& spec: this->_trash)
+            claudeIds.insert(spec.claudeId);
+        gone = this->_trash.size();
+    }
+    for (const std::shared_ptr<cluster::Session>& session: sessions)
+        claudeIds.insert(session->spec().claudeId);
+    std::error_code error;
+    for (const std::filesystem::directory_entry& file: std::filesystem::directory_iterator(cluster::data_dir() / "rewind", error)) { // the conversations rewound
+        const std::optional<cluster::Json> backup = cluster::read_json(file.path());
+        if (backup && backup->is_object()) claudeIds.insert(backup->value("claude_id", std::string()));
+    }
+    claudeIds.erase("");
+    // stopped: the groups, the queued tasks, then every sub-session (zeroed, closed, deleted for good)
+    for (const cluster::Json& group: this->groupStatus(""))
+        if (!group.value("finished", false)) {
+            try {
+                this->groupCancel(group.value("group", std::string()), true);
+            } catch (const utils::exception::IException&) {}
+        }
+    for (const cluster::Task& task: this->tasks())
+        if (task.status == "queued") this->cancelTask(task.id);
+    for (const std::shared_ptr<cluster::Session>& session: sessions) {
+        const std::string id = session->spec().id;
+        if (id == GLOBAL_ID) continue;
+        try {
+            this->close(id);
+            ++gone;
+        } catch (const utils::exception::IException&) {}
+        session->scrub();
+    }
+    this->purge("*");
+    if (global) {
+        this->clear(GLOBAL_ID);
+        const std::shared_ptr<cluster::Session> session = this->get_(GLOBAL_ID);
+        session->scrub();
+        claudeIds.erase(session->spec().claudeId); // its new conversation
+    }
+    // on the disk: the files of xcluster that hold what was said (the log of the global session goes on: emptied, kept)
+    cluster::Shredded done;
+    const std::filesystem::path data = cluster::data_dir();
+    for (const std::filesystem::directory_entry& file: std::filesystem::directory_iterator(data / "logs", error))
+        cluster::shred(file.path(), done, file.path() != log_file_(GLOBAL_ID));
+    for (const char* name: {"attachments", "pictures", "rewind", "jobs", "history.jsonl", "drafts.json", "stash.json", "prompt-edit.md", "handoff.json", "held.json"})
+        cluster::shred(data / name, done);
+    for (const char* name: {"core.log", "debug.log"}) // still written: emptied
+        cluster::shred(data / name, done, false);
+    // the conversations Claude Code kept of these sessions, and the memory of the global session (its own folder only)
+    const std::filesystem::path claude = cluster::expand_home("~/.claude");
+    for (const std::filesystem::directory_entry& project: std::filesystem::directory_iterator(claude / "projects", error))
+        for (const std::string& id: claudeIds) {
+            cluster::shred(project.path() / (id + ".jsonl"), done);
+            cluster::shred(project.path() / id, done);
+        }
+    for (const std::string& id: claudeIds) {
+        cluster::shred(claude / "file-history" / id, done);
+        cluster::shred(claude / "session-env" / id, done);
+        for (const std::filesystem::directory_entry& todo: std::filesystem::directory_iterator(claude / "todos", error))
+            if (todo.path().filename().string().starts_with(id)) cluster::shred(todo.path(), done);
+    }
+    if (this->config().globalCwd.empty()) {
+        std::string slug = (data / "global").string();
+        std::replace_if(slug.begin(), slug.end(), [](const char c) {return !std::isalnum(static_cast<unsigned char>(c));}, '-');
+        cluster::shred(claude / "projects" / slug / "memory", done);
+    }
+    this->save();
+    ::malloc_trim(0); // the memory freed given back to the system
+    ++this->_version;
+    return {{"sessions", gone}, {"files", done.files}, {"bytes", done.bytes}};
 }
 
 _cold std::string cluster::Manager::applyTo(const std::string& kind, const std::string& value, const std::string& scope, const std::string& current)

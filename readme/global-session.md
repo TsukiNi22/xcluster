@@ -61,6 +61,14 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   how many may wait, a new one past it refused), sent as soon as a place is free;
 - **Start over** (the palette, Ctrl+K): every sub-session to the trash (restorable), the queued tasks and groups
   stopped, a new conversation for the global session - after a yes / no;
+- **Wipe everything (sensitive)** (the palette, `wipe` typed to confirm; control `wipe`, never an agent's): start over
+  with nothing kept - every session and the trash deleted for good; overwritten with zeros (synced) then removed: the
+  session logs and archives, attachments, pictures, rewind backups, jobs logs, prompt history, drafts, stash, the
+  conversations Claude Code kept of these sessions (`~/.claude/projects/*/<id>.jsonl` and folder, file-history, todos,
+  session-env: never another conversation) and the memory of the global session (its own folder only); `core.log` /
+  `debug.log` and the log of the global session zeroed and emptied (still written); their texts zeroed in the memory of
+  the core, then given back to the system (`malloc_trim`). A link is removed, never what it points to. An interface
+  still open keeps what it showed until it is closed; a copy-on-write file system (btrfs) may keep old blocks;
 - it **stays**: its process ending by itself (not a stop) starts it again on its conversation (once a minute at most,
   told in the status line);
 - between sessions, few tokens (like `rtk`): the results of the MCP tools are compact JSON without their empty fields,

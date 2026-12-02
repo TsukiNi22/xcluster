@@ -72,6 +72,11 @@ _nodiscard std::string slash_tag(const std::string& id);    // an id written in 
 _nodiscard std::string slash_untag(const std::string& text, std::string* first = nullptr); // without them; first: the id after the first /word
 _nodiscard std::string paste_keep(const std::string& text);    // every hidden id dropped but the marks of the pastes
 _nodiscard std::string paste_reveal(const std::string& text);
+struct Shredded {
+    std::size_t files = 0;
+    std::uintmax_t bytes = 0;
+};
+_cold void shred(const std::filesystem::path& path, cluster::Shredded& done, const bool remove = true); // a file overwritten with zeros (synced), then removed (remove false: emptied, kept: a file still written); a folder: all of it; a link: only the link
 _cold _nodiscard std::vector<std::pair<std::size_t, std::size_t>> text_paths(const std::string& text);   // the paths of a text that exist: [Image: <path>], /path, ~/path ([start, end) in bytes)
 _nodiscard std::string paste_strip(const std::string& kept, std::string* ranges);   // the marks of paste_keep() taken out, "paste:a-b,c-d" the bytes they held  // for the agent: each paste between <pasted> and </pasted>, nothing hidden left
 _nodiscard std::string language_of(const std::string& text);      // "fr" | "en" | "es" | "it" | "de" | "pt" | "nl"

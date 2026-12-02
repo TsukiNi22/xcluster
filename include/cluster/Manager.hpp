@@ -442,6 +442,7 @@ class Manager {
         _cold void close(const std::string& id);
         _cold _nodiscard std::string restore(const std::string& id);
         _cold void purge(const std::string& id = "");       // delete for good from the trash (empty: the expired ones, "*": all)
+        _cold cluster::Json wipe(void);                     // the sensitive wipe: every session and the trash deleted, their files and Claude Code's overwritten with zeros, their texts zeroed in memory ({sessions, files, bytes})
         _cold void rename(const std::string& id, const std::string& name);
         _cold void askGlobal(const std::string& id, const std::string& requestId, const cluster::Json& questions); // its questions answered by the global session
         _cold void chatAbout(const cluster::Ask& ask);

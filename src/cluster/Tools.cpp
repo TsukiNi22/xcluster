@@ -218,6 +218,43 @@ std::string cluster::paste_keep(const std::string& text)
     return out;
 }
 
+_cold void cluster::shred(const std::filesystem::path& path, cluster::Shredded& done, const bool remove)
+{
+    // its bytes overwritten with zeros on the disk before it goes (a file system that copies on write - btrfs - may keep old blocks: the
+    // best a program can do without root), never through a link (only the link removed)
+    std::error_code error;
+    const std::filesystem::file_status status = std::filesystem::symlink_status(path, error);
+    if (error || !std::filesystem::exists(status)) return;
+    if (std::filesystem::is_directory(status)) {
+        std::vector<std::filesystem::path> inside;
+        for (std::filesystem::directory_iterator it(path, error), end; !error && it != end; it.increment(error))
+            inside.push_back(it->path());
+        for (const std::filesystem::path& each: inside)
+            cluster::shred(each, done, true);
+        if (remove) std::filesystem::remove(path, error);
+        return;
+    }
+    if (std::filesystem::is_regular_file(status)) {
+        const int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd >= 0) {
+            const std::uintmax_t size = std::filesystem::file_size(path, error);
+            static const std::array<char, 65536> zeros{};
+            std::uintmax_t written = 0;
+            while (!error && written < size) {
+                const ssize_t n = ::pwrite(fd, zeros.data(), static_cast<std::size_t>(std::min<std::uintmax_t>(zeros.size(), size - written)), static_cast<off_t>(written));
+                if (n <= 0) break;
+                written += static_cast<std::uintmax_t>(n);
+            }
+            (void)::fsync(fd);
+            if (!remove) (void)::ftruncate(fd, 0);
+            ::close(fd);
+            done.bytes += written;
+        }
+        ++done.files;
+    }
+    if (remove || !std::filesystem::is_regular_file(status)) std::filesystem::remove(path, error);
+}
+
 _cold static bool path_there_(const std::string& path)
 {
     // a path named in a transcript exists (asked again after 5 s: the lines are drawn many times a second)

@@ -27,7 +27,7 @@ It can spawn, prompt, interrupt, close, restore, rename, move, describe and cate
 
 ## Staying alive {#alive}
 
-It stays: if its process ends by itself it starts again on its conversation (once a minute at most). **Start over** (palette) sends every sub-session to the trash, stops the queued tasks and groups, and starts a new conversation, after a yes / no. `/clear` only starts the context of claude again; the transcript stays. **Remote Control** (`remote on`) puts the global session itself on claude.ai and the Claude app, live both ways.
+It stays: if its process ends by itself it starts again on its conversation (once a minute at most). **Start over** (palette) sends every sub-session to the trash, stops the queued tasks and groups, and starts a new conversation, after a yes / no. **Wipe everything (sensitive)** (palette, `wipe` typed to confirm) keeps nothing: every session and the trash deleted for good, their logs, attachments, pictures, prompt history, drafts and the conversations Claude Code kept of them overwritten with zeros then removed, the memory of the global session too, their texts zeroed in the memory of the core; never an agent's to run. `/clear` only starts the context of claude again; the transcript stays. **Remote Control** (`remote on`) puts the global session itself on claude.ai and the Claude app, live both ways.
 
 ## Its permission mode {#mode}
 

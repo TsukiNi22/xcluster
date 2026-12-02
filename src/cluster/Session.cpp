@@ -33,6 +33,7 @@ File Description:
 #include <fcntl.h>
 #include <poll.h>
 #include <cstdio>
+#include <cstring>
 #include <random>
 #include <regex>
 #include <tuple>
@@ -1722,6 +1723,34 @@ _cold void cluster::Session::queue_(void)
         if (queued.given) ++this->_data.queueGiven;
     }
     this->_data.queued = static_cast<int>(this->_pending.size());
+}
+
+_cold void cluster::Session::scrub(void)
+{
+    // the sensitive wipe: what it was told and answered never left in the memory of the core once it goes (zeros, then freed)
+    const std::function<void(std::string&)> zero = [](std::string& text) {
+        if (!text.empty()) explicit_bzero(text.data(), text.size());
+        std::string().swap(text);
+    };
+    const std::function<void(std::vector<cluster::Entry>&)> zeroAll = [&zero](std::vector<cluster::Entry>& entries) {
+        for (cluster::Entry& entry: entries) {
+            zero(entry.text);
+            zero(entry.tool);
+        }
+        std::vector<cluster::Entry>().swap(entries);
+    };
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    zeroAll(this->_data.entries);
+    for (cluster::SubAgent& agent: this->_data.agents)
+        zeroAll(agent.entries);
+    for (cluster::Queued& queued: this->_pending)
+        zero(queued.text);
+    this->_pending.clear();
+    zero(this->_lastText);
+    zero(this->_lastPrompt.text);
+    zero(this->_data.partial);
+    zero(this->_data.thinking);
+    this->_inputs.clear();
 }
 
 _cold void cluster::Session::giveQueued(const int delayMs)

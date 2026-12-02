@@ -178,6 +178,7 @@ class Session {
         _cold void restart(void);                           // its reader done (process ended): started again
         _cold _nodiscard bool send(const std::string& text, const std::vector<std::string>& images = {}, const std::string& origin = {}); // images: [Image #N] of the text; false: retired, not taken (Manager::deliver_)
         _cold bool wake(void);                              // a keep-warm wake-up (a turn running keeps the cache: nothing); false: retired
+        _cold void scrub(void);                             // a wipe: every text it holds overwritten with zeros, then freed
         _cold void retire(const bool on);                   // on: replaced or closing, what is sent from now on refused (off: not replaced after all). Before its stop, then what it holds is read
         _cold void answer(const std::string& requestId, const std::string& behavior); // allow | always | deny
         _cold void answerQuestions(const std::string& requestId, const cluster::Json& answers); // AskUserQuestion: {question: answer}
