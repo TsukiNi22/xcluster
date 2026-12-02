@@ -42,6 +42,11 @@ and `/commands` that exist, the `@files`, `::sessions`, `[Image ...]` and `[Past
 underlined (dotted on the page); what was pasted in a shade of its colour only. Where the pastes are is kept with the
 entry (its `tool` field: `paste:a-b,c-d`, bytes of its text), so it stays after a restart.
 
+**`[I` / `[T` typed by hand** (terminal, window): a list of the pictures (those of the prompts sent, the 8 newest of the
+pictures folder - `XDG_PICTURES_DIR`, `~/Pictures`, `~/Images` - and of its screenshots folders) and of the texts pasted
+in the prompts sent, the newest first; the one chosen becomes its `[Image #N]` / `[Pasted text #N]` block, nothing
+chosen leaves the text as typed (a label typed whole is never an attachment).
+
 **The terminal stays in the foreground**: Ctrl+Z never sends it to the background (in the prompt: undo; at a question of
 the start: quit, asked again next time) and a stop signal is ignored; started with `&` it is refused (in `auto`, the
 window opens instead when there is a display). In the background: `xcluster --gui &` or `xcluster serve &`.

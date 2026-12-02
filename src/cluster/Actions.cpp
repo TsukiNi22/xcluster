@@ -32,6 +32,9 @@ File Description:
 #include <cstdlib>
 #include <cctype>
 #include <regex>
+#include <chrono>
+#include <mutex>
+#include <set>
 
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);                              // what runs in the background (a popup)
@@ -950,6 +953,54 @@ _cold std::vector<std::uint8_t> cluster::sent_marks(const std::string& text, con
     return marks;
 }
 
+_cold static std::vector<std::filesystem::path> recent_pictures_(void)
+{
+    // the newest pictures of the folder of the pictures of the user (XDG_PICTURES_DIR, ~/Pictures, ~/Images) and of its folders of
+    // screenshots (never its other folders: private ones), read again after 10 s at most
+    static std::mutex mutex;
+    static std::int64_t readAt = 0;
+    static std::vector<std::filesystem::path> kept;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (cluster::now() - readAt < 10) return kept;
+    readAt = cluster::now();
+    std::vector<std::filesystem::path> roots;
+    std::ifstream dirs(cluster::expand_home("~/.config/user-dirs.dirs"));
+    for (std::string line; std::getline(dirs, line);) {
+        if (!line.starts_with("XDG_PICTURES_DIR=")) continue;
+        std::string value = line.substr(17);
+        if (value.size() >= 2 && value.front() == '"' && value.back() == '"') value = value.substr(1, value.size() - 2);
+        if (value.starts_with("$HOME/")) roots.push_back(cluster::expand_home("~") / value.substr(6));
+        else roots.emplace_back(value);
+    }
+    for (const char* name: {"~/Pictures", "~/Images"})
+        roots.push_back(cluster::expand_home(name));
+    static const std::set<std::string> extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp"};
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found;
+    std::set<std::filesystem::path> seen;
+    const std::function<bool(const std::string&)> shots = [](const std::string& name) {
+        const std::string low = cluster::lower(name);
+        return low.find("screenshot") != std::string::npos || low.find("capture") != std::string::npos || low.find("screen") != std::string::npos;
+    };
+    const std::function<void(const std::filesystem::path&, const int)> scan = [&](const std::filesystem::path& dir, const int depth) {
+        std::error_code error;
+        if (!seen.insert(dir.lexically_normal()).second) return;
+        std::size_t looked = 0; // a folder of thousands of files: its first 3000 entries
+        for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end && looked < 3000; it.increment(error), ++looked) {
+            std::error_code type;
+            if (it->is_directory(type) && depth == 0 && shots(it->path().filename().string())) scan(it->path(), 1);
+            else if (it->is_regular_file(type) && extensions.contains(cluster::lower(it->path().extension().string())))
+                found.emplace_back(it->last_write_time(type), it->path());
+        }
+    };
+    for (const std::filesystem::path& root: roots)
+        scan(root, 0);
+    std::sort(found.begin(), found.end(), [](const std::pair<std::filesystem::file_time_type, std::filesystem::path>& a, const std::pair<std::filesystem::file_time_type, std::filesystem::path>& b) {return a.first > b.first;});
+    kept.clear();
+    for (std::size_t i = 0; i < found.size() && i < 8; ++i)
+        kept.push_back(found[i].second);
+    return kept;
+}
+
 _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager& manager, std::function<std::string(void)> session)
 {
     return [&manager, session](const cluster::CompletionKind kind, const std::string& query) {
@@ -1060,6 +1111,48 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
                 for (const cluster::SessionSpec& spec: manager.trash())
                     add(handle(spec), "closed " + cluster::human_age(spec.deleted) + " ago · " + cluster::short_path(spec.cwd));
                 break;
+            }
+            case cluster::CompletionKind::Attachment: {
+                // [I / [T typed by hand: the pictures (of the prompts sent, the newest of the pictures folder) and the texts pasted in the
+                // prompts sent, the newest first; none chosen: the [ stays a text
+                const std::function<bool(const std::string&)> names = [&wanted](const std::string& name) {return name.starts_with(wanted) || wanted.starts_with(name);};
+                const std::function<std::int64_t(const std::filesystem::path&)> age = [](const std::filesystem::path& path) {
+                    std::error_code error;
+                    const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
+                    return error ? cluster::now() : static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(
+                        std::chrono::file_clock::to_sys(time).time_since_epoch()).count());
+                };
+                const std::vector<cluster::Draft> sent = manager.drafts(200);
+                if (names("image")) {
+                    std::vector<std::filesystem::path> pictures;
+                    for (const cluster::Draft& draft: sent)
+                        for (const std::string& path: draft.images)
+                            pictures.emplace_back(path);
+                    for (const std::filesystem::path& path: recent_pictures_())
+                        pictures.push_back(path);
+                    std::sort(pictures.begin(), pictures.end(), [&age](const std::filesystem::path& a, const std::filesystem::path& b) {return age(a) > age(b);});
+                    std::set<std::string> listed;
+                    for (const std::filesystem::path& path: pictures) {
+                        std::error_code error;
+                        if (listed.size() >= 12 || !std::filesystem::is_regular_file(path, error) || !listed.insert(path.string()).second) continue;
+                        items.push_back({cluster::ATTACH_IMAGE + path.string(), "[Image] " + path.filename().string(),
+                            cluster::human_age(age(path)) + " ago · " + cluster::short_path(path.parent_path().string()), false, "picture"});
+                        scores.push_back(static_cast<float>(items.size()));
+                    }
+                }
+                if (names("text") || names("pasted text")) {
+                    std::set<std::string> listed;
+                    for (const cluster::Draft& draft: sent) {
+                        for (const std::string& paste: draft.pastes) {
+                            if (listed.size() >= 12 || cluster::trim(paste).empty() || !listed.insert(paste).second) continue;
+                            const std::size_t lines = static_cast<std::size_t>(std::count(paste.begin(), paste.end(), '\n')) + 1;
+                            items.push_back({cluster::ATTACH_TEXT + paste, "[Pasted text] " + cluster::one_line(paste, 60),
+                                std::to_string(lines) + " line" + (lines > 1 ? "s" : "") + " · " + std::to_string(paste.size()) + " chars · pasted in a prompt sent", false, "pasted"});
+                            scores.push_back(static_cast<float>(items.size()));
+                        }
+                    }
+                }
+                return items; // in their order (the newest first), never ranked by the letters typed
             }
             case cluster::CompletionKind::Trash:
                 for (const cluster::SessionSpec& spec: manager.trash())

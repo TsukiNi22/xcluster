@@ -5538,6 +5538,15 @@ void PromptEdit::apply(const bool final)
     const std::string text = this->text().toStdString();
     const int start = static_cast<int>(QString::fromStdString(text.substr(0, this->completion.completionStart())).size());
     this->setSelection(start, this->cursorPosition() - start);
+    if (candidate.value.starts_with(cluster::ATTACH_IMAGE) || candidate.value.starts_with(cluster::ATTACH_TEXT)) {
+        // [I / [T: the picture / the pasted text chosen, as its block
+        this->insert("");
+        if (candidate.value.starts_with(cluster::ATTACH_IMAGE)) this->addImage(candidate.value.substr(2));
+        else this->insert(q_(this->completion.shown(this->completion.pasteAtom(candidate.value.substr(2))) + " "));
+        this->completion.dismiss();
+        this->popup->setVisible(false);
+        return;
+    }
     this->insert(q_(candidate.value + (final && !candidate.directory ? " " : "")));
     if (final) {
         this->completion.dismiss();

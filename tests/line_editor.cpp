@@ -193,6 +193,34 @@ int main(void)
         CHECK(box.find("l7") != std::string::npos);
         CHECK(box.find("l6") != std::string::npos);
     }
+    // [I / [T typed by hand: the pictures and the pasted texts proposed; one chosen becomes its block, none chosen: the text as typed
+    {
+        cluster::Editor editor;
+        cluster::CompletionKind asked = cluster::CompletionKind::None;
+        editor.setProvider([&asked](const cluster::CompletionKind kind, const std::string&) {
+            asked = kind;
+            return std::vector<cluster::Candidate>{{std::string(cluster::ATTACH_IMAGE) + "/tmp/shot.png", "[Image] shot.png", "", false},
+                {std::string(cluster::ATTACH_TEXT) + "line one\nline two", "[Pasted text] line one", "", false}};
+        });
+        editor.insert("see [I");
+        CHECK(asked == cluster::CompletionKind::Attachment && editor.completing());
+        editor.accept();
+        CHECK(editor.images() == std::vector<std::string>{"/tmp/shot.png"});
+        CHECK(editor.expand(editor.text()) == "see [Image #1] ");
+        editor.insert("and [t");
+        CHECK(editor.completing());
+        editor.select(1);
+        editor.tab();
+        CHECK(editor.expand(editor.text()).find("line one\nline two") != std::string::npos);
+        asked = cluster::CompletionKind::None;
+        editor.insert("[in"); // [in...: no longer a picture nor a text
+        CHECK(!editor.completing());
+        cluster::Editor typed;
+        typed.setProvider([](const cluster::CompletionKind, const std::string&) {return std::vector<cluster::Candidate>{{std::string(cluster::ATTACH_IMAGE) + "/tmp/a.png", "a", "", false}};});
+        typed.insert("[Image #1]");
+        typed.dismiss();
+        CHECK(typed.images().empty() && typed.expand(typed.text()) == "[Image #1]"); // typed whole, never chosen: a plain text
+    }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

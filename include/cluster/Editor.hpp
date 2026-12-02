@@ -47,7 +47,11 @@ enum class CompletionKind {
     Ex,         // :command
     Setting,    // argument of :set (key=)
     Session,    // ::name: a session of xcluster (open or closed)
+    Attachment, // [I / [T typed by hand: a picture or a pasted text put as a block (Candidate::value: ATTACH_IMAGE / ATTACH_TEXT + its path / text)
 };
+
+constexpr const char* ATTACH_IMAGE = "\x01I";  // the value of an Attachment candidate: a picture, its path after it
+constexpr const char* ATTACH_TEXT = "\x01T";   // a pasted text, its text after it
 
 enum class VimMode {
     Off,        // plain editor

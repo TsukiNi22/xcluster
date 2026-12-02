@@ -587,7 +587,14 @@ _cold void cluster::Editor::refresh_(void)
     cluster::CompletionKind kind = cluster::CompletionKind::None;
     std::string query;
 
-    if (word.starts_with("::")) {
+    const std::string bracket = word.size() >= 2 && word[0] == '[' ? cluster::lower(word.substr(1)) : std::string();
+    const std::function<bool(const std::string&)> names = [&bracket](const std::string& name) {return name.starts_with(bracket) || bracket.starts_with(name);};
+    if (!bracket.empty() && !this->_anchor && (names("image") || names("text") || names("pasted text"))) {
+        // [I, [T, [Pasted... typed by hand: the pictures and pasted texts to put as a block (left as typed: a plain text)
+        kind = cluster::CompletionKind::Attachment;
+        this->_start = start;
+        query = word.substr(1);
+    } else if (word.starts_with("::")) {
         kind = cluster::CompletionKind::Session;
         this->_start = start + 2;
         query = word.substr(2);
@@ -647,6 +654,15 @@ _cold void cluster::Editor::replaceWord_(const cluster::Candidate& candidate, co
 {
     this->save_();
     const std::string tail = this->_text.substr(this->_cursor);
+    if (candidate.value.starts_with(cluster::ATTACH_IMAGE) || candidate.value.starts_with(cluster::ATTACH_TEXT)) {
+        // a picture / a pasted text chosen for [I / [T: its block in place of the word
+        const std::string what = candidate.value.substr(2);
+        const std::string atom = candidate.value.starts_with(cluster::ATTACH_IMAGE) ? this->newImage(what) : this->pasteAtom(what);
+        this->_text = this->_text.substr(0, this->_start) + atom + " " + tail;
+        this->_cursor = this->_start + atom.size() + 1;
+        this->_anchor.reset();
+        return;
+    }
     const std::string add = candidate.value + (final && !candidate.directory ? " " : "");
     this->_text = this->_text.substr(0, this->_start) + add + tail;
     this->_cursor = this->_start + add.size();
@@ -656,6 +672,10 @@ _cold void cluster::Editor::replaceWord_(const cluster::Candidate& candidate, co
 _cold void cluster::Editor::tab(void)
 {
     if (this->_items.empty()) return;
+    if (this->_kind == cluster::CompletionKind::Attachment) { // a block: nothing to go on into
+        this->accept();
+        return;
+    }
     this->replaceWord_(this->_items[static_cast<std::size_t>(this->_selected)], false);
     this->_selected = 0;
     this->refresh_();
