@@ -165,6 +165,12 @@ the image (terminal: its pixels as half blocks through `magick`, or the symbols 
 the pasted text; **click** puts it back in the prompt; **right click** opens the image in the viewer of the desktop
 (`[ui] image_viewer`, default `xdg-open`: the real image, outside of the terminal).
 
+**Paths in the transcript**: a path that exists in the line of a tool or in its result (`Read(/tmp/x.png)`,
+`picture([Image: /…/g-1.png])`, `/home/…`, `~/…`) is underlined; a click opens it (a picture in `[ui] image_viewer`,
+anything else with `xdg-open`), the mouse on a picture shows it (terminal: in a corner of the transcript, away from the
+mouse; window: a tooltip). The web page links only the pictures: `/api/picture` sends one when the entry of the session
+holds its path, a real picture, never a hidden file (except the pictures of xcluster's own folder).
+
 **History and stash** keep the images and the pasted texts of a prompt: one taken back (↑, Ctrl+R, Ctrl+P) has its
 `[Image #N]` and its `[Pasted text #N]` blocks again.
 

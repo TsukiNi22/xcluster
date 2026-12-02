@@ -39,6 +39,7 @@ File Description:
 #include <array>
 #include <ctime>
 #include <set>
+#include <map>
 #include <regex>
 #include <functional>
 
@@ -215,6 +216,47 @@ std::string cluster::paste_keep(const std::string& text)
         at = next + (next == open ? paste_open_().size() : paste_close_().size());
     }
     return out;
+}
+
+_cold static bool path_there_(const std::string& path)
+{
+    // a path named in a transcript exists (asked again after 5 s: the lines are drawn many times a second)
+    static std::mutex lock;
+    static std::map<std::string, std::pair<bool, std::int64_t>> known;
+    const std::lock_guard<std::mutex> guard(lock);
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    const auto it = known.find(path);
+    if (it != known.end() && now - it->second.second < 5) return it->second.first;
+    if (known.size() > 4000) known.clear();
+    std::error_code error;
+    const bool there = std::filesystem::exists(cluster::expand_home(path), error);
+    known[path] = {there, now};
+    return there;
+}
+
+std::vector<std::pair<std::size_t, std::size_t>> cluster::text_paths(const std::string& line)
+{
+    // the paths of a text of the transcript that exist, [start, end) in bytes: [Image: <path with spaces>], /absolute and ~/ paths (up to a
+    // space, a line end, a bracket, a quote or a comma; a final dot / colon left out)
+    std::vector<std::pair<std::size_t, std::size_t>> found;
+    for (std::size_t at = line.find("[Image: "); at != std::string::npos; at = line.find("[Image: ", at + 1)) {
+        const std::size_t end = line.find(']', at);
+        if (end != std::string::npos && path_there_(line.substr(at + 8, end - at - 8))) found.emplace_back(at + 8, end);
+    }
+    for (std::size_t at = 0; at < line.size(); ++at) {
+        const bool start = line[at] == '/' || (line[at] == '~' && at + 1 < line.size() && line[at + 1] == '/');
+        if (!start || (at > 0 && line[at - 1] != ' ' && line[at - 1] != '\n' && line[at - 1] != '(' && line[at - 1] != '"' && line[at - 1] != '\'' && line[at - 1] != '='
+            && line[at - 1] != '[' && line[at - 1] != ':')) continue;
+        if (std::any_of(found.begin(), found.end(), [at](const std::pair<std::size_t, std::size_t>& f) {return at >= f.first && at < f.second;})) continue;
+        std::size_t end = line.find_first_of(" \t\n()[]\"',", at);
+        end = end == std::string::npos ? line.size() : end;
+        while (end > at + 1 && (line[end - 1] == '.' || line[end - 1] == ':' || line[end - 1] == ';'))
+            --end;
+        if (end > at + 1 && path_there_(line.substr(at, end - at))) found.emplace_back(at, end);
+        at = end;
+    }
+    std::sort(found.begin(), found.end());
+    return found;
 }
 
 std::string cluster::paste_strip(const std::string& kept, std::string* ranges)

@@ -1850,6 +1850,32 @@ self.addEventListener("notificationclick", (e) => {
             const bool plain = !mime.empty() && mime.size() < 128 && std::all_of(mime.begin(), mime.end(), [](const unsigned char c) {return std::isalnum(c) != 0 || c == '/' || c == '.' || c == '+' || c == '-';});
             respond_file_(conn, path, plain ? mime : std::string("application/octet-stream"), "Content-Disposition: attachment; filename=\"" + name + "\"\r\nContent-Security-Policy: sandbox; default-src 'none'\r\n");
         }
+    } else if (request.method == "GET" && request.path == "/api/picture") {
+        // a picture a tool of this session wanted (Read(/x.png), [Image: /x.png]): only a path its entry holds, only a picture, never a
+        // hidden file other than those of xcluster (the pictures of its tool picture)
+        const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(request.query.contains("session") ? request.query.at("session") : GLOBAL_ID);
+        const std::string wanted = request.query.contains("path") ? request.query.at("path") : std::string();
+        std::size_t index = 0;
+        try {
+            index = request.query.contains("index") ? std::stoul(request.query.at("index")) : 0;
+        } catch (const std::exception&) {}
+        const bool held = snap && index < snap->entries.size() && !wanted.empty() && (snap->entries[index].kind == cluster::EntryKind::Tool
+            || snap->entries[index].kind == cluster::EntryKind::ToolResult) && snap->entries[index].text.find(wanted) != std::string::npos;
+        std::error_code error;
+        const std::filesystem::path path = held ? std::filesystem::weakly_canonical(cluster::expand_home(wanted), error) : std::filesystem::path();
+        const std::string ours = std::filesystem::weakly_canonical(cluster::data_dir(), error).string() + "/";
+        std::string mime;
+        if (!path.empty() && std::filesystem::is_regular_file(path, error) && std::filesystem::file_size(path, error) <= 64ULL * 1024 * 1024
+            && (!cluster::hidden_path(path.string()) || path.string().starts_with(ours))) {
+            std::ifstream in(path, std::ios::binary);
+            std::string head(4096, '\0');
+            in.read(head.data(), static_cast<std::streamsize>(head.size()));
+            head.resize(static_cast<std::size_t>(in.gcount()));
+            mime = cluster::attach_sniff(head);
+        }
+        if (mime != "image/png" && mime != "image/jpeg" && mime != "image/gif" && mime != "image/webp") json_(conn, 404, {{"error", "no such picture"}});
+        else respond_file_(conn, path, mime, "Content-Disposition: inline; filename=\"" + safe_filename_(path.filename().string())
+            + "\"\r\nContent-Security-Policy: sandbox; default-src 'none'\r\n");
     } else if (request.method == "GET" && request.path == "/api/display") {
         // a display whole (its picture): the page asks it once
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(request.query.contains("session") ? request.query.at("session") : GLOBAL_ID);

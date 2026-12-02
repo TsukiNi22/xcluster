@@ -109,6 +109,9 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg.user { align-self: flex-end; background: var(--user); padding: 8px 12px; border-radius: 12px; }
 .msg.user[data-origin] { background: color-mix(in srgb, var(--o) 12%, var(--surface)); border-right: 3px solid var(--o); }
 .msg.user .sent-token { text-decoration: underline dotted; text-underline-offset: 3px; } .msg.user .sent-paste { opacity: .8; }
+.msg a.tool-path { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.picture-tip { position: fixed; z-index: 60; max-width: 420px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); pointer-events: none; }
+.picture-tip img { display: block; max-width: 410px; max-height: 320px; }
 .msg.user .origin-tag { color: var(--o); font-size: 11px; font-weight: 700; letter-spacing: .3px; margin-bottom: 2px; }
 .msg.assistant { padding: 2px 0; }
 .msg.tool, .msg.tool_result { color: var(--muted); font-size: 13px; font-family: ui-monospace, Menlo, monospace; }
@@ -1808,6 +1811,40 @@ function select(id) {
     refresh();
 }
 
+// a picture a tool named (Read(/x.png), [Image: /x.png]): a link to it (the computer sends it only when the entry holds its path), previewed on hover
+const PICTURE_PATH = /\[Image: ([^\]]+?\.(?:png|jpe?g|gif|webp))\]|(?:^|[\s("'=:\[])((?:~\/|\/)[^\s()\[\]"',]*?\.(?:png|jpe?g|gif|webp))(?=$|[\s)\]"',.:;])/gi;
+function renderTool(container, head, text, index) {
+    const found = [...text.matchAll(PICTURE_PATH)];
+    if (!found.length) return renderText(container, head + text);
+    let at = 0;
+    container.append(document.createTextNode(head));
+    for (const match of found) {
+        const path = match[1] || match[2];
+        const start = match.index + match[0].indexOf(path);
+        container.append(document.createTextNode(text.slice(at, start)));
+        const link = el("a", "tool-path", path);
+        link.href = `/api/picture?session=${encodeURIComponent(current)}&index=${index}&path=${encodeURIComponent(path)}`;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.addEventListener("mouseenter", () => {
+            const tip = el("div", "picture-tip");
+            const img = el("img");
+            img.src = link.href;
+            img.alt = path;
+            img.addEventListener("error", () => tip.remove());
+            tip.append(img);
+            const r = link.getBoundingClientRect();
+            tip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 436)) + "px";
+            tip.style[r.top > window.innerHeight / 2 ? "bottom" : "top"] = (r.top > window.innerHeight / 2 ? window.innerHeight - r.top + 6 : r.bottom + 6) + "px";
+            document.body.append(tip);
+            link.addEventListener("mouseleave", () => tip.remove(), {once: true});
+        });
+        container.append(link);
+        at = start + path.length;
+    }
+    container.append(document.createTextNode(text.slice(at)));
+}
+
 function renderText(container, text) {
     // the code blocks apart (```), the rest as plain text
     text.split(/```[^\n]*\n?/).forEach((part, i) => {
@@ -2543,6 +2580,7 @@ function renderTranscript(messages, error, s) {
         if (m.kind === "user") markOrigin(div, m);
         if (m.kind === "display") renderDisplay(div, m);
         else if (m.kind === "user") renderUser(div, m.text, m.tool);
+        else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
         box.append(div);
     }

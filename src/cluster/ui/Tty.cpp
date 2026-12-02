@@ -758,6 +758,34 @@ _cold const Preview& preview_(const std::string& path, const int columns, const 
     return cache.emplace(key, preview).first->second;
 }
 
+_cold static ftxui::Elements preview_rows_(const Preview& image)
+{
+    // the rows of a picture: the symbols of chafa, else the pixels in half blocks (none: no row)
+    ftxui::Elements rows;
+    for (const std::vector<Cell>& cells: image.cells) {
+        ftxui::Elements parts;
+        for (const Cell& cell: cells) {
+            ftxui::Element part = ftxui::text(cell.glyph);
+            if (cell.fg) part = part | ftxui::color(*cell.fg);
+            if (cell.bg) part = part | ftxui::bgcolor(*cell.bg);
+            parts.push_back(part);
+        }
+        rows.push_back(ftxui::hbox(std::move(parts)));
+    }
+    if (!image.cells.empty()) return rows;
+    for (int y = 0; y < image.height; y += 2) {
+        ftxui::Elements parts;
+        for (int x = 0; x < image.width; ++x) {
+            const std::size_t top = static_cast<std::size_t>((y * image.width + x) * 3);
+            const std::size_t bottom = static_cast<std::size_t>((std::min(y + 1, image.height - 1) * image.width + x) * 3);
+            parts.push_back(ftxui::text("▀") | ftxui::color(ftxui::Color::RGB(image.rgb[top], image.rgb[top + 1], image.rgb[top + 2]))
+                | ftxui::bgcolor(ftxui::Color::RGB(image.rgb[bottom], image.rgb[bottom + 1], image.rgb[bottom + 2])));
+        }
+        rows.push_back(ftxui::hbox(std::move(parts)));
+    }
+    return rows;
+}
+
 _cold std::string state_mark_(const cluster::State state)
 {
     switch (state) {
@@ -5412,11 +5440,14 @@ class TtyUi {
                 std::vector<Hit> hits{};                // its parts clicked
                 CodeRow code{};                         // a row of a code block: its text as written, its cells
                 std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
+                std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
             };
             std::vector<Row> lines;
             const bool searching = this->_mode == Mode::Search && s.spec.id == this->_active && !this->_matches.empty();
             const std::size_t hitEntry = searching ? this->_matches[static_cast<std::size_t>(this->_hit)] : std::string::npos;
             int hitLine = -1;
+            std::string hoverPicture;   // a picture of a line under the mouse: previewed over the transcript
+            int hoverY = 0;
             std::size_t& window = this->_window.try_emplace(s.spec.id, 300).first->second;
             const std::size_t start = s.entries.size() > window && !searching ? s.entries.size() - window : 0;
             const cluster::Config& config = this->_manager.config();
@@ -5453,6 +5484,36 @@ class TtyUi {
                         lines.push_back(std::move(row));
                     }
                 };
+            // the paths that exist in the rows from `from` (a tool, its result): underlined, a click opens them (a picture: the viewer), a
+            // picture is previewed while the mouse is on it
+            const std::function<void(std::size_t)> linkPaths = [&](const std::size_t from) {
+                static const std::set<std::string> pictures = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"};
+                for (std::size_t r = from; r < lines.size(); ++r) {
+                    Row& row = lines[r];
+                    for (const auto &[a, b]: cluster::text_paths(row.text)) {
+                        const std::string path = cluster::expand_home(row.text.substr(a, b - a)).string();
+                        const int x0 = static_cast<int>(width_(row.text.substr(0, a)));
+                        const int x1 = static_cast<int>(width_(row.text.substr(0, b))) - 1;
+                        const bool picture = pictures.contains(cluster::lower(std::filesystem::path(path).extension().string()));
+                        row.spans.emplace_back(a, b, ftxui::underlined);
+                        if (picture) row.pictures.emplace_back(x0, path);
+                        row.hits.emplace_back(x0, x1, [this, path, picture]() {
+                            if (picture) {
+                                this->openPicture_(path);
+                                return;
+                            }
+                            if (const std::string why = this->programRefused_(); !why.empty()) {
+                                this->status_(why, true);
+                                return;
+                            }
+                            cluster::detach({"xdg-open", path});
+                            this->status_("opened " + cluster::short_path(path));
+                        });
+                    }
+                    std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
+                        const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
+                }
+            };
             // a rich display (MCP session_display): text, boxed tables, bars, sparklines, pictures in colored blocks (chafa)
             const std::string sid = owner.empty() ? s.spec.id : owner;   // the pinned item: the session it is pinned on
             // a display acted on (ticked, clicked, played): what it did in the status line
@@ -6144,7 +6205,9 @@ class TtyUi {
                             lines.push_back({"⏺ Update Todos", ftxui::color(this->_theme.ok) | ftxui::bold | mark, "\n"});
                             add(text, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark);
                         } else {
+                            const std::size_t from = lines.size();
                             add(e.tool + "(" + text + ")", "⏺ ", "  ", ftxui::color(this->_theme.ok) | ftxui::bold | mark);
+                            linkPaths(from);
                         }
                         break;
                     case cluster::EntryKind::ToolResult: {
@@ -6155,7 +6218,9 @@ class TtyUi {
                         std::string shown;
                         for (std::size_t k = 0; k < keep; ++k)
                             shown += (k ? "\n" : "") + parts[k];
+                        const std::size_t from = lines.size();
                         add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
+                        linkPaths(from);
                         if (parts.size() > keep)
                             lines.push_back({"     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim, "\n"});
                         break;
@@ -6345,6 +6410,12 @@ class TtyUi {
                 // a clickable part under the mouse: lit like a button; just clicked: flashed
                 const bool pressed = flash && this->_pressView == s.spec.id && this->_pressY == y;
                 const bool hovered = this->_hitView == s.spec.id && this->_hitY == y;
+                if (hovered)
+                    for (const auto &[at, path]: row.pictures)
+                        if (at == this->_hitFrom) {
+                            hoverPicture = path;
+                            hoverY = y;
+                        }
                 const Hit* lit = nullptr;
                 const auto owned = std::upper_bound(starts.begin(), starts.end(), std::make_pair(static_cast<std::size_t>(k), std::numeric_limits<std::size_t>::max()));
                 view.entries.push_back(static_cast<std::size_t>(k) >= entriesEnd || owned == starts.begin() ? std::string::npos : std::prev(owned)->second);
@@ -6453,7 +6524,17 @@ class TtyUi {
                 view.hits.push_back({Hit(0, 100000, [this, id = s.spec.id]() {this->_scroll[id] = 0;})});
                 view.entries.push_back(std::string::npos);
             }
-            return ftxui::vbox(std::move(shown)) | ftxui::yflex | ftxui::reflect(view.box);
+            ftxui::Element body = ftxui::vbox(std::move(shown)) | ftxui::yflex | ftxui::reflect(view.box);
+            if (hoverPicture.empty()) return body;
+            // a picture named in a line, the mouse on it: its preview in a corner of the transcript (away from the mouse)
+            const Preview& image = preview_(hoverPicture, std::clamp(width / 2, 20, 80), std::clamp(height / 2, 6, 24), config.imagePreview == "chafa");
+            ftxui::Elements card = preview_rows_(image);
+            if (card.empty()) card.push_back(ftxui::text(" (no preview: chafa or magick needed) ") | ftxui::color(this->_theme.muted));
+            card.push_back(ftxui::text(" " + cluster::one_line(std::filesystem::path(hoverPicture).filename().string(), 60) + " · a click: open ") | ftxui::color(this->_theme.muted));
+            ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg);
+            const bool low = hoverY < height / 2; // the mouse in the upper half: the preview at the bottom
+            return ftxui::dbox({body, ftxui::vbox({low ? ftxui::filler() : ftxui::emptyElement(), ftxui::hbox({ftxui::filler(), framed}),
+                low ? ftxui::emptyElement() : ftxui::filler()})});
         }
 
         _nodiscard ftxui::Element panels_(const cluster::Snapshot& s, const int height)

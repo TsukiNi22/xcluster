@@ -113,6 +113,7 @@ File Description:
 #include <QTableWidget>
 #include <cstdlib>
 #include <QImage>
+#include <QImageReader>
 #include <chrono>
 #include <thread>
 #include <QFrame>
@@ -6608,6 +6609,14 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
             return;
         }
         if (scheme != "cluster-act" && scheme != "cluster-form" && scheme != "cluster-play") {
+            // a picture of this computer (a path of a tool): the viewer of ui.image_viewer when there is one
+            const std::string viewer = cluster::trim(window->manager.config().imageViewer);
+            if (url.isLocalFile() && !viewer.empty() && !QImageReader::imageFormat(url.toLocalFile()).isEmpty()) {
+                std::vector<std::string> command = cluster::split(viewer, ' ');
+                command.push_back(url.toLocalFile().toStdString());
+                cluster::detach(command);
+                return;
+            }
             QDesktopServices::openUrl(url);
             return;
         }
@@ -6846,6 +6855,18 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 + (cluster::now_ms() - this->olderAsked < 3000 ? " - loading…" : " - scroll up to see them") + "</i>") + "</p>";
         }
         const std::function<QString(const std::string&)> pre = [](const std::string& text) {return "<pre style=\"margin:0;white-space:pre-wrap\">" + esc_(text) + "</pre>";};
+        // a text of a tool: its paths that exist as links (a click opens them, a picture previewed on hover)
+        const std::function<QString(const std::string&)> paths = [](const std::string& text) {
+            QString out;
+            std::size_t at = 0;
+            for (const auto &[a, b]: cluster::text_paths(text)) {
+                if (a < at) continue;
+                const std::string path = cluster::expand_home(text.substr(a, b - a)).string();
+                out += esc_(text.substr(at, a - at)) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString(QUrl::FullyEncoded) + "\">" + esc_(text.substr(a, b - a)) + "</a>";
+                at = b;
+            }
+            return out + esc_(text.substr(at));
+        };
         // an empty anchor at the start of each entry (xc-e<index>): the right click finds the entry under the mouse by it
         const std::function<QString(const std::size_t)> entryAnchor = [](const std::size_t index) {return "<a name=\"xc-e" + QString::number(index) + "\"></a>";};
         for (std::size_t i = start; i < frame.visible && i < s.entries.size(); ++i) {
@@ -6911,7 +6932,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     break;
                 case cluster::EntryKind::Tool:
                     if (e.tool == "TodoWrite") html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.ok, "⏺ <b>Update Todos</b>") + "</div><div style=\"margin-left:16px\">" + span_(st.text, pre(text)) + "</div>";
-                    else html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.ok, "⏺ <b>" + esc_(e.tool) + "</b>") + span_(st.text, "(" + esc_(text) + ")") + "</div>";
+                    else html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.ok, "⏺ <b>" + esc_(e.tool) + "</b>") + span_(st.text, "(" + paths(text) + ")") + "</div>";
                     break;
                 case cluster::EntryKind::ToolResult: {
                     // the first lines (Ctrl+O: all)
@@ -6920,7 +6941,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     const qsizetype total = parts.size();
                     if (!expanded && total > 3) parts = parts.mid(0, 3);
                     const QString shown = parts.join('\n').trimmed().isEmpty() ? QString("(no output)") : parts.join('\n');
-                    html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.muted, pre(("⎿  " + shown).replace("\n", "\n   ").toStdString())) + "</div>";
+                    html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.muted, "<pre style=\"margin:0;white-space:pre-wrap\">"
+                        + paths(("⎿  " + shown).replace("\n", "\n   ").toStdString()) + "</pre>") + "</div>";
                     if (total > parts.size()) html += "<div style=\"margin-left:12px\">" + span_(st.muted, pre("   … +" + std::to_string(total - parts.size()) + " lines" + more.toStdString())) + "</div>";
                     break;
                 }
