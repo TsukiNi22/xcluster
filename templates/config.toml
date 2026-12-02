@@ -199,6 +199,10 @@ global_max = 5             # files per prompt of the global session
 [mcp]                      # MCP of the global session (F9 > MCP)
 servers = []               # custom servers it gets too: "name: command args" (stdio; env VAR=value command... for its
                            # variables) | "name: https://url" (HTTP); its tools: mcp__<name>__*; at its next start
+code_mode = "auto"         # xcluster's tools through scripts (execute: one Python script calls them, only what it prints
+                           # comes back): auto (learned from its use) | on | off; bypassPermissions only; applied at once
+code_external = true       # the custom servers through scripts too (their tools out of its list); at its next start
+direct_servers = ["blender", "roblox", "rbx"] # custom servers kept direct (their own tools run code already)
 
 [mcp_tools]                # a tool of xcluster off for the global session: <tool> = false (refused at once, out of
                            # its list at its next start); every tool on when missing

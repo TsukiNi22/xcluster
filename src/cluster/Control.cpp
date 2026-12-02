@@ -788,6 +788,19 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             for (const auto &[tool, on]: manager.config().mcpTools)
                 if (!on) data.push_back(tool);
             if (manager.config().questions != "xcluster") data.push_back("ask"); // AskUserQuestion of the agent instead
+        } else if (cmd == "code_mode") {
+            // the code mode of the MCP of the global session: what its server lists (asked every few seconds), the profile with report
+            if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");
+            data = manager.codeMode().state(manager.config().mcpCodeMode, manager.globalBypass());
+            data["brief"] = manager.codeMode().brief(manager.config().mcpCodeMode);
+            if (request.value("report", false) == true) data["profile"] = manager.codeMode().report();
+        } else if (cmd == "code_mode_record") { // a call of the global session (its MCP server tells it); close: its turn over
+            if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");
+            manager.codeMode().record(request);
+            if (request.value("close", false) == true) manager.codeMode().close();
+        } else if (cmd == "code_mode_reset") { // the profile forgotten: the user's
+            if (from_sub || from_web || from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the profile of the code mode is reset by the user (Settings > MCP)");
+            manager.codeMode().reset();
         } else if (cmd == "question_sizes") { // the sizes of the popup the user allows (told in the description of the tool ask)
             data = {{"questions", manager.config().questionCount}, {"options", manager.config().questionOptions}};
         } else if ((cmd == "question_ask" || cmd == "question_wait" || cmd == "question_cancel") && !from_sub && !from_global) {

@@ -52,6 +52,17 @@ The tools are allowed without a prompt (`--allowedTools mcp__xcluster`); what th
 
 **Answers kept small.** Every answer fits a budget taken from what is left of the context of the session that asks (a tenth of it, 1.5k to 8k tokens; 6k when unknown): past it the biggest lists are shortened (the end of a transcript kept), then the longest texts cut, and a second block says what was cut, what it weighed, the caller's context and how to ask for less. `answer_tokens: N` sets another budget, `full: true` gives the whole answer. `session_list` gives each session in short (`detail: true` for every field); `session_transcript` and `session_messages` take `query` (every word, any case), `kinds`, `from` / `count` and `max_chars` (2000 by default); `search` takes `session`, `limit` and `max_chars`. `summarize` has a small model (haiku for Anthropic, no tool, nothing kept) read a session, a conversation of another agent, a file or a text and gives back its gist; `session_context` with `summarize: true` briefs a session with that gist instead of up to 60k characters. Sub-sessions get `summarize` too (files and texts).
 
+**Code mode** (`[mcp] code_mode`: `auto` by default, `on`, `off`; **Settings > MCP**). The tool `execute` runs one Python script that calls the tools and only what it prints comes back: `xc("tool", **args)` gives the whole answer of a tool of xcluster as data, `call("server", "tool", **args)` reaches a custom server (a small MCP client, stdio and HTTP), `pmap(server, tool, [args, ...])` runs many at once (a `ToolError` in place of each failed one); a second block tells the calls, what the script read and what it printed. `search_tools` finds a tool and its arguments (with what its answers weigh). On, only a few tools stay direct - a base (`ask`, `session_send`, `session_spawn`, `session_status`, `session_wait`, `notify`) and the ones learned (called alone, small) - the others go through `execute`.
+
+| | What decides |
+|---|---|
+| auto, turned on | its last turns with these tools made 3+ calls or got a big answer (4k tokens), scripts would save a quarter of what they read (3k tokens at least) |
+| auto, turned off | its last 5 scripts saved less than a tenth of what they read, or 15 turns without a script |
+| a tool kept direct | called alone in half its turns at least, 800 tokens an answer at most (3 turns), 10 at most |
+| a custom server kept direct | named in `[mcp] direct_servers` (Blender, Roblox Studio: their tools already run code), or its scripts made single small calls (5 scripts) |
+
+The profile (`<data>/code-mode.json`: each turn of the global session a batch) is shown by **Settings > MCP > Code mode: what it learned** (the palette `code_mode`; `code_mode_reset` forgets it). A switch needs no restart: the client is told at once (`notifications/tools/list_changed`) and the model by the next answer; a hidden tool still answers, `execute` once off is refused with why. Only when the global session runs in `bypassPermissions`: a script runs with your rights, like its shell. The custom servers go through scripts too (`[mcp] code_external`, their tools out of its list, started only when a script uses them) from its next start.
+
 ## The docs tool {#docs}
 
 The tool `docs` lets the global session search this documentation or open a page for you (`search`, `page`, `open`). See the [MCP tools reference](page:mcp-tools).

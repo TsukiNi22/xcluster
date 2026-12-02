@@ -40,7 +40,8 @@ File Description:
 
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);
-_cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args);                              // what runs in the background (a popup)
+_cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args);
+_cold static std::string code_mode_text_(cluster::Manager& manager);                                                      // the profile of the code mode (a popup)                              // what runs in the background (a popup)
 _cold static std::string jobs_kill_(cluster::Manager& manager, const std::string& which);   // stop one of them by its id
 _cold static std::string model_warn_text_(const std::string& model, const std::pair<std::int64_t, int>& reload); // a model change asked first: why
 
@@ -82,6 +83,8 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"tokens", "Token statistics: where the tokens go - by kind, origin (prompts, callbacks, wake-ups...), part of the context, tool; the hot spots (a popup)", "", "", false},
         {"tokens_pdf", "Token statistics exported: a PDF report (every period and breakdown), its path told", "", "", false},
         {"tokens_md", "Token statistics exported: a Markdown report, its path told", "", "", false},
+        {"code_mode", "Code mode of the MCP: the mode and why, what the scripts saved, each tool of the global session (a popup)", "", "", false},
+        {"code_mode_reset", "Code mode of the MCP: forget what it learned (auto starts over, direct)", "", "", false},
         {"jobs", "Background jobs: what runs (!commands, heavy jobs, tasks, working sessions) with the id to stop it (a popup, /kill <id>)", "", "", false},
         {"agents", "Agents and shells of this session: what it made itself (its Agent tool, its shells), in the background or not - their time, model, effort, activity; stop one (F7)", "", "", true},
         {"shells", "Background shells: the !commands running and the agents and shells of this session (a popup), stop one with /kill", "", "", false},
@@ -555,6 +558,12 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
         } else if (base == "tokens" || base == "tokens_pdf" || base == "tokens_md") {
             result.message = tokens_text_(manager, base == "tokens" ? "" : base == "tokens_pdf" ? "export pdf" : "export md");
             result.ui = "message";
+        } else if (base == "code_mode") {
+            result.message = code_mode_text_(manager);
+            result.ui = "message";
+        } else if (base == "code_mode_reset") {
+            manager.codeMode().reset();
+            result.message = "code mode: the profile forgotten (auto starts over, direct)";
         } else if (base == "jobs") {
             const std::optional<cluster::ActionResult> shown = cluster::run_slash(manager, session, "/jobs");
             if (shown) result = *shown;
@@ -2022,6 +2031,35 @@ _cold cluster::ActionResult cluster::tasks_prompt(cluster::Manager& manager, con
     const std::string id = bar == std::string::npos ? manager.addTask(text, "", {}) : manager.addTask(cluster::trim(text.substr(bar + 3)), cluster::trim(text.substr(0, bar)), {});
     result.message = "task " + id + " queued" + (bar == std::string::npos ? " (any free session)" : " for " + cluster::trim(text.substr(0, bar)));
     return result;
+}
+
+_cold static std::string code_mode_text_(cluster::Manager& manager)
+{
+    const cluster::Json state = manager.codeMode().state(manager.config().mcpCodeMode, manager.globalBypass());
+    const cluster::Json r = manager.codeMode().report();
+    std::ostringstream out;
+    out << "Code mode of the MCP of the global session\n\nSetting: " << manager.config().mcpCodeMode << " · now: "
+        << (state.value("mode", std::string()) == "code" ? "code mode" : "direct tools") << (state.value("execute", false) == true ? "" : ", no execute") << "\nWhy: " << state.value("reason", std::string()) << "\n";
+    if (state.value("mode", std::string()) == "code") {
+        out << "Kept direct:";
+        for (const cluster::Json& tool: state.value("direct", cluster::Json::array()))
+            out << " " << tool.get<std::string>();
+        out << "\n";
+    }
+    const cluster::Json scripts = r.value("scripts", cluster::Json::object());
+    out << "\nScripts: " << scripts.value("n", 0) << " · " << scripts.value("calls", 0) << " calls · read ~" << cluster::human_tokens(scripts.value("read", std::int64_t{0}))
+        << " · printed ~" << cluster::human_tokens(scripts.value("printed", std::int64_t{0})) << " · saved ~" << cluster::human_tokens(std::max<std::int64_t>(0, scripts.value("saved", std::int64_t{0}))) << " tokens\n";
+    out << "Last turns with its tools: " << r["window"].value("turns", 0) << " (" << r["window"].value("heavy", 0) << " with 3+ calls or a big answer)\n";
+    if (!r.value("tools", cluster::Json::array()).empty()) out << "\nTools (calls · tokens an answer · called alone):\n";
+    for (const cluster::Json& tool: r.value("tools", cluster::Json::array()))
+        out << "  " << tool.value("tool", std::string()) << "  " << tool.value("calls", 0) << " · ~" << cluster::human_tokens(tool.value("avg", std::int64_t{0})) << " · " << tool.value("alone", 0) << "%\n";
+    if (!r.value("servers", cluster::Json::object()).empty()) out << "\nCustom servers in scripts (scripts · calls · tokens):\n";
+    const cluster::Json eachServer = r.value("servers", cluster::Json::object()); // kept: items() of a temporary would dangle
+    for (const auto &[server, kept]: eachServer.items())
+        out << "  " << server << "  " << kept.value("scripts", 0) << " · " << kept.value("calls", 0) << " · ~" << cluster::human_tokens(kept.value("tokens", std::int64_t{0}))
+            << (kept.value("direct", false) == true ? "  (direct at the next start: single small calls)" : "") << "\n";
+    out << "\nForget it: palette > code_mode_reset";
+    return out.str();
 }
 
 _cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args)

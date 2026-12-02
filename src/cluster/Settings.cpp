@@ -17,6 +17,7 @@ File Description:
 #include "cluster/Orchestrator.hpp"
 #include "cluster/VoiceEngines.hpp"
 #include "cluster/Vocabulary.hpp"
+#include "cluster/CodeMode.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
@@ -610,6 +611,29 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "• its tools: mcp__<name>__*, on / off one by one in this MCP page\n"
                 "Applied at the next start of the global session", true,
                 [](const cluster::Config& cf) {return join_(cf.mcpServers);}},
+            {"mcp", "code_mode", "Code mode (xcluster's tools)", SettingKind::Choice, {"auto", "on", "off"}, "one Python script calls the tools (execute: "
+                "xc(\"tool\", ...), call(server, tool, ...), pmap) and only what it prints comes back to the global session.\n"
+                "• on: a few tools stay direct (learned from use), every other one through execute and search_tools\n"
+                "• off: every tool direct, no execute\n"
+                "• auto: learned - turned on when its turns make 3+ calls or get big answers, off again when its scripts save too little\n"
+                "Only when the global session runs in bypassPermissions (a script runs with your rights, like its shell). Applied at once: "
+                "its tool list refreshed, the switch told to it", false,
+                [](const cluster::Config& cf) {return cf.mcpCodeMode;}},
+            {"mcp", "code_external", "Custom servers through code", SettingKind::Bool, {}, "the custom servers reached by execute scripts "
+                "(call(\"name\", \"tool\", ...)): their tools out of its list, started only when a script uses them; not the ones of Direct "
+                "servers, nor one whose scripts made single small calls (learned); applied at the next start of the global session", false,
+                [](const cluster::Config& cf) {return cf.mcpCodeExternal ? std::string("true") : std::string("false");}},
+            {"mcp", "direct_servers", "Custom servers kept direct", SettingKind::List, {}, "a custom server whose name contains one of these "
+                "words keeps its tools in the list (its own tools already run code - Blender, Roblox Studio: nothing to gain)", false,
+                [](const cluster::Config& cf) {return join_(cf.mcpDirectServers);}},
+            {"mcp", "code_mode_profile", "Code mode: what it learned", SettingKind::Action, {}, "the profile of its calls: the mode and why, what "
+                "the scripts saved, the heavy turns, each tool (calls, size, called alone); Enter: the whole profile (palette: code_mode_reset "
+                "forgets it)", false,
+                [](const cluster::Config& cf) {
+                    cluster::CodeMode profile;
+                    profile.load(cluster::data_dir() / "code-mode.json");
+                    return profile.brief(cf.mcpCodeMode);
+                }},
         }},
         {"usage", "Usage", {
             {"usage", "account", "Account windows", SettingKind::Bool, {}, "the 5 h / 7 d windows of the Claude account logged in here (the usage endpoint of claude.ai, "

@@ -100,7 +100,11 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   allowed without asking (`--allowedTools mcp__xcluster`); every answer fits a budget taken from what is left of the
   caller's context (a tenth, 1.5k to 8k tokens): past it the biggest lists are shortened, the longest texts cut, and a
   second block tells what was cut and how to ask for less (`answer_tokens: N`, `full: true` for the whole);
-  `session_list` gives each session in short (`detail: true`: every field);
+  `session_list` gives each session in short (`detail: true`: every field); **code mode** (`[mcp] code_mode`, auto by
+  default): `execute` runs one Python script calling the tools (`xc`, `call` on the custom servers, `pmap`), only what it
+  prints comes back, `search_tools` finds them; on, only a few tools stay direct; auto learns it from a profile of its
+  calls (on for heavy turns, off when the scripts save too little); a switch refreshes its tool list without a restart;
+  bypassPermissions only; the custom servers through scripts too (`[mcp] code_external`) but `[mcp] direct_servers`;
 - **questions of the agents** (the tool `ask` of xcluster - no limit of 4, `[agent] questions` - or AskUserQuestion of Claude Code, asked even in `bypassPermissions`): a popup on the
   session shown, like Claude Code / Claude Desktop - the terminal: one question at a time, its options and their
   description, ↑↓ move the cursor only (it is never an answer), 1-9 pick; what is written on **Other** stays without Enter, in every interface: an arrow away, another question and back, the page drawn again (it is never an answer until it is validated, a multiple choice ticks it); one choice: Enter validates the option under the cursor and goes on; several choices: Enter / Space tick and untick (the answer follows the ticks), and a **Next →** row after Other (*Review →* /

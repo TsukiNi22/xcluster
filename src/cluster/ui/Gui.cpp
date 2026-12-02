@@ -4982,6 +4982,10 @@ class Window: public QMainWindow {
                 QTimer::singleShot(0, this, [this, open]() {this->pluginsDialog(open);});
                 return;
             }
+            if (key == "code_mode_profile") { // Settings > MCP: the profile of the code mode (a popup)
+                this->run({"code_mode", "", "", "", false}, "");
+                return;
+            }
             if (key.starts_with("account_")) {
                 // a provider: its key asked (without echo) and stored, removed, or its login run
                 const bool remove = key.starts_with("account_rm_");

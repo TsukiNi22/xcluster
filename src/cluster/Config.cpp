@@ -446,6 +446,10 @@ _cold void cluster::Config::load(void)
 
     /* mcp */
     this->mcpServers = strings_(table["mcp"]["servers"], {});
+    this->mcpCodeMode = table["mcp"]["code_mode"].value_or(this->mcpCodeMode);
+    if (this->mcpCodeMode != "on" && this->mcpCodeMode != "off") this->mcpCodeMode = "auto";
+    this->mcpCodeExternal = table["mcp"]["code_external"].value_or(this->mcpCodeExternal);
+    this->mcpDirectServers = strings_(table["mcp"]["direct_servers"], this->mcpDirectServers);
     this->pluginRepos = strings_(table["plugins"]["repos"], {});
     this->pluginSelect.clear();
     if (const toml::table* select = table["plugins"]["select"].as_table())

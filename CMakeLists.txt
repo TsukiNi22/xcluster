@@ -153,6 +153,7 @@ set(SRC
     src/cluster/Profiles.cpp
     src/cluster/Stats.cpp
     src/cluster/TokenStats.cpp
+    src/cluster/CodeMode.cpp
     src/cluster/Plugins.cpp
     src/cluster/Policy.cpp
     src/cluster/Method.cpp

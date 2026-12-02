@@ -29,6 +29,7 @@ File Description:
     #include "Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "Icons.hpp"            // cluster::Notification, cluster::AppFace
     #include "Usage.hpp"            // cluster::Transcripts
+    #include "CodeMode.hpp"         // cluster::CodeMode
     #include "Auth.hpp"             // cluster::Auth
     #include <condition_variable>   // std::condition_variable
     #include <functional>           // std::function
@@ -262,6 +263,7 @@ class Manager {
         std::int64_t _statsUp = 0;                      // the last sign of life written
         std::optional<std::string> _nameApplied;        // ui.name its command was made for (empty at first: what xcluster name made)
         std::vector<cluster::UsageRecord> _usage;       // the usage ledger (usage.jsonl), in time order
+        cluster::CodeMode _codeMode;                    // the profile of the MCP calls of the global session (code-mode.json)
         std::map<std::string, cluster::UsageReport> _limits; // per vendor: the last limits seen (5 h / 7 d windows), the account's
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)
         std::atomic<bool> _usageBusy{false};            // a scan of the transcripts running
@@ -540,6 +542,7 @@ class Manager {
         _nodiscard std::vector<cluster::Snapshot> shown(void) const;    // list(), in the order of the interfaces (grouped by category when asked)
         // the taxonomy of the categories / tags (Manager-Taxonomy.cpp): categories and tags form a forest under the root "global"; replicated
         _cold _nodiscard cluster::Taxonomy taxonomy(void) const;
+        _cold _nodiscard bool globalBypass(void) const;     // the global session runs in bypassPermissions (configured when it is not running)
         _cold _nodiscard cluster::Json taxonomyJson(void) const;        // {root, parents: {node: parent}, edit: the global session may edit it}
         // action: set_parent (node, other = the parent, "" / global: the root) | rename (other = the new name) | delete (strip: the label removed from the sessions too)
         // | merge (other = the node it joins); throws why (a cycle, a bad name)
@@ -616,6 +619,7 @@ class Manager {
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)
 
         // ---------- Function -------- //
+        _nodiscard inline cluster::CodeMode& codeMode(void)                                                     {return this->_codeMode;}; // the code mode of its MCP: profile and rules
         _nodiscard inline bool replica(void) const                                                              {return this->_replica != nullptr;};
         _nodiscard inline bool hadClients(void) const                                                           {return this->_hadClients.load();};
         _nodiscard inline bool background(void) const                                                           {return this->_background;};

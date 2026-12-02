@@ -1203,6 +1203,10 @@ class TtyUi {
                 else this->_plugSource = key.substr(8);
                 return;
             }
+            if (key == "code_mode_profile") { // Settings > MCP: the profile of the code mode (a popup)
+                this->run_({"code_mode", "", "", "", false}, "");
+                return;
+            }
             if (key.starts_with("account_")) {
                 // a provider: its key stored / removed, its login run (the settings left for the prompt, the key asked without echo)
                 if (!this->_changes.empty()) {

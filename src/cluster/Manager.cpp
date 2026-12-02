@@ -181,6 +181,7 @@ _cold cluster::Manager::Manager(cluster::Config& config)
     : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
 {
     this->loadUsage_();
+    this->_codeMode.load(cluster::data_dir() / "code-mode.json");
 }
 
 _cold cluster::Manager::~Manager()
@@ -1027,13 +1028,34 @@ _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const
     return args;
 }
 
+_cold bool cluster::Manager::globalBypass(void) const
+{
+    const std::optional<cluster::Snapshot> global = this->snapshot(GLOBAL_ID);
+    return (global && !global->spec.mode.empty() ? global->spec.mode : this->config().globalMode) == "bypassPermissions";
+}
+
 _cold void cluster::Manager::writeMcpConfig_(void) const
 {
-    cluster::Json config = {{"mcpServers", cluster::mcp_servers(this->config().mcpServers)}}; // the custom ones ([mcp] servers)
-    config["mcpServers"]["xcluster"] = {
-        {"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
-        {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}}},
-    };
+    // the custom ones ([mcp] servers): through code (execute reaches them, their tools out of its list) unless kept direct - code mode
+    // off, no script runner (not in bypassPermissions), a name of [mcp] direct_servers (their own tools run code: Blender, Roblox
+    // Studio), or learned (its scripts made single small calls)
+    const cluster::Config& c = this->config();
+    const bool scripts = c.mcpCodeMode != "off" && c.mcpCodeExternal && this->globalBypass();
+    cluster::Json direct = cluster::Json::object();
+    cluster::Json code = cluster::Json::object();
+    for (const auto &[name, spec]: cluster::mcp_servers(c.mcpServers).items()) {
+        std::string lowered = name;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
+        const bool kept = std::any_of(c.mcpDirectServers.begin(), c.mcpDirectServers.end(), [&lowered](std::string word) {
+            std::transform(word.begin(), word.end(), word.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
+            return !word.empty() && lowered.find(word) != std::string::npos;
+        });
+        (scripts && !kept && !const_cast<cluster::CodeMode&>(this->_codeMode).serverDirect(name) ? code : direct)[name] = spec;
+    }
+    cluster::Json env = {{"XCLUSTER_SOCKET", cluster::socket_path().string()}};
+    if (!code.empty()) env["XCLUSTER_CODE_SERVERS"] = code.dump();
+    cluster::Json config = {{"mcpServers", direct}};
+    config["mcpServers"]["xcluster"] = {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}}, {"env", env}};
     cluster::write_json(cluster::mcp_config_path(), config);
 }
 
@@ -1304,6 +1326,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
             break;
         case cluster::Event::Kind::TurnDone:
             this->recordUsage_(event.session);
+            if (event.session == GLOBAL_ID) this->_codeMode.close(); // its MCP calls of the turn: one batch of the profile
             if (event.warm) {
                 // a keep-warm wake-up over (its "ok"): nothing to tell - no notification (desktop, app, page), sound, face, notice,
                 // reply to the global session nor failure popup; a failed one only noted

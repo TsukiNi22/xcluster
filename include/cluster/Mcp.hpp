@@ -30,6 +30,7 @@ _cold _nodiscard cluster::Json mcp_tools(void);                             // t
 _cold _nodiscard cluster::Json mcp_sub_tools(const std::string& session);                  // tools/list of a sub-session (XCLUSTER_SESSION): its own tasks / schedules
 _cold _nodiscard cluster::Json mcp_call(const std::string& name, const cluster::Json& arguments, const std::atomic<bool>* cancelled = nullptr); // tools/call -> control request
 _cold int mcp_serve(void);
+_cold int mcp_call_cli(const std::string& tool);  // xcluster mcp-call <tool>: a call of a script of execute (arguments on stdin, the whole answer out)
 // the custom servers of [mcp] servers as entries of an mcpServers object ("name: command args" -> stdio, "name: https://..." -> http)
 _cold _nodiscard cluster::Json mcp_servers(const std::vector<std::string>& servers);                                                  // loop on stdin / stdout until the end of stdin
 
