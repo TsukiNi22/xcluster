@@ -511,6 +511,7 @@ _cold static void ensure_schedule_(cluster::Manager& manager, const std::string&
 _cold static cluster::Json sub_tools_(const cluster::Config& config)
 {
     cluster::Json tools = cluster::Json::array({"report_status"});
+    if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
     if (config.subRead) {
         tools.push_back("task_list");
         tools.push_back("schedule_list");
@@ -725,6 +726,20 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             data = cluster::Json::array();
             for (const auto &[tool, on]: manager.config().mcpTools)
                 if (!on) data.push_back(tool);
+            if (manager.config().questions != "xcluster") data.push_back("ask"); // AskUserQuestion of the agent instead
+        } else if (cmd == "question_sizes") { // the sizes of the popup the user allows (told in the description of the tool ask)
+            data = {{"questions", manager.config().questionCount}, {"options", manager.config().questionOptions}};
+        } else if ((cmd == "question_ask" || cmd == "question_wait" || cmd == "question_cancel") && !from_sub && !from_global) {
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool ask is for the agents of the sessions (their MCP) only");
+        } else if (cmd == "question_ask") {
+            // a question of an agent through the tool ask (the session of its MCP: a sub-session, else the global one)
+            if (manager.config().questions != "xcluster")
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool ask is off ([agent] questions = claude): use AskUserQuestion");
+            data = {{"id", manager.askTool(from_sub ? owner : std::string(GLOBAL_ID), request.value("questions", cluster::Json()))}};
+        } else if (cmd == "question_wait") {
+            data = manager.askToolWait(arg_(request, "id"), static_cast<int>(request.value("seconds", 50)), from_sub ? owner : std::string(GLOBAL_ID));
+        } else if (cmd == "question_cancel") {
+            manager.askToolCancel(arg_(request, "id"), from_sub ? owner : std::string(GLOBAL_ID));
         } else if (cmd == "list") {
             // filters: category, tag (several: all of them), state (open: the live sessions, default | archived / trash | all | a state: working, idle...)
             const std::string category = cluster::clean_label(request.value("category", std::string()));

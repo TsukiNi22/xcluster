@@ -180,6 +180,8 @@ class Session {
         _cold void answer(const std::string& requestId, const std::string& behavior); // allow | always | deny
         _cold void answerQuestions(const std::string& requestId, const cluster::Json& answers); // AskUserQuestion: {question: answer}
         _cold void showcasePermission(const cluster::Permission& permission); // the showcase: a permission / question answered here, never sent
+        _cold void toolQuestion(const cluster::Permission& permission);       // a question of its agent through the MCP tool ask: shown, told, answered by the core
+        _cold void dropQuestion(const std::string& requestId);                // that call cancelled: its popup closed, nothing sent to the agent
         _cold void showcaseState(const cluster::State state);
         _cold void limitLog(const std::uintmax_t maxBytes);                    // its transcript kept within maxBytes (its oldest entries dropped)                 // the showcase: its state shown (its icon, the titles)
         _cold void setMode(const std::string& mode);

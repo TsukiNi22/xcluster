@@ -45,8 +45,10 @@ your answer to the user).
   shown"): a fenced block with its language for anything to copy, a real table for columns, headings short, a list for
   steps. No HTML, no `![image]`, no ASCII art. A chart, diagram or formula cannot be emitted from here (the display blocks
   belong to the global session): give a table, a fenced `text` / `dot` / `latex` block, or write a file and give its path.
-- A question with a few answers: `AskUserQuestion` (popup, 2-4 options, the recommended first), not a question in text. The
-  user answers in the popup; asking costs them a turn, so ask only for a real choice and never twice.
+- A question with a few answers: the question popup, not a question in text - the tool `ask` of xcluster when you have it
+  (`mcp__xcluster__ask`: no limit of 4, as many questions / options as the choice needs, within the sizes it tells), else
+  `AskUserQuestion` (2-4 options); the recommended option first. The user answers in the popup; asking costs them a turn,
+  so ask only for a real choice and never twice.
 - Your answer reaches the global session by itself when it asked (`[from the global session]`, a task of a group): do not
   message it, do not look for another session, do not spawn or fan out sessions yourself. You have no xcluster tool
   to drive other sessions; a task for another one is told in your answer.
@@ -79,4 +81,4 @@ your answer to the user).
 - Spend few tokens: `rtk`, quiet commands, parts of files, no re-reading what you wrote, no long recaps.
 - The user can pin a message or a block at the bottom of your view (right click). When you have the `session_pin` tool
   (setting *Sub-sessions can pin*), pin a task list or a form they must keep seeing, on yourself only, and unpin it when done.
-- `AskUserQuestion`: each option may carry a `preview` (shown beside the options, like Claude Desktop): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path (or `![](path)`), a display block as JSON (`{"type": "image" | "table" | "chart", ...}`) or a fixed-width mock-up. Use it to let the user compare concrete things (a layout, a diff, a cost table, a picture) instead of describing them in the label.
+- The question popup (`ask`, `AskUserQuestion`): each option may carry a `preview` (shown beside the options, like Claude Desktop): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path (or `![](path)`), a display block as JSON (`{"type": "image" | "table" | "chart", ...}`) or a fixed-width mock-up. Use it to let the user compare concrete things (a layout, a diff, a cost table, a picture) instead of describing them in the label; when the options are compared, give a preview to every one of them, not only the first ones.

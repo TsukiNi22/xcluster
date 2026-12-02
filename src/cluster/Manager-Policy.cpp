@@ -56,6 +56,99 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
     }).detach();
 }
 
+_cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& questions)
+{
+    // the MCP tool ask of xcluster (AskUserQuestion holds an agent to 4 questions of 2 to 4 options): any number, held to the
+    // sizes the user chose for the popup; shown like a question of the agent, its answer waited for by the call (askToolWait)
+    const cluster::Config& config = this->config();
+    const std::function<void(const std::string&)> refuse = [](const std::string& why) {
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
+    };
+    if (!questions.is_array() || questions.empty()) refuse("questions: [{question, header, options: [{label, description, preview}], multiSelect}], one at least");
+    if (config.questionCount > 0 && static_cast<int>(questions.size()) > config.questionCount)
+        refuse(std::to_string(questions.size()) + " questions: " + std::to_string(config.questionCount) + " at most in one call (the user's choice for the popup, [agent] question_count): "
+            "ask the most important ones first, the others in a second call");
+    std::set<std::string> texts;
+    for (const cluster::Json& q: questions) {
+        if (!q.is_object() || !q.contains("question") || !q["question"].is_string() || cluster::trim(q["question"].get<std::string>()).empty())
+            refuse("each question: an object with its text in \"question\"");
+        if (!texts.insert(q["question"].get<std::string>()).second) refuse("two questions with the same text: the answers are given by question text");
+        const cluster::Json options = q.value("options", cluster::Json::array());
+        if (!options.is_array()) refuse("options: an array of {label, description, preview}");
+        if (config.questionOptions > 0 && static_cast<int>(options.size()) > config.questionOptions)
+            refuse(std::to_string(options.size()) + " options: " + std::to_string(config.questionOptions) + " at most for one question (the user's choice for the popup, "
+                "[agent] question_options): keep the strongest ones, or split the question");
+        for (const cluster::Json& option: options)
+            if (!option.is_object() || !option.contains("label") || !option["label"].is_string() || option["label"].get<std::string>().empty())
+                refuse("each option: an object with its \"label\" (and a \"description\", a \"preview\")");
+    }
+    const std::shared_ptr<cluster::Session> target = this->get_(session);
+    cluster::Permission permission;
+    permission.requestId = "core-ask-" + std::to_string(++this->_coreAskN);
+    permission.tool = "AskUserQuestion";
+    permission.time = cluster::now();
+    permission.input = {{"questions", questions}};
+    for (const cluster::Json& q: questions)
+        permission.description += (permission.description.empty() ? "" : " / ") + q["question"].get<std::string>();
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        this->_toolAsks[permission.requestId] = ToolAsk{session};
+    }
+    target->toolQuestion(permission);
+    ++this->_version;
+    return permission.requestId;
+}
+
+_cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, const int seconds, const std::string& owner)
+{
+    // owner: the session of the MCP that asks (the question of another one is not its own: gone for it)
+    std::unique_lock<std::mutex> lock(this->_toolAskMutex);
+    if (const auto it = this->_toolAsks.find(requestId); it != this->_toolAsks.end() && it->second.session != owner) return {{"done", true}, {"declined", true}, {"gone", true}};
+    const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(seconds, 0, 100));
+    this->_toolAskDone.wait_until(lock, end, [&]() {
+        const auto it = this->_toolAsks.find(requestId);
+        return it == this->_toolAsks.end() || it->second.done;
+    });
+    const auto it = this->_toolAsks.find(requestId);
+    if (it == this->_toolAsks.end()) return {{"done", true}, {"declined", true}, {"gone", true}};
+    if (!it->second.done) return {{"done", false}};
+    const cluster::Json out = {{"done", true}, {"declined", it->second.declined}, {"answers", it->second.answers}};
+    this->_toolAsks.erase(it);
+    return out;
+}
+
+_cold void cluster::Manager::askToolCancel(const std::string& requestId, const std::string& owner)
+{
+    std::string session;
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        const auto it = this->_toolAsks.find(requestId);
+        if (it == this->_toolAsks.end() || it->second.session != owner) return;
+        session = it->second.session;
+        this->_toolAsks.erase(it);
+    }
+    this->_toolAskDone.notify_all();
+    if (const std::optional<cluster::Snapshot> snap = this->snapshot(session); snap) {
+        try {
+            this->get_(session)->dropQuestion(requestId);
+        } catch (const utils::exception::IException&) {} // the session closed meanwhile: nothing to close
+    }
+    ++this->_version;
+}
+
+_cold void cluster::Manager::toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers)
+{
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        const auto it = this->_toolAsks.find(requestId);
+        if (it == this->_toolAsks.end()) return;
+        it->second.done = true;
+        it->second.declined = declined;
+        it->second.answers = answers.is_object() ? answers : cluster::Json::object();
+    }
+    this->_toolAskDone.notify_all();
+}
+
 _cold std::function<void(const std::string&)> cluster::Manager::takeCoreAsk_(const std::string& requestId)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

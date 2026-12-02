@@ -222,7 +222,15 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
             "`" + launch.command + "` is not installed (backend " + spec.backend + ")");
     if (launch.backend.provider.driver == "claude") {
         launch.extraArgs = config.extraArgs;
-        if (!config.workflow) launch.extraArgs.insert(launch.extraArgs.end(), {"--disallowedTools", "Workflow"}); // [agent] workflow off: its multi-agent workflows taken away from it
+        std::vector<std::string> taken = {"--disallowedTools"}; // the tools taken away from it (one flag: its values follow it)
+        if (!config.workflow) taken.push_back("Workflow"); // [agent] workflow off: its multi-agent workflows
+        if (config.questions == "xcluster") {
+            // its questions through the tool ask of xcluster (no limit of 4): AskUserQuestion taken away, the call of the tool waits for the
+            // user as long as it takes (the timeout of an MCP tool of claude: a day, unless the user set one)
+            taken.push_back("AskUserQuestion");
+            if (std::getenv("MCP_TOOL_TIMEOUT") == nullptr) launch.env.push_back({"MCP_TOOL_TIMEOUT", "86400000"});
+        }
+        if (taken.size() > 1) launch.extraArgs.insert(launch.extraArgs.end(), taken.begin(), taken.end());
         // its context at most (compacted past it): the one asked at its start, else the setting of its kind; auto: the window of the model
         const std::string window = cluster::Config::contextWindow(spec.context).value_or("auto") != "auto" ? *cluster::Config::contextWindow(spec.context)
             : spec.global ? config.globalContext : config.sessionsContext;

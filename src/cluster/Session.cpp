@@ -1826,6 +1826,32 @@ _cold void cluster::Session::showcasePermission(const cluster::Permission& permi
     this->touch_();
 }
 
+_cold void cluster::Session::toolQuestion(const cluster::Permission& permission)
+{
+    // like a can_use_tool of AskUserQuestion (every interface opens its popup, a notification), but answered by the core: the call of
+    // the tool ask waits for it
+    std::vector<cluster::Event> events;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_data.permissions.push_back(permission);
+        if (this->_data.state == cluster::State::Working) this->_data.state = cluster::State::Waiting;
+        this->emit_(cluster::Event::Kind::Permission, permission.tool + ": " + cluster::one_line(permission.description, 120));
+        this->touch_();
+        events.swap(pending_events_);
+    }
+    this->tell_(events);
+}
+
+_cold void cluster::Session::dropQuestion(const std::string& requestId)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const auto it = std::find_if(this->_data.permissions.begin(), this->_data.permissions.end(), [&](const cluster::Permission& p) {return p.requestId == requestId;});
+    if (it == this->_data.permissions.end()) return;
+    this->_data.permissions.erase(it);
+    if (this->_data.permissions.empty() && this->_data.state == cluster::State::Waiting) this->_data.state = cluster::State::Working;
+    this->touch_();
+}
+
 _cold void cluster::Session::showcaseState(const cluster::State state)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

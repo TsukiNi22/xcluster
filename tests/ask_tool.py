@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+# The tool ask of the MCP of xcluster (its questions without the limit of 4 of AskUserQuestion): offered with the sizes of the user, the popup
+# opened in the session (a permission core-ask-*), the answers of the user given back to the call, a decline / a cancelled call / a question
+# too big refused or closed, the other calls of the MCP answered while a question waits.
+# Usage: tests/ask_tool.py [path/to/xcluster]   (default: <repository>/xcluster)
+"""The tool ask of the MCP of xcluster."""
+import json
+import os
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Callable
+
+T = tempfile.mkdtemp(prefix="xc-ask-")
+BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster"))
+FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(34000 + os.getpid() % 1500))
+failed = False
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    global failed
+    failed = failed or not ok
+    print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
+
+def ask(request: dict) -> dict:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    s.connect(f"{T}/sock")
+    s.sendall((json.dumps(request) + "\n").encode())
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = s.recv(1 << 20)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    return json.loads(data)
+
+class Mcp:
+    """xcluster mcp as a sub-session runs it: JSON-RPC lines on its stdin / stdout."""
+
+    def __init__(self, session: str):
+        self.proc = subprocess.Popen([BIN, "mcp"], env=dict(ENV, XCLUSTER_SESSION=session), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, cwd=T)
+        assert self.proc.stdin is not None and self.proc.stdout is not None
+        self.stdin = self.proc.stdin
+        self.stdout = self.proc.stdout
+        self.buffer = b""
+        self.n = 0
+
+    def send(self, message: dict) -> None:
+        self.stdin.write((json.dumps(message) + "\n").encode())
+        self.stdin.flush()
+
+    def call(self, method: str, params: dict) -> int:
+        self.n += 1
+        self.send({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params})
+        return self.n
+
+    def wait(self, rid: int, seconds: float = 10) -> dict:
+        end = time.time() + seconds
+        while time.time() < end:
+            while b"\n" in self.buffer:
+                line, self.buffer = self.buffer.split(b"\n", 1)
+                message = json.loads(line)
+                if message.get("id") == rid:
+                    return message
+            if select.select([self.stdout], [], [], 0.1)[0]:
+                chunk = os.read(self.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                self.buffer += chunk
+        return {}
+
+def text(answer: dict) -> str:
+    return "".join(c.get("text", "") for c in answer.get("result", {}).get("content", []))
+
+def pending(sid: str) -> list:
+    return [p for p in ask({"cmd": "status", "session": sid}).get("data", {}).get("permissions", []) if p.get("request_id", "").startswith("core-ask-")]
+
+def until(test: Callable[[], bool], seconds: float = 8) -> bool:
+    end = time.time() + seconds
+    while time.time() < end:
+        if test():
+            return True
+        time.sleep(0.1)
+    return False
+
+def question(n: int, options: int) -> dict:
+    return {"question": f"Question {n}?", "header": f"Q{n}", "options": [{"label": f"Option {k}", "preview": f"# Preview {k}"} for k in range(options)]}
+
+for folder in ("cfg", "data", "run", "cache", "home", "work"):
+    os.makedirs(f"{T}/{folder}")
+open(f"{T}/fake.log", "w", encoding="utf-8").close()
+with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
+    config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
+                 f'[agent]\nquestions = "xcluster"\nquestion_options = 6\nquestion_count = 3\n[commands]\nclaude = "{FAKE}"\n')
+core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
+mcp = None
+try:
+    until(lambda: os.path.exists(f"{T}/sock"), 10)
+    time.sleep(1)
+    sid = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "asker"})["data"]["id"]
+    time.sleep(1)
+    mcp = Mcp(sid)
+    mcp.wait(mcp.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}))
+    tools = mcp.wait(mcp.call("tools/list", {})).get("result", {}).get("tools", [])
+    tool = next((t for t in tools if t.get("name") == "ask"), {})
+    check("the tool ask offered to a sub-session", bool(tool), json.dumps([t.get("name") for t in tools])[:300])
+    check("its description tells the sizes of the user", "3 questions per call, 6 options per question" in tool.get("description", ""), tool.get("description", "")[-200:])
+
+    # --- more than 4 options and 2 questions: the popup, the answers given back
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 6), question(2, 5)]}})
+    check("the question opened in the session", until(lambda: len(pending(sid)) == 1), json.dumps(pending(sid)))
+    ping = mcp.wait(mcp.call("ping", {}), 3)
+    check("the other calls answered while it waits", "result" in ping, json.dumps(ping))
+    asked = pending(sid)[0] if pending(sid) else {}
+    check("shown as the question popup", asked.get("tool") == "AskUserQuestion", json.dumps(asked))
+    answer = ask({"cmd": "allow", "session": sid, "request_id": asked.get("request_id", ""), "answers": {"Question 1?": "Option 5", "Question 2?": "my own"}})
+    check("the user answers it", answer.get("ok") is True, json.dumps(answer)[:200])
+    result = mcp.wait(rid)
+    check("the call gets the answers", "Option 5" in text(result) and "my own" in text(result) and not result.get("result", {}).get("isError"), json.dumps(result)[:300])
+    check("the popup closed", until(lambda: not pending(sid)), json.dumps(pending(sid)))
+
+    # --- too big for the user: refused at once, nothing shown
+    result = mcp.wait(mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 7)]}}))
+    check("7 options (6 at most) refused", result.get("result", {}).get("isError") is True and "6" in text(result), json.dumps(result)[:300])
+    result = mcp.wait(mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(k, 2) for k in range(4)]}}))
+    check("4 questions (3 at most) refused", result.get("result", {}).get("isError") is True and "3" in text(result), json.dumps(result)[:300])
+    check("nothing shown for them", not pending(sid), json.dumps(pending(sid)))
+
+    # --- declined by the user: an error the agent reads
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 2)]}})
+    until(lambda: len(pending(sid)) == 1)
+    asked = pending(sid)[0] if pending(sid) else {}
+    ask({"cmd": "allow", "session": sid, "request_id": asked.get("request_id", ""), "behavior": "deny"})
+    result = mcp.wait(rid)
+    check("a decline told to the call", result.get("result", {}).get("isError") is True and "declined" in text(result), json.dumps(result)[:300])
+
+    # --- the call cancelled by the agent (its turn stopped): the popup closed
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3)]}})
+    until(lambda: len(pending(sid)) == 1)
+    mcp.send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": rid, "reason": "interrupted"}})
+    result = mcp.wait(rid)
+    check("the cancelled call ends", "cancelled" in text(result), json.dumps(result)[:300])
+    check("its popup closed", until(lambda: not pending(sid)), json.dumps(pending(sid)))
+
+    # --- the MCP gone while a question waits: the popup closed too
+    mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3)]}})
+    until(lambda: len(pending(sid)) == 1)
+    mcp.stdin.close()
+    mcp.proc.wait(timeout=10)
+    check("the MCP gone: its popup closed", until(lambda: not pending(sid)), json.dumps(pending(sid)))
+
+    # --- not from a session: refused
+    answer = ask({"cmd": "question_ask", "questions": [question(1, 2)]})
+    check("the user cannot open one", answer.get("ok") is False, json.dumps(answer)[:200])
+finally:
+    if mcp and mcp.proc.poll() is None:
+        mcp.proc.kill()
+    core.terminate()
+    try:
+        core.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        core.kill()
+    shutil.rmtree(T, ignore_errors=True)
+sys.exit(1 if failed else 0)

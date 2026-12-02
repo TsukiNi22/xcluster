@@ -207,6 +207,15 @@ class Manager {
         std::atomic<bool> _accountsBusy{false};
         std::map<std::string, std::function<void(const std::string&)>> _coreAsks;   // the questions of the core waiting for their answer
         std::atomic<int> _coreAskN{0};
+        struct ToolAsk {                           // a question of an agent through the MCP tool ask (no limit of 4): waited for by its call
+            std::string session;
+            bool done = false;
+            bool declined = false;
+            cluster::Json answers = cluster::Json::object();
+        };
+        std::map<std::string, ToolAsk> _toolAsks;  // by request id (under _toolAskMutex)
+        std::mutex _toolAskMutex;
+        std::condition_variable _toolAskDone;
         bool _upgradeShowcase = false;             // the Debug page's pretend update: its popup, nothing installed / stopped
         std::string _upgradeVersion;               // a newer binary installed (offered), its version ignored, the binary seen
         std::string _upgradeTarget;                // the version an update started switches to
@@ -395,6 +404,10 @@ class Manager {
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string modelChange(const std::string& id, const std::string& model, const std::string& effort, const bool gated); // gated: the policy of the global session
         _cold std::function<void(const std::string&)> takeCoreAsk_(const std::string& requestId);   // the callback of a question of the core, once
+        _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions); // the MCP tool ask: shown like AskUserQuestion (its request id)
+        _cold _nodiscard cluster::Json askToolWait(const std::string& requestId, const int seconds, const std::string& owner); // {done, declined, answers}, waited up to seconds
+        _cold void askToolCancel(const std::string& requestId, const std::string& owner);   // its call cancelled (the turn stopped): its popup closed
+        _cold void toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers); // a question of the tool ask answered: its call told
         _cold _nodiscard double spent(const std::int64_t since) const;      // what the sessions spent since then (the scope of [limits])
         _cold _nodiscard std::string limitReached(void) const;               // [limits]: the one reached (empty: none)
         _cold void limitsWarn(void);                                         // the share of a limit reached: told once

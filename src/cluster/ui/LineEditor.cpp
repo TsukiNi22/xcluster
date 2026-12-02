@@ -293,10 +293,21 @@ _cold void cluster::LineEditor::layout_(const int width) const
         const int room = std::max(4, width);
         const std::function<int(const std::size_t, const std::size_t)> cells = [&](const std::size_t from, const std::size_t to) {return width_(text.substr(from, to - from));};
         if (this->_first > text.size()) this->_first = 0;
-        if (cursor < this->_first) this->_first = cursor;
+        // a margin of a few cells kept on both sides of the cursor when the text goes on there: the letter before / after it
+        // always seen while erasing or typing (never the cursor stuck on the edge of the field)
+        const int margin = std::clamp(room / 6, 1, 8);
+        const std::function<std::size_t(std::size_t, int)> back = [&](std::size_t at, int count) {
+            while (at > 0 && count-- > 0) at = cluster::cell_prev(text, at);
+            return at;
+        };
+        if (cursor < this->_first + 1 || (this->_first > 0 && cells(this->_first, cursor) < margin)) this->_first = back(cursor, margin);
         const std::size_t after = cluster::cell_next(text, cursor);
         const int cursorCells = cursor < text.size() ? std::max(1, cells(cursor, after)) : 1;
-        while (this->_first < cursor && (this->_first > 0 ? 1 : 0) + cells(this->_first, cursor) + cursorCells + (after < text.size() ? 1 : 0) > room)
+        std::size_t ahead = after; // the margin after the cursor (what is left of the text at most)
+        for (int n = 0; n < margin && ahead < text.size(); ++n)
+            ahead = cluster::cell_next(text, ahead);
+        const int aheadCells = after < text.size() ? cells(after, ahead) : 0;
+        while (this->_first < cursor && (this->_first > 0 ? 1 : 0) + cells(this->_first, cursor) + cursorCells + aheadCells + (ahead < text.size() ? 1 : 0) > room)
             this->_first = cluster::cell_next(text, this->_first);
         if (cells(0, text.size()) + 1 <= room) this->_first = 0; // all of it fits (the cursor cell at its end too)
         const int left = this->_first > 0 ? 1 : 0;

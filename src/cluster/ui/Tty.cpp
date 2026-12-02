@@ -60,6 +60,7 @@ File Description:
 #include <csignal>
 #include <fstream>
 #include <sstream>
+#include <numeric>
 #include <cerrno>
 #include <atomic>
 #include <chrono>
@@ -297,8 +298,9 @@ _cold Theme make_theme_(const cluster::Style& style)
 
 _cold std::size_t width_(const std::string& text)
 {
-    // display width ~ number of UTF-8 code points
-    return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) {return (static_cast<unsigned char>(c) & 0xC0) != 0x80;}));
+    // display width: ASCII counted at once, else the cells of the terminal (a CJK letter or an emoji takes two, a mark none)
+    if (std::all_of(text.begin(), text.end(), [](const char c) {return (static_cast<unsigned char>(c) & 0x80) == 0;})) return text.size();
+    return static_cast<std::size_t>(std::max(0, ftxui::string_width(text)));
 }
 
 _cold std::vector<std::string> wrap_(const std::string& text, const std::size_t width, std::vector<std::string>* joins = nullptr)
@@ -4559,6 +4561,62 @@ class TtyUi {
             return ftxui::hbox(std::move(parts));
         }
 
+        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width) const
+        {
+            // a table fitted to the width: its columns padded to their widest cell, the widest ones narrowed (their cells wrapped on
+            // several lines) when the whole is too wide, │ between the columns, a rule under the header; an empty cell kept as one
+            const Theme& t = this->_theme;
+            std::size_t columns = 0;
+            for (const std::vector<std::string>& r: grid)
+                columns = std::max(columns, r.size());
+            if (columns == 0) return {};
+            std::vector<std::size_t> widths(columns, 1);
+            for (const std::vector<std::string>& r: grid)
+                for (std::size_t c = 0; c < r.size(); ++c)
+                    widths[c] = std::max(widths[c], width_(r[c]));
+            const std::size_t gaps = 3 * (columns - 1);
+            const std::size_t room = static_cast<std::size_t>(std::max(columns * 4 + gaps, static_cast<std::size_t>(std::max(10, width))));
+            for (std::size_t total = std::accumulate(widths.begin(), widths.end(), std::size_t{0}) + gaps; total > room;) {
+                const auto widest = std::max_element(widths.begin(), widths.end());
+                if (*widest <= 4) break;
+                --*widest;
+                --total;
+            }
+            ftxui::Elements rows;
+            for (std::size_t r = 0; r < grid.size(); ++r) {
+                std::vector<std::vector<std::string>> cells(columns);
+                std::size_t height = 1;
+                for (std::size_t c = 0; c < columns; ++c) {
+                    const std::string cell = c < grid[r].size() ? grid[r][c] : std::string();
+                    cells[c] = width_(cell) <= widths[c] ? std::vector<std::string>{cell} : wrap_(cell, widths[c]);
+                    for (std::string& piece: cells[c]) // wrap_ never goes under 10 cells: a narrower column cut again
+                        while (width_(piece) > widths[c] && !piece.empty()) piece.erase(cluster::cell_prev(piece, piece.size()));
+                    height = std::max(height, cells[c].size());
+                }
+                const bool head = header && r == 0;
+                for (std::size_t line = 0; line < height; ++line) {
+                    ftxui::Elements parts;
+                    for (std::size_t c = 0; c < columns; ++c) {
+                        const std::string piece = line < cells[c].size() ? cells[c][line] : std::string();
+                        if (c > 0) parts.push_back(ftxui::text(" │ ") | ftxui::color(t.border));
+                        ftxui::Element cell = ftxui::text(piece + std::string(widths[c] - std::min(widths[c], width_(piece)), ' '));
+                        parts.push_back(head ? cell | ftxui::bold | ftxui::color(t.accent) : cell | ftxui::color(t.text));
+                    }
+                    rows.push_back(ftxui::hbox(std::move(parts)));
+                }
+                if (head) {
+                    std::string rule;
+                    for (std::size_t c = 0; c < columns; ++c) {
+                        if (c > 0) rule += "─┼─";
+                        for (std::size_t k = 0; k < widths[c]; ++k)
+                            rule += "─";
+                    }
+                    rows.push_back(ftxui::text(rule) | ftxui::color(t.border));
+                }
+            }
+            return rows;
+        }
+
         _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows)
         {
             // the preview of an option of a question (Claude Desktop): markdown with its code blocks, tables and diffs, an image (a path or ![](path)), a
@@ -4625,18 +4683,9 @@ class TtyUi {
                         if (r.is_array()) for (const cluster::Json& c: r) cells.push_back(c.is_string() ? c.get<std::string>() : c.dump());
                         grid.push_back(cells);
                     }
-                    std::vector<std::size_t> widths;
-                    for (const std::vector<std::string>& r: grid)
-                        for (std::size_t c = 0; c < r.size(); ++c) {
-                            if (widths.size() <= c) widths.resize(c + 1, 0);
-                            widths[c] = std::max(widths[c], width_(r[c]));
-                        }
-                    for (std::size_t r = 0; r < grid.size(); ++r) {
-                        std::string row;
-                        for (std::size_t c = 0; c < grid[r].size(); ++c)
-                            row += grid[r][c] + std::string(widths[c] - width_(grid[r][c]) + 2, ' ');
-                        add(ftxui::text(row) | (r == 0 && block.contains("columns") ? ftxui::bold | ftxui::color(t.accent) : ftxui::color(t.text)));
-                    }
+                    for (ftxui::Element& row: this->tableRows_(grid, block.contains("columns"), width))
+                        add(std::move(row));
+                    if (more > 0) out.push_back(ftxui::text("… " + std::to_string(more) + " more line(s)") | ftxui::color(t.muted) | ftxui::dim);
                     return ftxui::vbox(std::move(out));
                 }
                 if (type == "chart" && block.contains("series") && block["series"].is_array() && !block["series"].empty() && block["series"][0].is_object()) { // bars of the first series
@@ -4657,38 +4706,42 @@ class TtyUi {
             }
             // markdown: fenced blocks (diff coloured, the others in the code colours), tables, headings, bullets, pictures, text wrapped
             std::vector<std::string> lines;
+            std::vector<ftxui::Element> tables; // the rows of the tables, built apart: a line "\x02<n>" stands for the row n
             {
-                // the markdown tables (consecutive | lines) padded to their columns: the header marked \x01, the separator row dropped
-                const std::vector<std::string> raw = cluster::split(text, '\n');
+                // the markdown tables (consecutive | lines): every cell kept (an empty one too: the columns stay in place), the
+                // separator row dropped (it marks the first row as the header), fitted to the width
+                std::vector<std::string> raw;
+                {
+                    std::istringstream stream(text);
+                    for (std::string line; std::getline(stream, line);)
+                        raw.push_back(line.ends_with("\r") ? line.substr(0, line.size() - 1) : line);
+                }
                 bool fence = false;
                 for (std::size_t i = 0; i < raw.size();) {
-                    if (raw[i].starts_with("```")) fence = !fence;
-                    if (fence || !raw[i].starts_with("|")) {
+                    const std::string row = cluster::trim(raw[i]);
+                    if (row.starts_with("```")) fence = !fence;
+                    if (fence || !row.starts_with("|")) {
                         lines.push_back(raw[i++]);
                         continue;
                     }
                     std::vector<std::vector<std::string>> grid;
-                    for (; i < raw.size() && raw[i].starts_with("|"); ++i) {
-                        std::vector<std::string> cells = cluster::split(raw[i], '|');
-                        if (!cells.empty() && cluster::trim(cells.front()).empty()) cells.erase(cells.begin());
-                        if (!cells.empty() && cluster::trim(cells.back()).empty()) cells.pop_back();
-                        const bool separator = !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return cluster::trim(c).find_first_not_of("-: ") == std::string::npos;});
-                        if (separator) continue;
-                        for (std::string& c: cells)
-                            c = cluster::trim(c);
+                    bool header = false;
+                    for (; i < raw.size() && cluster::trim(raw[i]).starts_with("|"); ++i) {
+                        std::vector<std::string> cells = cluster::table_cells(raw[i]);
+                        const bool separator = std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;});
+                        if (separator) {
+                            header = header || grid.size() == 1;
+                            continue;
+                        }
+                        for (std::string& c: cells) // the bold / code marks of a cell: its text alone
+                            for (const char* mark: {"**", "`"})
+                                for (std::size_t at = c.find(mark); at != std::string::npos; at = c.find(mark, at))
+                                    c.erase(at, std::string(mark).size());
                         grid.push_back(cells);
                     }
-                    std::vector<std::size_t> widths;
-                    for (const std::vector<std::string>& r: grid)
-                        for (std::size_t c = 0; c < r.size(); ++c) {
-                            if (widths.size() <= c) widths.resize(c + 1, 0);
-                            widths[c] = std::max(widths[c], width_(r[c]));
-                        }
-                    for (std::size_t r = 0; r < grid.size(); ++r) {
-                        std::string row = r == 0 ? "\x01" : "";
-                        for (std::size_t c = 0; c < grid[r].size(); ++c)
-                            row += grid[r][c] + std::string(widths[c] - width_(grid[r][c]) + 2, ' ');
-                        lines.push_back(row);
+                    for (ftxui::Element& built: this->tableRows_(grid, header, width)) {
+                        lines.push_back("\x02" + std::to_string(tables.size()));
+                        tables.push_back(std::move(built));
                     }
                 }
             }
@@ -4732,8 +4785,8 @@ class TtyUi {
                     continue;
                 } else if (image(line)) {
                     continue;
-                } else if (line.starts_with("\x01")) {
-                    add(ftxui::text(line.substr(1)) | ftxui::bold | ftxui::color(t.accent)); // a table header
+                } else if (line.starts_with("\x02")) {
+                    add(tables[static_cast<std::size_t>(std::stoul(line.substr(1)))]); // a row of a table
                 } else if (line.starts_with("#") && line.find_first_not_of('#') != std::string::npos) { // a line of # only: ordinary text
                     add(ftxui::text(cluster::trim(line.substr(line.find_first_not_of('#')))) | ftxui::bold | ftxui::color(t.accent));
                 } else if (line.starts_with("- ") || line.starts_with("* ")) {
@@ -7626,12 +7679,64 @@ class TtyUi {
                         if (!this->_manager.asking().forward()) this->status_("choose an option first (Enter)", true);
                     }));
                 }
+                {
+                    // any number of options (the agent is not held to 4): the list scrolled around the cursor when it is taller than
+                    // the room the screen leaves (the question, the hints and the frame counted), a mark of the ones above / below
+                    const int questionRows = static_cast<int>(wrap_(q.value("question", std::string()), static_cast<std::size_t>(std::max(30, boxWidth - 6))).size());
+                    const int listRoom = std::max(6, this->_screen.dimy() - 13 - questionRows - (anyPreview && !sideBySide ? std::clamp(this->_screen.dimy() / 3, 6, 14) : 0));
+                    std::vector<int> heights;
+                    int total = 0;
+                    for (const ftxui::Element& row: optionRows) {
+                        row->ComputeRequirement();
+                        heights.push_back(std::max(1, row->requirement().min_y));
+                        total += heights.back();
+                    }
+                    if (total > listRoom && !optionRows.empty()) {
+                        const std::size_t focus = static_cast<std::size_t>(std::clamp(a.cursor, 0, static_cast<int>(optionRows.size()) - 1));
+                        const int room = std::max(heights[focus], listRoom - 2);
+                        std::size_t first = focus;
+                        std::size_t last = focus;
+                        int used = heights[focus];
+                        for (bool grew = true; grew;) {
+                            grew = false;
+                            if (last + 1 < optionRows.size() && used + heights[last + 1] <= room) {
+                                used += heights[++last];
+                                grew = true;
+                            }
+                            if (first > 0 && used + heights[first - 1] <= room) {
+                                used += heights[--first];
+                                grew = true;
+                            }
+                        }
+                        ftxui::Elements shown;
+                        if (first > 0)
+                            shown.push_back(this->tap_(ftxui::text(" ↑ " + std::to_string(first) + " more option(s) above (↑)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
+                                [this]() {this->_manager.asking().move(-1);}));
+                        for (std::size_t i = first; i <= last; ++i)
+                            shown.push_back(std::move(optionRows[i]));
+                        if (last + 1 < optionRows.size())
+                            shown.push_back(this->tap_(ftxui::text(" ↓ " + std::to_string(optionRows.size() - last - 1) + " more option(s) below (↓)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
+                                [this]() {this->_manager.asking().move(1);}));
+                        optionRows = std::move(shown);
+                    }
+                }
                 if (anyPreview) {
-                    // the preview of the option under the cursor (Other: none): beside the list, or under it on a narrow screen
-                    const std::string previewText = a.cursor >= 0 && a.cursor < static_cast<int>(options.size()) ? options[static_cast<std::size_t>(a.cursor)].value("preview", std::string()) : std::string();
+                    // the preview of the option under the cursor: beside the list, or under it on a narrow screen; an option without
+                    // one shows its label and its whole description there (every option has something to look at), Other what is typed
+                    const bool onOption = a.cursor >= 0 && a.cursor < static_cast<int>(options.size());
+                    const std::string previewText = onOption ? options[static_cast<std::size_t>(a.cursor)].value("preview", std::string()) : std::string();
                     const int rowsRoom = std::clamp(this->_screen.dimy() - 14, 6, 26);
                     const int paneWidth = sideBySide ? boxWidth - leftWidth - 6 : boxWidth - 6;
-                    ftxui::Element pane = ftxui::text(" (no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim;
+                    ftxui::Element pane = ftxui::text(" (your own answer: type it on Other)") | ftxui::color(this->_theme.muted) | ftxui::dim;
+                    if (onOption && previewText.empty()) {
+                        const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
+                        ftxui::Elements about = {ftxui::text(option.value("label", std::string())) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
+                        for (const std::string& line: wrap_(option.value("description", std::string()), static_cast<std::size_t>(std::max(10, paneWidth))))
+                            about.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
+                        about.push_back(ftxui::text(""));
+                        about.push_back(ftxui::text("(no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                        pane = ftxui::vbox(std::move(about));
+                    }
                     if (!previewText.empty()) {
                         try {
                             pane = this->askPreview_(previewText, paneWidth, rowsRoom);
@@ -7655,7 +7760,7 @@ class TtyUi {
                 lines.push_back(ftxui::text(""));
                 const bool lastOne = a.index + 1 >= a.questions.size();
                 // the keys: wrapped between two hints (never cut at the border of the popup)
-                lines.push_back(ftxui::flexbox({ftxui::text(" ↑↓ move · "), ftxui::text(multi ? "1-9 tick · " : "1-9 choose · "),
+                lines.push_back(ftxui::flexbox({ftxui::text(" ↑↓ move · "), ftxui::text(std::string(options.size() > 9 ? "1-9 / 0" : "1-9") + (multi ? " tick · " : " choose · ")),
                     multi ? ftxui::hbox({press(ftxui::text("Enter / Space tick"), ftxui::Event::Return), ftxui::text(" · ")}) : press(ftxui::text("Enter validates · "), ftxui::Event::Return),
                     a.index > 0 ? press(ftxui::text("← / Shift+Tab back · "), ftxui::Event::ArrowLeft) : ftxui::emptyElement(),
                     a.questions.size() > 1 || multi ? press(ftxui::text(lastOne ? (a.questions.size() > 1 ? "→ / Tab review · " : "→ / Tab send · ") : "→ / Tab next (the answer kept) · "), ftxui::Event::ArrowRight)
@@ -8724,8 +8829,8 @@ class TtyUi {
                     } else if (ask->cursor == count && this->_askOther.key(event)) {
                         // on Other: the answer edited with its cursor (digits and spaces too), the question told at each change
                         if (this->_askOther.text() != ask->other) asking.setOther(this->_askOther.text());
-                    } else if (event.is_character() && event.character().size() == 1 && event.character()[0] >= '1' && event.character()[0] <= '9') {
-                        const int pick = event.character()[0] - '1';
+                    } else if (event.is_character() && event.character().size() == 1 && event.character()[0] >= '0' && event.character()[0] <= '9') {
+                        const int pick = event.character()[0] == '0' ? 9 : event.character()[0] - '1'; // 0: the tenth (the others: the arrows, the mouse)
                         if (pick <= count) {
                             asking.choose(pick);
                             if (!multi && pick < count) this->askNext_();

@@ -278,6 +278,18 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "workflow", "Workflows of the model", SettingKind::Bool, {}, "the multi-agent workflows of the model itself, when it has them (Claude Code: its Workflow tool, ultracode: "
                 "dozens of agents, a lot of tokens): on - allowed and asked, it uses them on a big task; off - never (the tool taken away from it). For the sessions started from now", true,
                 [](const cluster::Config& cf) {return cf.workflow ? std::string("true") : std::string("false");}},
+            {"agent", "questions", "Questions of the agents", SettingKind::Choice, {"xcluster", "claude"},
+                "the tool the agents ask you with (a popup in every interface): xcluster - its own MCP tool ask, as many questions and options as the sizes below allow "
+                "(the popup scrolls, every option may carry a preview); claude - AskUserQuestion of Claude Code (4 questions, 2 to 4 options at most). For the sessions started from now", false,
+                [](const cluster::Config& cf) {return cf.questions;},
+                [](const std::string& value) {
+                    return value == "claude" ? std::string("AskUserQuestion: 4 questions, 4 options at most") : std::string("the tool ask of xcluster: the sizes below");
+                }},
+            {"agent", "question_options", "Options of a question at most", SettingKind::Int, {}, "the options one question may offer with the tool ask of xcluster (0: no limit; "
+                "past what the screen shows, the list scrolls); a bigger list is refused with the limit told to the agent", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.questionOptions);}},
+            {"agent", "question_count", "Questions of a call at most", SettingKind::Int, {}, "the questions one call of the tool ask may hold (0: no limit)", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.questionCount);}},
             {"service", "keep_awake", "Keep the computer awake", SettingKind::Choice, {"off", "working", "always"},
                 "the computer does not go to sleep by itself (idle suspend; a locked screen never stops xcluster, only a suspend does): off - never; working - while a "
                 "session works on a turn; always - while xcluster runs. The lid and the suspend menu still work (systemd-inhibit, idle only)", false,

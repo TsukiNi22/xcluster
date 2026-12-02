@@ -43,5 +43,5 @@ Choose the block that shows the thing best, instead of describing it in text:
 | long details folded | `details` |
 | a picture, a file, a sound, a formula | `image`, `file` (open / download, a preview), `audio` (a file or a text spoken), `math` (LaTeX) |
 
-A question with a few answers is still an AskUserQuestion popup (QCM / Q&A), not a form. Every block takes an optional
+A question with a few answers is still the question popup (the tool `ask` of xcluster, else AskUserQuestion) (QCM / Q&A), not a form. Every block takes an optional
 `title`; keep them small (a chart of 5-30 points, a table of up to ~30 rows), several blocks rather than one huge.

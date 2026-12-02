@@ -206,7 +206,17 @@ The options of an `AskUserQuestion` may carry a `preview` field (like Claude Des
 the web page / app show it beside the options, following the one chosen or pointed at - markdown (headings, bullets, aligned tables, fenced code),
 a coloured diff (a ```diff block or a text of + / - lines), a picture (a path, `![](path)`, or `{"type": "image", "path": ...}`, drawn with chafa / blocks
 in the terminal, read by the core for the page), a display block (`{"type": "table" | "chart", ...}`) or a mock-up in a fixed font; narrower screens show the
-preview under the list. The system prompts tell the agents to use it.
+preview under the list. The system prompts tell the agents to use it, on every option they compare; an option without one shows its label and
+its whole description there. A table keeps its empty cells (its columns stay in place) and wraps its widest column to the width of the pane.
+
+## Questions without the limit of 4
+
+`[agent] questions` (`xcluster`, the default) takes `AskUserQuestion` away from the agents of the claude driver and gives them the tool `ask` of
+the MCP of xcluster: the same popup in every interface, with as many questions (`question_count`, 8) and options (`question_options`, 12) as
+the user allows (0: no limit; told to the agent, a bigger question refused with the reason). The list scrolls (`1`-`9`, `0` the tenth), the
+call waits for the answer (`MCP_TOOL_TIMEOUT` set to a day unless it is set), a stopped turn or a closed MCP closes the popup, a decline is told
+to the agent. `questions = "claude"`: `AskUserQuestion` again (4 questions, 2-4 options). Typing on **Other** keeps a margin around the cursor:
+the letters before and after it stay visible.
 
 ## Statistics
 

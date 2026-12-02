@@ -20,6 +20,11 @@ File Description:
 #include <iostream>
 #include <cstdlib>
 #include <string>
+#include <chrono>
+#include <memory>
+#include <map>
+#include <mutex>
+#include <thread>
 
 /* tools */
 _cold static cluster::Json tool_(const std::string& name, const std::string& description, const cluster::Json& properties, const std::vector<std::string>& required)
@@ -204,6 +209,18 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"tz", str_("")}, {"until", str_("")}, {"max_runs", int_("")}, {"pause", bool_("paused / resumed")}, {"if", obj_("")}, {"options", obj_("")}}, {"id"}),
         tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
+        tool_("ask", "Ask the user one or more questions in the question popup of xcluster (terminal, window, web page, phone: the same popup as "
+            "AskUserQuestion, which is taken away here) and wait for the answers. Use it for a real choice of the user instead of a question in text. "
+            "No limit of 4: give as many questions / options as the choice really needs (the popup scrolls), within the sizes of the user. Each option may carry a preview "
+            "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or ![](path), a display "
+            "block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - give one to EVERY option when they are compared, not only the first "
+            "ones. Put the recommended option first with \" (Recommended)\" at the end of its label. The user may also type their own answer (Other) on any question.",
+            {{"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", {{"type", "object"}, {"properties", {
+                {"question", str_("the full question, ending with ?")}, {"header", str_("a very short label shown as a chip (12 characters at most)")},
+                {"multiSelect", bool_("several options may be chosen")},
+                {"options", {{"type", "array"}, {"description", "the choices (the user may always type another answer)"}, {"items", {{"type", "object"}, {"properties", {
+                    {"label", str_("1-5 words")}, {"description", str_("what it means, its trade-offs")}, {"preview", str_("optional: what to compare (see above)")}}},
+                    {"required", {"label"}}}}}}}}, {"required", {"question", "options"}}}}}}}, {"questions"}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
         tool_("report_status", "A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
@@ -331,8 +348,61 @@ _cold cluster::Json cluster::mcp_sub_tools(const std::string& session)
     return out;
 }
 
-_cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Json& arguments)
+_cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomic<bool>* cancelled)
 {
+    // the question put in the popup of every interface, then its answer waited for (a long wait in steps of 50 s, the call
+    // cancelled by the agent - its turn stopped - closes the popup)
+    const std::function<cluster::Json(const std::string&)> text = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", false}};};
+    const std::function<cluster::Json(const std::string&)> error = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", true}};};
+    cluster::Json request = {{"cmd", "question_ask"}, {"origin", "mcp"}, {"tool", "ask"}, {"questions", arguments.value("questions", cluster::Json())}};
+    const char* sub = std::getenv("XCLUSTER_SESSION");
+    if (sub != nullptr && *sub != '\0') {
+        request["origin"] = "sub";
+        request["owner"] = sub;
+    }
+    std::string id;
+    try {
+        const cluster::Json opened = cluster::Control::request(request);
+        if (!opened.value("ok", false)) return error(opened.value("error", std::string("refused")));
+        id = opened.value("data", cluster::Json::object()).value("id", std::string());
+    } catch (const utils::exception::IException& e) {
+        return error(e.info());
+    }
+    cluster::Json wait = request;
+    wait.erase("questions");
+    wait["cmd"] = "question_wait";
+    wait["id"] = id;
+    wait["seconds"] = 2;
+    for (;;) {
+        if (cancelled != nullptr && cancelled->load()) {
+            wait["cmd"] = "question_cancel";
+            try {
+                (void)cluster::Control::request(wait);
+            } catch (const utils::exception::IException&) {} // xcluster gone: nothing left to close
+            return error("cancelled");
+        }
+        cluster::Json state;
+        try {
+            state = cluster::Control::request(wait).value("data", cluster::Json::object());
+        } catch (const utils::exception::IException&) {
+            std::this_thread::sleep_for(std::chrono::seconds(2)); // xcluster restarting: asked again
+            continue;
+        }
+        if (!state.value("done", false)) continue;
+        if (state.value("gone", false)) return error("the question was closed without an answer (the session moved on or xcluster restarted): ask again if you still need it");
+        if (state.value("declined", false)) return error("The user declined to answer the questions (closed the popup). Do not ask the same thing again right away: go on with what you know, or ask in text.");
+        std::string said;
+        const cluster::Json answers = state.value("answers", cluster::Json::object()); // kept: items() of a temporary reads freed memory
+        for (const auto &[question, answer]: answers.items())
+            said += (said.empty() ? "" : " ") + cluster::Json(question).dump(-1, ' ', false, cluster::JSON_LENIENT) + " = "
+                + (answer.is_string() ? cluster::Json(answer).dump(-1, ' ', false, cluster::JSON_LENIENT) : answer.dump(-1, ' ', false, cluster::JSON_LENIENT)) + ".";
+        return text("The user answered your questions: " + said + " Go on with these answers in mind.");
+    }
+}
+
+_cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Json& arguments, const std::atomic<bool>* cancelled)
+{
+    if (name == "ask") return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
         {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
@@ -430,8 +500,33 @@ _cold cluster::Json cluster::mcp_servers(const std::vector<std::string>& servers
     return out;
 }
 
+_cold static cluster::Json ask_sized_(cluster::Json tools)
+{
+    // the tool ask told the sizes the user allows (questions of a call, options of a question): asked to fit them, not refused after
+    for (cluster::Json& tool: tools) {
+        if (tool.value("name", std::string()) != "ask") continue;
+        try {
+            const cluster::Json sizes = cluster::Control::request({{"cmd", "question_sizes"}}).value("data", cluster::Json::object());
+            const int questions = sizes.value("questions", 0);
+            const int options = sizes.value("options", 0);
+            tool["description"] = tool.value("description", std::string()) + " Sizes of this user: " + (questions > 0 ? std::to_string(questions) : std::string("any number of"))
+                + " questions per call, " + (options > 0 ? std::to_string(options) : std::string("any number of")) + " options per question at most.";
+        } catch (const utils::exception::IException&) {} // xcluster not reached: the description as it is
+    }
+    return tools;
+}
+
 _cold int cluster::mcp_serve(void)
 {
+    // every tools/call in a thread of its own (the question of the tool ask waits for the user: the other calls go on meanwhile), the
+    // answers written whole one at a time; a call cancelled by the client is told (notifications/cancelled)
+    std::mutex out;
+    std::mutex callsMutex;
+    std::map<std::string, std::shared_ptr<std::atomic<bool>>> calls;   // by the JSON of their id
+    const std::function<void(const cluster::Json&)> write = [&out](const cluster::Json& response) {
+        std::lock_guard<std::mutex> lock(out);
+        std::cout << response.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
+    };
     std::string line;
     while (std::getline(std::cin, line)) {
         cluster::Json message;
@@ -440,10 +535,35 @@ _cold int cluster::mcp_serve(void)
         } catch (const cluster::Json::exception&) {
             continue;
         }
-        if (!message.contains("id")) continue; // notifications (initialized, cancelled...)
         const std::string method = message.value("method", std::string());
         const cluster::Json params = message.value("params", cluster::Json::object());
+        if (!message.contains("id")) { // notifications (initialized, cancelled...)
+            if (method == "notifications/cancelled" && params.contains("requestId")) {
+                std::lock_guard<std::mutex> lock(callsMutex);
+                if (const auto it = calls.find(params["requestId"].dump()); it != calls.end()) *it->second = true;
+            }
+            continue;
+        }
         cluster::Json response = {{"jsonrpc", "2.0"}, {"id", message["id"]}};
+        if (method == "tools/call") {
+            const std::string key = message["id"].dump();
+            const std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
+            {
+                std::lock_guard<std::mutex> lock(callsMutex);
+                calls[key] = cancelled;
+            }
+            std::thread([&write, &calls, &callsMutex, key, cancelled, response, params]() mutable {
+                try {
+                    response["result"] = cluster::mcp_call(params.value("name", std::string()), params.value("arguments", cluster::Json::object()), cancelled.get());
+                } catch (const std::exception& e) {
+                    response["result"] = {{"content", {{{"type", "text"}, {"text", std::string("failed: ") + e.what()}}}}, {"isError", true}};
+                }
+                write(response);
+                std::lock_guard<std::mutex> lock(callsMutex);
+                calls.erase(key);
+            }).detach();
+            continue;
+        }
 
         if (method == "initialize") {
             response["result"] = {
@@ -453,7 +573,7 @@ _cold int cluster::mcp_serve(void)
                 {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
             };
         } else if (method == "tools/list" && std::getenv("XCLUSTER_SESSION") != nullptr && *std::getenv("XCLUSTER_SESSION") != '\0') {
-            response["result"] = {{"tools", cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION"))}};
+            response["result"] = {{"tools", ask_sized_(cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION")))}};
         } else if (method == "tools/list") {
             // the ones off in the settings (MCP page) left out
             cluster::Json tools = cluster::mcp_tools();
@@ -467,15 +587,27 @@ _cold int cluster::mcp_serve(void)
             } catch (const utils::exception::IException&) {
                 // xcluster not reached: every tool listed (each call says it)
             }
-            response["result"] = {{"tools", tools}};
-        } else if (method == "tools/call") {
-            response["result"] = cluster::mcp_call(params.value("name", std::string()), params.value("arguments", cluster::Json::object()));
+            response["result"] = {{"tools", ask_sized_(tools)}};
         } else if (method == "ping") {
             response["result"] = cluster::Json::object();
         } else {
             response["error"] = {{"code", -32601}, {"message", "method not found: " + method}};
         }
-        std::cout << response.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
+        write(response);
     }
-    return 0;
+    // the client gone: the questions still open closed, then out at once (the threads of the calls hold this frame)
+    {
+        std::lock_guard<std::mutex> lock(callsMutex);
+        for (auto &[key, cancelled]: calls)
+            *cancelled = true;
+    }
+    for (int i = 0; i < 30; ++i) {
+        {
+            std::lock_guard<std::mutex> lock(callsMutex);
+            if (calls.empty()) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    std::cout.flush();
+    std::_Exit(0);
 }

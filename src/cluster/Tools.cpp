@@ -108,6 +108,28 @@ std::vector<std::string> cluster::split(const std::string& text, const char sep)
     return parts;
 }
 
+std::vector<std::string> cluster::table_cells(const std::string& row)
+{
+    // "| a |  | b |": a, "", b (split() drops the empty parts: the columns of the rows after would shift)
+    std::string body = cluster::trim(row);
+    if (body.starts_with("|")) body.erase(0, 1);
+    if (body.ends_with("|") && !body.ends_with("\\|")) body.pop_back();
+    std::vector<std::string> cells = {""};
+    for (std::size_t k = 0; k < body.size(); ++k) {
+        if (body[k] == '\\' && k + 1 < body.size() && body[k + 1] == '|') { // an escaped | is text
+            cells.back() += '|';
+            ++k;
+        } else if (body[k] == '|') {
+            cells.emplace_back();
+        } else {
+            cells.back() += body[k];
+        }
+    }
+    for (std::string& cell: cells)
+        cell = cluster::trim(cell);
+    return cells;
+}
+
 std::string cluster::trim(const std::string& text)
 {
     const std::size_t start = text.find_first_not_of(" \t\r\n");

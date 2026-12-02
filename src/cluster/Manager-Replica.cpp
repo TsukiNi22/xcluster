@@ -489,6 +489,7 @@ _cold void cluster::Manager::answer(const std::string& id, const std::string& re
     for (const cluster::Permission& asked: this->get_(id)->snapshot().permissions)
         if (asked.requestId == requestId) this->statsRecord("perm", {{"tool", asked.tool}, {"decision", behavior}, {"session", id}});
     this->get_(id)->answer(requestId, behavior);
+    if (requestId.starts_with("core-ask-")) this->toolAnswered_(requestId, true, cluster::Json::object()); // the tool ask: declined
     if (callback) cluster::guarded([callback, behavior]() {callback(behavior == "deny" ? "deny" : behavior);}).detach();
 }
 
@@ -498,8 +499,16 @@ _cold void cluster::Manager::answerQuestions(const std::string& id, const std::s
         (void)this->call({{"cmd", "allow"}, {"session", id}, {"request_id", requestId}, {"answers", answers}});
         return;
     }
-    const std::function<void(const std::string&)> callback = this->takeCoreAsk_(requestId); // a question of the core: its answer
-    this->get_(id)->answerQuestions(requestId, answers);
+    std::string asked = requestId; // none given (session_allow): the first question waiting there
+    if (asked.empty())
+        for (const cluster::Permission& p: this->get_(id)->snapshot().permissions)
+            if (p.tool == "AskUserQuestion") {
+                asked = p.requestId;
+                break;
+            }
+    const std::function<void(const std::string&)> callback = this->takeCoreAsk_(asked); // a question of the core: its answer
+    this->get_(id)->answerQuestions(asked, answers);
+    if (asked.starts_with("core-ask-")) this->toolAnswered_(asked, false, answers); // the tool ask: its call gets them
     if (callback) {
         std::string label = "deny";
         for (const auto &[question, answer]: answers.items()) {

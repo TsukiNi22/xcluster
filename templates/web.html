@@ -2618,7 +2618,7 @@ function renderQuestion(a) {
     const withPreview = options.some((o) => o.preview);
     const list = withPreview ? el("div", "ask-options") : box;
     const pane = withPreview ? el("div", "ask-preview") : null;
-    const showPreview = (i) => { if (pane) renderPreview(pane, options[i] ? options[i].preview : "", a.index, i); };
+    const showPreview = (i) => { if (pane) renderPreview(pane, options[i] ? options[i].preview : "", a.index, i, options[i]); };
     if (withPreview) {
         const layout = el("div", "ask-layout");
         layout.append(list, pane);
@@ -2711,10 +2711,14 @@ function renderQuestion(a) {
 
 // the preview of an option: markdown (headings, bullets, tables, fenced code, a diff in green / red), a picture (a path, ![](path)), a display block
 // ({"type": "image" | "table" | "chart"}), a mock-up in a fixed font; everything set as text (never as HTML)
-function renderPreview(pane, source, question, option) {
+function renderPreview(pane, source, question, option, about) {
     pane.textContent = "";
     const text = (source || "").trim();
-    if (!text) { pane.append(el("div", "muted", "(no preview for this option)")); return; }
+    if (!text) { // an option without a preview: its label and its whole description there
+        if (about && about.label) { pane.append(el("b", "", about.label)); if (about.description) pane.append(el("div", "", about.description)); }
+        pane.append(el("div", "muted", "(no preview for this option)"));
+        return;
+    }
     const picture = async () => {
         const img = document.createElement("img");
         img.alt = "preview";

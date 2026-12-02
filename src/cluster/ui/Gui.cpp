@@ -281,10 +281,8 @@ _cold static QString preview_html_(const std::string& source, const cluster::Sty
         } else if (line.starts_with("|")) { // a table: its consecutive lines, the separator dropped
             std::vector<std::vector<std::string>> grid;
             for (; i < lines.size() && lines[i].starts_with("|"); ++i) {
-                std::vector<std::string> cells = cluster::split(lines[i], '|');
-                if (!cells.empty() && cluster::trim(cells.front()).empty()) cells.erase(cells.begin());
-                if (!cells.empty() && cluster::trim(cells.back()).empty()) cells.pop_back();
-                const bool separator = !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return cluster::trim(c).find_first_not_of("-: ") == std::string::npos;});
+                const std::vector<std::string> cells = cluster::table_cells(lines[i]); // an empty cell kept: the columns stay in place
+                const bool separator = !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;});
                 if (!separator) grid.push_back(cells);
             }
             --i;
@@ -5102,6 +5100,14 @@ class Window: public QMainWindow {
             dialog.setWindowTitle(q_(ask.name + " asks"));
             dialog.setMinimumWidth(620);
             QVBoxLayout* layout = new QVBoxLayout(&dialog);
+            // the questions and their options in a scrolled area (any number of them: the tool ask of xcluster has no limit of 4), the
+            // buttons always under it
+            QScrollArea* askScroll = new QScrollArea(&dialog);
+            QWidget* questions = new QWidget(askScroll);
+            QVBoxLayout* askList = new QVBoxLayout(questions);
+            askScroll->setWidgetResizable(true);
+            askScroll->setFrameShape(QFrame::NoFrame);
+            layout->addWidget(askScroll, 1);
             std::vector<Row> rows;
             bool syncing = false;
             std::size_t lastIndex = ask.index; // the cursor of the model followed only when it moves (the voice), never as a default answer
@@ -5111,7 +5117,7 @@ class Window: public QMainWindow {
                 QLabel* title = new QLabel(q_((q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ") + q.value("question", std::string())), &dialog);
                 title->setWordWrap(true);
                 title->setStyleSheet("font-weight: bold; margin-top: 8px;");
-                layout->addWidget(title);
+                askList->addWidget(title);
                 QButtonGroup* group = new QButtonGroup(&dialog);
                 group->setExclusive(!multi);
                 Row row{q, {}, nullptr, nullptr};
@@ -5121,27 +5127,32 @@ class Window: public QMainWindow {
                     QAbstractButton* button = multi ? static_cast<QAbstractButton*>(new QCheckBox(label, &dialog)) : new QRadioButton(label, &dialog);
                     group->addButton(button);
                     if (multi) button->installEventFilter(&enterTicks); // Enter ticks / unticks (never the Answer button)
-                    layout->addWidget(button);
+                    askList->addWidget(button);
                     row.options.push_back(button);
                 }
                 // an option with a preview (Claude Desktop): a box under the options showing the one chosen or pointed at
                 std::vector<std::string> previews;
-                for (const cluster::Json& option: q.value("options", cluster::Json::array()))
+                std::vector<QString> abouts; // an option without a preview: its label and its whole description there
+                for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
                     previews.push_back(option.value("preview", std::string()));
+                    abouts.push_back("<p><b>" + q_(option.value("label", std::string())).toHtmlEscaped() + "</b></p><p>" + q_(option.value("description", std::string())).toHtmlEscaped()
+                        + "</p><p><i style=\"color:gray\">(no preview for this option)</i></p>");
+                }
                 if (std::any_of(previews.begin(), previews.end(), [](const std::string& p) {return !p.empty();})) {
                     QTextBrowser* previewBox = new QTextBrowser(&dialog);
                     previewBox->setMinimumHeight(190);
                     previewBox->setOpenLinks(false);
                     const cluster::Style style = this->theme();
-                    const std::function<void(std::size_t)> show = [previewBox, previews, style](const std::size_t at) {
-                        previewBox->setHtml(at < previews.size() && !previews[at].empty() ? preview_html_(previews[at], style) : QString("<i style=\"color:gray\">(no preview for this option)</i>"));
+                    const std::function<void(std::size_t)> show = [previewBox, previews, abouts, style](const std::size_t at) {
+                        previewBox->setHtml(at < previews.size() && !previews[at].empty() ? preview_html_(previews[at], style)
+                            : at < abouts.size() ? abouts[at] : QString("<i style=\"color:gray\">(no preview for this option)</i>"));
                     };
                     show(0);
                     for (std::size_t i = 0; i < row.options.size(); ++i) {
                         QObject::connect(row.options[i], &QAbstractButton::toggled, previewBox, [show, i](const bool on) {if (on) show(i);});
                         QObject::connect(row.options[i], &QAbstractButton::pressed, previewBox, [show, i]() {show(i);});
                     }
-                    layout->addWidget(previewBox);
+                    askList->addWidget(previewBox);
                 }
                 QHBoxLayout* other = new QHBoxLayout();
                 row.other = multi ? static_cast<QAbstractButton*>(new QCheckBox("Other:", &dialog)) : new QRadioButton("Other:", &dialog);
@@ -5150,10 +5161,13 @@ class Window: public QMainWindow {
                 QObject::connect(row.text, &QLineEdit::textEdited, row.other, [button = row.other]() {button->setChecked(true);});
                 other->addWidget(row.other);
                 other->addWidget(row.text, 1);
-                layout->addLayout(other);
+                askList->addLayout(other);
                 // one choice: none ticked until the user picks one (the cursor of the model is never an answer)
                 rows.push_back(row);
             }
+            askScroll->setWidget(questions);
+            if (const QScreen* screen = this->screen(); screen != nullptr)
+                askScroll->setMinimumHeight(std::min(questions->sizeHint().height() + 8, static_cast<int>(screen->availableGeometry().height() * 0.6)));
             // a click on the question being answered: the shared model too (the voice goes on from it)
             for (std::size_t k = 0; k < rows.size(); ++k) {
                 for (std::size_t i = 0; i < rows[k].options.size(); ++i)
