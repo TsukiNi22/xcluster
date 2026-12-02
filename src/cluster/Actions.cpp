@@ -1455,10 +1455,42 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 for (const cluster::UsageWindow& w: u.windows)
                     result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : std::to_string(static_cast<int>(w.used * 100 + 0.5)) + "%")
                         + (cluster::left_time(w.reset).empty() ? "" : " (reset in " + cluster::left_time(w.reset) + ")") + (w.locked.empty() ? "" : " · " + w.locked);
-                if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5 h: " + std::to_string(static_cast<int>(u.limit5h * 100 + 0.5)) + "%";
-                if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7 d: " + std::to_string(static_cast<int>(u.limit7d * 100 + 0.5)) + "%";
-                result.message += "\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(m.total.total()) + " tokens, "
-                    + std::to_string(m.turns) + " turn(s)" + (m.costKnown ? ", " + cluster::human_cost(m.cost) : "");
+                if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5 h: " + std::to_string(static_cast<int>(u.limit5h * 100 + 0.5)) + "%"
+                    + (cluster::left_time(u.reset5h).empty() ? "" : " (reset in " + cluster::left_time(u.reset5h) + ")");
+                if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7 d: " + std::to_string(static_cast<int>(u.limit7d * 100 + 0.5)) + "%"
+                    + (cluster::left_time(u.reset7d).empty() ? "" : " (reset in " + cluster::left_time(u.reset7d) + ")");
+                // by scope: its tokens, the ones the limits count, its cost, its share of each window of the account
+                const cluster::Json scopes = manager.usageScopes(u.vendor, session);
+                const cluster::Json rows = scopes.value("rows", cluster::Json::array());
+                if (rows.empty()) {
+                    result.message += "\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(m.total.total()) + " tokens, "
+                        + std::to_string(m.turns) + " turn(s)" + (m.costKnown ? ", " + cluster::human_cost(m.cost) : "");
+                } else {
+                    const std::function<std::string(std::string, const std::size_t, const bool)> pad = [](std::string text, const std::size_t width, const bool left) {
+                        const std::size_t size = text.size(); // ascii only (names, numbers)
+                        return size >= width ? text : left ? text + std::string(width - size, ' ') : std::string(width - size, ' ') + text;
+                    };
+                    const cluster::Json windows = scopes.value("windows", cluster::Json::array());
+                    std::string head = "\n\n" + pad("", 21, true) + pad("tokens", 9, false) + pad("counted", 9, false) + pad("cost", 10, false);
+                    for (const cluster::Json& w: windows)
+                        head += pad(w.get<std::string>(), 7, false);
+                    result.message += head;
+                    for (const cluster::Json& row: rows) {
+                        const cluster::Json cost = row.value("cost_usd", cluster::Json());
+                        std::string text = "\n" + pad(row.value("scope", std::string()), 21, true) + pad(cluster::human_tokens(row.value("tokens", std::int64_t{0})), 9, false)
+                            + pad(cluster::human_tokens(row.value("counted", std::int64_t{0})), 9, false) + pad(cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?", 10, false);
+                        const cluster::Json percent = row.value("window_percent", cluster::Json::object());
+                        for (const cluster::Json& w: windows) {
+                            const std::string window = w.get<std::string>();
+                            const bool own = row.value("scope", std::string()) == window + " window";
+                            std::array<char, 16> number{};
+                            if (percent.contains(window) && percent[window].is_number()) std::snprintf(number.data(), number.size(), "%.1f%%", percent[window].get<double>());
+                            text += pad(!percent.contains(window) ? "" : percent[window].is_number() ? (own ? "" : "~") + std::string(number.data()) : "?", 7, false);
+                        }
+                        result.message += text;
+                    }
+                    result.message += "\n\n" + scopes.value("note", std::string());
+                }
             }
             result.ui = "message";
         } else if (name == "skills") {

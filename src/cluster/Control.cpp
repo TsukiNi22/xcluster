@@ -1031,6 +1031,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "usage") {
             manager.usageRefresh(); // what grew since, the account (in the background: the next read has it)
             data = manager.usageJson(arg_(request, "vendor"));
+            // by scope: a session (asked, or the one that asks), this run, the windows of the account
+            const std::string scoped = arg_(request, "session").empty() ? owner : arg_(request, "session");
+            for (cluster::Json& item: data)
+                if (item.is_object()) item["scopes"] = manager.usageScopes(item.value("vendor", std::string()), scoped);
         } else if (cmd == "cluster_info") {
             data = cluster_info_(manager);
         } else if (cmd == "config_files") {

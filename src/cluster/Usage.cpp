@@ -94,6 +94,26 @@ _cold static void sum_json_(cluster::Json& json, const cluster::UsageSum& sum)
         {"thinking", sum.thinking}, {"turns", sum.turns}};
 }
 
+_cold double cluster::counted_tokens(const cluster::UsageSum& sum)
+{
+    const std::int64_t write5m = std::max<std::int64_t>(0, sum.cacheWrite - sum.cacheWrite1h);
+    return static_cast<double>(sum.input) + 1.25 * static_cast<double>(write5m) + 2.0 * static_cast<double>(sum.cacheWrite1h)
+        + 0.1 * static_cast<double>(sum.cacheRead) + 5.0 * static_cast<double>(sum.output);
+}
+
+_cold void cluster::add_usage(cluster::UsageSum& to, const cluster::UsageSum& from)
+{
+    to.input += from.input;
+    to.cacheWrite += from.cacheWrite;
+    to.cacheWrite1h += from.cacheWrite1h;
+    to.cacheRead += from.cacheRead;
+    to.output += from.output;
+    to.thinking += from.thinking;
+    to.tokens += from.tokens;
+    to.cache += from.cache;
+    to.turns += from.turns;
+}
+
 _cold static cluster::UsageSum sum_of_(const cluster::Json& json)
 {
     cluster::UsageSum sum;
@@ -313,7 +333,8 @@ _cold void cluster::Transcripts::load_(void)
 {
     this->_loaded = true;
     const std::optional<cluster::Json> saved = cluster::read_json(this->_cache);
-    if (!saved || !saved->is_object()) return;
+    if (!saved || !saved->is_object() || !saved->contains("hours")) return; // a cache of before the hours: everything read again (once)
+    const std::int64_t oldest = cluster::now() - 8 * 86400;
     // the objects iterated held by name (items() on a temporary: a reference to nothing)
     const cluster::Json files = saved->value("files", cluster::Json::object());
     for (const auto &[path, item]: files.items()) {
@@ -325,6 +346,13 @@ _cold void cluster::Transcripts::load_(void)
         for (const auto &[day, models]: days.items())
             for (const auto &[model, sums]: models.items())
                 file.days[day][model] = sum_of_(sums);
+        const cluster::Json hours = item.value("hours", cluster::Json::object());
+        for (const auto &[hour, models]: hours.items()) {
+            const std::int64_t at = std::strtoll(hour.c_str(), nullptr, 10);
+            if (at < oldest || !models.is_object()) continue;
+            for (const auto &[model, sums]: models.items())
+                file.hours[at][model] = sum_of_(sums);
+        }
     }
     const cluster::Json recent = saved->value("recent", cluster::Json::object());
     for (const auto &[key, day]: recent.items())
@@ -333,15 +361,21 @@ _cold void cluster::Transcripts::load_(void)
 
 _cold void cluster::Transcripts::save_(void) const
 {
+    const std::int64_t oldest = cluster::now() - 8 * 86400;
     cluster::Json files = cluster::Json::object();
     for (const auto &[path, file]: this->_files) {
         cluster::Json days = cluster::Json::object();
         for (const auto &[day, models]: file.days)
             for (const auto &[model, sum]: models)
                 sum_json_(days[day][model], sum);
-        files[path] = {{"size", file.size}, {"offset", file.offset}, {"days", days}};
+        cluster::Json hours = cluster::Json::object();
+        for (const auto &[hour, models]: file.hours)
+            if (hour >= oldest)
+                for (const auto &[model, sum]: models)
+                    sum_json_(hours[std::to_string(hour)][model], sum);
+        files[path] = {{"size", file.size}, {"offset", file.offset}, {"days", days}, {"hours", hours}};
     }
-    cluster::write_json(this->_cache, {{"files", files}, {"recent", this->_recent}, {"scanned", this->_scanned}});
+    cluster::write_json(this->_cache, {{"files", files}, {"recent", this->_recent}, {"scanned", this->_scanned}, {"hours", true}});
 }
 
 _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& file, std::map<std::string, std::string>& recent)
@@ -375,16 +409,18 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
             if (key != "|" && recent.contains(key)) continue;
             recent[key] = day;
             const cluster::Usage usage = usage_of_(message["usage"]);
-            cluster::UsageSum& sum = file.days[day][model];
-            sum.input += usage.input;
-            sum.cacheWrite += usage.cacheCreation;
-            sum.cacheWrite1h += usage.cacheCreation1h;
-            sum.cacheRead += usage.cacheRead;
-            sum.output += usage.output;
-            sum.thinking += usage.thinking;
-            sum.tokens += usage.input + usage.cacheCreation + usage.output;
-            sum.cache += usage.cacheRead;
-            ++sum.turns;
+            cluster::UsageSum one;
+            one.input = usage.input;
+            one.cacheWrite = usage.cacheCreation;
+            one.cacheWrite1h = usage.cacheCreation1h;
+            one.cacheRead = usage.cacheRead;
+            one.output = usage.output;
+            one.thinking = usage.thinking;
+            one.tokens = usage.input + usage.cacheCreation + usage.output;
+            one.cache = usage.cacheRead;
+            one.turns = 1;
+            cluster::add_usage(file.days[day][model], one);
+            if (time > 0 && time > cluster::now() - 8 * 86400) cluster::add_usage(file.hours[time / 3600 * 3600][model], one); // the windows of the account
         } catch (const cluster::Json::exception& e) {
             cluster::debug("usage", path.string() + ": a line skipped: " + e.what());
         }
@@ -472,6 +508,17 @@ _cold std::map<std::string, std::map<std::string, cluster::UsageSum>> cluster::T
                 to.cache += sum.cache;
                 to.turns += sum.turns;
             }
+    return all;
+}
+
+_cold std::map<std::string, cluster::UsageSum> cluster::Transcripts::since(const std::int64_t from) const
+{
+    std::map<std::string, cluster::UsageSum> all;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    for (const auto &[path, file]: this->_files)
+        for (auto it = file.hours.lower_bound(from / 3600 * 3600); it != file.hours.end(); ++it)
+            for (const auto &[model, sum]: it->second)
+                cluster::add_usage(all[model], sum);
     return all;
 }
 

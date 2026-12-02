@@ -56,6 +56,10 @@ _cold _nodiscard std::string vendor_of_model(const std::string& model);   // ant
 _cold _nodiscard std::string usage_detail(const cluster::Usage& usage);    // "in 2 · cache w 15.1k (1h) · cache r 29.9k · out 529 · think 245"
 _cold _nodiscard std::pair<std::string, std::string> usage_detail2(const cluster::Usage& usage);   // the same on two lines (a narrow panel)
 _cold _nodiscard std::string day_of(const std::int64_t time);              // local YYYY-MM-DD
+// the tokens as the limits of a subscription weigh them (an estimate: priced as input tokens, like the API prices them -
+// the cache read x0.1, the cache written x1.25 (5 min) / x2 (1 h), the output x5); the cache read alone counts for little
+_cold _nodiscard double counted_tokens(const cluster::UsageSum& sum);
+_cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);  // the sums of from added to to (the cost apart)
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
 // (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);
@@ -74,6 +78,7 @@ class Transcripts {
             std::uintmax_t size = 0;
             std::uintmax_t offset = 0;      // read up to here
             std::map<std::string, std::map<std::string, cluster::UsageSum>> days;   // day -> model -> its sums
+            std::map<std::int64_t, std::map<std::string, cluster::UsageSum>> hours; // the last 8 days: hour (unix s) -> model -> its sums (the 5 h window)
         };
         std::vector<std::filesystem::path> _roots;
         std::filesystem::path _cache;
@@ -95,6 +100,7 @@ class Transcripts {
         // ---------- Pre-Function -------- //
         _cold void scan(const std::atomic<bool>& stop); // what grew since the last time (seconds the first time, then nothing); stop: ended early
         _cold _nodiscard std::map<std::string, std::map<std::string, cluster::UsageSum>> days(void) const;  // day -> model -> sums
+        _cold _nodiscard std::map<std::string, cluster::UsageSum> since(const std::int64_t from) const;     // model -> sums from that hour on (8 days at most)
         _cold _nodiscard bool any(void) const;
 
         // ---------- Function -------- //

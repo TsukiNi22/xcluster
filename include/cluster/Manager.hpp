@@ -422,6 +422,9 @@ class Manager {
         _cold _nodiscard std::vector<std::string> usageVendors(void) const;         // the ones in the ledger
         _cold _nodiscard std::vector<std::pair<std::string, std::string>> usageLines(const cluster::Snapshot& snap) const; // panel "usage"
         _cold _nodiscard cluster::Json usageJson(const std::string& vendor) const;  // every vendor when empty
+        // the usage by scope (a session, this run of the core, the windows of the account, today, 7 days, lifetime): its tokens, the ones
+        // the limits count, its cost, its share of each window of the account (an estimate: its counted tokens among every use of the window)
+        _cold _nodiscard cluster::Json usageScopes(const std::string& vendor, const std::string& session) const;
         _cold void usageRefresh(void);              // now: the transcripts, the account (a panel opened, the command)
         _cold void save(void) const;
         _cold void restorePrevious(const bool restore);     // restore the previous sessions, or move them to the trash

@@ -22,7 +22,7 @@ keywords = "faq questions privacy data license mit ollama windows mac iphone fre
 
 **Why does the global session run in `bypassPermissions`?** It orchestrates: asking before each tool would defeat the purpose. The tools it holds are bounded and the protected settings are out of its reach; you can set `[global] permission_mode = "auto"` to have it ask. See [Permissions](page:permissions-models).
 
-**How much does it cost?** xcluster is free (MIT licence); the models cost what their provider charges. The *Tokens*, *Cost* and *Usage* panels and `/usage` show it, and `[limits]` caps it per day, week and month.
+**How much does it cost?** xcluster is free (MIT licence); the models cost what their provider charges. The *Tokens*, *Cost* and *Usage* panels and `/usage` show it (`/usage`: by session, by run of xcluster and by window of the account - tokens, the ones the limits count, the estimated cost and the share of the 5 h / 7 d windows), and `[limits]` caps it per day, week and month.
 
 ## Using it {#using}
 

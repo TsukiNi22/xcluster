@@ -440,6 +440,144 @@ _cold cluster::Json cluster::Manager::usageJson(const std::string& vendor) const
     return data;
 }
 
+_cold static cluster::Json scope_json_(const std::string& name, const cluster::UsageSum& sum)
+{
+    return {{"scope", name}, {"tokens", sum.tokens + sum.cache}, {"new_tokens", sum.tokens}, {"cache_read", sum.cache}, {"output", sum.output}, {"thinking", sum.thinking},
+        {"counted", static_cast<std::int64_t>(cluster::counted_tokens(sum))}, {"cost_usd", sum.costKnown || sum.cost > 0.0 ? cluster::Json(sum.cost) : cluster::Json()},
+        {"turns", sum.turns}};
+}
+
+_cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, const std::string& session) const
+{
+    if (this->_replica) {
+        const cluster::Json data = this->call({{"cmd", "usage"}, {"vendor", vendor}, {"session", session}});
+        return data.is_array() && !data.empty() && data[0].is_object() ? data[0].value("scopes", cluster::Json::object()) : cluster::Json::object();
+    }
+    const std::int64_t now = cluster::now();
+    const cluster::UsageReport report = this->usage(vendor);
+    std::string id;
+    try {
+        id = session.empty() ? std::string() : this->resolve(session);
+    } catch (const utils::exception::IException&) {
+        id = session; // closed: its records keep its id
+    }
+    // the windows of the account: their start (reset - length), what is used of them
+    struct Window {
+        std::string name;
+        double used = -1.0;
+        std::int64_t start = 0;
+        std::int64_t reset = 0;
+    };
+    std::vector<Window> windows;
+    for (const cluster::UsageWindow& w: report.windows) {
+        if (w.used < 0.0 || w.reset <= now || w.limitDollars >= 0.0) continue;
+        const std::int64_t length = w.name.starts_with("5") ? 5 * 3600 : w.name.starts_with("7") ? 7 * 86400 : 0;
+        if (length > 0) windows.push_back({w.name, w.used, w.reset - length, w.reset});
+    }
+    if (windows.empty()) {
+        if (report.limit5h >= 0.0 && report.reset5h > now) windows.push_back({"5h", report.limit5h, report.reset5h - 5 * 3600, report.reset5h});
+        if (report.limit7d >= 0.0 && report.reset7d > now) windows.push_back({"7d", report.limit7d, report.reset7d - 7 * 86400, report.reset7d});
+    }
+    // what is spent: the tokens the limits count (the same measure in the ledger and in the transcripts)
+    const std::function<double(const cluster::UsageSum&)> weight = [](const cluster::UsageSum& s) {return cluster::counted_tokens(s);};
+    const std::function<cluster::UsageSum(const cluster::UsageRecord&)> one = [](const cluster::UsageRecord& r) {
+        cluster::UsageSum s;
+        s.input = r.input;
+        s.cacheWrite = r.cacheWrite;
+        s.cacheWrite1h = r.cacheWrite1h;
+        s.cacheRead = r.cacheRead;
+        s.output = r.output;
+        s.thinking = r.thinking;
+        s.tokens = r.tokens;
+        s.cache = r.cache;
+        s.turns = 1;
+        s.cost = r.costKnown ? r.cost : 0.0;
+        s.costKnown = r.costKnown;
+        return s;
+    };
+    const std::function<void(cluster::UsageSum&, const cluster::UsageSum&)> add = [](cluster::UsageSum& to, const cluster::UsageSum& from) {
+        cluster::add_usage(to, from);
+        to.cost += from.cost;
+        to.costKnown = to.costKnown && from.costKnown;
+    };
+    // every use of each window: the transcripts of Claude Code (every session of this computer), else the ledger of xcluster
+    const bool transcripts = (vendor == "anthropic" || vendor == "other") && this->_transcripts.any();
+    std::vector<cluster::UsageSum> inWindow(windows.size());
+    for (std::size_t i = 0; i < windows.size(); ++i) {
+        if (transcripts) {
+            for (const auto &[model, sum]: this->_transcripts.since(windows[i].start)) {
+                if (cluster::vendor_of_model(model) != vendor) continue;
+                cluster::UsageSum s = sum;
+                cluster::Usage u;
+                u.input = sum.input;
+                u.cacheCreation = sum.cacheWrite;
+                u.cacheCreation1h = sum.cacheWrite1h;
+                u.cacheRead = sum.cacheRead;
+                u.output = sum.output;
+                const std::optional<double> cost = cluster::cost_of(this->config(), model, u);
+                s.cost = cost.value_or(0.0);
+                s.costKnown = cost.has_value();
+                add(inWindow[i], s);
+            }
+        }
+    }
+    cluster::UsageSum mine;
+    cluster::UsageSum run;
+    std::vector<cluster::UsageSum> mineIn(windows.size());
+    std::vector<cluster::UsageSum> runIn(windows.size());
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const cluster::UsageRecord& r: this->_usage) {
+            if (r.vendor != vendor) continue;
+            const cluster::UsageSum s = one(r);
+            const bool ofSession = !id.empty() && r.session == id;
+            const bool ofRun = r.time >= this->_startedAt;
+            if (ofSession) add(mine, s);
+            if (ofRun) add(run, s);
+            for (std::size_t i = 0; i < windows.size(); ++i) {
+                if (r.time < windows[i].start) continue;
+                if (!transcripts) add(inWindow[i], s);
+                if (ofSession) add(mineIn[i], s);
+                if (ofRun) add(runIn[i], s);
+            }
+        }
+    }
+    // a share of a window: what the scope spent in it among everything spent in it, times what the account used of it
+    const std::function<cluster::Json(const std::vector<cluster::UsageSum>&)> shares = [&](const std::vector<cluster::UsageSum>& part) {
+        cluster::Json json = cluster::Json::object();
+        for (std::size_t i = 0; i < windows.size(); ++i) {
+            const double all = weight(inWindow[i]);
+            json[windows[i].name] = all > 0.0 ? cluster::Json(std::round(1000.0 * windows[i].used * std::min(1.0, weight(part[i]) / all)) / 10.0) : cluster::Json();
+        }
+        return json;
+    };
+    cluster::Json rows = cluster::Json::array();
+    if (!id.empty()) {
+        cluster::Json row = scope_json_("this session", mine);
+        row["window_percent"] = shares(mineIn);
+        rows.push_back(row);
+    }
+    cluster::Json row = scope_json_("this run of xcluster", run);
+    row["since"] = this->_startedAt;
+    row["window_percent"] = shares(runIn);
+    rows.push_back(row);
+    for (std::size_t i = 0; i < windows.size(); ++i) {
+        cluster::Json window = scope_json_(windows[i].name + " window", inWindow[i]);
+        window["window_percent"] = {{windows[i].name, std::round(1000.0 * windows[i].used) / 10.0}};
+        window["resets_at"] = windows[i].reset;
+        rows.push_back(window);
+    }
+    rows.push_back(scope_json_("today", report.today));
+    rows.push_back(scope_json_("7 days", report.week));
+    rows.push_back(scope_json_("lifetime", report.total));
+    cluster::Json names = cluster::Json::array();
+    for (const Window& w: windows)
+        names.push_back(w.name);
+    return {{"rows", rows}, {"windows", names}, {"source", report.source},
+        {"note", "tokens: everything read and written (the cache read included); counted: what the limits weigh, priced as input tokens (cache read x0.1, "
+            "cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
+}
+
 /* the sources read in the background */
 _cold void cluster::Manager::scanTranscripts_(void)
 {
