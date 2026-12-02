@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Regression test: by default a sub-session has NO heavy_run / jobs_add (the MCP path asks no permission), the global session keeps
 # them, the sub-session keeps job_status / jobs_list / job_wait and its shell xcluster-run (not an MCP tool).
-# Isolated core + a fake `claude`. Usage: tests/orch_sub_default.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Isolated core + a fake `claude`. Usage: tests/orch_sub_default.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

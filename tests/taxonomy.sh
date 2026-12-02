@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Regression test: the taxonomy of the categories and tags (parent of a node, cycles refused, descendants in the list filters, rename / merge /
 # delete on the sessions, kept in taxonomy.json), through the CLI of an isolated core + a fake `claude` (tests/fake_claude.py).
-# Usage: tests/taxonomy.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/taxonomy.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

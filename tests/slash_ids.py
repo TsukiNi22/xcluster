@@ -2,7 +2,7 @@
 # Several /entries of the same name (a command of xcluster, the agent's own one, a skill): each one listed by the completion, its
 # id hidden after its name (tag characters, never shown); the one picked decides - the agent's own one or the skill goes to the agent,
 # the command of xcluster runs here, a plain /name stays the command of xcluster; the hidden id never reaches the agent.
-# Usage: tests/slash_ids.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/slash_ids.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The hidden ids of the /entries of the same name."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-slashids-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

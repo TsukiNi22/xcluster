@@ -2,7 +2,7 @@
 # The app finds the computer on its network: while the web access is open, the core answers its broadcast ("xcluster?", UDP) with
 # its name, its port, https and the fingerprint of its authority (the one the app pinned) - never its code; anything else unanswered,
 # one answer per address every 0.5 s, [web] discovery = false: silent.
-# Usage: tests/discovery.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/discovery.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The core found by the app on the LAN."""
 import hashlib
 import json
@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 PORT = 18799
 FIND = 18789
 failed = False

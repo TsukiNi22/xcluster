@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The git and diff panels of a terminal read the folder of the session with git: what its .git/config and its hooks ask must not run (an archive unpacked, a folder an agent
 # wrote in: opened, a command run with no permission asked). Every way in repositories armed for real (the plain commands run them), the panel still telling its branch.
-# Usage: tests/git_panel_config.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/git_panel_config.py [path/to/xcluster]   (default: <repository>/xcluster)
 """What the .git/config of a folder asks, against the git panel of a terminal."""
 import fcntl
 import json
@@ -19,7 +19,7 @@ import termios
 import time
 
 T = tempfile.mkdtemp(prefix="xc-gitpanel-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("XCLUSTER_", "GIT_"))}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

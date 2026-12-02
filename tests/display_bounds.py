@@ -2,7 +2,7 @@
 # What a frame of the terminal draws of a display stays bounded whatever its JSON holds (the transcript is rebuilt at every frame): a few KB never cost rows x columns of memory and
 # time: tables, charts, kanbans, a markdown table, buttons, a line of brackets, megabytes in one cell, line breaks by the million. The screen and its keys answer, what is cut is told;
 # a table of a normal size is whole, Ctrl+O shows more. A WAV ending in the header of its fmt chunk: its length read inside the file.
-# Usage: tests/display_bounds.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/display_bounds.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Displays of a few KB: a frame of the terminal stays small."""
 import fcntl
 import json
@@ -21,7 +21,7 @@ import time
 import pyte
 
 ROOT = tempfile.mkdtemp(prefix="xc-dispbounds-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 N = 12000
 GROWTH_MB = 700     # the peak of the terminal over what it held before the display (the sanitizers of a test build included): gigabytes without a bound

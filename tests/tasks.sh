@@ -2,10 +2,10 @@
 # Regression test: the task queue (chains with {{tN.result}}, own session, file event, priority, budget), the schedules (dry run, cron,
 # command without model, pause / resume / edit, history) and the scoped MCP of a sub-session.
 # Isolated core + a fake `claude` (tests/fake_claude_wake.py); the global session is the fake too, its log shows what it received.
-# Usage: tests/tasks.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/tasks.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

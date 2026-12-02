@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Context at most: [sessions] context given to claude (CLAUDE_CODE_AUTO_COMPACT_WINDOW) at every start; a spawn asking its own
 # (context: 150 = 150k) has it, kept over a restart; auto: nothing set (the window of the model); a value out of 100k..1M refused.
-# Usage: tests/context_window.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/context_window.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The context of the sessions limited."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-context-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_") and k != "CLAUDE_CODE_AUTO_COMPACT_WINDOW"}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

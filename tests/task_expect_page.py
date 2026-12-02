@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # expect reads a file into the result of a task: from the page, the gate of :r ([web] shell). A device with the shell off gets refused (task_add, schedule_add and schedule_edit with
 # action task, its options too), expect compact stays open, a schedule the user made stays editable; the shell on: the page may as with :r; the computer itself is not concerned.
-# Usage: tests/task_expect_page.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/task_expect_page.py [path/to/xcluster]   (default: <repository>/xcluster)
 """What expect reads, from the page."""
 import http.cookiejar
 import json
@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-expect-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 probe = socket.socket()

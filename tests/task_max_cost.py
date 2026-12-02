@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # A cost of no number (inf, nan: written null in state.json, which the next start could not read): refused from the page, a sub-session and task_act set; the core starts again.
-# Usage: tests/task_max_cost.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/task_max_cost.py [path/to/xcluster]   (default: <repository>/xcluster)
 """max_cost: a finite number only, so that the state always reads back."""
 import http.cookiejar
 import json
@@ -13,7 +13,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-maxcost-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 36000 + os.getpid() % 1500
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

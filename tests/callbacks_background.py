@@ -2,7 +2,7 @@
 # The callbacks of what runs in the background: a shell or an agent that ends or is killed wakes its session whatever the shape of its end (only a task_updated, a task never seen
 # starting), or its end in another turn makes the end of that turn its result; it is a line of the conversation; an agent gone says what stopped with it; the callback owed goes
 # with its turn (never to a turn of the user ending while the prompt of the global session waits); a sub-session tells something by report_status.
-# Usage: tests/callbacks_background.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/callbacks_background.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The callbacks of the background, between the global session and its sessions."""
 import time
 

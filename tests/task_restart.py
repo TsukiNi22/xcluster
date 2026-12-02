@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A task across a restart and an update: a task with its own session goes back to that session (never the first idle session of another project), a task added while an update
 # waits runs once (not its queued copy and its held copy), a task waiting for a session of the previous run does not fail while the restore is not answered.
-# Usage: tests/task_restart.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/task_restart.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A task across a restart."""
 import json
 import os
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_claude_cwd.py")
 failed = False

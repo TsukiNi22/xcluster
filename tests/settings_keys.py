@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Regression test: the settings of the terminal - a key given to two actions marked ! (the Keys tab, its line, the actions named under it),
 # a fixed one no longer marked; the settings reopened on the page they were left on.
-# Usage: tests/settings_keys.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/settings_keys.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The Keys page of the terminal settings: a key used twice is marked; the settings reopen where they were left."""
 import fcntl
 import os
@@ -18,7 +18,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-keys-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

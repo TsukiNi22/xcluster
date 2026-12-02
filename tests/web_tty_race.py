@@ -2,7 +2,7 @@
 # The terminal of the page opened by several requests at once (two tabs of one device): one terminal kept - a second one dropped with its reader thread running ended
 # the core (std::terminate). A quit with a long poll of an interface and of the page still running: a normal end (a request using what was destroyed: a crash, the
 # watcher then starting a core nobody wants).
-# Usage: tests/web_tty_race.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_tty_race.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The terminal of the page opened at once; the quit under long polls."""
 import http.cookiejar
 import json
@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-ttyrace-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 22300 + os.getpid() % 2000
 TTY = PORT + 2

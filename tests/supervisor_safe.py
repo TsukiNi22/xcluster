@@ -2,7 +2,7 @@
 # The terminal view of the supervisor under the sanitizers: F9, a value edited (a row of its list replaced under the reference that named it); an action still running when an
 # instance is opened from it (its thread outlives the view: the interface of that instance runs in this process); a file of another tool with fields of another type (a job of
 # Claude Code, a session of Claude Code, a transcript): the view opens and stays alive.
-# Usage: tests/supervisor_safe.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster): a sanitizer build tells the most
+# Usage: tests/supervisor_safe.py [path/to/xcluster]   (default: <repository>/xcluster): a sanitizer build tells the most
 """The supervisor, memory and foreign files."""
 import fcntl
 import glob
@@ -20,7 +20,7 @@ import tempfile
 import termios
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 

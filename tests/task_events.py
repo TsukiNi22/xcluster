@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The events a queued task waits for: a command every "constantly" is looked at every 2 s as promised, not 5; git_push on a branch not pushed yet starts at its first push (no
 # branch at the first look is not "not looked yet"), a remote not reached tells nothing; a cycle in the after of session_fanout is refused, never a group that never ends.
-# Usage: tests/task_events.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/task_events.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The events of the tasks, a group waiting for itself."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-events-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

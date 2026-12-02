@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Keep-warm in the all mode: an idle session whose background still runs (an agent: a long compilation) is woken up a little before its
 # prompt cache expires (cache life 1 min, margin 16 s here) like any idle one (it cooled before 1.9.2).
-# Usage: tests/keep_warm_all_background.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_all_background.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A session kept warm while its background runs, outside the background mode."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-warmbg-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # JSON nested very deep at every door of the core: a request of the control socket (an agent through its MCP tools, an interface), a request of a device of the page, a line of its agent,
 # a file read at the next start. nlohmann parses any depth but its copies and dumps recurse: the stack gone, the core ended by a SIGSEGV. Now a malformed text like any other.
-# Usage: tests/json_depth.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/json_depth.py [path/to/xcluster]   (default: <repository>/xcluster)
 """JSON nested very deep never ends the core."""
 import http.cookiejar
 import json
@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-depth-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 20300 + os.getpid() % 2000
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

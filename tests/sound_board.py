@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The soundboard of the Debug page: each sound of the notifications played on the computer, whatever [ui] notify_sound says, all of them in a
 # row, an unknown name refused, nothing to play it with told; the rows of the page.
-# Usage: tests/sound_board.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/sound_board.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The soundboard: what it plays, what it refuses."""
 from collections.abc import Callable
 import json
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-sound-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 PLAYED = f"{T}/played.log"
 SOUNDS = ["message", "complete", "message-new-instant", "dialog-warning", "service-login"]
 failed = False

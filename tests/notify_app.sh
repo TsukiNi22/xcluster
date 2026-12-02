@@ -2,10 +2,11 @@
 # Regression test: the notifications of the desktop are published to the Android app (GET /api/notify): a device logged in gets
 # the number, then the ones after it (the notify tool), none replayed for a number of before a restart, none without its cookie,
 # and none at all with [ui] notify_app = false. Isolated core (own config / data / socket / port), no global session.
-# Usage: tests/notify_app.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/notify_app.sh [path/to/xcluster]   (default: <repository>/xcluster)
+# shellcheck disable=SC2319 # the $? given to check is the result of the condition before it, on purpose
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 PORT=18791

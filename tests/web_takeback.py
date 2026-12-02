@@ -2,7 +2,7 @@
 # The page / the app takes a prompt back like the terminal (↑ in its empty prompt, Esc): the one queued last out of the queue (unqueue),
 # a turn running asked back (rewind; not in the transcript of claude yet: the page stops it, its text back) - both allowed to a device of
 # the web access, the session going on.
-# Usage: tests/web_takeback.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_takeback.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A prompt taken back from the web page."""
 import http.cookiejar
 import json
@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-webback-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 18797
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

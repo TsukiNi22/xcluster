@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # cancelled != finished != stopped: a task whose turn is interrupted is stopped (not done, not failed), the task after it never runs as if it
 # finished, and session_wait tells how the last turn ended (cancelled here, finished for a normal end).
-# Usage: tests/core_supervisor.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/core_supervisor.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The end of a task said as it is."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-taskstate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

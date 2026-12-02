@@ -2,7 +2,7 @@
 # What a device of the web page may not do with [web] shell off and no [web] settings: a shell of this computer, whatever the way (a prompt !x, its hidden
 # characters first, :r, a task or a schedule running a command), the settings that protect it (:set), a file written anywhere (/export, :w), the update;
 # with [web] shell on the same !command runs. A header never takes what a display or a Host says (a type with a line break, a Host with a CR).
-# Usage: tests/web_gate.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_gate.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The gate of the web page: its shell, its settings, its files."""
 import http.cookiejar
 import json
@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-webgate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 18000 + os.getpid() % 2000
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

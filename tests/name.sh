@@ -3,9 +3,10 @@
 # completions made, the ones of the previous name removed (only what xcluster made: a file of someone else kept), a name refused (a command
 # that exists, a file not made by xcluster, odd characters, the word default), the default name again; the core applies a name written in
 # config.toml and its web page shows it. Isolated (own HOME / XDG folders / config / data / socket / port).
-# Usage: tests/name.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/name.sh [path/to/xcluster]   (default: <repository>/xcluster)
+# shellcheck disable=SC2319 # the $? given to check is the result of the condition before it, on purpose
 set -u   # xstyle: ignore-file SH-STRICT (no -e: a failed check is reported, the others still run; no pipefail: a check greps the output of a command that fails on purpose)
-BUILT="$(realpath "${1:-/tmp/xcluster-build/xcluster}")"
+BUILT="$(realpath "${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}")"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 PORT=18793

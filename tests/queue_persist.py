@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The prompts waiting in a queue survive a quit: a long turn runs, two prompts are queued behind it, the core stops (as at a quit), it is
 # started again: the queue is in its saved state, then sent to the session once it runs, in its order, once.
-# Usage: tests/queue_persist.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/queue_persist.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The queues kept over a quit of the core."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-qpersist-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

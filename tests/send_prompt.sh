@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Regression test: a prompt sent by the global session (MCP session_send) reaches the sub-session whole.
 # Isolated core + a fake `claude` (tests/fake_claude.py) logging what it receives.
-# Usage: tests/send_prompt.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/send_prompt.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

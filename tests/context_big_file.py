@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A file given as a context (session_context): its last 60000 bytes, read alone. A big one (a disk image, a sparse log) never whole in the memory of the core, in the time of
 # one read; a small one whole, nothing said of a cut.
-# Usage: tests/context_big_file.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/context_big_file.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A big file as a context: only its end read."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-context-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

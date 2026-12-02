@@ -3,7 +3,7 @@
 # disk: another build given, it is installed in place of the one running, then the crash - the core comes back on the build installed
 # (before: the watcher forked its own image, an update lost by a crash while stopping for it); a normal stop (SIGTERM: quit, Stop all,
 # the replacement of a version) ends the watcher with it, nothing started again.
-# Usage: tests/core_supervisor.py [path/to/xcluster] [another build]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/core_supervisor.py [path/to/xcluster] [another build]   (default: <repository>/xcluster)
 """A crashed core started again by its watcher."""
 import json
 import os
@@ -16,7 +16,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-super-")
-TESTED = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+TESTED = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 OTHER = sys.argv[2] if len(sys.argv) > 2 else ""
 BIN = f"{T}/bin/xcluster" # a copy: installed again by the test
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")

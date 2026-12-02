@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # send_next (F8) with the agent gone, a prompt queued: its agent started again and the prompt given, never taken out of the queue and lost, shown as sent. With nothing queued: refused.
-# Usage: tests/send_next_down.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/send_next_down.py [path/to/xcluster]   (default: <repository>/xcluster)
 """send_next with the agent down."""
 import os
 import signal

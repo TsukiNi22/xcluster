@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regression test: xcluster --demo --web (the demo instance, its sessions seeded, its web access read only).
-# Usage: tests/demo.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/demo.py [path/to/xcluster]   (default: <repository>/xcluster)
 """xcluster --demo --web: the page reads (list, transcript) and changes nothing (send, spawn, settings_set refused)."""
 import json
 import os
@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 CACHE = tempfile.mkdtemp(prefix="xc-demo-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 import glob
 
 

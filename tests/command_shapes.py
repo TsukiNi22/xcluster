@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A local command in a task or a schedule, whatever its shape: from a device with [web] shell off (a command that is no text: its JSON went to /bin/sh; action / type in
 # another case; nested in options) and from the MCP of a sub-session (the same, and what its schedules wake: never another session, never the global session, whatever it leaves out).
-# Usage: tests/command_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/command_shapes.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The gates of the page and of a sub-session on what a task or a schedule will run."""
 import http.cookiejar
 import json
@@ -14,7 +14,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-shapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 34000 + os.getpid() % 1500
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # xcluster-run from a terminal: the command, in a group of its own, is the foreground of the terminal: it reads it (a password prompt, never stopped for good by SIGTTIN), Ctrl+C
 # reaches it, the terminal comes back at its end; Ctrl+Z stops the job for the shell and fg continues it; a stop by the core (SIGSTOP) is not one for the wrapper.
-# Usage: tests/cluster_run_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
+# Usage: tests/cluster_run_tty.py [path/to/xcluster]   (default: <repository>/xcluster; xcluster-run next to it)
 """xcluster-run and the terminal."""
 import fcntl
 import os
@@ -17,7 +17,7 @@ import termios
 import time
 
 T = tempfile.mkdtemp(prefix="xc-runtty-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 RUN = os.path.join(os.path.dirname(BIN), "xcluster-run")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(CLUSTER_RUN_OFF="1", TERM="xterm", HOME=f"{T}", PS1="READY> ", HISTFILE="/dev/null", LC_ALL="C") # the same run as when the core gives its go; what bash says, in English

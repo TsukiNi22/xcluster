@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A body sent slowly by a connected device is read to its end whatever its size (under 1 MB it had 10 s for everything, over it 60 s and more: a phone at 60 KB/s lost a prompt or a file of 600 KB to 1 MB and
 # sent one of 1.1 MB); a stranger still has its 10 s for a few KB, and nothing over them.
-# Usage: tests/web_slow_upload.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_slow_upload.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The time given to a slow upload."""
 import http.cookiejar
 import json
@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-slowupload-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:

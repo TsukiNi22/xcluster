@@ -2,7 +2,7 @@
 # A document of an agent never acts as the device that opens it. The Open button of a file display (a blob: the origin of the page, none of the headers of /api/file) shows a picture or a PDF as it is, an
 # HTML, an SVG, an XML as text, saves the rest; the routes of JSON take application/json only (no plain form can send it: a form of a document of any origin runs no command as this device). Its code in
 # node, the routes on a core, then all of it in a real browser (an isolated headless Firefox: a report of an agent opened, its form replayed: it renamed a session, a prompt or an apply just the same).
-# Usage: tests/web_open_file.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; no node, no firefox: those parts not run, ok)
+# Usage: tests/web_open_file.py [path/to/xcluster]   (default: <repository>/xcluster; no node, no firefox: those parts not run, ok)
 """A document of an agent opened from the web page."""
 import base64
 import http.client
@@ -16,7 +16,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-webopen-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_claude.py")
 PAGE = open(os.path.join(HERE, "..", "templates", "web.html"), encoding="utf-8").read()

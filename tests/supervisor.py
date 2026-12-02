@@ -2,7 +2,7 @@
 # The supervisor: every xcluster of this computer (the main one, the independent instances; never its own .supervisor folder) read
 # on its socket - its version, its sessions by state - a stopped instance with its sessions kept; stop / start one; the start menu offers
 # it (s); xcluster --supervisor: the terminal view, F2 its details (the sessions), q quits.
-# Usage: tests/supervisor.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/supervisor.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The supervisor of every xcluster of this computer."""
 import fcntl
 import http.cookiejar
@@ -23,7 +23,7 @@ import urllib.request
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-sup-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/log",

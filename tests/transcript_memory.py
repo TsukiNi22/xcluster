@@ -2,7 +2,7 @@
 # The transcripts in memory kept by size, the older entries read again on demand: a session whose log holds ~4 MB is restored with
 # [sessions] memory_mb = 1 - its newest entries only in memory (under 1 MB), the rest counted as older; "older" puts entries back in
 # front (the memory grows, older shrinks), up to the very start of the log.
-# Usage: tests/transcript_memory.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/transcript_memory.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The memory budget of the transcripts and the older entries loaded again."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-tmem-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

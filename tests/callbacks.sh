@@ -3,10 +3,10 @@
 # a turn woken up by a Monitor / background task, an API error (weekly limit) - and the task queue fails with a clear reason; a callback
 # owed is saved, a session closed before it answered is told.
 # Isolated core + a fake `claude` (tests/fake_claude_wake.py); the global session is the fake too, its log shows what it received.
-# Usage: tests/callbacks.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/callbacks.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
@@ -63,7 +63,7 @@ sleep 3
 expect "reply:false: nothing comes back" "from quiet" 0
 
 # (4) tasks: a missing target fails with its reason, its dependent too; a task to a free session is answered
-T1="$(call task_add "{\"prompt\":\"lost\",\"target\":\"s99\"}")"
+call task_add "{\"prompt\":\"lost\",\"target\":\"s99\"}" > /dev/null # its reason read below (the tasks listed)
 sleep 1
 LIST="$(call task_list '{}')"
 if grep -qF "does not exist" <<< "${LIST}"; then echo "ok   task to a missing session: its reason is listed"; else echo "FAIL task to a missing session"; fail=1; fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Keep warm on a session of a per-turn agent (codex, opencode, qwen: one process a turn): its wake-up is silent too (no notice, so no notification, sound or face; warming listed), the real turn after
 # it told as usual.
-# Usage: tests/keep_warm_per_turn.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_per_turn.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A wake-up of a per-turn agent."""
 import time
 

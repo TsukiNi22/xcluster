@@ -2,7 +2,7 @@
 # A paste in a text field of the terminal: put there at once, whole, its filter run once (never replayed key by key: no frame until its end, a search of the transcript per
 # character); never a key of what is over or behind it (the core lost, a failure popup); in the chat of a question it goes to the chat, keeping its lines, never to the answer; on
 # the review of the questions nothing changes; a path dropped on the sources of the plugins opens the field with it. A click after a popup closed is not eaten by its old field.
-# Usage: tests/paste_fields.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/paste_fields.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """A paste in a text field: at once, in that field, nothing else."""
 import fcntl
 import json
@@ -21,7 +21,7 @@ import time
 import pyte
 
 ROOT = tempfile.mkdtemp(prefix="xc-pastefields-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 used = 0

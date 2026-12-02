@@ -2,11 +2,11 @@
 # Regression test: the selection in a fenced code block of the terminal transcript (limited to the code text, no box / padding /
 # header), the copy button. An isolated core, a fake `claude` answering with code, a fake `wl-copy` logging what is copied, the
 # terminal client in a pty read with pyte.
-# Usage: tests/code_select_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/code_select_tty.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 import os, pty, select, shutil, signal, struct, subprocess, sys, tempfile, time, fcntl, termios
 import pyte
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = tempfile.mkdtemp(prefix="xc-codesel-")
 REPLY = "before text\n```python\ndef f(x):\n    return x  \n\n\tvalue = 1\n```\nafter text\n"

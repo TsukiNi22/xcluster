@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A question of an agent of any shape (AskUserQuestion: only a non-empty array is checked): the terminal shows it (never the whole screen lost), Esc declines it whatever its shape, an
 # answer typed on Other goes back to the agent; a preview that is not what it says shows as a text: a line of # alone, a chart without series.
-# Usage: tests/question_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/question_shapes.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Questions of odd shapes: shown, declined, answered."""
 import fcntl
 import json
@@ -20,7 +20,7 @@ import time
 import pyte
 
 ROOT = tempfile.mkdtemp(prefix="xc-askshapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 failed = False
 AGENT = r'''#!/usr/bin/env python3
 # a stand-in for claude: its turn asks the question of questions.json next to its log, as it is

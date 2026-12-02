@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The update asked for again: a newer xcluster installed (a stand-in binary renamed over the running one) is offered, ignored,
 # then the Update card of Settings > Services shows it ignored, 'Offer it again' (and /update check) bring it back; up to date: told so.
-# Usage: tests/update_ask.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/update_ask.py [path/to/xcluster]   (default: <repository>/xcluster)
 """/update and the Update card: an ignored version offered again."""
 import json
 import os
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-upask-")
-BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BUILT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 BIN = f"{T}/bin/xcluster"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

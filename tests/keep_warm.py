@@ -2,7 +2,7 @@
 # Keep-warm: off by default (nothing woken up); /keepwarm marks a session (the mode becomes chosen, the session listed keep_warm, ♨);
 # idle, it is woken up a little before its prompt cache expires (cache life 1 min, margin 16 s at least: ~44 s after its last request), then
 # again, the previous wake-up taken back first (one in the conversation, not one more each time), a wake-up silent (no notice, notification, sound or face; listed warming); unmarked: left to cool; turned on while its cache already expired: asked first, kept warm anyway: one wake-up at once.
-# Usage: tests/keep_warm.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Sessions kept warm before their prompt cache expires."""
 import glob
 import json
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-warm-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

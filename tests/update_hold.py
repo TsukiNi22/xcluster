@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The smooth update: once it waits for the turns running, nothing starts a new turn - the prompts queued and the ones sent meanwhile
 # are held on disk (held.json), the turn running ends alone, then the new version sends them in their order.
-# Usage: tests/update_hold.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/update_hold.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Prompts held while an update switches, sent after it."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-hold-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

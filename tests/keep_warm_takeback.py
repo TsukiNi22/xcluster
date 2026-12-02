@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A wake-up never takes the output of a !command meant for the next prompt (taken back, the agent would never see it). Esc takes back the prompt of the user, never the wake-up after it (the editor
 # gets that prompt, the wake-up goes with it).
-# Usage: tests/keep_warm_takeback.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_takeback.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The take-back of a keep-warm wake-up, and of the prompt before it."""
 import time
 

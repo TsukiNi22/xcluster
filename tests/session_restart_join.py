@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The agent of the global session ends by itself and a prompt comes within the second before its automatic restart: that restart sees it is up again (it never joins a reader with a live agent, under
 # the lock every stop needs), the core still ends on its signal.
-# Usage: tests/session_restart_join.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/session_restart_join.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Session::restart with its agent started again meanwhile."""
 import os
 import signal

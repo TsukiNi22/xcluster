@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A real turn after a wake-up: started by the agent itself (a Monitor, a background task), or a prompt typed on claude.ai. It is told (warming only for the wake-up itself) and the next wake-up never
 # takes it back: not cut from the transcript, not from the conversation of the agent (the wake-up goes after it).
-# Usage: tests/keep_warm_turns.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_turns.py [path/to/xcluster]   (default: <repository>/xcluster)
 """What follows a wake-up without a prompt of ours."""
 import os
 import time

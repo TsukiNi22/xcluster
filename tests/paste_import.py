@@ -3,7 +3,7 @@
 # A paste is never keys: a popup of keys open (the map of this computer, a device asking...) takes nothing of it; the core lost: its letters never quit; an end that never
 # comes: the keys are keys again. The clipboard (Ctrl+V, a slow wl-paste, a slow magick): read in the background, its steps, then [Image #N] / [Pasted text #N]. The terminal of
 # the page: megabytes pasted at once over its WebSocket, the connection kept.
-# Usage: tests/paste_import.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/paste_import.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """A big paste, a big image: the popup of the import; a paste is never keys."""
 import base64
 import fcntl
@@ -27,7 +27,7 @@ import urllib.request
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-import-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 24300 + os.getpid() % 2000
 TTY = PORT + 2

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A regex built from what someone typed or sent (:s from a device, the output wanted from a command): no stack gone in its compiler (deep parentheses, a long pattern: a SIGSEGV of the
 # core), no search without an end ((a*)*b), no replacement of gigabytes; :s itself works as before, its groups, flags and back-references too.
-# Usage: tests/regex_limits.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/regex_limits.py [path/to/xcluster]   (default: <repository>/xcluster)
 """cluster::regex_check / regex_found / regex_changed, through :s and the command triggers."""
 import http.cookiejar
 import json
@@ -15,7 +15,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-regex-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 39000 + os.getpid() % 1500
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

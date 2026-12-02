@@ -2,7 +2,7 @@
 # The update told and kept visible: a newer binary installed is offered with what it brings (its notes, the size of the step); Update while
 # a turn runs: a mark on the top bar (what it waits for); a newer one again meanwhile: offered again, Update moves the waiting one to it
 # (never two updates, no crash). The newer binaries are fakes (python: --version, --notes, serve opens its socket): nothing is switched.
-# Usage: tests/update_notes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/update_notes.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Update popup with notes, a mark while it waits, a newer version during the wait."""
 import fcntl
 import json
@@ -22,7 +22,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-notes-")
-BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BUILT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 BIN = f"{T}/bin/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

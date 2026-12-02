@@ -2,7 +2,7 @@
 # Many saves at once (every request of every thread saves the state): state.json always a whole JSON, never the mix of two writers in one temporary file (at the next
 # start: every session gone), this user only, no temporary file left. A session edited with keep: a line of its conversation that is no message (an attachment) read
 # as one was a read past the end of a map in the core.
-# Usage: tests/state_save.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/state_save.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The state saved under concurrent requests; session_edit on a chain with other lines."""
 import glob
 import json
@@ -16,7 +16,7 @@ import threading
 import time
 
 T = tempfile.mkdtemp(prefix="xc-save-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

@@ -2,7 +2,7 @@
 # One bad item of state.json (edited by hand, an infinite number written as null) never stops the core: left out, told, a copy kept; a session whose cost is null is kept, the next ids never one
 # already there. An agent telling a huge cost twice (over a restart of its agent): never written as null. `claude agents --json` of another shape (a null sessionId): the core starts, the global
 # session resumed; the entry that does hold its conversation still stopped.
-# Usage: tests/state_bad_item.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/state_bad_item.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The start of the core on a state or an output of another shape."""
 import json
 import os

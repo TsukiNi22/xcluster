@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A heavy job active (queued, running) never breaks the state the interfaces sync: the sync and orch_state answer while it runs (they
 # failed on a null read of its count: every interface in Reconnecting while a job was active).
-# Usage: tests/core_supervisor.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/core_supervisor.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The sync answers while a heavy job runs."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-orchsync-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The sessions kept warm (/keepwarm, mode chosen) are still kept warm after a restart of the core (an update): their choice is saved in
 # state.json (it was not before 1.9.2, every restart left them to cool).
-# Usage: tests/keep_warm_restart.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_restart.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Keep warm chosen, kept over a restart."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-warmbg-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV["XCLUSTER_TEST"] = "1"

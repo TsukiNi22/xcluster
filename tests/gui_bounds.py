@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The window (Qt, offscreen): a heatmap or a timeline of a few KB draws a bounded picture: its size follows what can be shown, never the numbers of its JSON (17 KB asked 800 MB); the
 # window keeps running, a normal heatmap still drawn.
-# Usage: tests/gui_bounds.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; built without its window: nothing run, ok)
+# Usage: tests/gui_bounds.py [path/to/xcluster]   (default: <repository>/xcluster; built without its window: nothing run, ok)
 """The pictures of the displays in the window stay bounded."""
 import json
 import os
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 ROOT = tempfile.mkdtemp(prefix="xc-guibounds-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 GROWTH_MB = 400     # the peak of the window over what it held before (the sanitizers of a test build included)
 N = 1800

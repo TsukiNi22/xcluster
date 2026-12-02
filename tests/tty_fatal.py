@@ -2,7 +2,7 @@
 # A fault of the drawing thread ends the terminal: FTXUI takes SIGSEGV & co when its loop starts and its handler only records them (the faulting instruction runs again for ever: no
 # exit, the terminal left in raw and mouse mode, a core of the computer busy). Once the screen runs a fatal signal gives the terminal back and kills the process by that signal; again
 # after a program in the foreground (FTXUI takes them again).
-# Usage: tests/tty_fatal.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/tty_fatal.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """A fatal signal in the terminal: the terminal given back, the process gone by it."""
 import fcntl
 import os
@@ -17,7 +17,7 @@ import termios
 import time
 
 ROOT = tempfile.mkdtemp(prefix="xc-ttyfatal-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 RESET = b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l"
 failed = False

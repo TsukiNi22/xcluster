@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # xcluster-run waiting in the queue, the core restarted: it asks again for its place, it never runs directly because it waited long (30 s counted from the loss of the core, not
 # from its own start: at any restart every job waiting started at once, what the queue exists to prevent); the core gone for good: after 30 s, the command runs directly.
-# Usage: tests/cluster_run_requeue.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
+# Usage: tests/cluster_run_requeue.py [path/to/xcluster]   (default: <repository>/xcluster; xcluster-run next to it)
 """A queued xcluster-run across a restart of the core."""
 import json
 import os
@@ -14,7 +14,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-requeue-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 RUN = os.path.join(os.path.dirname(BIN), "xcluster-run")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

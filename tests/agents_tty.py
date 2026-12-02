@@ -2,7 +2,7 @@
 # A session whose turn is over but whose shell / agent still runs in the background: purple, ~_~ background (idle only once it ended);
 # Alt+B opens its agents and shells, the time of a running one goes on live, a running shell shows its last lines as they come (its output
 # file found where Claude Code writes it, even when claude does not tell it).
-# Usage: tests/queue_back.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/queue_back.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Agents and shells: the background state, the popup live."""
 import fcntl
 import json
@@ -20,7 +20,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-agtty-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

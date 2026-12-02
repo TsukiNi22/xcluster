@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Regression test: the graph view of the terminal (Alt+G): drawn, panned, zoomed, a node selected / opened, left with Esc.
 # An isolated core (own config / data / socket dirs, a fake `claude`) and the terminal client in a pty read with pyte.
-# Usage: tests/graph_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/graph_tty.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 import json, os, pty, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time, fcntl, termios
 import pyte
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = tempfile.mkdtemp(prefix="xc-graph-")
 ENV = dict(os.environ, XCLUSTER_CONFIG_DIR=WORK + "/cfg", XCLUSTER_DATA_DIR=WORK + "/data", XCLUSTER_SOCKET=WORK + "/sock",

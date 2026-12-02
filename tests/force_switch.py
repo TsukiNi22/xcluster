@@ -2,7 +2,7 @@
 # Force the switch: a core of an older build (the installed xcluster) runs a long turn, one of its terminals is open; the new
 # binary is put in its place and started: asked "another version runs", f - nothing waited for: the turn stopped, the old core updates
 # itself to the new binary, its terminal follows it (still alive, now on the new build), the new core continues the turn.
-# Usage: tests/force_switch.py [path/to/new/xcluster] [path/to/old/xcluster]   (default: /tmp/xcluster-build/xcluster, the installed one)
+# Usage: tests/force_switch.py [path/to/new/xcluster] [path/to/old/xcluster]   (default: <repository>/xcluster, the installed one)
 """The forced switch to another build: nothing waited for, the interfaces kept."""
 import json
 import os
@@ -17,7 +17,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-force-")
-NEW = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+NEW = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 OLD = sys.argv[2] if len(sys.argv) > 2 else shutil.which("xcluster") or ""
 BIN = f"{T}/bin/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")

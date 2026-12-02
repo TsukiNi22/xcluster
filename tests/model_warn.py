@@ -2,7 +2,7 @@
 # A model change on a context still loaded (its prompt cache alive): asked first, Cancel the default, the size of the context told
 # (the cache belongs to a model: the new one reads it all again); Cancel changes nothing; the change anyway restarts it on the new
 # model; the page (apply) gets a confirm and changes it with confirmed; a cache expired: changed at once (nothing more to lose).
-# Usage: tests/model_warn.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/model_warn.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A model change asked first while the context is loaded."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-modelwarn-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A prompt sent while a session is being replaced (its model, its effort, its folder, /clear: its old object stopping, 3 s for a slow agent) is never answered ok and lost: it goes to the new one, in
 # its order. Two changes at once: both applied, none lost. The change failing: the prompt goes to the session as it was.
-# Usage: tests/relaunch_prompt.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/relaunch_prompt.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A prompt during the replacement of a session."""
 import threading
 import time

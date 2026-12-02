@@ -2,7 +2,7 @@
 # The memory guard of the orchestrator: under the memory kept free it kills the biggest command a session left running (its whole tree),
 # never the core nor the agent, tells the session why (it may run it again with less memory), and lists the kill for the Processes page.
 # guard_free_mb set past the RAM here: the memory looks short at once.
-# Usage: tests/memory_guard.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/memory_guard.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The memory guard kills the biggest command of a session and tells it."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-memguard-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

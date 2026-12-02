@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The limits of the account in the panel of a terminal: each one with what is left before its reset (3d5h, 4h40m, 40m12s), moving; none when its reset is not known or is past.
-# Usage: tests/limit_left.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/limit_left.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """What is left before the reset of a limit."""
 import fcntl
 import json
@@ -20,7 +20,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-left-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",
            TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1")

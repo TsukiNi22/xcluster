@@ -3,7 +3,7 @@
 # shell: :!cmd), the viewer of a chip, what opens a file or a folder clicked, a program handed the terminal - its settings stay read only (the window of the simple mode, the
 # questions of the map of this computer), the clipboard of the computer is neither read nor written (the keys of the prompt and of the text fields; OSC 52 goes to the device).
 # Reached by a real device too, over the WebSocket. With [web] shell on the editor starts, the sections of [web] settings are written: a device keeps what it may do.
-# Usage: tests/web_tty_gates.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/web_tty_gates.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The terminal page: no program, no setting, no clipboard of the computer past its gates."""
 import base64
 import fcntl
@@ -25,7 +25,7 @@ import urllib.request
 import pyte
 
 ROOT = tempfile.mkdtemp(prefix="xc-webttygate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 BASE_PORT = 26000 + os.getpid() % 3000
 REFUSED = "shell from the page is off"

@@ -2,7 +2,7 @@
 # The time rules of the schedules: a cron denser than its days / window finds its next time (never refused, never ended by a count of occurrences), weekday 7 is Sunday as in a
 # crontab, the rules are bounded and a long one never holds the lock of the manager, a time past the rules of a zone never breaks a list, a number stod cannot read and a schedule
 # that throws stop nothing else, a command is a string (never the JSON text of something else, run by /bin/sh).
-# Usage: tests/schedule_rules.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/schedule_rules.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The rules of time of the schedules."""
 import datetime
 import json
@@ -16,7 +16,7 @@ import threading
 import time
 
 T = tempfile.mkdtemp(prefix="xc-schedrules-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

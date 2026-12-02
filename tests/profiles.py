@@ -2,7 +2,7 @@
 # Settings synced and settings profiles: two cores (the main one, an independent instance) share config.toml - a setting changed through
 # one is read by the other; a profile saved (any name), applied (both follow it), undone, renamed, noted, archived / unarchived, deleted to
 # the trash (purge in 7 days), restored, purged when its 7 days are over; the cards of Settings > Profiles (an ask: button for the name).
-# Usage: tests/profiles.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/profiles.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Settings synced between the xclusters of a computer, and the settings profiles."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-prof-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

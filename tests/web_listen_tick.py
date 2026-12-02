@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A recording being recognized for the page holds nothing else: a schedule due meanwhile runs on time (the tick of the whole core waited for the end of the recognition, up to 2 minutes per recording:
 # schedules, tasks, keep warm, the quit), and the quit ends it at once, its voice-listen gone with it.
-# Usage: tests/web_listen_tick.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_listen_tick.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A recognition of the page never stops the tick of the core."""
 import http.cookiejar
 import json
@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-listentick-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:

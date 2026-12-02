@@ -2,7 +2,7 @@
 # The prompt whatever is typed in it: ": " and ":\n" (no word after the colon) never bring the terminal or the window down; a label or a character of an atom of an earlier prompt
 # in a text ("[Pasted text #1 +5 lines]" quoted, U+F0000 pasted) stays a text, never that old paste sent to another session; vim: e and the j / k columns never cut a character in
 # two (what is sent stays UTF-8), a count of any size answers at once.
-# Usage: tests/prompt_edit_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/prompt_edit_shapes.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The prompt: the colon alone, the atoms of earlier prompts, the vim motions and counts."""
 import fcntl
 import json
@@ -21,7 +21,7 @@ import time
 import pyte
 
 ROOT = tempfile.mkdtemp(prefix="xc-promptshapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 used = 0

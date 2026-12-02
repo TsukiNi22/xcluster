@@ -2,10 +2,10 @@
 # Regression test: the origin of a prompt (user | mcp | task) is stored with its transcript entry (the colour of the prompt
 # in the terminal, the window and the web page): typed by the user: none, session_send of the global session: mcp, a task: task.
 # Isolated core + a fake `claude` (tests/fake_claude.py).
-# Usage: tests/prompt_origin.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/prompt_origin.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

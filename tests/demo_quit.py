@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regression test: the demo quit from its terminal (its core, its agents and its folder gone, even with sessions working).
-# Usage: tests/demo_quit.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/demo_quit.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The demo quit from its terminal: its core, its agents and its folder gone, even with sessions working; settings not saved."""
 import fcntl
 import glob
@@ -17,7 +17,7 @@ import pyte
 import sys
 import tempfile
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 CACHE = tempfile.mkdtemp(prefix="xc-demoq-")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CACHE_HOME=CACHE, TERM="xterm-256color")

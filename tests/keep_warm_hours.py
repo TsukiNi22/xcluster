@@ -2,7 +2,7 @@
 # keep_warm_hours: a session marked, its last real prompt older than it: not kept warm any more and not shown so (its ♨ gone, told once), never a mark that seems on;
 # /keepwarm counts as a use: on again at once, woken up before its cache expires (it was marked again and stopped at the next window: its ♨ stayed on, its cache
 # expired). Its core restarted with an old state (cache life 1 min, margin 16 s here).
-# Usage: tests/keep_warm_hours.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_hours.py [path/to/xcluster]   (default: <repository>/xcluster)
 """keep_warm_hours: the mark, the ♨, a use by /keepwarm."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-warmhours-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

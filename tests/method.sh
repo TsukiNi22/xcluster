@@ -2,10 +2,10 @@
 # Regression test: the work method - injected in the system prompts of the sessions (sub-sessions and global), read / sampled / proposed by the
 # global session (MCP work_method), never applied before the user's Allow, protected against settings_set.
 # Isolated core + a fake `claude` (tests/fake_claude.py) logging its arguments.
-# Usage: tests/method.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/method.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

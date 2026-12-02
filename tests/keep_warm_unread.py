@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A wake-up its agent never read (written while it loads, then a quit, or the agent dead and started again): its transcript does not have it, the leaf is still on the answer before it. The take-back
 # finds a real prompt there: never cut (the next wake-up goes after); the conversation of the agent keeps its last real prompt, its conversation is never cleared.
-# Usage: tests/keep_warm_unread.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_unread.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The take-back of a wake-up the agent never read."""
 import json
 import os

@@ -2,7 +2,7 @@
 # The microphone of the page and its attachments, two routes: /api/listen answers the text of its recording (voice-listen, a stand-in here); /api/attach stores
 # the file and answers once, its bytes never given to the speech model (the voice code stood under /api/attach: /api/listen answered nothing, every upload went
 # to the speech engine and a second HTTP answer followed the first).
-# Usage: tests/web_listen_attach.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_listen_attach.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The routes of the page: its recording, its attachments."""
 import http.cookiejar
 import json
@@ -16,7 +16,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-listen-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 20200 + os.getpid() % 2000
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

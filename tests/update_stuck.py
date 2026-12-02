@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # An update never stays stuck: asked while the global session is not there yet (the question of the previous run waits: its placeholder in the lists) it goes on to the switch; something failing on
 # its way (a file not written) cancels it: this version goes on, its prompts held sent, nothing frozen, the update can be asked again.
-# Usage: tests/update_stuck.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/update_stuck.py [path/to/xcluster]   (default: <repository>/xcluster)
 """An exception in the thread of the update."""
 import json
 import os

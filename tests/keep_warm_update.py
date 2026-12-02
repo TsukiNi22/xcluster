@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Keep-warm while an update switches (it waits on the turns / agents of another session, up to an hour): an idle session is still woken
 # up a little before its prompt cache expires (cache life 1 min, margin 16 s here); before 1.9.2 every wake-up was held and the cache lost.
-# Usage: tests/keep_warm_update.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_update.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Keep warm during an update."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-warmbg-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV["XCLUSTER_TEST"] = "1"

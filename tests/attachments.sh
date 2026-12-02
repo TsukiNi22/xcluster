@@ -2,10 +2,10 @@
 # Regression test: files attached by the global session (MCP session_send attachments) - linked in the folder of the session,
 # an image given as a picture, a text file as @path; a file outside the project folder / the home is refused.
 # Isolated core + a fake `claude` (tests/fake_claude.py) logging what it receives.
-# Usage: tests/attachments.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/attachments.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

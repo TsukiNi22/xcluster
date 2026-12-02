@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The terminal page left open on a screen that does not change: its terminal stays (it was closed after 2 minutes, its WebSocket pinging or not, "the terminal quit": only a frame sent counted as read), and a
 # terminal nobody reads any more (its WebSocket closed) is still closed after its 2 minutes. Two minutes and more of real time.
-# Usage: tests/web_tty_quiet.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_tty_quiet.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The terminal of a page open on a quiet screen."""
 import base64
 import http.cookiejar
@@ -16,7 +16,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-ttyquiet-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:

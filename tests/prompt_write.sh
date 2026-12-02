@@ -2,10 +2,10 @@
 # Regression test: the global session (MCP origin) rewrites the system prompts with TWO settings,
 # [sessions] rewrite_global_prompt (default off) and rewrite_sessions_prompt (default on); the old key
 # global_prompts is the fallback of the first one only. Isolated core (no global session).
-# Usage: tests/prompt_write.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/prompt_write.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT # each core stopped by its own case (in its subshell: a kill "${SERVE:-0}" here was a kill 0, this script ended by it)
 export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"

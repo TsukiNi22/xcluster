@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A flood of the port of the discovery (UDP: anyone on the LAN, no code needed, on by default) never stops the web access: the page and the terminal page answer during it (only the first socket ready was
 # served: the UDP one, always readable, so not one more TCP connection accepted while it lasted), the discovery answers again after it.
-# Usage: tests/discovery_flood.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/discovery_flood.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A flood of the discovery."""
 import json
 import os
@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-discoveryflood-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:

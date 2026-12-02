@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The label of a background command: a migration is dangerous (an update never kills and runs it again), a build or a test stays safe. Its command never runs: no such folder.
-# Usage: tests/job_labels.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/job_labels.py [path/to/xcluster]   (default: <repository>/xcluster)
 """cluster::command_label through job_add."""
 import json
 import os
@@ -11,7 +11,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-labels-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", XCLUSTER_DISCOVERY_PORT=str(44000 + os.getpid() % 1500))

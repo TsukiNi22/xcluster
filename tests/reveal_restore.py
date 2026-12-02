@@ -2,7 +2,7 @@
 # Regression test: a restored conversation is drawn at once (the typewriter only types what arrives live) - the global session of the
 # previous run, drawn empty while the restore is asked, then restored with a long answer of yesterday: its last words are on the
 # screen as soon as its first ones are.
-# Usage: tests/reveal_restore.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/reveal_restore.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The known answers of a restored session shown whole, never typed again."""
 import fcntl
 import json
@@ -20,7 +20,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-reveal-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

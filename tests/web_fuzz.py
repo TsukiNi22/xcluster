@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # What an outsider or a broken client sends to the web access: requests cut anywhere, oversized, of made up lengths and methods, paths that leave their folder, frames of a WebSocket
 # of any shape, connections dropped in the middle, a device sending its API junk - the core answers or closes, keeps running, serves the next request, and gives no file of outside.
-# Usage: tests/web_fuzz.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_fuzz.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The web access under malformed input."""
 import base64
 import http.cookiejar
@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-webfuzz-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 26300 + os.getpid() % 2000
 TTY = PORT + 2

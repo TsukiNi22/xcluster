@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [agent] workflow, the multi-agent workflows of the model itself: off by default - the tool taken away from claude (--disallowedTools Workflow), not allowed in its system
 # prompt; on - no such flag, asked in its system prompt, for the sessions started from then on. The row is under the orchestration mode; the global session never changes it.
-# Usage: tests/workflow_setting.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/workflow_setting.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The setting of the workflows of the model."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-workflow-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

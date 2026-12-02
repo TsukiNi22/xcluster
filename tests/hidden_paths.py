@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # What keeps a hidden file from a device and from the global session: a NUL in a path, a link followed by .., a display block given with a pin, an attachment of the folder of a
 # session, the default file of /export (the name of a session is no path), the files of the config behind a setting, the settings that hold a program.
-# Usage: tests/hidden_paths.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/hidden_paths.py [path/to/xcluster]   (default: <repository>/xcluster)
 """hidden_path and the gates built on it."""
 import base64
 import http.cookiejar
@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-hidden-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 37500 + os.getpid() % 1500
 HOME = f"{T}/home"

@@ -3,9 +3,10 @@
 # nothing else of the server reachable through it), the map of the screens served here (the ? of the page), the page framed from the site
 # only (CSP frame-src), the search on the index of the site (kept a day in <data>/docs: c2dmp-hsm, a typo found, both languages), the command
 # `xcluster docs` and the MCP tool `docs`. Isolated core (own config / data / socket / port), no network needed (the index seeded).
-# Usage: tests/docs.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/docs.sh [path/to/xcluster]   (default: <repository>/xcluster)
+# shellcheck disable=SC2319 # the $? given to check is the result of the condition before it, on purpose
 set -uo pipefail   # no -e: a failed check is reported, the others still run
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 PORT=18792

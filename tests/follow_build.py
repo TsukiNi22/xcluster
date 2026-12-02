@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # An interface whose core comes back as another build of its own binary (installed again: an update it did not follow in time, or a core
 # started again by the new binary) runs that binary too, never stuck in Reconnecting; the Reconnecting popup is chosen with the arrows.
-# Usage: tests/queue_back.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/queue_back.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """An interface follows a core of another build of its binary."""
 import fcntl
 import json
@@ -20,7 +20,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-follow-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

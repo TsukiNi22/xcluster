@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The jobs of the orchestrator: a queued job that cannot start (a folder gone) is told to its owner, who ended its turn on the promise of being woken up; a job stopped by hand
 # is never killed by its timeout (it counts the time it ran, not the time it stayed stopped), it goes on counting when it is resumed.
-# Usage: tests/job_end_told.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/job_end_told.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The end of a job told as it is."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-jobend-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_cwd.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

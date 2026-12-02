@@ -2,7 +2,7 @@
 # The account usage read once for every core of the user: two cores (two instances, their own data) share the cache folder; a fake
 # usage endpoint counts the requests. The first core asks it, the second reads the shared copy (no request of its own) and both show
 # the same windows; past [usage] account_refresh the account is asked again (once).
-# Usage: tests/account_shared.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/account_shared.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The account usage shared by every core (one request, one copy)."""
 import http.server
 import json
@@ -15,7 +15,7 @@ import threading
 import time
 
 T = tempfile.mkdtemp(prefix="xc-account-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 hits = []
 failed = False
 

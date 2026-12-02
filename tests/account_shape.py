@@ -2,7 +2,7 @@
 # ~/.claude/.credentials.json (a file of another tool) or the shared copy of the account of another shape: the thread reading the account ended holding its lock (the other cores
 # of the user waiting too) and its busy flag, the account never read again until a restart. A core per shape, its own cache folder, a fake usage endpoint: the lock free, no thread
 # ended, and the account read as soon as the file is right again.
-# Usage: tests/account_shape.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/account_shape.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The credentials and the copy of the account of another shape."""
 import fcntl
 import http.server
@@ -16,7 +16,7 @@ import threading
 import time
 
 T = tempfile.mkdtemp(prefix="xc-account-shape-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 GOOD = {"accessToken": "test-token", "expiresAt": int(time.time() + 3600) * 1000}
 # name -> what claudeAiOauth holds at first (a token of another kind: no token; a date of another kind: not known, like a date missing)
 SHAPES = {"date_text": {"accessToken": "abc", "expiresAt": "soon"}, "token_number": {"accessToken": 5, "expiresAt": 0}, "token_null": {"accessToken": None},

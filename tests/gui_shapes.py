@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The window (Qt, offscreen) on the same displays as the terminal: wrong shapes, numbers of every size, a chart of each kind: it keeps running; a quit by a signal is a normal end.
-# Usage: tests/gui_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; built without its window: nothing run, ok)
+# Usage: tests/gui_shapes.py [path/to/xcluster]   (default: <repository>/xcluster; built without its window: nothing run, ok)
 """The window keeps running on displays of odd shapes."""
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-guishapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",

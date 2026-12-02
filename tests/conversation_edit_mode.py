@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # An edited conversation (session_edit) is a transcript like the ones of Claude Code: this user only, whatever the umask, in folders of mode 0755; its writing failed
 # (a full disk, a folder refused): told, the session left on the old one, never started on half a conversation.
-# Usage: tests/conversation_edit_mode.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/conversation_edit_mode.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The mode of an edited conversation, and its writing failed."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-editmode-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

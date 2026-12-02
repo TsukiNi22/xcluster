@@ -2,7 +2,7 @@
 # A message of the WebSocket of the terminal page with a field of the wrong type ({"t": 1}, {"t": "resize", "cols": "x"}...): ignored, the connection goes on and speaks WebSocket only, its eventfd given
 # back when it ends (it left its loop by an exception, an HTTP 500 written in the middle of its frames: one descriptor and one reference to the terminal kept for ever per message, the core out of
 # descriptors after a thousand). The same fields of the routes of the polling mode: their default.
-# Usage: tests/web_tty_malformed.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_tty_malformed.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The eventfds of the WebSockets of the terminal page."""
 import base64
 import http.cookiejar
@@ -17,7 +17,7 @@ import time
 import urllib.request
 
 T = tempfile.mkdtemp(prefix="xc-ttymalformed-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:

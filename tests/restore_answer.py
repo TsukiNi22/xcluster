@@ -2,7 +2,7 @@
 # The question of the previous run (serve --linger): while it waits nothing starts (a queued task never failed on a session not back yet, a one-time schedule never consumed); its answer
 # runs once whoever answers (two interfaces at once, its global session resumed once on its conversation, never replaced by a new one, the core never frozen by the session dropped under
 # its lock), and the tick starts no second global session while the answer restores; "start new": a new conversation, its sessions in the trash.
-# Usage: tests/restore_answer.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/restore_answer.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The answer to the previous-run question."""
 import json
 import threading

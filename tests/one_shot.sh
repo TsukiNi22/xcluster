@@ -2,10 +2,10 @@
 # Regression test: a session spawned with one_shot is closed to the trash once its answer is relayed (setting archive_one_shot,
 # on by default); a session without the flag stays; with the setting off the flag is ignored.
 # Isolated core + a fake `claude` (tests/fake_claude.py); the global session is the fake too.
-# Usage: tests/one_shot.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/one_shot.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

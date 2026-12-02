@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The harness of the tests of the sessions: one isolated core (every folder in a temporary one, a home of its own), never the files of the user.
-# A test imports it (not a test itself: fake_*): the binary is its first argument (default: /tmp/xcluster-build/xcluster)
+# A test imports it (not a test itself: fake_*): the binary is its first argument (default: <repository>/xcluster)
 from collections.abc import Callable
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 failed = False
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A wake-up is known by the path that sends it, never by its text: a prompt of a device that starts by the mark of a wake-up (or is exactly its text) runs as any prompt: told, kept in the
 # transcript and in the conversation of the agent, never erased by the next wake-up; a task with such a prompt ends.
-# Usage: tests/keep_warm_gate.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/keep_warm_gate.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A prompt written like a wake-up."""
 import os
 import time

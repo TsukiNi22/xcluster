@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The terminal of the page (origin web on the socket, its keys in a real terminal run with XCLUSTER_WEB_TTY): the actions a device may run by key, the same as its JSON API, the rest
 # refused; the web access only read (the code blanked: a device never lets another one in); keep warm never writes [sessions] past [web] settings. Needs python3-pyte.
-# Usage: tests/web_tty_gate.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/web_tty_gate.py [path/to/xcluster]   (default: <repository>/xcluster)
 """What a device does by key on the terminal page, and what stays on the computer."""
 import fcntl
 import http.cookiejar
@@ -22,7 +22,7 @@ import urllib.request
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-ttygate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 40500 + os.getpid() % 1500
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

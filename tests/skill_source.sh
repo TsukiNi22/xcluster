@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Regression test: the skills / commands offered by the completion of `/` tell where they come from (local, built-in, plugin, imported link),
 # an imported skill is "<link>:<skill>" and reaches the agent as "/<skill>".
-# Isolated core + a fake `claude` (tests/fake_claude.py). Usage: tests/skill_source.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Isolated core + a fake `claude` (tests/fake_claude.py). Usage: tests/skill_source.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT

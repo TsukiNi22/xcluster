@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The Android app builds (its Java compiles: a broken one stays on the phones at its old version, without its notification icons) and
 # holds what its notifications need: the status bar mask at every density (alpha), the coloured large icon, the version given.
-# Skipped without the Android SDK. Usage: tests/android_app.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Skipped without the Android SDK. Usage: tests/android_app.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The apk built, with its notification icons."""
 import os
 import subprocess
@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 OUT = tempfile.mkdtemp(prefix="xc-apk-")
 failed = False
 

@@ -3,10 +3,10 @@
 # loss of the wrapper, the low profile), heavy_run / jobs_add (results, callbacks), kill, stop / resume, the cleanup when a session is
 # archived, the pressure (a fake /proc: hold, reduce, resume), the scoping of a sub-session, the core restarted.
 # Isolated core + a fake `claude`; the heavy commands are `sleep` / `echo`.
-# Usage: tests/orchestrator.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
+# Usage: tests/orchestrator.sh [path/to/xcluster]   (default: <repository>/xcluster; xcluster-run next to it)
 set -euo pipefail
 
-BIN="${1:-/tmp/xcluster-build/xcluster}"
+BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../xcluster}"
 RUN="$(dirname "${BIN}")/xcluster-run"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
@@ -118,7 +118,7 @@ sleep 2
 
 # (3) the limits and the order: max_jobs = 2, four jobs, the priority decides who waits
 A="$(jid "$(call jobs_add '{"command":"sleep 10","name":"a","prio":0,"callback":false}')")"
-B="$(jid "$(call jobs_add '{"command":"sleep 10","name":"b","prio":0,"callback":false}')")"
+jid "$(call jobs_add '{"command":"sleep 10","name":"b","prio":0,"callback":false}')" > /dev/null # b: the second job running
 C="$(jid "$(call jobs_add '{"command":"sleep 2","name":"c-low","prio":-5,"callback":false}')")"
 D="$(jid "$(call jobs_add '{"command":"sleep 2","name":"d-high","prio":5,"callback":false}')")"
 LIST="$(call jobs_list '{}')"
@@ -231,14 +231,14 @@ has "scope: it kills its own" "$(SUB="${SUBID}" call job_kill "{\"id\":\"${MINE}
 has "scope: a sub-session may not change the settings" "$(SUB="${SUBID}" call orchestrator_config '{}')" 'off for the sub-sessions'
 
 # (9) the archive: closing a session kills its running jobs and removes its queued ones
-CLEAN1="$(jid "$(SUB="${OTHER}" call jobs_add '{"command":"sleep 60","name":"c1","callback":false}')")"
+jid "$(SUB="${OTHER}" call jobs_add '{"command":"sleep 60","name":"c1","callback":false}')" > /dev/null # c1: running when the session closes
 CLEAN2="$(jid "$(SUB="${OTHER}" call jobs_add '{"command":"sleep 60","name":"c2","callback":false}')")"
 FILL="$(jid "$(call jobs_add '{"command":"sleep 60","name":"fill","callback":false}')")"
 sleep 1
 CLEANPID="$(pid_of "$(status "${THEIRS}")")"
 call session_close "{\"session\":\"${OTHER}\"}" > /dev/null
 sleep 3
-ALL="$(call jobs_list '{"state":"all"}')"
+call jobs_list '{"state":"all"}' > /dev/null # the list of every job still answers after the archive
 has "archive: its running job was killed (archived)" "$(status "${THEIRS}")" 'archived'
 has "archive: its queued job was removed" "$(status "${CLEAN2}")" 'archived'
 if [[ -n "${CLEANPID}" ]] && ! kill -0 "${CLEANPID}" 2>/dev/null; then ok "archive: the process is gone"; else bad "archive: pid ${CLEANPID} still there"; fi
@@ -283,7 +283,7 @@ call orchestrator_config '{"action":"enable"}' > /dev/null
 
 # (12) the core restarted: a running job is settled (failed, why), a queued one of the core is queued again
 RUN1="$(jid "$(call jobs_add '{"command":"sleep 120","name":"run-a","callback":false}')")"
-RUN2="$(jid "$(call jobs_add '{"command":"sleep 120","name":"run-b","callback":false}')")"
+jid "$(call jobs_add '{"command":"sleep 120","name":"run-b","callback":false}')" > /dev/null # run-b: running with run-a
 QUE="$(jid "$(call jobs_add '{"command":"echo after-restart","name":"queued-c","callback":false}')")"
 sleep 1
 RUNPID="$(pid_of "$(status "${RUN1}")")"

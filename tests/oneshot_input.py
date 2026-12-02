@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The words of a conversation never on a command line (/proc/<pid>/cmdline is readable by every user of the computer): the automatic description, "Chat about this" and an audio made
 # from a text give them on the input of their program. Each driver with a fake program: its arguments, what it reads, its answer used.
-# Usage: tests/oneshot_input.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/oneshot_input.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The text of a conversation on the input of a program, not in its arguments."""
 import base64
 import json
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-oneshot-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_oneshot.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}

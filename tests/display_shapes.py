@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A display of any shape (an agent writes them, they stay in its log): every type, every field of the wrong kind or missing, a question of the agent with odd options -
 # the core answers, a terminal showing them keeps running, the page reads its state. A wrong shape fails that display, never an interface or the core.
-# Usage: tests/display_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/display_shapes.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Displays of odd shapes: the core and a terminal go on."""
 import fcntl
 import json
@@ -21,7 +21,7 @@ import time
 import pyte
 
 T = tempfile.mkdtemp(prefix="xc-shapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",

@@ -2,7 +2,7 @@
 # The smooth update and the background of the sessions: each background agent / shell is labelled at its start (safe | dangerous, a
 # tag in the lists); while an update waits, a young safe one (< 1 min) is stopped and run again after it (its session told by the
 # new version, held.json), a dangerous one is never stopped (the update waits for it).
-# Usage: tests/update_background.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/update_background.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Young safe background items stopped and run again after an update, dangerous ones waited for."""
 import json
 import os
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 failed = False
 

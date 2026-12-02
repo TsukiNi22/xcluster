@@ -2,7 +2,7 @@
 # The map of this computer (machine.md, read by the global session; `projects` for the page): never the token a clone keeps in its address (https://oauth2:<token>@host/...,
 # https://<token>@host/..., a password with an @ or a space, ?private_token=), its hosts neither; the address itself and the name of an ssh one kept. A map made by an older
 # version, read back: `projects` gives no token either.
-# Usage: tests/machine_origin.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/machine_origin.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The tokens in the addresses of the git repositories."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-origin-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
            HOME=f"{T}/home", SHELL="/bin/sh", PATH=f"{T}/bin:{os.environ['PATH']}")

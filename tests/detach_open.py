@@ -2,7 +2,7 @@
 # A file opened by xcluster (a PDF of a display, a picture, the log...) stays open: the viewer is left alone - its own session,
 # not a child of the core, never killed after a delay (it was: a 30 s capture, its group killed), none of the sockets of the core.
 # A stand-in xdg-open (first on the PATH) writes its pid and stays; the core opens its log with it.
-# Usage: tests/detach_open.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+# Usage: tests/detach_open.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A viewer opened by xcluster is never closed by it."""
 import json
 import os
@@ -13,7 +13,7 @@ import tempfile
 import time
 
 T = tempfile.mkdtemp(prefix="xc-detach-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", PATH=f"{T}/bin:" + os.environ.get("PATH", "/usr/bin:/bin"))

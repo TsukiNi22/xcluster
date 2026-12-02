@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regression test: the start menu of the terminal (shown at each start, what it offers follows the state; an independent instance).
-# Usage: tests/start_menu.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+# Usage: tests/start_menu.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The start menu of the terminal: shown at each start (without the isolated environment of the tests), what it offers follows the state."""
 import fcntl
 import os
@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 T = tempfile.mkdtemp(prefix="xc-menu-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/log", TERM="xterm-256color")
