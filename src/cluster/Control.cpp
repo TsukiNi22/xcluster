@@ -33,6 +33,7 @@ File Description:
 #include "cluster/Policy.hpp"
 #include "cluster/Editor.hpp"
 #include "cluster/Stats.hpp"
+#include "cluster/TokenStats.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Wire.hpp"
 #include "cluster/Web.hpp"
@@ -1208,6 +1209,14 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 data.push_back({{"section", s.section}, {"key", s.key}, {"label", s.label}, {"page", pages[hit.page].title}, {"help", s.description},
                     {"matched", hit.name ? "name" : "description"}});
             }
+        } else if (cmd == "token_stats") {
+            // where the tokens go: a report (json, or text for a model / a page), or a file (md, rtk, json, html, pdf)
+            const cluster::Json report = cluster::token_stats(manager, arg_(request, "session"));
+            const std::string format = arg_(request, "format").empty() ? "rtk" : arg_(request, "format");
+            if (!arg_(request, "export").empty()) data = {{"path", cluster::token_stats_export(report, arg_(request, "export"), arg_(request, "path"))}};
+            else if (format == "json") data = report;
+            else if (format == "rtk" || format == "md" || format == "html") data = cluster::token_stats_text(report, format, arg_(request, "sections"));
+            else throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "format: rtk, md, html or json");
         } else if (cmd == "stats") {
             // the Stats session: built / refreshed, shown on request
             data = {{"id", cluster::stats_open(manager, request.value("focus", false))}};

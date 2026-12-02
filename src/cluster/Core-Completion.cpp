@@ -82,6 +82,7 @@ _cold const std::vector<cluster::Command>& cluster::commands(void)
         {"model", "<s> [model]", "model of a session, same conversation (none: the current one and the choices)", {"session"}},
         {"effort", "<s> <level>", "thinking effort: default | low | medium | high | xhigh | max (codex, opencode: minimal...)", {"session", "effort"}},
         {"usage", "[vendor]", "tokens and cost per vendor: today, last 7 days, lifetime; limits left", {}},
+        {"tokens", "[md|rtk|json|html|pdf] [sections] [file]", "where the tokens go: by kind, origin, context part, tool, session, model, day; hot spots (html / pdf: a file)", {}},
         {"interrupt", "<s>", "stop the running turn", {"session"}},
         {"rename", "<s> <name>", "rename a session", {"session", "text"}},
         {"describe", "<s> [text]", "the short description of a session (none: written again by xcluster)", {"session", "text"}},

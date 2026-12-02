@@ -82,7 +82,8 @@ agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d wind
 session, this run of xcluster, each window, today, 7 days, lifetime - with its tokens (the cache read included), the
 ones the limits count (priced as input: cache read x0.1, cache written x1.25 / x2, output x5), its estimated cost and
 its share of each window (its counted tokens among every use of the window on this computer, Claude Code outside
-xcluster included); the MCP tool `usage` gives the same `scopes`), `/info` (= `/status`, and Ctrl+K *Session info*: everything about the session in focus - agent, model, thinking, api / login, mode, folder, conversation, tokens, context, cost, the limits and the budget, the account windows), `/skills` (the skills of the user and of the
+xcluster included); the MCP tool `usage` gives the same `scopes`), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
+context, tool, the hot spots; `/tokens all`, `/tokens origin,tools`, `/tokens export pdf|md|html|json|rtk [file]`), `/info` (= `/status`, and Ctrl+K *Session info*: everything about the session in focus - agent, model, thinking, api / login, mode, folder, conversation, tokens, context, cost, the limits and the budget, the account windows), `/skills` (the skills of the user and of the
 project, the plugins of Claude Code), `/mcp`, `/plugins` (the browser below); the commands of the agent (`/compact`,
 skills...) are completed too. `::` completes the sessions (open ones with their state and folder, then the closed
 ones) to point at one in a prompt (`ask ::backend to run its tests`; the agents are told what `::name` means). In the

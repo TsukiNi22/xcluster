@@ -55,6 +55,8 @@ File Description:
 #include <QGraphicsScene>
 #include <QFontDatabase>
 #include <QTextDocument>
+#include <QPdfWriter>
+#include <QPageSize>
 #include <QGestureEvent>
 #include <QFontMetricsF>
 #include <QGraphicsView>
@@ -7773,4 +7775,26 @@ _cold int cluster::run_gui(cluster::App& app)
         QTimer::singleShot(3000, done, [done]() {done->start(300);});
     }
     return QApplication::exec();
+}
+
+_cold int cluster::gui_pdf(const std::string& page, const std::string& out)
+{
+    // a page printed to a PDF (the token statistics), no window: its own application, offscreen
+    (void)::setenv("QT_QPA_PLATFORM", "offscreen", 1);
+    int argc = 1;
+    char name[] = "xcluster";
+    char* argv[] = {name, nullptr};
+    QGuiApplication application(argc, argv);
+    std::ifstream file(page, std::ios::binary);
+    if (!file) return 1;
+    const std::string html((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    QTextDocument document;
+    document.setDefaultFont(QFont("Noto Sans", 9));
+    document.setHtml(q_(html));
+    QPdfWriter writer(q_(out));
+    writer.setPageSize(QPageSize(QPageSize::A4));
+    writer.setPageMargins(QMarginsF(14, 14, 14, 14), QPageLayout::Millimeter);
+    writer.setTitle(q_("xcluster - token statistics"));
+    document.print(&writer);
+    return 0;
 }

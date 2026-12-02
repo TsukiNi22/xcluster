@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/Manager.hpp"
 #include "cluster/Stats.hpp"
+#include "cluster/TokenStats.hpp"
 #include "cluster/Tools.hpp"
 #include <filesystem>
 #include <algorithm>
@@ -237,6 +238,54 @@ _cold std::vector<cluster::Json> cluster::stats_blocks(cluster::Manager& manager
         {{"label", "cache written"}, {"value", denominator > 0 ? round_(100.0 * static_cast<double>(cacheWrite) / denominator, 1) : 0.0}, {"unit", " %"}},
         {{"label", "thinking"}, {"value", output > 0 ? round_(100.0 * static_cast<double>(thinking) / static_cast<double>(output), 1) : 0.0}, {"unit", " % of the output"}},
         {{"label", "output tokens"}, {"value", tokens_(output)}}}}});
+
+    // ---- where the tokens go (token_stats): by period and kind, by origin, by part of the context, by tool, the hot spots
+    const cluster::Json report = cluster::token_stats(manager);
+    const std::function<cluster::Json(const char*, const std::string&, const char*, const std::size_t, const char*)> chart =
+        [&report](const char* key, const std::string& title, const char* kind, const std::size_t period, const char* field) {
+            cluster::Json labelsJson = cluster::Json::array();
+            cluster::Json values = cluster::Json::array();
+            for (const cluster::Json& row: report.value(key, cluster::Json::array())) {
+                const cluster::Json value = row.value("values", cluster::Json::array());
+                const std::int64_t v = period < value.size() ? value[period].value(field, std::int64_t{0}) : 0;
+                if (v <= 0) continue;
+                labelsJson.push_back(row.value("name", std::string()));
+                values.push_back(v);
+            }
+            return cluster::Json{{"id", std::string("stats-tk-") + key}, {"type", "chart"}, {"title", title}, {"kind", kind}, {"labels", labelsJson},
+                {"series", cluster::Json::array({{{"name", "tokens"}, {"values", values}}})}};
+        };
+    cluster::Json periodRows = cluster::Json::array();
+    const cluster::Json totals = report.value("total", cluster::Json::array());
+    cluster::Json totalRow = cluster::Json::array({"counted (all)"});
+    for (const cluster::Json& value: totals)
+        totalRow.push_back(tokens_(value.value("c", std::int64_t{0})));
+    periodRows.push_back(totalRow);
+    for (const cluster::Json& row: report.value("kind", cluster::Json::array())) {
+        cluster::Json cells = cluster::Json::array({row.value("name", std::string())});
+        for (const cluster::Json& value: row.value("values", cluster::Json::array()))
+            cells.push_back(value.value("c", std::int64_t{0}) > 0 ? tokens_(value.value("c", std::int64_t{0})) : std::string("-"));
+        periodRows.push_back(cells);
+    }
+    blocks.push_back({{"id", "stats-tk-periods"}, {"type", "table"}, {"title", "Counted tokens (as the limits weigh them) by kind"}, {"columns", {"", "today", "7 days", "30 days", "lifetime"}},
+        {"rows", periodRows}});
+    blocks.push_back(chart("origin", "By origin of the turn (30 days, counted)", "pie", 2, "c"));
+    blocks.push_back(chart("context", "By part of the context (30 days, counted, the input side)", "bar", 2, "c"));
+    cluster::Json tokenRows = cluster::Json::array();
+    for (const cluster::Json& row: report.value("tools", cluster::Json::array())) {
+        const cluster::Json value = row.value("values", cluster::Json::array());
+        if (value.size() < 4 || value[3].value("t", std::int64_t{0}) <= 0) continue;
+        tokenRows.push_back({row.value("name", std::string()), row.value("kind", std::string()), value[2].value("t", std::int64_t{0}) > 0 ? tokens_(value[2].value("t", std::int64_t{0})) : std::string("-"),
+            value[2].value("n", 0), tokens_(value[3].value("t", std::int64_t{0}))});
+    }
+    blocks.push_back({{"id", "stats-tk-tools"}, {"type", "table"}, {"title", "Tokens brought by the tool results (read again at every later step)"},
+        {"columns", {"tool", "kind", "30 days", "turns", "lifetime"}}, {"rows", tokenRows.empty() ? cluster::Json::array({{"-", "-", "-", "-", "-"}}) : tokenRows}});
+    cluster::Json hotRows = cluster::Json::array();
+    for (const cluster::Json& spot: report.value("hot", cluster::Json::array()))
+        hotRows.push_back({spot.value("share", 0.0) > 0.0 ? std::to_string(round_(spot.value("share", 0.0), 1)).substr(0, 4) + " %" : std::string("-"), spot.value("what", std::string()),
+            spot.value("advice", std::string())});
+    blocks.push_back({{"id", "stats-tk-hot"}, {"type", "table"}, {"title", "Hot spots (" + report.value("hot_period", std::string("7 days")) + ") · export: xcluster tokens md|pdf, the palette"},
+        {"columns", {"share", "what", "to spend less"}}, {"rows", hotRows.empty() ? cluster::Json::array({{"-", "nothing stands out", "-"}}) : hotRows}});
 
     // ---- the activity: uptime and working time
     std::int64_t upTotal = 0;

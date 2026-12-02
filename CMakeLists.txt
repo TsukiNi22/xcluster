@@ -152,6 +152,7 @@ set(SRC
     src/cluster/Supervisor.cpp
     src/cluster/Profiles.cpp
     src/cluster/Stats.cpp
+    src/cluster/TokenStats.cpp
     src/cluster/Plugins.cpp
     src/cluster/Policy.cpp
     src/cluster/Method.cpp

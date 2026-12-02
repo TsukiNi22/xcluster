@@ -109,6 +109,10 @@ struct UsageRecord {
     std::int64_t output = 0;
     std::int64_t thinking = 0;
     std::int64_t durMs = 0;         // how long the turn lasted (0: unknown)
+    std::string origin;             // why the turn ran (Snapshot::turnOrigin), empty: a record of before
+    std::map<std::string, std::int64_t> parts;  // its context by part when it ran (system_prompt, skills, mcp_tools...: the ones used)
+    std::map<std::string, std::int64_t> tools;  // the tokens its tool results brought, by tool
+    std::int64_t compacted = 0;     // the context compacted in it (its tokens before)
 };
 
 struct UsageSum {
@@ -485,6 +489,10 @@ struct Snapshot {
     std::vector<cluster::Todo> todos;   // its todo list now (its last TodoWrite)
     std::vector<cluster::SubAgent> agents;  // the agents it made (its Agent tool), the last 40
     cluster::ContextUsage context;      // its context by part (Claude Code), asked after each turn
+    std::string turnOrigin;             // why its turn runs (the last one): user | mcp (another session, the global one) | task | schedule | wake (a callback of xcluster)
+                                        // | warm (a keep-warm wake-up) | compact (/compact) | agent (started by claude itself: its background done)
+    std::map<std::string, std::int64_t> turnTools;  // the tokens its tool results brought this turn (~4 characters each, a picture ~1600), by tool
+    std::int64_t turnCompacted = 0;     // the context compacted during the turn (its tokens before), 0: none
 };
 
 //----------------------------------------------------------------//

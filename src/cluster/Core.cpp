@@ -385,6 +385,13 @@ _cold void cluster::Core::run(void)
     else if (cmd == "app") this->_exit = this->app_();
     else if (cmd == "name") this->_exit = this->name_();
     else if (cmd == "vt-test") this->_exit = cluster::vt_test(this->_words);
+    else if (cmd == "__pdf") { // a page to a PDF, by the window's toolkit (the token statistics export)
+        #ifdef CLUSTER_GUI
+            this->_exit = this->_words.size() > 2 ? cluster::gui_pdf(this->_words[1], this->_words[2]) : 1;
+        #else
+            this->_exit = 1;
+        #endif
+    }
     else if (cmd == "icon") this->_exit = this->icon_();
     else if (cmd == "web" && this->_words.size() > 1 && (this->_words[1] == "trust-ca" || this->_words[1] == "untrust-ca")) this->_exit = this->trustCa_();
     else if (cmd == "machine") this->_exit = this->machine_();
@@ -865,6 +872,11 @@ _cold int cluster::Core::headless_(void)
         request.update({{"cmd", "model"}, {"session", word(1, "session")}, {"effort", word(2, "level")}});
     } else if (cmd == "usage") {
         request["vendor"] = w.size() > 1 ? w[1] : "";
+    } else if (cmd == "tokens") {
+        // the token statistics: printed (md, rtk with --rtk, json with --json) or written to a file (html, pdf; md / rtk / json too with a file)
+        const std::string format = w.size() > 1 ? w[1] : this->_options.json ? "json" : this->_options.rtk ? "rtk" : "md";
+        request.update({{"cmd", "token_stats"}, {"format", format}, {"sections", w.size() > 2 ? w[2] : ""}});
+        if (format == "pdf" || format == "html" || w.size() > 3) request.update({{"export", format}, {"path", w.size() > 3 ? std::filesystem::absolute(cluster::expand_home(w[3])).string() : ""}});
     } else if (cmd == "allow") {
         request.update({{"session", word(1, "session")}, {"behavior", w.size() > 2 ? w[2] : "allow"}, {"request_id", w.size() > 3 ? w[3] : ""}});
     } else if (cmd == "cd") {
@@ -1085,6 +1097,10 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
     } else if (cmd == "notices") {
         for (const cluster::Json& n: data)
             std::cout << cluster::clock_time(n.value("time", std::int64_t{0})) << " " << (n.value("error", false) ? "! " : "") << n.value("text", "") << "\n";
+    } else if (data.is_string()) {
+        std::cout << data.get<std::string>() << (data.get<std::string>().ends_with('\n') ? "" : "\n");
+    } else if (data.is_object() && data.size() == 1 && data.contains("path")) {
+        std::cout << data["path"].get<std::string>() << "\n";
     } else if (!data.is_null()) {
         std::cout << (data.is_object() && data.contains("id") ? data["id"].get<std::string>() : data.dump(-1, ' ', false, cluster::JSON_LENIENT)) << "\n";
     } else if (!rtk) {

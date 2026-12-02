@@ -37,7 +37,7 @@ Les dossiers de config et de données sont en `0700`. En dehors d'eux un binaire
 | `history.jsonl` | les prompts envoyés : `{time, session, text, images, pastes}` par ligne, les `history_limit` (1000) derniers gardés |
 | `stash.json` | les prompts mis de côté, global, avec l'heure et la session |
 | `taxonomy.json` | la forêt de catégories et tags : nœud vers parent |
-| `usage.jsonl` | le registre des tokens et du coût par tour, avec le détail (entrée, cache écrit 5 min / 1 h, cache lu, sortie, réflexion) |
+| `usage.jsonl` | le registre des tokens et du coût par tour, avec le détail (entrée, cache écrit 5 min / 1 h, cache lu, sortie, réflexion), et depuis 2.1 son `origin` (user, mcp, task, schedule, wake, warm, compact, agent), son contexte par partie (`ctx`), les tokens apportés par ses résultats d'outils (`tools`) et le contexte compacté (`compacted`) |
 | `stats.jsonl` | événements d'activité (démarrage, signe de vie chaque minute, arrêt, outil, décision de permission, limite, erreur) |
 | `prices.json`, `limits.json` | prix appris de Claude Code ; état des limites |
 | `orchestrator.json`, `hardware.json` | l'historique des travaux (les `history` derniers) ; le scan du matériel avec `scan_version` |

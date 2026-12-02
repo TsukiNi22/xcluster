@@ -228,3 +228,13 @@ turn, working time), the cache read / written and thinking shares, the time (cor
 working, average and longest turn), the heatmap of the turns (weekday x hour, 90 days), the tools used with the permissions
 allowed / always / denied, and the limits reached and errors. The activity events (start, a sign of life each minute, stop, tool,
 permission decision, limit, error) are recorded in `stats.jsonl` from this version on; the older turns only have the usage part.
+
+**Where the tokens go** (the same session, `/tokens`, the palette *Token statistics*, `xcluster tokens [md|rtk|json|html|pdf] [sections] [file]`,
+the MCP tool `token_stats`): each turn of the ledger keeps its origin (a prompt typed, the communication of the global session or of
+another session, a task, a schedule, a callback of xcluster, a keep-warm wake-up, `/compact`, a turn the agent started itself), its
+context by part (`get_context_usage`), the tokens its tool results brought (~4 characters each, a picture ~1600) and the context it
+compacted. They are summed today / 7 days / 30 days / lifetime in the counted tokens (as the limits weigh them): by kind, by origin, by
+part of the context (the input side of each turn shared by what filled its context), by tool and kind of tool (built-in, MCP, xcluster's
+MCP, skills, agents), by session, model and day, with the heaviest turns and the hot spots (a share of 10 % or more, with what would
+spend less). Sections: `total, kind, origin, context, tools, sessions, models, days, heaviest, hot`. Exports go to `exports/` in the
+data folder; the PDF is printed by the window's toolkit (Qt, offscreen), else `weasyprint`, `wkhtmltopdf` or a Chromium.

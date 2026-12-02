@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Plugins.hpp"
 #include "cluster/Models.hpp"
 #include "cluster/Stats.hpp"
+#include "cluster/TokenStats.hpp"
 #include "cluster/Match.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Docs.hpp"
@@ -29,6 +30,7 @@ File Description:
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
+#include <sstream>
 #include <cstdlib>
 #include <cctype>
 #include <regex>
@@ -37,7 +39,8 @@ File Description:
 #include <set>
 
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
-_cold static std::string jobs_text_(cluster::Manager& manager);                              // what runs in the background (a popup)
+_cold static std::string jobs_text_(cluster::Manager& manager);
+_cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args);                              // what runs in the background (a popup)
 _cold static std::string jobs_kill_(cluster::Manager& manager, const std::string& which);   // stop one of them by its id
 _cold static std::string model_warn_text_(const std::string& model, const std::pair<std::int64_t, int>& reload); // a model change asked first: why
 
@@ -76,6 +79,9 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
         {"info", "Session info: model, thinking, api / login, cost, limits, everything about the one in focus", "", "", false},
         {"stats", "Statistics: cost and tokens per day / model / provider, sessions ranking, cache, uptime, heatmap, tools, limits (F10)", "", "", false},
+        {"tokens", "Token statistics: where the tokens go - by kind, origin (prompts, callbacks, wake-ups...), part of the context, tool; the hot spots (a popup)", "", "", false},
+        {"tokens_pdf", "Token statistics exported: a PDF report (every period and breakdown), its path told", "", "", false},
+        {"tokens_md", "Token statistics exported: a Markdown report, its path told", "", "", false},
         {"jobs", "Background jobs: what runs (!commands, heavy jobs, tasks, working sessions) with the id to stop it (a popup, /kill <id>)", "", "", false},
         {"agents", "Agents and shells of this session: what it made itself (its Agent tool, its shells), in the background or not - their time, model, effort, activity; stop one (F7)", "", "", true},
         {"shells", "Background shells: the !commands running and the agents and shells of this session (a popup), stop one with /kill", "", "", false},
@@ -546,6 +552,9 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             result.message = manager.displayAct(session, arg, {{"values", values}});
         } else if (base == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
+        } else if (base == "tokens" || base == "tokens_pdf" || base == "tokens_md") {
+            result.message = tokens_text_(manager, base == "tokens" ? "" : base == "tokens_pdf" ? "export pdf" : "export md");
+            result.ui = "message";
         } else if (base == "jobs") {
             const std::optional<cluster::ActionResult> shown = cluster::run_slash(manager, session, "/jobs");
             if (shown) result = *shown;
@@ -768,6 +777,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"skills", "the skills and plugins loaded for the sessions (yours, the project's, the plugins): a popup"},
         {"info", "everything about the session in focus: agent, model, thinking, api / login, cost, limits (a popup)"},
         {"stats", "the statistics: usage, activity (the Stats session, F10)"},
+        {"tokens", "[all|sections] | export <md|pdf|html|json|rtk> [file]: where the tokens go (kind, origin, context part, tool, hot spots): a popup or a file"},
         {"jobs", "everything running in the background (!commands, heavy jobs, tasks, working sessions) in a popup; /kill <id> stops one"},
         {"agents", "the agents and shells this session made itself (its Agent tool, its shells), in the background or not: their time, model, effort, activity, stop one (a popup, F7)"},
         {"shells", "the !commands running in the background (and the last ended ones), then the agents and shells of this session: a popup; /kill <id|all> stops them"},
@@ -1418,6 +1428,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string());
         } else if (name == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
+        } else if (name == "tokens") {
+            result.message = tokens_text_(manager, arg);
+            result.ui = "message";
         } else if (name == "jobs") {
             result.message = jobs_text_(manager);
             result.ui = "message";
@@ -2009,4 +2022,23 @@ _cold cluster::ActionResult cluster::tasks_prompt(cluster::Manager& manager, con
     const std::string id = bar == std::string::npos ? manager.addTask(text, "", {}) : manager.addTask(cluster::trim(text.substr(bar + 3)), cluster::trim(text.substr(0, bar)), {});
     result.message = "task " + id + " queued" + (bar == std::string::npos ? " (any free session)" : " for " + cluster::trim(text.substr(0, bar)));
     return result;
+}
+
+_cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args)
+{
+    // /tokens [all|<sections>] - a popup; /tokens export <md|pdf|html|json|rtk> [file] - a file, its path
+    std::vector<std::string> words;
+    std::stringstream stream(args);
+    for (std::string word; stream >> word;)
+        words.push_back(word);
+    cluster::Json request = {{"cmd", "token_stats"}, {"format", "md"}, {"sections", words.empty() ? "total,kind,origin,context,tools,hot" : words[0]}};
+    if (!words.empty() && words[0] == "export")
+        request = {{"cmd", "token_stats"}, {"export", words.size() > 1 ? words[1] : "pdf"}, {"path", words.size() > 2 ? cluster::expand_home(words[2]).string() : ""}};
+    if (manager.replica()) {
+        const cluster::Json data = manager.call(request);
+        return data.is_string() ? data.get<std::string>() : "written: " + data.value("path", std::string());
+    }
+    const cluster::Json report = cluster::token_stats(manager);
+    if (request.contains("export")) return "written: " + cluster::token_stats_export(report, request["export"].get<std::string>(), request["path"].get<std::string>());
+    return cluster::token_stats_text(report, "md", request["sections"].get<std::string>());
 }

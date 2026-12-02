@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # A claude whose turns use tokens (1000 in, 10000 read from the cache, 200 out: 3000 counted), cost $0.5 each, with the windows of the
-# account (5 h at 40 %, 7 d at 10 %) and its turns written in its transcript (~/.claude/projects) like Claude Code.
+# account (5 h at 40 %, 7 d at 10 %) and its turns written in its transcript (~/.claude/projects) like Claude Code. FAKE_TOOL: each turn
+# reads a file (a Read result of 8000 characters) and asks xcluster (an mcp__xcluster__session_list result of 400); FAKE_CONTEXT_USAGE: the
+# answer of get_context_usage (a JSON object), else an error.
 """A fake claude with usage."""
 import datetime
 import json
@@ -21,8 +23,21 @@ for line in sys.stdin:
         msg = json.loads(line)
     except ValueError:
         continue
+    if msg.get("type") == "control_request" and msg.get("request", {}).get("subtype") == "get_context_usage":
+        if os.environ.get("FAKE_CONTEXT_USAGE"):
+            print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"),
+                              "response": json.loads(os.environ["FAKE_CONTEXT_USAGE"])}}), flush=True)
+        else:
+            print(json.dumps({"type": "control_response", "response": {"subtype": "error", "request_id": msg.get("request_id"), "error": "Unsupported"}}), flush=True)
+        continue
     if msg.get("type") != "user":
         continue
+    if os.environ.get("FAKE_TOOL"):
+        for tool, size in (("Read", 8000), ("mcp__xcluster__session_list", 400)):
+            use = "toolu_" + uuid.uuid4().hex
+            print(json.dumps({"type": "assistant", "message": {"id": "msg_" + uuid.uuid4().hex, "role": "assistant", "model": "claude-sonnet-5-5",
+                              "content": [{"type": "tool_use", "id": use, "name": tool, "input": {}}]}}), flush=True)
+            print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": use, "content": "x" * size}]}}), flush=True)
     cost += 0.5
     mid = "msg_" + uuid.uuid4().hex
     print(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {"five_hour": {"utilization": 0.4, "resets_at": now + 3600},

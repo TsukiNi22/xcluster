@@ -131,7 +131,15 @@ _cold void cluster::Manager::loadUsage_(void)
         records.push_back({json.value("time", std::int64_t{0}), json.value("vendor", std::string()), json.value("model", std::string()), json.value("session", std::string()),
             json.value("tokens", std::int64_t{0}), json.value("cache", std::int64_t{0}), json.value("cost", 0.0), json.value("cost_known", true),
             json.value("input", std::int64_t{0}), json.value("cache_write", std::int64_t{0}), json.value("cache_write_1h", std::int64_t{0}), json.value("cache_read", std::int64_t{0}),
-            json.value("output", std::int64_t{0}), json.value("thinking", std::int64_t{0}), json.value("dur_ms", std::int64_t{0})});
+            json.value("output", std::int64_t{0}), json.value("thinking", std::int64_t{0}), json.value("dur_ms", std::int64_t{0}), json.value("origin", std::string()), {}, {}, 0});
+        cluster::UsageRecord& record = records.back();
+        for (const char* key: {"ctx", "tools"}) {
+            const cluster::Json map = json.value(key, cluster::Json::object());
+            if (!map.is_object()) continue;
+            for (const auto &[name, tokens]: map.items())
+                if (tokens.is_number_integer()) (std::string(key) == "ctx" ? record.parts : record.tools)[name] = tokens.get<std::int64_t>();
+        }
+        record.compacted = json.value("compacted", std::int64_t{0});
     }
     std::stable_sort(records.begin(), records.end(), [](const cluster::UsageRecord& a, const cluster::UsageRecord& b) {return a.time < b.time;});
     std::map<std::string, cluster::UsageReport> limits;
@@ -158,7 +166,12 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
     cluster::UsageRecord record{cluster::now(), vendor, snap->modelUsed.empty() ? snap->spec.model : snap->modelUsed, session,
         m.last.input + m.last.cacheCreation + m.last.output, m.last.cacheRead, m.costKnown ? m.lastCost : 0.0, m.costKnown,
         m.last.input, m.last.cacheCreation, m.last.cacheCreation1h, m.last.cacheRead, m.last.output, m.last.thinking,
-        snap->turnSince > 0 ? std::max<std::int64_t>(0, std::int64_t{cluster::now()} * 1000 - snap->turnSince) : 0};
+        snap->turnSince > 0 ? std::max<std::int64_t>(0, std::int64_t{cluster::now()} * 1000 - snap->turnSince) : 0, snap->turnOrigin, {}, {}, 0};
+    // what the turn was for, what filled its context, what its tools brought (the statistics)
+    for (const cluster::ContextPart& part: snap->context.parts)
+        if (part.kind == "used" && part.tokens > 0) record.parts[part.id] = part.tokens;
+    record.tools = snap->turnTools;
+    record.compacted = snap->turnCompacted;
     // the price of the model: learned from the cost Claude Code tells (exact for its own table)
     if (vendor == "anthropic" && m.costKnown && m.lastCost > 0.0) cluster::price_learn(record.model, m.last, m.lastCost);
 
@@ -193,7 +206,8 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
     std::ofstream(usage_file_(), std::ios::app) << cluster::Json{{"time", record.time}, {"vendor", record.vendor}, {"model", record.model},
         {"session", record.session}, {"tokens", record.tokens}, {"cache", record.cache}, {"cost", record.cost}, {"cost_known", record.costKnown},
         {"input", record.input}, {"cache_write", record.cacheWrite}, {"cache_write_1h", record.cacheWrite1h}, {"cache_read", record.cacheRead},
-        {"output", record.output}, {"thinking", record.thinking}, {"dur_ms", record.durMs}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        {"output", record.output}, {"thinking", record.thinking}, {"dur_ms", record.durMs}, {"origin", record.origin}, {"ctx", record.parts}, {"tools", record.tools},
+        {"compacted", record.compacted}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
 }
 
 /* statistics */

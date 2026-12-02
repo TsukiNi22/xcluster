@@ -27,6 +27,7 @@ Headless commands, on the running instance (`--rtk` compact output for an AI, `-
 | `allow <s> [allow\|always\|deny]` | answer the pending permission |
 | `model <s> [model]`, `effort <s> <level>` | model / thinking effort of a session, same conversation (`model <s>` alone: the current one and the choices of its backend) |
 | `usage [vendor]` | tokens and cost per vendor (anthropic, ollama, openai...) today / last 7 days / lifetime, the 5 h / 7 d limits left |
+| `tokens [md\|rtk\|json\|html\|pdf] [sections] [file]` | where the tokens go: by kind, origin of the turn, part of the context, tool, session, model, day; the hot spots (html / pdf: a file in `exports/`) |
 | `mode <s> <mode>` | `auto`, `manual` (= `default`), `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions` |
 | `interrupt <s>`, `rename <s> <name>`, `cd <s> <folder>` | stop the turn, rename, move to another project |
 | `close <s>`, `trash`, `restore <s>`, `purge [s\|*]` | to the trash (kept `trash_days`), list, restore, delete for good (one, the expired ones, `*` all; palette: *Archived sessions…* - their list, each one restored or deleted for good, the whole trash emptied) |

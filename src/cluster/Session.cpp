@@ -720,6 +720,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->_data.bridgeState = state;
     } else if (type == "system" && subtype == "compact_boundary") {
         this->entry_(cluster::EntryKind::System, "context compacted");
+        const cluster::Json meta = event.value("compact_metadata", cluster::Json::object());
+        this->_data.turnCompacted += meta.is_object() ? std::max<std::int64_t>(1, meta.value("pre_tokens", std::int64_t{1})) : 1;
     } else if (type == "system" && subtype == "status") {
         // the request sent / the context being compacted (a null status: only its permission mode told)
         const std::string status = event.contains("status") && event["status"].is_string() ? event["status"].get<std::string>() : "";
@@ -872,6 +874,14 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 for (const cluster::Json& part: block["content"])
                     text += part.value("text", std::string());
             this->picture_(id, block, error);
+            { // the tokens it brings to the context (the statistics): ~4 characters a token, a picture ~1600
+                std::int64_t pictures = 0;
+                if (block.contains("content") && block["content"].is_array())
+                    for (const cluster::Json& part: block["content"])
+                        if (part.is_object() && part.value("type", std::string()) == "image") ++pictures;
+                const std::string tool = this->_inputs.contains(id) ? this->_inputs[id].value("name", std::string("?")) : std::string("?");
+                this->_data.turnTools[tool] += static_cast<std::int64_t>(text.size() + 3) / 4 + pictures * 1600;
+            }
             if (error && text.find("auto mode classifier gave no verdict") != std::string::npos) {
                 this->noVerdict_(this->_inputs.contains(id) ? this->_inputs[id].value("name", std::string("a tool")) : std::string("a tool"));
                 continue;
@@ -1041,6 +1051,10 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety;});
             this->_data.state = asked ? cluster::State::Waiting : cluster::State::Idle;
             this->_data.stopped = error || interrupted; // to continue (Continue / F4)
+            if (!std::exchange(this->_turnDispatched, false)) { // started by claude itself (its background done, a monitor)
+                this->_data.turnOrigin = "agent";
+                this->_data.turnTools.clear();
+            }
             this->emit_(cluster::Event::Kind::TurnDone, text, error, interrupted, !std::exchange(this->_prompted, false));
             this->askContext_(); // what fills its context now
             if (std::erase_if(this->_pending, [](const cluster::Queued& q) {return q.given;}) > 0) this->queue_(); // given: claude has them
@@ -1727,6 +1741,11 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, prompt.origin);
     this->_prompted = !own_turn_(prompt); // a wake-up: a turn of its own, like the ones claude starts by itself
     this->_data.warming = prompt.warm; // a keep-warm wake-up: nothing to tell of this turn
+    // what the turn is for (the statistics): its origin, the tokens its tools bring
+    this->_data.turnOrigin = prompt.warm ? "warm" : !prompt.origin.empty() ? prompt.origin : prompt.text.starts_with("/compact") ? "compact" : "user";
+    this->_data.turnTools.clear();
+    this->_data.turnCompacted = 0;
+    this->_turnDispatched = true;
     this->_turnAsked = asked_(prompt);
     this->_data.state = cluster::State::Working;
     this->_turn = {};

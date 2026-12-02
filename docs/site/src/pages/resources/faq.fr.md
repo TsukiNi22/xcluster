@@ -24,6 +24,8 @@ keywords = "faq questions vie privée données licence mit ollama windows mac ip
 
 **Combien ça coûte ?** xcluster est gratuit (licence MIT) ; les modèles coûtent ce que facture leur fournisseur. Les panneaux *Tokens*, *Cost* et *Usage* et `/usage` l'affichent (`/usage` : par session, par exécution de xcluster et par fenêtre du compte - tokens, ceux que comptent les limites, le coût estimé et la part des fenêtres 5 h / 7 j), et `[limits]` le plafonne par jour, semaine et mois.
 
+**Où partent mes tokens ?** `/tokens` (palette *Token statistics*, `xcluster tokens`, l'outil MCP `token_stats`, la session Stats avec `F10`) les répartit aujourd'hui / 7 jours / 30 jours / depuis toujours : par type (entrée, cache écrit, cache lu, sortie, réflexion), par origine du tour (vos prompts, la communication entre sessions, les rappels de xcluster, les réveils keep-warm, les compactages, les tours lancés par l'agent lui-même), par partie du contexte (prompt système, outils, MCP, mémoire, skills, messages), par outil (natif, MCP, MCP de xcluster, skills, agents), par session, modèle et jour, avec les tours les plus lourds et les points chauds (ce qui pèse le plus et ce qui dépenserait moins). `/tokens export pdf` (ou `md`, `html`, `json`, `rtk`) écrit un rapport dans `~/.local/share/xcluster/exports/`.
+
 ## Utilisation {#using}
 
 **Catégorie ou tag ?** Une catégorie par session (son étiquette principale), plusieurs tags. Les deux vivent dans la [taxonomie](page:taxonomy).

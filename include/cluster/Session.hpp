@@ -123,7 +123,8 @@ class Session {
         bool _prompted = false;             // a prompt was written since the last end of turn (else the next one is a wake-up of the agent)
         cluster::Queued _lastPrompt;        // last prompt sent (rewind: back in the prompt with its images)
         std::int64_t _contextAsked = 0;     // the last get_context_usage asked (ms), -1: refused by this claude (never again)
-        int _giveDelay = -1;                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
+        int _giveDelay = -1;
+        bool _turnDispatched = false;       // the running turn was started by a prompt of xcluster (else by claude itself)                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
         std::set<std::string> _sent;        // uuids of the prompts written here (their replay is not shown twice)
         std::uintmax_t _memBytes = 1 << 20; // the entries in memory within this size, at most _memEntries of them (0: no count)
         std::size_t _memEntries = 0;

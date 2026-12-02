@@ -114,6 +114,14 @@ _cold cluster::Json cluster::mcp_tools(void)
             "the 5 h / 7 d limits left when the vendor tells them; scopes: by session (yours by default), this run of xcluster and each window "
             "of the account - tokens, the ones the limits count, cost, the share of each window.", {{"vendor", str_("one vendor (empty: all)")},
             {"session", str_("the session of the scopes (empty: the one that asks)")}}, {}),
+        tool_("token_stats", "Where the tokens go (the sessions of xcluster), today / 7 days / 30 days / lifetime: by kind (input, cache "
+            "written, cache read, output, thinking), by origin of the turn (prompts, communication between sessions, callbacks, keep-warm "
+            "wake-ups, compactions, turns of the agent itself), by part of the context (system prompt, tools, MCP, memory, skills, "
+            "messages), by tool (built-in, MCP, xcluster's MCP, skills, agents), by session, model and day, the heaviest turns and the hot "
+            "spots with what would spend less. Compact by default (total, origin, context, hot); export: a file (md, pdf...), its path.",
+            {{"sections", str_("comma separated: total, kind, origin, context, tools, sessions, models, days, heaviest, hot, all (default: total,origin,context,hot)")},
+             {"session", str_("one session only (empty: all)")}, {"format", str_("rtk (default, compact), md, json")},
+             {"export", str_("md | rtk | json | html | pdf: written to a file instead (path: optional), its path returned")}, {"path", str_("export: the file")}}, {}),
         tool_("cluster_info", "Everything about this xcluster in one call, instead of searching its files: version, binary, the paths "
             "of its files (config, logs, history, usage, prompts, vocabulary, voice words, map of this computer), the global session, the "
             "agents and their commands, the voice (speech model, models installed, what is missing), the service, the interface, counts.", {}, {}),
@@ -407,7 +415,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     if (name == "ask") return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
-        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
+        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
         {"session_restore", "restore"}, {"session_trash", "trash"}, {"session_purge", "purge"}, {"session_rename", "rename"}, {"session_describe", "describe"}, {"taxonomy", "taxonomy"}, {"session_continue", "resume"}, {"session_fanout", "fanout"}, {"group_status", "group_status"}, {"group_cancel", "group_cancel"}, {"session_cd", "cd"},
         {"report_status", "report_status"}, {"task_add", "task_add"}, {"task_list", "task_list"}, {"schedule_add", "schedule_add"}, {"schedule_list", "schedule_list"}, {"schedule_edit", "schedule_edit"}, {"schedule_act", "schedule_act"}, {"schedule_cancel", "schedule_cancel"}, {"notify", "notify"}, {"task_cancel", "task_cancel"}, {"task_act", "task_act"}, {"search", "search"}, {"export", "export"},
         {"providers", "providers"}, {"voice_engines", "voice_engines"}, {"docs", "docs"}, {"web_access", "web"},
@@ -437,6 +445,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     }
     if (name == "session_send" && !request.contains("reply")) request["reply"] = true; // its answer comes back (no polling)
     if (name == "session_send") request["from"] = "global"; // marked for the sub-session: a compact answer, for a model
+    if (name == "token_stats" && request.value("sections", std::string()).empty() && request.value("format", std::string()) != "json") request["sections"] = "total,origin,context,hot";
     cluster::Json response;
     try {
         response = cluster::Control::request(request);
@@ -459,7 +468,8 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     };
     cluster::Json data = response.value("data", cluster::Json());
     prune(data);
-    const std::string text = ok ? (data.is_null() || (data.is_object() && data.empty()) ? "done" : data.dump(-1, ' ', false, cluster::JSON_LENIENT)) : response.value("error", std::string("error"));
+    const std::string text = !ok ? response.value("error", std::string("error")) : data.is_null() || (data.is_object() && data.empty()) ? "done"
+        : data.is_string() ? data.get<std::string>() : data.dump(-1, ' ', false, cluster::JSON_LENIENT); // a text answer (rtk lines, Markdown) kept as it is
     return {{"content", {{{"type", "text"}, {"text", text}}}}, {"isError", !ok}};
 }
 
