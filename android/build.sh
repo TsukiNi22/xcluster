@@ -82,9 +82,11 @@ jname="${jname//\"/\\\"}"
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" "$work/res.zip"
 printf 'package com.xcluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n    public static final String NAME = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" "$jname" \
     > "$work/gen/com/xcluster/app/BuildConfig.java"
-javac --release 17 -nowarn -classpath "$android" -d "$work/classes" $(find "$here/src" "$work/gen" -name '*.java') 2> "$work/javac.log" \
+mapfile -t sources < <(find "$here/src" "$work/gen" -name '*.java')
+javac --release 17 -nowarn -classpath "$android" -d "$work/classes" "${sources[@]}" 2> "$work/javac.log" \
     || { cat "$work/javac.log"; exit 1; }
-"$tools/d8" --release --min-api 29 --lib "$android" --output "$work" $(find "$work/classes" -name '*.class')
+mapfile -t classes < <(find "$work/classes" -name '*.class')
+"$tools/d8" --release --min-api 29 --lib "$android" --output "$work" "${classes[@]}"
 (cd "$work" && zip -q -j base.apk classes.dex)
 "$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
 key="${XDG_CONFIG_HOME:-$HOME/.config}/xcluster/android/release.jks"

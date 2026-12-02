@@ -13,12 +13,12 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/Demo.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Control.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Voice.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Demo.hpp"
 #include "cluster/Wire.hpp"
 #include "cluster/Web.hpp"
 #include <sys/socket.h>
@@ -132,7 +132,7 @@ _cold void cluster::Manager::attach(void)
                 replica->lostSince = 0;
                 replica->tries = 0;
             } catch (const std::exception& e) {
-                const auto* detail = dynamic_cast<const utils::exception::IException*>(&e);
+                const utils::exception::IException* detail = dynamic_cast<const utils::exception::IException*>(&e);
                 {
                     std::lock_guard<std::mutex> lock(replica->mutex);
                     replica->error = std::string("the core of xcluster not reached (") + (detail != nullptr ? detail->info() : e.what()) + "): reconnecting";

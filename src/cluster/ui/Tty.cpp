@@ -6774,7 +6774,7 @@ class TtyUi {
             const std::string agents = s.agents.empty() ? std::string() : "  ⧉ " + agents_mark_(s);
             std::string model, effort, mode, path, where;
             for (int level = 0; level <= 5; ++level) {
-                const auto plain = [](std::string text) {return text.ends_with(" (default)") ? text.substr(0, text.size() - 10) : text;};
+                const std::function<std::string(std::string)> plain = [](std::string text) {return text.ends_with(" (default)") ? text.substr(0, text.size() - 10) : text;};
                 model = level >= 1 ? plain(fullModel) : fullModel;
                 if (level >= 4 && model.find('/') != std::string::npos) model = model.substr(model.find('/') + 1);
                 effort = level >= 1 ? plain(fullEffort) : fullEffort;

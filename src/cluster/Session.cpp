@@ -24,13 +24,14 @@ File Description:
 #include "cluster/Wire.hpp"
 #include <sys/epoll.h>
 #include <filesystem>
+#include <functional>
 #include <algorithm>
 #include <unistd.h>
 #include <signal.h>
-#include <poll.h>
 #include <fstream>
 #include <sstream>
 #include <fcntl.h>
+#include <poll.h>
 #include <cstdio>
 #include <random>
 #include <regex>
@@ -1315,7 +1316,7 @@ _cold void cluster::Session::agentMessage_(const cluster::Json& event)
     cluster::SubAgent& agent = this->agent_(event["parent_tool_use_id"].get<std::string>(), "");
     const cluster::Json& message = event["message"];
     const std::int64_t at = cluster::now();
-    const auto add = [&agent, at](const cluster::EntryKind kind, const std::string& text, const std::string& tool) {
+    const std::function<void(const cluster::EntryKind, const std::string&, const std::string&)> add = [&agent, at](const cluster::EntryKind kind, const std::string& text, const std::string& tool) {
         agent.entries.push_back({kind, text, tool, at, ""});
         if (agent.entries.size() > 120) agent.entries.erase(agent.entries.begin());
     };

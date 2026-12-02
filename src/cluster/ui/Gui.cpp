@@ -2145,7 +2145,7 @@ class Window: public QMainWindow {
             layout->addWidget(text, 1);
             QHBoxLayout* row = new QHBoxLayout();
             layout->addLayout(row);
-            auto data = std::make_shared<cluster::Json>(cluster::Json::object());
+            std::shared_ptr<cluster::Json> data = std::make_shared<cluster::Json>(cluster::Json::object());
             const std::function<void(const std::string&)> act = [this, id](const std::string& what) {this->run({"job_act:" + id + ":" + what, "", "", "", false}, "");};
             std::map<std::string, QPushButton*> buttons;
             for (const auto &[key, label]: std::vector<std::pair<std::string, std::string>>{{"stop", "Stop"}, {"resume", "Resume"}, {"prio_up", "Priority +1"}, {"prio_down", "Priority -1"},
@@ -3889,9 +3889,10 @@ class Window: public QMainWindow {
                     bar->setFixedHeight(6);
                     in->addWidget(bar);
                 }
-                if (const int agents = c.value("agents", 0); agents > 0)
-                    in->addWidget(new QLabel(span_(st.accent, "⧉ " + esc_(cluster::simple_fill(cluster::simple_word(agents == 1 ? "agent_one" : "agents_run", lang),
-                        {{"n", std::to_string(agents)}, {"t", ""}}))), tile));
+                if (const int agents = c.value("agents", 0); agents > 0) {
+                    const std::string running = cluster::simple_fill(cluster::simple_word(agents == 1 ? "agent_one" : "agents_run", lang), {{"n", std::to_string(agents)}, {"t", ""}});
+                    in->addWidget(new QLabel(span_(st.accent, "⧉ " + esc_(running)), tile));
+                }
                 QHBoxLayout* foot = new QHBoxLayout();
                 const std::string tag = c.value("tag", std::string());
                 foot->addWidget(new QLabel(tag.empty() ? QString() : span_(st.accent, "● ") + esc_(tag), tile), 1);
@@ -3976,9 +3977,9 @@ class Window: public QMainWindow {
                         if (setting.section == section && setting.key == key) return &setting;
                 return nullptr;
             };
-            auto changes = std::make_shared<std::map<std::pair<std::string, std::string>, std::string>>();
+            std::shared_ptr<std::map<std::pair<std::string, std::string>, std::string>> changes = std::make_shared<std::map<std::pair<std::string, std::string>, std::string>>();
             const std::function<std::string(const std::string&, const std::string&)> value = [&, changes](const std::string& section, const std::string& key) {
-                const auto changed = changes->find({section, key});
+                const std::map<std::pair<std::string, std::string>, std::string>::iterator changed = changes->find({section, key});
                 if (changed != changes->end()) return changed->second;
                 const cluster::Setting* s = find(section, key);
                 return s != nullptr && s->value ? s->value(config) : std::string();
