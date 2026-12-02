@@ -1,0 +1,6 @@
+[xcluster]
+name=xcluster repository
+baseurl=https://tsukini22.github.io/xcluster/fedora/$releasever/$basearch
+enabled=1
+gpgcheck=1
+gpgkey=https://tsukini22.github.io/xcluster/RPM-GPG-KEY-tsukini
