@@ -17,6 +17,9 @@ File Description:
 #include "cluster/Display.hpp"
 #include "cluster/Control.hpp"
 #include "cluster/Mcp.hpp"
+#include "cluster/Tools.hpp"
+#include <functional>
+#include <algorithm>
 #include <iostream>
 #include <cstdlib>
 #include <string>
@@ -65,10 +68,11 @@ _cold cluster::Json cluster::mcp_tools(void)
     cluster::Json tools = cluster::Json::array({
         tool_("session_list", "Every session of the cluster: id, name, project folder, backend, state, category, tags, permission mode, tokens, context, cost, pending permissions. "
             "Filters: category, tag (one or several, all required), under (a node of the taxonomy: every session below it), state (open: the live ones, default | "
-            "archived: the trash | all | working, idle...). A category / tag also matches the sessions under the labels below it in the taxonomy (descendants: false: itself only).",
+            "archived: the trash | all | working, idle...). A category / tag also matches the sessions under the labels below it in the taxonomy (descendants: false: itself only). "
+            "Each session in short (detail: true for every field, its token breakdown, folder, cache...).",
             {{"category", str_("only this category (and the ones below it in the taxonomy)")}, {"tag", str_("only the sessions with this tag (several: separated by commas; the tags below each included)")},
              {"under", str_("every session under this category / tag node of the taxonomy")}, {"descendants", bool_("false: category / tag match themselves only, not the labels below them (default true)")},
-             {"state", str_("open (default) | archived (the trash) | all | a state: working, idle, waiting...")}}, {}),
+             {"state", str_("open (default) | archived (the trash) | all | a state: working, idle, waiting...")}, {"detail", bool_("every field of each session")}}, {}),
         tool_("session_status", "Details of one session and its last 20 messages (skills loaded, files modified).", {{"session", session}}, {"session"}),
         tool_("session_read", "Same as session_status: the last messages of a session.", {{"session", session}}, {"session"}),
         tool_("session_spawn", "Start a new session in a project folder. backend: <provider>[/<model>] (claude, ollama/<model>, openai/<model>, opencode/<provider>/<model>, codex...). "
@@ -237,7 +241,9 @@ _cold cluster::Json cluster::mcp_tools(void)
             "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")}}, {"text"}),
         tool_("schedule_cancel", "Cancel a schedule.", {{"id", str_("schedule id (w1...)")}}, {"id"}),
         tool_("task_cancel", "Cancel a task.", {{"id", str_("task id (t1...)")}}, {"id"}),
-        tool_("search", "Full-text search in the history of every session, and in their categories and tags (\"#bugfix\": the sessions with that category or tag only).", {{"text", str_("text to find")}}, {"text"}),
+        tool_("search", "Full-text search in the history of every session, and in their categories and tags (\"#bugfix\": the sessions with that category or tag only). "
+            "The first 20 hits, each cut at 400 characters (limit, max_chars).", {{"text", str_("text to find")}, {"session", str_("in this session only")},
+            {"limit", int_("hits (default 20)")}, {"max_chars", int_("characters of each hit (default 400)")}}, {"text"}),
         tool_("export", "Export the conversation of a session as Markdown (to a file when path is given: a .md / .txt out of the hidden folders).",
             {{"session", session}, {"path", str_("file (optional)")}}, {"session"}),
         tool_("providers", "Providers / backends and whether they are ready (logged in, key stored, server up).", nullptr, {}),
@@ -254,14 +260,26 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"fork", {{"type", "boolean"}, {"description", "a copy (Claude Code)"}}}}, {"agent", "id"}),
         tool_("session_fork", "A copy of a sub-session of Claude Code: a new sub-session with its conversation so far (its context), each one goes on "
             "apart. Only when the user allowed it (settings: Global session can fork).", {{"session", session}, {"name", str_("name of the copy")}}, {"session"}),
-        tool_("session_transcript", "The transcript of a session, whole entries (not cut like session_read): index, kind (user, assistant, tool, "
-            "tool_result, system, display), text. from: the first index (negative: from the end, -50 by default), count (50, 500 max).",
-            {{"session", session}, {"from", {{"type", "integer"}}}, {"count", {{"type", "integer"}}}}, {"session"}),
+        tool_("session_transcript", "The transcript of a session: index, kind (user, assistant, thinking, tool, tool_result, system, error, display), "
+            "text. Read only what you need: query (every word, any case) and kinds narrow it, from / count take a window of the matches "
+            "(from negative: from the end; default the last 50, 500 max), each text cut at 2000 characters (max_chars, 0: whole); total and "
+            "matched tell what is left. A long one to understand: summarize instead.",
+            {{"session", session}, {"query", str_("only the entries with these words")}, {"kinds", str_("only these kinds, comma separated: user,assistant,tool_result...")},
+             {"from", int_("first match (negative: from the end, default -50)")}, {"count", int_("how many (default 50, 500 max)")},
+             {"max_chars", int_("characters of each entry (default 2000, 0: whole)")}}, {"session"}),
         tool_("session_context", "Give a context to a session as a prompt it keeps for its next requests (it answers \"ok\"): source = session:<id> "
             "(the conversation of another session), <agent>:<id> (a conversation of external_conversations), or a file path.",
-            {{"session", session}, {"source", str_("session:<id> | claude:<id> | codex:<id> | qwen:<id> | a file")}}, {"session", "source"}),
+            {{"session", session}, {"source", str_("session:<id> | claude:<id> | codex:<id> | qwen:<id> | a file")},
+             {"summarize", bool_("give its summary by a small model instead (a few hundred tokens, not up to 60k characters)")}, {"focus", str_("summarize: what matters")}}, {"session", "source"}),
+        tool_("summarize", "The gist of something too long to read whole, by a small model (haiku for Anthropic; it reads, you get ~words "
+            "words): a session (session:<id>), a conversation of another agent (claude:<id>...), a file, or a text. Use it before reading a big "
+            "transcript, log or file into your context.", {{"source", str_("session:<id> | claude:<id> | codex:<id> | qwen:<id> | a file (or text)")},
+             {"text", str_("the text itself (no source)")}, {"focus", str_("what matters: a question, a topic")}, {"words", int_("at most (default 200)")}}, {}),
         tool_("session_messages", "The real conversation of a sub-session of Claude Code (what its model sees): its messages with index, role, text, "
-            "tools. To rewrite it: session_edit.", {{"session", session}}, {"session"}),
+            "tools; the last 40 by default, each text cut at 2000 characters - query, kinds (roles: user, assistant), from / count, max_chars "
+            "like session_transcript. To rewrite it: session_edit.", {{"session", session}, {"query", str_("only the messages with these words")},
+             {"kinds", str_("roles: user, assistant")}, {"from", int_("first match (negative: from the end, default -40)")}, {"count", int_("how many (500 max)")},
+             {"max_chars", int_("characters of each text (default 2000, 0: whole)")}}, {"session"}),
         tool_("session_edit", "Rewrite the conversation of a sub-session of Claude Code (indexes of session_messages): replace texts, delete messages "
             "(a tool call and its result go together), keep only the first N; written as a new conversation (the old one kept), the session "
             "started again on it, its transcript shown again. Only when it is idle and the user allowed it (settings: Global session can edit).",
@@ -410,6 +428,102 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
     }
 }
 
+// what to ask for less, by tool (said when an answer is cut)
+_cold static std::string narrower_(const std::string& tool)
+{
+    static const std::map<std::string, std::string> hints = {{"session_transcript", "query, kinds, from / count, max_chars"},
+        {"session_messages", "query, kinds, from / count, max_chars"}, {"search", "session, limit, max_chars"}, {"export", "path (a file, not the answer)"},
+        {"token_stats", "sections"}, {"session_list", "state, category, tag, under"}, {"config_read", "summarize (source: its path)"},
+        {"docs", "a narrower question"}, {"external_conversations", "agent"}, {"task_list", "its filters"}, {"schedule_list", "its filters"}};
+    const std::map<std::string, std::string>::const_iterator found = hints.find(tool);
+    return found != hints.end() ? found->second : "the filters of the tool";
+}
+
+// an answer for a model kept in its budget (characters): the biggest lists shortened first (the end of a transcript / messages kept,
+// the start of the others), then the longest texts cut; what was cut told in note ("" when it fitted)
+_cold static std::string fit_(cluster::Json data, const std::size_t budget, std::string& note)
+{
+    const std::function<std::string(const cluster::Json&)> dump = [](const cluster::Json& value) {
+        return value.is_string() ? value.get<std::string>() : value.dump(-1, ' ', false, cluster::JSON_LENIENT);
+    };
+    std::string text = dump(data);
+    if (text.size() <= budget) return text;
+    std::vector<std::string> told;
+    if (data.is_string()) { // a text (rtk lines, Markdown): its first lines
+        std::size_t cut = text.rfind('\n', budget);
+        cut = cut == std::string::npos || cut < budget / 2 ? budget : cut;
+        note = "its first " + std::to_string(std::count(text.begin(), text.begin() + static_cast<long>(cut), '\n') + 1) + " lines of "
+            + std::to_string(std::count(text.begin(), text.end(), '\n') + 1);
+        return cluster::head_utf8(text, cut);
+    }
+    std::map<std::string, std::size_t> before; // a list cut: its size first, what is left of it
+    std::map<std::string, std::size_t> after;
+    for (int round = 0; round < 16 && text.size() > budget; ++round) {
+        cluster::Json* biggest = nullptr;
+        std::size_t size = 0;
+        std::string where;
+        const std::function<void(cluster::Json&, const std::string&, int)> walk = [&](cluster::Json& value, const std::string& path, const int depth) {
+            if (value.is_array() && value.size() > 1)
+                if (const std::size_t weight = dump(value).size(); weight > size) {
+                    size = weight;
+                    biggest = &value;
+                    where = path;
+                }
+            if (depth >= 3) return;
+            if (value.is_object())
+                for (auto &[key, child]: value.items())
+                    walk(child, path.empty() ? key : path + "." + key, depth + 1);
+            else if (value.is_array())
+                for (cluster::Json& child: value)
+                    walk(child, path, depth + 1);
+        };
+        walk(data, "", 0);
+        if (biggest == nullptr) break;
+        const std::string named = where.empty() ? "the list" : where;
+        before.emplace(named, biggest->size());
+        const std::size_t count = biggest->size();
+        std::size_t keep = std::max<std::size_t>(1, static_cast<std::size_t>(static_cast<double>(count) * 0.9 * static_cast<double>(budget) / static_cast<double>(text.size())));
+        keep = std::min(keep, count - 1);
+        const bool tail = where.ends_with("entries") || where.ends_with("messages") || where.ends_with("items");
+        if (tail) biggest->erase(biggest->begin(), biggest->begin() + static_cast<long>(count - keep));
+        else biggest->erase(biggest->begin() + static_cast<long>(keep), biggest->end());
+        after[named] = keep;
+        text = dump(data);
+    }
+    for (const auto &[where, count]: before) {
+        const bool tail = where.ends_with("entries") || where.ends_with("messages") || where.ends_with("items");
+        told.push_back(where + ": the " + (tail ? "last " : "first ") + std::to_string(after[where]) + " of " + std::to_string(count));
+    }
+    std::size_t texts = 0;
+    for (int round = 0; round < 24 && text.size() > budget; ++round) { // the longest texts cut
+        cluster::Json* longest = nullptr;
+        std::size_t size = 0;
+        const std::function<void(cluster::Json&)> walk = [&](cluster::Json& value) {
+            if (value.is_string() && value.get_ref<const std::string&>().size() > size) {
+                size = value.get_ref<const std::string&>().size();
+                longest = &value;
+            } else if (value.is_object() || value.is_array()) {
+                for (cluster::Json& child: value)
+                    walk(child);
+            }
+        };
+        walk(data);
+        if (longest == nullptr || size < 400) break;
+        const std::size_t over = text.size() - budget;
+        *longest = cluster::head_utf8(longest->get<std::string>(), std::max<std::size_t>(300, size > over + 200 ? size - over - 200 : 300)) + " [cut]";
+        ++texts;
+        text = dump(data);
+    }
+    if (texts > 0) told.push_back(std::to_string(texts) + " long text" + (texts > 1 ? "s" : "") + " cut");
+    if (text.size() > budget) {
+        text = cluster::head_utf8(text, budget);
+        told.push_back("the rest of it");
+    }
+    for (const std::string& part: told)
+        note += (note.empty() ? "" : "; ") + part;
+    return text;
+}
+
 _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Json& arguments, const std::atomic<bool>* cancelled)
 {
     if (name == "ask") return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
@@ -420,7 +534,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"report_status", "report_status"}, {"task_add", "task_add"}, {"task_list", "task_list"}, {"schedule_add", "schedule_add"}, {"schedule_list", "schedule_list"}, {"schedule_edit", "schedule_edit"}, {"schedule_act", "schedule_act"}, {"schedule_cancel", "schedule_cancel"}, {"notify", "notify"}, {"task_cancel", "task_cancel"}, {"task_act", "task_act"}, {"search", "search"}, {"export", "export"},
         {"providers", "providers"}, {"voice_engines", "voice_engines"}, {"docs", "docs"}, {"web_access", "web"},
         {"session_display", "display"}, {"session_display_update", "display_update"}, {"session_display_get", "display_get"}, {"session_pin", "pin"}, {"session_unpin", "unpin"}, {"session_pin_get", "pin_get"}, {"external_conversations", "external"}, {"session_import", "import"}, {"session_fork", "fork"}, {"session_transcript", "transcript"},
-        {"session_context", "context"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
+        {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
     };
     auto it = commands.find(name);
@@ -468,8 +582,30 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     };
     cluster::Json data = response.value("data", cluster::Json());
     prune(data);
-    const std::string text = !ok ? response.value("error", std::string("error")) : data.is_null() || (data.is_object() && data.empty()) ? "done"
-        : data.is_string() ? data.get<std::string>() : data.dump(-1, ' ', false, cluster::JSON_LENIENT); // a text answer (rtk lines, Markdown) kept as it is
+    if (!ok) return {{"content", {{{"type", "text"}, {"text", response.value("error", std::string("error"))}}}}, {"isError", true}};
+    if (data.is_null() || (data.is_object() && data.empty())) return {{"content", {{{"type", "text"}, {"text", "done"}}}}, {"isError", false}};
+    // never more than the context of the session that asks can take: a budget from what is left of it (a tenth, 1.5k to 8k tokens; 6k
+    // when unknown), answer_tokens to change it, full: true for the whole answer; past it, cut with what to ask instead
+    const cluster::Json caller = response.value("caller", cluster::Json::object());
+    const std::int64_t used = caller.value("context", std::int64_t{0});
+    const std::int64_t limit = caller.value("limit", std::int64_t{0});
+    std::int64_t tokens = limit > 0 ? std::clamp<std::int64_t>((limit - used) / 10, 1500, 8000) : 6000;
+    if (request.contains("answer_tokens") && request["answer_tokens"].is_number_integer()) tokens = std::clamp<std::int64_t>(request["answer_tokens"].get<std::int64_t>(), 200, 200000);
+    const bool whole = request.value("full", false) == true;
+    std::string note;
+    const std::string full = data.is_string() ? data.get<std::string>() : data.dump(-1, ' ', false, cluster::JSON_LENIENT); // a text answer (rtk lines, Markdown) kept as it is
+    std::string text = whole ? full : fit_(data, static_cast<std::size_t>(tokens) * 4, note);
+    // what was cut, what it weighs: a block of its own (the first one stays the data, read as it is by a script)
+    const std::string yours = limit > 0 ? " · your context " + cluster::human_tokens(used) + " / " + cluster::human_tokens(limit) : std::string();
+    std::string told;
+    if (!note.empty())
+        told = "[cut by xcluster to ~" + cluster::human_tokens(tokens) + " tokens of ~" + cluster::human_tokens(static_cast<std::int64_t>(full.size() / 4)) + yours + "] shown: " + note
+            + ". Ask for less (" + narrower_(name) + "), or again with answer_tokens: N / full: true; summarize gives the gist of a long source.";
+    else if (text.size() > 8000) // a big answer: what it weighs
+        told = "[~" + cluster::human_tokens(static_cast<std::int64_t>(text.size() / 4)) + " tokens" + yours + "]";
+    cluster::Json content = cluster::Json::array({{{"type", "text"}, {"text", text}}});
+    if (!told.empty()) content.push_back({{"type", "text"}, {"text", told}});
+    return {{"content", content}, {"isError", false}};
     return {{"content", {{{"type", "text"}, {"text", text}}}}, {"isError", !ok}};
 }
 

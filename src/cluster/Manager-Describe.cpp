@@ -412,3 +412,20 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         ++this->_version;
     }).detach();
 }
+
+_cold std::string cluster::Manager::summarize(const std::string& asker, const std::string& text, const std::string& focus, const int words)
+{
+    // a small model (its own process, no tool, nothing kept) reads the text so that the asker's context gets its gist only
+    if (cluster::trim(text).empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "nothing to summarize");
+    const std::optional<cluster::Snapshot> snap = this->snapshot(asker.empty() ? std::string(GLOBAL_ID) : asker);
+    const std::string backend = snap ? snap->spec.backend : this->config().backend;
+    const std::string prompt = "Summarize the text below in at most " + std::to_string(std::clamp(words, 30, 2000)) + " words, in the language of the text. "
+        "Keep what someone acting on it needs: facts, decisions, names, numbers, paths, commands, errors, what is left to do. No preamble, no "
+        "comment on the text itself." + (cluster::trim(focus).empty() ? std::string() : " Focus on: " + cluster::trim(focus) + ".") + "\n\n<text>\n" + text + "\n</text>";
+    const std::filesystem::path file = cluster::data_dir() / ("summary-" + std::to_string(cluster::now_ms()) + ".txt");
+    const OneShot command = one_shot_(this->config(), this->_auth, backend, prompt, file, true);
+    if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't summarize here");
+    const std::string answer = answer_(command, file);
+    if (answer.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the small model gave no summary (try again, or read less: query, count)");
+    return answer;
+}

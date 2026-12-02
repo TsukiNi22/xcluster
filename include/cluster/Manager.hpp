@@ -511,7 +511,10 @@ class Manager {
         _cold _nodiscard std::string importConversation(const std::string& agent, const std::string& id, const std::string& name, const bool fork);
         _cold _nodiscard std::string forkSession(const std::string& id, const std::string& name);
         _cold _nodiscard cluster::Json transcript(const std::string& id, const long from, const std::size_t count) const;
-        _cold void loadContext(const std::string& id, const std::string& source);  // session:<id> | <agent>:<id> | a file
+        _cold void loadContext(const std::string& id, const std::string& source, const bool summary = false, const std::string& focus = "");  // session:<id> | <agent>:<id> | a file; summary: its gist only (a small model)
+        _cold _nodiscard std::string contextText(const std::string& source, std::string& label, const std::size_t kept) const; // the text of a source (its last kept bytes)
+        // the gist of a text by a small model (haiku for Anthropic, the provider of the session asker else): at most words words, focus: what matters
+        _cold _nodiscard std::string summarize(const std::string& asker, const std::string& text, const std::string& focus, const int words);
         _cold _nodiscard cluster::Json conversationMessages(const std::string& id) const;
         _cold _nodiscard std::string editConversation(const std::string& id, const cluster::Json& edits);
         _cold _nodiscard std::string display(const std::string& id, const cluster::Json& display); // a rich display in its transcript, no prompt: its id

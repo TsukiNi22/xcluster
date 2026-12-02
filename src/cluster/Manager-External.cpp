@@ -205,13 +205,24 @@ _cold cluster::Json cluster::Manager::transcript(const std::string& id, const lo
     return {{"session", id}, {"total", total}, {"from", start}, {"entries", entries}};
 }
 
-_cold void cluster::Manager::loadContext(const std::string& id, const std::string& source)
+_cold void cluster::Manager::loadContext(const std::string& id, const std::string& source, const bool summary, const std::string& focus)
 {
     // a context given to a session as a prompt: another session ("session:<id>"), a conversation of an agent
-    // ("<agent>:<id>"), or a file; it keeps it and only answers "ok"
-    const std::size_t kept = 60000; // its last bytes
-    std::string content;
+    // ("<agent>:<id>"), or a file; it keeps it and only answers "ok"; summary: its gist (a small model), a few hundred tokens instead
     std::string label = source;
+    std::string content = this->contextText(source, label, summary ? 400000 : 60000);
+    if (summary) {
+        content = this->summarize(id, content, focus, 400);
+        label += " (its summary)";
+    }
+    this->send(id, "[context given by the global session: " + label + "]\n" + content
+        + "\n[end of the context: keep it for the next requests; answer only \"ok\"]", false, {}, "mcp");
+}
+
+_cold std::string cluster::Manager::contextText(const std::string& source, std::string& label, const std::size_t kept) const
+{
+    // the text of a source: another session ("session:<id>"), a conversation of an agent ("<agent>:<id>"), or a file; its last kept bytes
+    std::string content;
     if (source.starts_with("session:")) {
         content = this->exportMarkdown(this->resolve(source.substr(8)));
     } else if (const std::size_t colon = source.find(':'); colon != std::string::npos && !source.starts_with("/") && !source.starts_with("~")
@@ -234,8 +245,7 @@ _cold void cluster::Manager::loadContext(const std::string& id, const std::strin
     }
     if (cluster::trim(content).empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "an empty context: " + source);
     if (content.size() > kept) content = "[... its start cut]\n" + content.substr(content.size() - kept);
-    this->send(id, "[context given by the global session: " + label + "]\n" + content
-        + "\n[end of the context: keep it for the next requests; answer only \"ok\"]", false, {}, "mcp");
+    return content;
 }
 
 _cold cluster::Json cluster::Manager::conversationMessages(const std::string& id) const

@@ -42,6 +42,9 @@ File Description:
 #include <sys/epoll.h>
 #include <sys/stat.h>
 #include <algorithm>
+#include <sstream>
+#include <limits>
+#include <set>
 #include <sys/un.h>
 #include <unistd.h>
 #include <iterator>
@@ -127,6 +130,63 @@ _cold static std::string arg_(const cluster::Json& request, const char* key, con
 {
     if (!request.contains(key) || request[key].is_null()) return fallback;
     return request[key].is_string() ? request[key].get<std::string>() : request[key].dump(-1, ' ', false, cluster::JSON_LENIENT);
+}
+
+_cold static cluster::Json narrow_(const cluster::Json& items, const cluster::Json& request, const char* kindKey, const bool model, const long count)
+{
+    // a list read by a model, never whole by default: the items asked (query: every word in its texts, any case; kinds: of these
+    // kinds), a window of the matches (from: the first, negative: from the end; count), each text cut past max_chars (0: whole);
+    // total / matched told, to ask the rest
+    std::vector<std::string> words;
+    std::stringstream query(cluster::lower(arg_(request, "query")));
+    for (std::string word; query >> word;)
+        words.push_back(word);
+    std::set<std::string> kinds;
+    std::stringstream list(arg_(request, "kinds"));
+    for (std::string kind; std::getline(list, kind, ',');)
+        if (!cluster::trim(kind).empty()) kinds.insert(cluster::trim(kind));
+    cluster::Json matched = cluster::Json::array();
+    for (const cluster::Json& item: items) {
+        if (!kinds.empty() && !kinds.contains(item.value(kindKey, std::string()))) continue;
+        if (!words.empty()) {
+            std::string hay;
+            for (const auto &[key, value]: item.items())
+                if (value.is_string()) hay += cluster::lower(value.get<std::string>()) + "\n";
+                else if (value.is_array()) hay += cluster::lower(value.dump()) + "\n";
+            if (!std::all_of(words.begin(), words.end(), [&hay](const std::string& word) {return hay.find(word) != std::string::npos;})) continue;
+        }
+        matched.push_back(item);
+    }
+    const long total = static_cast<long>(matched.size());
+    const long from = request.contains("from") && request["from"].is_number_integer() ? request["from"].get<long>() : -count;
+    const long start = std::clamp(from < 0 ? total + from : from, 0L, total);
+    const long wanted = std::clamp(request.contains("count") && request["count"].is_number_integer() ? request["count"].get<long>() : count, 1L, model ? 500L : std::numeric_limits<long>::max());
+    const long end = start + std::min(wanted, total - start);
+    const std::size_t cut = request.contains("max_chars") && request["max_chars"].is_number_integer() ? request["max_chars"].get<std::size_t>() : model ? 2000 : 0;
+    cluster::Json shown = cluster::Json::array();
+    for (long i = start; i < end; ++i) {
+        cluster::Json item = matched[static_cast<std::size_t>(i)];
+        const std::string text = item.value("text", std::string());
+        if (cut > 0 && text.size() > cut)
+            item["text"] = cluster::head_utf8(text, cut) + " (+" + std::to_string(text.size() - cut) + " characters: max_chars 0 for the whole)";
+        shown.push_back(item);
+    }
+    return {{"total", items.size()}, {"matched", total}, {"from", start}, {"items", shown}};
+}
+
+_cold static cluster::Json brief_(const cluster::Json& full)
+{
+    // a session for a model listing them: what tells them apart and what needs it (detail: true, or session_status, for the rest)
+    cluster::Json brief = cluster::Json::object();
+    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
+        if (full.contains(key)) brief[key] = full[key];
+    brief["summary"] = cluster::one_line(full.value("summary", std::string()), 160);
+    const cluster::Json context = full.value("context", cluster::Json::object());
+    if (context.value("window", std::int64_t{0}) > 0)
+        brief["context"] = cluster::human_tokens(context.value("used", std::int64_t{0})) + " / " + cluster::human_tokens(context.value("window", std::int64_t{0}));
+    if (full.contains("tokens") && full["tokens"].is_object()) brief["tokens"] = full["tokens"].value("total", std::int64_t{0});
+    if (full.contains("agents") && full["agents"].value("running", 0) > 0) brief["agents_running"] = full["agents"]["running"];
+    return brief;
 }
 
 #define WEB_READ_ONLY "read only from the web page: the computer allows it in its settings (Web > Settings from the page)"
@@ -511,7 +571,7 @@ _cold static void ensure_schedule_(cluster::Manager& manager, const std::string&
 // the tools a sub-session gets (the settings [agent] sub_*), and what they may do
 _cold static cluster::Json sub_tools_(const cluster::Config& config)
 {
-    cluster::Json tools = cluster::Json::array({"report_status"});
+    cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
     if (config.subRead) {
         tools.push_back("task_list");
@@ -765,7 +825,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (state != "archived" && state != "trash")
                 for (const cluster::Snapshot& snap: manager.list(request.value("global", true)))
                     if (matches(snap.spec) && (state == "open" || state == "all" || state == cluster::state_name(snap.state)))
-                        data.push_back(manager.toJson(snap, false));
+                        data.push_back((from_global || from_sub) && !request.value("detail", false) ? brief_(manager.toJson(snap, false)) : manager.toJson(snap, false));
             if (state == "archived" || state == "trash" || state == "all")
                 for (const cluster::SessionSpec& spec: manager.trash())
                     if (matches(spec)) data.push_back({{"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"state", "archived"}, {"summary", spec.summary}, {"category", spec.category}, {"tags", spec.tags}});
@@ -1161,8 +1221,17 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 if (!s.todos.empty()) data.push_back({{"session", s.spec.id}, {"name", s.spec.global ? std::string("global") : s.spec.name}, {"todos", s.todos}});
         } else if (cmd == "search") {
             data = cluster::Json::array();
+            const std::string only = arg_(request, "session").empty() ? std::string() : manager.resolve(arg_(request, "session"));
             for (const cluster::Hit& hit: manager.search(arg_(request, "text")))
-                data.push_back({{"session", hit.session}, {"name", hit.name}, {"time", hit.time}, {"text", hit.text}});
+                if (only.empty() || hit.session == only) data.push_back({{"session", hit.session}, {"name", hit.name}, {"time", hit.time}, {"text", hit.text}});
+            if (from_global || from_sub || request.contains("limit")) { // a model: the first hits, each cut (limit, max_chars)
+                cluster::Json narrowed = request;
+                narrowed["from"] = 0;
+                narrowed["count"] = request.value("limit", 20);
+                if (!request.contains("max_chars")) narrowed["max_chars"] = 400;
+                const cluster::Json part = narrow_(data, narrowed, "kind", true, 20);
+                data = {{"hits", part["items"]}, {"total", part["total"]}};
+            }
         } else if (cmd == "export") {
             const std::string markdown = manager.exportMarkdown(arg_(request, "session"));
             const std::string path = arg_(request, "path");
@@ -1445,17 +1514,37 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // scrolled to the top of a transcript: its older entries read again from its log
             data = manager.loadOlder(session(), static_cast<std::size_t>(std::clamp(request.value("count", 300), 1, 5000)));
         } else if (cmd == "transcript") {
-            data = manager.transcript(session(), request.value("from", -50L), static_cast<std::size_t>(std::clamp(request.value("count", 50), 1, 500)));
+            // the whole transcript narrowed: a window of the entries asked, each cut for a model (query, kinds, from, count, max_chars)
+            const cluster::Json whole = manager.transcript(session(), 0, 1000000);
+            const cluster::Json part = narrow_(whole.value("entries", cluster::Json::array()), request, "kind", from_global || from_sub, 50);
+            data = {{"session", whole.value("session", std::string())}, {"total", part["total"]}, {"matched", part["matched"]}, {"from", part["from"]}, {"entries", part["items"]}};
         } else if (cmd == "context") {
             // the global session: never a hidden file (keys, credentials, configs) given to a session (and to its API)
             // (what loadContext reads as a file: everything but a session and a conversation of an agent)
             if (const std::string source = arg_(request, "source"); (from_global || from_web) && !source.starts_with("session:") && !source.starts_with("claude:") && !source.starts_with("codex:")
                 && !source.starts_with("qwen:") && !source.starts_with("opencode:") && cluster::hidden_path(source))
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: a hidden file is never given as a context (" + source + ")");
-            manager.loadContext(session(), arg_(request, "source"));
+            manager.loadContext(session(), arg_(request, "source"), request.value("summarize", false), arg_(request, "focus"));
             data = {{"sent", true}};
+        } else if (cmd == "summarize") {
+            // the gist of a source (a session, a conversation of an agent, a file) or of a text, by a small model: the asker reads it, not the whole
+            std::string label = arg_(request, "source");
+            if ((from_global || from_web) && !label.empty() && !label.starts_with("session:") && !label.starts_with("claude:") && !label.starts_with("codex:")
+                && !label.starts_with("qwen:") && !label.starts_with("opencode:") && cluster::hidden_path(label))
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: a hidden file is never summarized (" + label + ")");
+            if (from_sub && label.find(':') != std::string::npos && !label.starts_with("/") && !label.starts_with("~"))
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: a sub-session summarizes a file or a text, not another conversation");
+            const std::string text = label.empty() ? arg_(request, "text") : manager.contextText(label, label, 400000);
+            const std::string summary = manager.summarize(from_sub ? owner : std::string(GLOBAL_ID), text, arg_(request, "focus"), request.value("words", 200));
+            data = {{"summary", summary}, {"of", "~" + cluster::human_tokens(static_cast<std::int64_t>(text.size() / 4)) + " tokens"}};
         } else if (cmd == "messages") {
+            // the real conversation narrowed like the transcript (by default its last 40 messages; their index kept for session_edit)
             data = manager.conversationMessages(session());
+            const cluster::Json part = narrow_(data.value("messages", cluster::Json::array()), request, "role", from_global || from_sub,
+                from_global || from_sub ? 40 : std::numeric_limits<long>::max() / 2); // an interface: every one
+            data["total"] = part["total"];
+            data["matched"] = part["matched"];
+            data["messages"] = part["items"];
         } else if (cmd == "edit") {
             if (from_global && !manager.config().globalEdit)
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction,
@@ -1548,6 +1637,14 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
     } catch (const std::exception& e) {
         // a number out of range, a wrong type...: told, the core goes on (a request never stops every session)
         return {{"ok", false}, {"error", std::string("bad request: ") + e.what()}};
+    }
+    if (from_global || from_sub) { // the context of the session that asks: its MCP keeps its answers in what is left of it
+        const std::string caller = from_sub ? owner : std::string(GLOBAL_ID);
+        for (const cluster::Snapshot& s: manager.listLight(true))
+            if (s.spec.id == caller) {
+                const std::int64_t limit = s.context.threshold > 0 ? s.context.threshold : s.metrics.contextWindow;
+                return {{"ok", true}, {"data", data}, {"caller", {{"context", std::max(s.context.total, s.metrics.contextUsed)}, {"limit", limit}}}};
+            }
     }
     return {{"ok", true}, {"data", data}};
 }

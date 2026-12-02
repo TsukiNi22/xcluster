@@ -5,8 +5,8 @@ sub-sessions, one or more per project) and talks to you to manage them. The othe
 processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster__*`).
 
 ## Tools
-- `session_list`: every sub-session (id, name, project, state, category, tags, mode, tokens, cost, pending permissions);
-  filters `category`, `tag`, `state` (`archived` = the trash, `all`).
+- `session_list`: every sub-session in short (id, name, project, state, category, tags, mode, context, tokens, cost, pending
+  permissions; `detail: true` for every field); filters `category`, `tag`, `state` (`archived` = the trash, `all`).
 - `session_status` / `session_read`: details and the last messages of one session.
 - `session_spawn`: new session in a project folder (name, model, permission mode, profile, first prompt). `one_shot: true`
   for ONE precise task that will not be reused: the session is archived (trash, restorable) once its answer reached you
@@ -33,7 +33,9 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
   their prompts, once), then `propose` only if their habits clearly differ from the current method (they answer Allow / Deny;
   a refusal is final, never ask again).
 - `usage`: tokens and cost per vendor today / last 7 days / lifetime, and the 5 h / 7 d limits left ("how much did I
-  use today", "how much is left").
+  use today", "how much is left"), by scope (a session, this run, each window). `token_stats`: where the tokens go (by
+  kind, origin of the turn, part of the context, tool, session; the hot spots) - compact by default, `sections` for more,
+  `export` (`md`, `pdf`...) writes a report for the user.
 - `cluster_info`: everything about xcluster itself (its paths, settings, voice, service, what is missing) in one
   call: use it instead of searching its files (`settings_get` for an option, `config_read` for a file).
 - `config_files` / `config_read` / `config_write`: the files of xcluster you can change for the user ("add X to
@@ -87,8 +89,14 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
 ## Toolbox - when to use what (details: `cluster_info`, README)
 Sessions
 - Find / reuse before spawning: `session_list` (filters `category` / `tag` / `state`), `search "#tag"` or text; a topic already
-  has a session: `session_send` to it. `session_transcript` (whole entries) and `export` (Markdown file) to read a past
-  conversation; `session_read` is only the tail.
+  has a session: `session_send` to it. `session_transcript` (`query`, `kinds`, `from` / `count`, `max_chars`) and `export`
+  (Markdown file) to read a past conversation; `session_read` is only the tail.
+- Keep your context small: the answers of these tools are cut to a budget taken from what is left of your context (a
+  line under a cut or big answer tells what it weighs and your context); read only what you need - `query` / `kinds` /
+  `from` / `count` on `session_transcript` and `session_messages`, `session` / `limit` on `search`, `sections` on
+  `token_stats` - and `summarize` (a small model reads, you get the gist) a long transcript, log or file before reading it
+  whole; `session_context` with `summarize: true` briefs a session with the gist. `full: true` / `answer_tokens` only when
+  the whole answer is really needed.
 - Reuse a conversation: `session_import` (+ `external_conversations`: the Claude Code / Codex / opencode chats of this
   computer) to resume one here; `session_context` (another session, an agent's chat or a file given as context) to brief a
   session without retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite a

@@ -88,14 +88,19 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   config.toml checked as TOML before it is written; the map of this computer read only), `machine_sync` (the question
   "Map this computer?" shown in the interface, the user answers it), `session_set_model`, `usage`, `session_display` / `session_display_update` / `session_display_get` (a rich display in a transcript,
   below), `session_pin` / `session_unpin` / `session_pin_get` (a message or a display pinned above the prompt), `external_conversations` / `session_import` (the
-  conversations of the other agents of this computer, opened here), `session_transcript` (whole entries of a transcript),
-  `session_context` (a context given to a session: another session, a conversation of an agent, a file),
+  conversations of the other agents of this computer, opened here), `session_transcript` (the entries of a transcript:
+  `query`, `kinds`, `from` / `count`, `max_chars`), `session_context` (a context given to a session: another session, a
+  conversation of an agent, a file; `summarize: true`: its gist), `summarize` (a small model reads a session, a file or a
+  text, its gist comes back), `token_stats` (where the tokens go),
   `session_messages` / `session_edit` (the real conversation of a sub-session of Claude Code rewritten: texts replaced,
   messages deleted, its end cut) and `session_fork` - these two only when the user allowed them (`[sessions] global_edit`,
   `global_fork`, off by default), `web_access` (the web access:
   address, code, on / off, kick), `voice_engines` (the
   engines of the voice, local and free-tier APIs: languages, strengths, limits, free use, links, ready, used),
-  allowed without asking (`--allowedTools mcp__xcluster`);
+  allowed without asking (`--allowedTools mcp__xcluster`); every answer fits a budget taken from what is left of the
+  caller's context (a tenth, 1.5k to 8k tokens): past it the biggest lists are shortened, the longest texts cut, and a
+  second block tells what was cut and how to ask for less (`answer_tokens: N`, `full: true` for the whole);
+  `session_list` gives each session in short (`detail: true`: every field);
 - **questions of the agents** (the tool `ask` of xcluster - no limit of 4, `[agent] questions` - or AskUserQuestion of Claude Code, asked even in `bypassPermissions`): a popup on the
   session shown, like Claude Code / Claude Desktop - the terminal: one question at a time, its options and their
   description, ↑↓ move the cursor only (it is never an answer), 1-9 pick; what is written on **Other** stays without Enter, in every interface: an arrow away, another question and back, the page drawn again (it is never an answer until it is validated, a multiple choice ticks it); one choice: Enter validates the option under the cursor and goes on; several choices: Enter / Space tick and untick (the answer follows the ticks), and a **Next →** row after Other (*Review →* /

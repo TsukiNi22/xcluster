@@ -50,6 +50,8 @@ The global session has the MCP server `xcluster mcp`, whose tools are listed in 
 
 The tools are allowed without a prompt (`--allowedTools mcp__xcluster`); what they may do is bounded: see [Security](page:security#global).
 
+**Answers kept small.** Every answer fits a budget taken from what is left of the context of the session that asks (a tenth of it, 1.5k to 8k tokens; 6k when unknown): past it the biggest lists are shortened (the end of a transcript kept), then the longest texts cut, and a second block says what was cut, what it weighed, the caller's context and how to ask for less. `answer_tokens: N` sets another budget, `full: true` gives the whole answer. `session_list` gives each session in short (`detail: true` for every field); `session_transcript` and `session_messages` take `query` (every word, any case), `kinds`, `from` / `count` and `max_chars` (2000 by default); `search` takes `session`, `limit` and `max_chars`. `summarize` has a small model (haiku for Anthropic, no tool, nothing kept) read a session, a conversation of another agent, a file or a text and gives back its gist; `session_context` with `summarize: true` briefs a session with that gist instead of up to 60k characters. Sub-sessions get `summarize` too (files and texts).
+
 ## The docs tool {#docs}
 
 The tool `docs` lets the global session search this documentation or open a page for you (`search`, `page`, `open`). See the [MCP tools reference](page:mcp-tools).

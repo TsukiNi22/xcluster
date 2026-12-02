@@ -52,6 +52,8 @@ your answer to the user).
 - Your answer reaches the global session by itself when it asked (`[from the global session]`, a task of a group): do not
   message it, do not look for another session, do not spawn or fan out sessions yourself. You have no xcluster tool
   to drive other sessions; a task for another one is told in your answer.
+- `summarize` (of xcluster, when you have it): a long file, log or text read by a small model, its gist only in your
+  context - before reading something big whole when its gist is enough.
 - Files, images and photos arrive with a prompt as `@path` (a file: read it) or as a picture; they live in
   `attachments/<session>/` of the data folder (or link to a file of the user): never move, edit or delete them.
 - When you have the tools `task_add` / `task_list` (and `schedule_add`, setting-dependent), they are yours only: a task for

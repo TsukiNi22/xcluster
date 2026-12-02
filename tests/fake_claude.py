@@ -5,6 +5,12 @@ log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 if os.environ.get("FAKE_CLAUDE_STUBBORN"):  # slow to stop (SIGTERM ignored, alive after its input closed): only SIGKILL ends it
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 log.write("ARGV " + json.dumps(sys.argv[1:]) + "\n"); log.flush()
+# FAKE_ONESHOT: a one-shot question of xcluster (a summary, a description: -p, plain text in) answered "<FAKE_ONESHOT> <its size>"
+if os.environ.get("FAKE_ONESHOT") and "-p" in sys.argv and "--input-format" not in sys.argv:
+    asked = sys.stdin.read()
+    log.write("ONESHOT " + json.dumps(asked[-300:]) + "\n"); log.flush()
+    print(os.environ["FAKE_ONESHOT"] + " " + str(len(asked)))
+    sys.exit(0)
 log.write("WINDOW " + os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "auto") + "\n"); log.flush()  # its context at most ([sessions] context)
 # FAKE_CLAUDE_TRANSCRIPT: its transcript written like claude's (~/.claude/projects/<folder>/<id>.jsonl, uuid / parentUuid chain): a rewind finds its prompts
 transcript, leaf = None, None

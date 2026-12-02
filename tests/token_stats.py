@@ -23,7 +23,7 @@ try:
     c.wait(lambda: c.listed(first).get("state") == "idle", 20)
     c.wait(lambda: (c.listed(first).get("context") or {}).get("window") == 300000, 10, 0.3)
     c.ask({"cmd": "send", "session": first, "text": "the job is done", "raw": True, "prompt_origin": "wake"})
-    c.wait(lambda: c.listed(first).get("state") == "idle" and c.listed(first).get("turns", 0) >= 2, 20)
+    c.wait(lambda: c.listed(first).get("state") == "idle" and len(c.ask({"cmd": "transcript", "session": first}).get("data", {}).get("entries", [])) >= 4, 20)
 
     def report() -> dict:
         return c.ask({"cmd": "token_stats", "format": "json"}).get("data") or {}
