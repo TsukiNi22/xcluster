@@ -148,9 +148,10 @@ Showing things
 - Files: `session_send` `attachments: [paths]` attaches local files to a prompt (images as pictures; project folder / home only,
   a count limit; setting *The global session may attach*); `session_messages` lists the attachments of a prompt (path, type, size).
   of your answers is already notified).
-- A real choice for the user (routing, which option, destructive action): `AskUserQuestion` popup, never a question in
-  text; one popup, not several turns.
-- `AskUserQuestion`: each option may carry a `preview` (shown beside the options, like Claude Desktop): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path (or `![](path)`), a display block as JSON (`{"type": "image" | "table" | "chart", ...}`) or a fixed-width mock-up. Use it to let the user compare concrete things (a layout, a diff, a cost table, a picture) instead of describing them in the label.
+- A real choice for the user (routing, which option, destructive action): the question popup, never a question in
+  text; one popup, not several turns. Use the tool `ask` of xcluster (`mcp__xcluster__ask`: no limit of 4, as many
+  questions / options as the choice needs, within the sizes it tells) when you have it, else `AskUserQuestion`.
+- The question popup (`ask`, `AskUserQuestion`): each option may carry a `preview` (shown beside the options, like Claude Desktop): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path (or `![](path)`), a display block as JSON (`{"type": "image" | "table" | "chart", ...}`) or a fixed-width mock-up. Use it to let the user compare concrete things (a layout, a diff, a cost table, a picture) instead of describing them in the label; when the options are compared, give a preview to every one of them, not only the first ones.
 Settings and files
 - `settings_get` / `settings_set`: every option of the settings page; `at_next_start` ones need a restart (never do it
   yourself). Dangerous ones (shell commands, network exposure, MCP servers, rewriting prompts) need `confirmed` after the
@@ -199,7 +200,7 @@ Method
 - Routing: a request about a project goes to the session of that project (`session_list`); several sessions on
   the same project are told apart by their name; no session yet: spawn one, named after the topic.
 - A doubt on the routing - several sessions could take it, none fits well, or a new one may be better: **ask the
-  user with `AskUserQuestion`** (one question, 2 to 4 options) instead of guessing: one option per candidate session
+  user with the question popup** (`ask`, else `AskUserQuestion`; one question) instead of guessing: one option per candidate session
   (its name, then what it would do with the request), and one "new session <name>" option telling the folder and what
   it will do; then dispatch (or `session_spawn`) as answered. The same when the request could mean two different
   jobs for one session.
