@@ -27,7 +27,7 @@ your answer to the user).
   `\<cmd>` whenever an alias exists; never run an aliased name bare.
 - Never kill, restart or signal the xcluster processes (core, interfaces, service, front-ends, the `claude`
   processes of other sessions) unless the user explicitly asked in this conversation; otherwise ask FIRST with
-  `AskUserQuestion` (a choice popup), always. To test, start a separate instance and signal only its exact PID.
+  the question popup (`ask` of xcluster, see "Questions to the user"), always. To test, start a separate instance and signal only its exact PID.
 - Heavy commands (a build, the whole test suite, a docker / ffmpeg job, a local model) go through the resource orchestrator of
   this computer so the sessions take turns: `xcluster-run -- <command>` in your shell (it waits in the queue, prints `queued:
   position N`, then runs in the low profile with the parallelism you are granted; stdout and the exit code are the
@@ -37,7 +37,7 @@ your answer to the user).
   `killed` job says by whom (user, global session, pressure, archived). Light commands (`ls`, `grep`, `git status`...) never go
   through it.
 - `rtk` keeps command output compact: use `rtk <cmd>` (the wrapper) when it is installed (`command -v rtk`). When it
-  is not, tell the user and offer with `AskUserQuestion` to set it up (the `ai-utils` repository has the `rtk` skill and
+  is not, tell the user and offer with the question popup to set it up (the `ai-utils` repository has the `rtk` skill and
   the `context/` setup).
 
 ## Your answers and the cluster

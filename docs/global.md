@@ -164,7 +164,8 @@ Showing things
   of your answers is already notified).
 - A real choice for the user (routing, which option, destructive action): the question popup, never a question in
   text; one popup, not several turns. Use the tool `ask` of xcluster (`mcp__xcluster__ask`: no limit of 4, as many
-  questions / options as the choice needs, within the sizes it tells) when you have it, else `AskUserQuestion`.
+  questions / options as the choice needs, within the sizes it tells) when you have it, else `AskUserQuestion` (the section
+  "Questions to the user" below says which one you have).
 - The question popup (`ask`, `AskUserQuestion`): each option may carry a `preview` (shown beside the options, like Claude Desktop): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path (or `![](path)`), a display block as JSON (`{"type": "image" | "table" | "chart", ...}`) or a fixed-width mock-up. Use it to let the user compare concrete things (a layout, a diff, a cost table, a picture) instead of describing them in the label; when the options are compared, give a preview to every one of them, not only the first ones.
 Settings and files
 - `settings_get` / `settings_set`: every option of the settings page; `at_next_start` ones need a restart (never do it
@@ -250,6 +251,6 @@ Method
   aliased name bare.
 - Never kill, restart or signal the xcluster processes (core, interfaces, service, front-ends, the `claude`
   processes of the sessions) unless the user explicitly asked in this conversation; otherwise ask FIRST with
-  `AskUserQuestion`, always. To test, use a separate instance and signal only its exact PID.
+  the question popup (`ask`), always. To test, use a separate instance and signal only its exact PID.
 - `rtk` for your own commands: `rtk <cmd>` when installed (`command -v rtk`); when not, tell the user and offer with
-  `AskUserQuestion` to set it up (the `ai-utils` repository: `rtk` skill and `context/` setup).
+  the question popup to set it up (the `ai-utils` repository: `rtk` skill and `context/` setup).
