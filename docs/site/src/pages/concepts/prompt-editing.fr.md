@@ -10,7 +10,7 @@ keywords = "prompt édition échap rewind reprendre réserve stash historique vi
 
 Une seule règle, choisie selon ce qui se passe (`[keys] take_back`) :
 
-- Un prompt **en file** revient dans l'éditeur, retiré de la file.
+- Un prompt **en file** revient dans l'éditeur, retiré de la file. Une session Claude Code prend les prompts en file dans le tour en cours, comme la file de Claude Code (`[sessions] queue_given = step`, par défaut) : gardés et modifiables tant que l'agent ne fait qu'écrire, donnés dès qu'un de ses outils tourne, pris à son étape suivante (affichés `↳ given`, plus repris) ; `end` les garde jusqu'à la fin du tour.
 - Un tour **en cours** (ou en attente d'une permission) : `Échap` `Échap` (le premier `Échap` le signale) l'interrompt et seul ce prompt est repris - jamais `↑`, qui ne reprend qu'un prompt en file : il quitte la conversation (claude repart du message précédent) et son texte revient dans l'éditeur pour être modifié et renvoyé (`prompt taken back`).
 - **Rien en cours, prompt vide** : le **choix de retour en arrière** liste les prompts de la conversation, du plus récent, chacun avec son heure, sa première ligne et la taille de sa réponse ; `↑` / `↓` choisissent, Entrée revient juste avant (le prompt revient dans l'éditeur, les messages suivants quittent la conversation d'où l'agent reprend), la ligne `Cancel` ou Échap ne change rien. Une ligne montre ce qui sera abandonné. `/rewind` l'ouvre aussi. Jamais pendant qu'un tour tourne.
 - **Rien en cours, un prompt en cours d'écriture** : `Échap` `Échap` le vide.

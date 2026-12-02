@@ -808,6 +808,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             } else if (kind == "tool_use") {
                 this->tool_(block.value("id", std::string()), block.value("name", std::string()), block.value("input", cluster::Json::object()));
                 this->step_("tools");
+                this->giveQueued_(); // its next step: after this tool
                 if (this->_inputs.size() > 200) this->_inputs.erase(this->_inputs.begin());
                 this->_inputs[block.value("id", std::string())] = {{"name", block.value("name", std::string())}, {"input", block.value("input", cluster::Json::object())}};
             }
@@ -1725,11 +1726,20 @@ _cold void cluster::Session::queue_(void)
 
 _cold void cluster::Session::giveQueued(const int delayMs)
 {
-    // like the queue of Claude Code: a prompt typed while the turn runs is given to claude (its stdin) after a moment,
-    // claude takes it at its next step (between two tool calls); shown as given until then, no longer editable
-    if (delayMs < 0 || !this->persistent() || this->_launch.backend.provider.driver != "claude") return;
     std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_giveDelay = delayMs;
+    this->giveQueued_();
+}
+
+_cold void cluster::Session::giveQueued_(void)
+{
+    // like the queue of Claude Code: a prompt typed while the turn runs is given to claude (its stdin) once a tool of the turn runs
+    // (at its start, or a moment after it was typed), claude takes it at its next step - the request after the tool; editable here
+    // until then (a turn that only writes: sent at its end, as a turn of its own)
+    if (this->_giveDelay < 0 || !this->persistent() || this->_launch.backend.provider.driver != "claude") return;
     if (this->_in == -1 || (this->_data.state != cluster::State::Working && this->_data.state != cluster::State::Waiting)) return;
+    if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
+    const std::int64_t delayMs = this->_giveDelay;
     bool changed = false;
     for (cluster::Queued& queued: this->_pending) {
         if (queued.given || cluster::now_ms() - queued.at < delayMs) continue;

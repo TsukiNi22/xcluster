@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# a stand-in for `claude` (stream-json) whose turns have steps: a prompt holding "tool" is written for FAKE_WRITE seconds (no tool), then a tool
+# runs for FAKE_TOOL seconds; a user message read while that tool runs is taken at the next step (logged MIDTURN, told in the final answer), like
+# the queue of Claude Code; a prompt holding "plain" is only written for FAKE_WRITE seconds; every prompt read between turns is logged PROMPT
+import json, os, select, sys, time
+SID = "00000000-0000-0000-0000-000000000004"
+WRITE = float(os.environ.get("FAKE_WRITE", "2"))
+TOOL = float(os.environ.get("FAKE_TOOL", "4"))
+log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
+usage = {"input_tokens": 1, "output_tokens": 1}
+
+def out(message: dict) -> None:
+    print(json.dumps(message), flush=True)
+
+def text_of(message: dict) -> str:
+    content = message.get("message", {}).get("content", "")
+    return content if isinstance(content, str) else "".join(b.get("text", "") for b in content if isinstance(b, dict))
+
+def say(text: str) -> None:
+    out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": text}], "usage": usage}})
+
+def during(seconds: float, taken: list) -> None:
+    # the time of a tool: the user messages written meanwhile, taken (the ones before it stay for the next turn: never read here)
+    end = time.time() + seconds
+    while time.time() < end:
+        if not select.select([sys.stdin], [], [], 0.1)[0]:
+            continue
+        line = sys.stdin.readline()
+        if not line:
+            return
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("type") == "user":
+            taken.append(text_of(message))
+            log.write("MIDTURN " + taken[-1] + "\n")
+            log.flush()
+
+out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd(), "skills": [], "slash_commands": []})
+for line in sys.stdin:
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        continue
+    if msg.get("type") != "user":
+        continue
+    prompt = text_of(msg)
+    log.write("PROMPT " + prompt + "\n")
+    log.flush()
+    taken = []
+    if "tool" in prompt or "plain" in prompt:
+        say("writing")
+        time.sleep(WRITE)
+    if "tool" in prompt:
+        out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "call-1", "name": "Bash", "input": {"command": "sleep"}}], "usage": usage}})
+        during(TOOL, taken)
+        out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-1", "content": "slept"}]}})
+    say("saw: " + " | ".join(taken) if taken else "done")
+    out({"type": "result", "subtype": "success", "is_error": False, "result": "done", "session_id": SID, "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1, "usage": usage})

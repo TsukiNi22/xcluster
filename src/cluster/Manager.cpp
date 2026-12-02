@@ -1714,7 +1714,7 @@ _cold void cluster::Manager::tick(void)
         cluster::keep_awake(working);
     }
     {
-        // the prompts queued while a turn runs: given to claude after a moment (its next step)
+        // the prompts queued while a turn runs: given to claude while one of its tools runs (its next step)
         std::vector<std::shared_ptr<cluster::Session>> sessions;
         {
             std::lock_guard<std::mutex> lock(this->_mutex);
@@ -1722,7 +1722,7 @@ _cold void cluster::Manager::tick(void)
                 sessions.push_back(session);
         }
         for (const std::shared_ptr<cluster::Session>& session: sessions) {
-            session->giveQueued(config.queueGiven == "end" ? -1 : 1500);
+            session->giveQueued(config.queueGiven == "end" ? -1 : 800);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }
         if (seconds % 60 == 19) this->limitMemory_(sessions);

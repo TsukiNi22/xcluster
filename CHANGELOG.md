@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[I` / `[T` typed by hand in the prompt (terminal, window): the pictures (of the prompts sent, the newest of the pictures folder and its screenshots folders) and the texts pasted in the prompts sent proposed, the one chosen put as its `[Image #N]` / `[Pasted text #N]` block; nothing chosen: a plain text
 - The popup of a question scrolls its options (`↑ N more options above` / `below`, clickable), `0` picks the tenth; the dialog of the window scrolls its questions
 ### Changed
+- The prompts queued in a Claude Code session taken in the running turn by default, like the queue of Claude Code (`[sessions] queue_given = step`): editable while the agent only writes, given to it as soon as one of its tools runs (a tool starting gives them at once), taken at its next step; `end` keeps the old way
 - An option without a preview shows its label and its whole description in the preview pane (terminal, window, web page); the system prompts ask for a preview on every option compared, and for the tool `ask` over `AskUserQuestion`
 ### Fixed
 - The tables of a preview: an empty cell no longer shifts the columns after it (terminal, window), `\|` stays text, the widest column wraps to the width of the pane, the header row and its rule aligned with the cells
