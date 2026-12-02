@@ -8,6 +8,7 @@ Why: with ~10 sessions building at once the computer saturates (load 30 on 12 co
 orchestrator makes the sessions take turns instead of fighting.
 
 ## Table of contents
+- [Use](#use)
 - [Parts](#parts)
 - [Job](#job)
 - [State machine](#state-machine)
@@ -21,6 +22,38 @@ orchestrator makes the sessions take turns instead of fighting.
 - [Settings](#settings)
 - [Interface](#interface)
 - [Tests](#tests)
+
+## Use
+
+| What | How |
+|---|---|
+| In a shell (any session, or yours) | `xcluster-run [--class build\|tests\|container\|gpu\|custom] [--prio N] [--name x] -- <command>`: waits (`xcluster-run: queued: position 2, waiting for slot (2/2 running)` on stderr), then runs in the low profile (nice, ionice, `-j` / `--parallel` / `MAKEFLAGS` / `CARGO_BUILD_JOBS`... lowered to the share granted), output and exit code passed through; the slot is freed when it ends or when the wrapper dies |
+| MCP, a command that waits | `heavy_run`: the result (finished with exit code, duration, tail; failed; killed by whom) or the waiting status |
+| MCP, no waiting | `jobs_add` (woken with `[job jN ...]`), `jobs_list`, `job_status` (cheap), `job_wait`, `job_kill`, `job_stop` / `job_resume`, `job_prio` |
+| The computer | `hardware_scan`, `orchestrator_config` (global session) |
+| Interface | the **Tasks** session: a Jobs section (queue, gauges, kill / stop / resume / priority); settings tab **Orchestrator** |
+
+The global session sees and manages every job; a sub-session follows, waits and kills **its own** jobs (settings
+`[orchestrator] sub_kill_own`, `sub_see_others`) and runs its commands in its shell with `xcluster-run` (its Bash tool, with the
+usual permissions of its mode). `heavy_run` / `jobs_add` through the MCP are the global session's: a sub-session has them only with
+`[orchestrator] sub_add = true` (off by default: that path asks no permission).
+TODO (security): gate `heavy_run` / `jobs_add` / the `xcluster-run` socket of a sub-session through the permission policy of its mode
+(the same as its Bash tool), the identity checked core-side (peer credentials of the socket and the process tree of the session, not
+the environment the client claims); then `sub_add` can default to on again. Limits: automatic (cores, RAM, swap, `/proc/pressure`), manual
+(`max_jobs`, per session, per class, reserved CPU / RAM, profile `low` / `normal` / `max`), pressure (no new job above the
+thresholds, the running ones reniced and the lowest priority stopped, resumed with hysteresis; never killed unless
+`kill_on_oom`) and priorities (session shown first, aging so nothing starves). A closed / archived session loses its jobs.
+`xcluster-run` is installed next to `xcluster` and found in the `PATH` of every session (`CLUSTER_RUN_SESSION`,
+`CLUSTER_RUN_SOCKET` are set for them). Tests: `tests/orchestrator.sh`.
+
+**Memory guard** (`[orchestrator] memory_guard`, on): mechanical, no model involved. Every 5 s it reads what every session runs - its agent,
+its shells and background commands, its sub-agents, the heavy jobs, the global session too, never the core - and when the memory available
+falls under `guard_free_mb` (0: 5 % of the RAM, at least 500 MB) it kills the biggest of them (its whole process tree) before the system's
+out-of-memory killer picks something at random: a command or a job first (never one under `guard_min_mb`, 100 MB), an agent only when
+nothing else is big enough (the global session last). The session is told what was killed, how much it used and why, and that it may run it
+again with less memory (fewer jobs, `xcluster-run`, a smaller test); a notice and a notification say it too. Settings > About / Processes
+shows the memory of each session (agent + what it runs), the computer's free / total, the guard (on / off, its floor) and the last kills.
+Off: nothing is watched. Test: `tests/memory_guard.py`.
 
 ## Parts
 
