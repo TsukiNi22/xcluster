@@ -254,6 +254,20 @@ _cold static cluster::Json usage_json_(const cluster::Usage& u)
     return {{"input", u.input}, {"cache_write", u.cacheCreation}, {"cache_write_1h", u.cacheCreation1h}, {"cache_read", u.cacheRead}, {"output", u.output}, {"thinking", u.thinking}};
 }
 
+_cold static cluster::Json context_json_(const cluster::Snapshot& snap)
+{
+    // its context: used / window, and once claude told it, the auto-compact threshold and what fills it by part (as /context)
+    cluster::Json json = {{"used", snap.metrics.contextUsed}, {"window", snap.metrics.contextWindow}};
+    if (snap.context.at == 0) return json;
+    json["auto_compact_at"] = snap.context.threshold > 0 ? cluster::Json(snap.context.threshold) : cluster::Json();
+    json["parts"] = cluster::Json::object();
+    for (const cluster::ContextPart& part: snap.context.parts)
+        if (part.tokens > 0) json["parts"][part.id] = {{"name", part.name}, {"tokens", part.tokens}, {"kind", part.kind}};
+    json["messages"] = snap.context.messages;
+    json["told_at"] = snap.context.at;
+    return json;
+}
+
 _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, const bool full) const
 {
     const cluster::Metrics& m = snap.metrics;
@@ -269,7 +283,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"cache_left", cluster::cache_left(this->config(), snap) ? cluster::Json(*cluster::cache_left(this->config(), snap)) : cluster::Json()},
         {"tokens", {{"last", m.last.total()}, {"current", m.current.total()}, {"total", m.total.total()},
             {"detail", {{"last", usage_json_(m.last)}, {"current", usage_json_(m.current)}, {"total", usage_json_(m.total)}}}}},
-        {"context", {{"used", m.contextUsed}, {"window", m.contextWindow}}},
+        {"context", context_json_(snap)},
         {"cost_usd", m.costKnown ? cluster::Json(m.cost) : cluster::Json("local / unknown")},
     };
     json["permissions"] = cluster::Json::array();

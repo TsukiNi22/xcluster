@@ -786,6 +786,13 @@ _cold static ftxui::Elements preview_rows_(const Preview& image)
     return rows;
 }
 
+_cold static ftxui::Color context_color_(const std::string& id, const Theme& theme)
+{
+    // the colour of a part of the context (the one of every interface)
+    const std::string hex = cluster::context_color(id);
+    return hex.empty() ? theme.text : hex_(hex);
+}
+
 _cold std::string state_mark_(const cluster::State state)
 {
     switch (state) {
@@ -6571,9 +6578,55 @@ class TtyUi {
                 section("Tokens", std::move(tokens));
             }
             if (s.spec.panels.contains("context")) {
-                const float ratio = m.contextWindow > 0 ? static_cast<float>(m.contextUsed) / static_cast<float>(m.contextWindow) : 0.0f;
-                section("Context", {line(cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow), std::to_string(static_cast<int>(ratio * 100)) + "%"),
-                    ftxui::gauge(ratio) | ftxui::color(ratio > 0.8f ? this->_theme.warn : this->_theme.accent)});
+                const bool parts = s.context.at != 0 && !s.context.parts.empty();   // what fills it, told by claude (its estimate after the last turn)
+                const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;
+                const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
+                const float ratio = static_cast<float>(used) / static_cast<float>(window);
+                ftxui::Elements body = {line(cluster::human_tokens(used) + " / " + cluster::human_tokens(window), std::to_string(static_cast<int>(ratio * 100)) + "%")};
+                if (!parts) {
+                    body.push_back(ftxui::gauge(ratio) | ftxui::color(ratio > 0.8f ? this->_theme.warn : this->_theme.accent));
+                } else {
+                    // like /context of Claude Code: a bar by part (what fills it, the free room, the room kept for the compaction), their legend
+                    const cluster::ContextUsage& c = s.context;
+                    const std::int64_t buffer = c.threshold > 0 ? std::max<std::int64_t>(0, window - c.threshold) : 0;
+                    constexpr int cells = 34;
+                    std::vector<std::pair<std::int64_t, ftxui::Color>> shares;
+                    std::int64_t told = 0;
+                    for (const cluster::ContextPart& part: c.parts)
+                        if (part.kind == "used" && part.tokens > 0) {
+                            shares.emplace_back(part.tokens, context_color_(part.id, this->_theme));
+                            told += part.tokens;
+                        }
+                    if (used > told) shares.emplace_back(used - told, context_color_("messages", this->_theme)); // the last turn, not counted yet
+                    ftxui::Elements bar;
+                    int drawn = 0;
+                    std::int64_t sum = 0;
+                    for (const auto &[tokens, color]: shares) {
+                        sum += tokens;
+                        const int upTo = std::min(cells, static_cast<int>((sum * cells + window - 1) / window));
+                        for (; drawn < upTo; ++drawn)
+                            bar.push_back(ftxui::text("█") | ftxui::color(color));
+                    }
+                    const int freeUpTo = std::max(drawn, cells - static_cast<int>((buffer * cells) / window));
+                    for (; drawn < freeUpTo; ++drawn)
+                        bar.push_back(ftxui::text("░") | ftxui::color(this->_theme.border));
+                    for (; drawn < cells; ++drawn)
+                        bar.push_back(ftxui::text("▒") | ftxui::color(this->_theme.warn) | ftxui::dim);
+                    body.push_back(ftxui::hbox(std::move(bar)));
+                    if (c.threshold > 0)
+                        body.push_back(line("auto-compact at", cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%)"));
+                    else body.push_back(line("auto-compact", "off"));
+                    for (const cluster::ContextPart& part: c.parts) {
+                        if (part.tokens <= 0 || part.kind == "free") continue;
+                        const bool aside = part.kind != "used";   // deferred: not in the context; the buffer: kept free
+                        const std::string mark = part.kind == "buffer" ? "▒ " : aside ? "· " : "■ ";
+                        body.push_back(ftxui::hbox({ftxui::text(mark) | ftxui::color(part.kind == "buffer" ? this->_theme.warn : aside ? this->_theme.muted
+                            : context_color_(part.id, this->_theme)), ftxui::text(cluster::one_line(part.name, 24)) | ftxui::color(aside ? this->_theme.muted : this->_theme.text),
+                            ftxui::filler(), ftxui::text(cluster::human_tokens(part.tokens)) | ftxui::color(this->_theme.muted)}) | (aside ? ftxui::dim : ftxui::nothing));
+                    }
+                    body.push_back(line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))));
+                }
+                section("Context", std::move(body));
             }
             if (s.spec.panels.contains("cost")) {
                 ftxui::Elements body = {line("session", m.costKnown ? cluster::human_cost(m.cost) : "local / unknown"),

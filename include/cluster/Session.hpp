@@ -122,6 +122,7 @@ class Session {
         bool _turnAsked = false;            // a prompt of the global session or of a task in the turn running (its end owes the callback)
         bool _prompted = false;             // a prompt was written since the last end of turn (else the next one is a wake-up of the agent)
         cluster::Queued _lastPrompt;        // last prompt sent (rewind: back in the prompt with its images)
+        std::int64_t _contextAsked = 0;     // the last get_context_usage asked (ms), -1: refused by this claude (never again)
         int _giveDelay = -1;                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
         std::set<std::string> _sent;        // uuids of the prompts written here (their replay is not shown twice)
         std::uintmax_t _memBytes = 1 << 20; // the entries in memory within this size, at most _memEntries of them (0: no count)
@@ -154,6 +155,7 @@ class Session {
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
         _cold void giveQueued_(void);   // giveQueued, the lock held
+        _cold void askContext_(void);   // its context by part asked to claude (get_context_usage), the lock held
         _cold cluster::SubAgent& agent_(const std::string& toolUseId, const std::string& taskId);  // the sub-agent of this call / task (made when new)
         _cold void agentTask_(const std::string& subtype, const cluster::Json& event);       // task_started / progress / updated / notification
         _cold void agentMessage_(const cluster::Json& event);                                 // what a sub-agent says and does

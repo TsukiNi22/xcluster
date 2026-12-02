@@ -77,6 +77,7 @@ struct Shredded {
     std::uintmax_t bytes = 0;
 };
 _cold void shred(const std::filesystem::path& path, cluster::Shredded& done, const bool remove = true); // a file overwritten with zeros (synced), then removed (remove false: emptied, kept: a file still written); a folder: all of it; a link: only the link
+_cold _nodiscard std::string context_color(const std::string& part);   // #rrggbb of a part of the context (as /context colours it), empty: unknown
 _cold _nodiscard std::vector<std::pair<std::size_t, std::size_t>> text_paths(const std::string& text);   // the paths of a text that exist: [Image: <path>], /path, ~/path ([start, end) in bytes)
 _nodiscard std::string paste_strip(const std::string& kept, std::string* ranges);   // the marks of paste_keep() taken out, "paste:a-b,c-d" the bytes they held  // for the agent: each paste between <pasted> and </pasted>, nothing hidden left
 _nodiscard std::string language_of(const std::string& text);      // "fr" | "en" | "es" | "it" | "de" | "pt" | "nl"

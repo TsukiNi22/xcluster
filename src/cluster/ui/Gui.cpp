@@ -7115,11 +7115,41 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             + line("turns", std::to_string(m.turns)) + "</table>";
     }
     if (s.spec.panels.contains("context")) {
-        const int percent = m.contextWindow > 0 ? static_cast<int>(100 * m.contextUsed / m.contextWindow) : 0;
-        p += title("Context") + "<table width=\"100%\">" + line(cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow), std::to_string(percent) + "%")
-            + "</table><table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr>"
-            + (percent > 0 ? "<td width=\"" + QString::number(percent) + "%\" bgcolor=\"" + q_(percent > 80 ? st.warn : st.accent) + "\">&nbsp;</td>" : QString())
-            + (percent < 100 ? "<td bgcolor=\"" + q_(st.border) + "\">&nbsp;</td>" : QString()) + "</tr></table>";
+        // like /context of Claude Code once claude told what fills it: a bar by part, the free room, the room kept for the compaction, a legend
+        const bool parts = s.context.at != 0 && !s.context.parts.empty();
+        const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;
+        const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
+        const int percent = static_cast<int>(std::min<std::int64_t>(100, 100 * used / window));
+        p += title("Context") + "<table width=\"100%\">" + line(cluster::human_tokens(used) + " / " + cluster::human_tokens(window), std::to_string(percent) + "%")
+            + "</table><table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr>";
+        if (!parts) {
+            p += (percent > 0 ? "<td width=\"" + QString::number(percent) + "%\" bgcolor=\"" + q_(percent > 80 ? st.warn : st.accent) + "\">&nbsp;</td>" : QString())
+                + (percent < 100 ? "<td bgcolor=\"" + q_(st.border) + "\">&nbsp;</td>" : QString()) + "</tr></table>";
+        } else {
+            const std::int64_t buffer = s.context.threshold > 0 ? std::max<std::int64_t>(0, window - s.context.threshold) : 0;
+            const std::function<QString(std::int64_t, const std::string&)> cell = [&](const std::int64_t tokens, const std::string& color) -> QString {
+                const int width = static_cast<int>(tokens * 1000 / window);
+                return width <= 0 ? QString() : "<td width=\"" + QString::number(width / 10.0, 'f', 1) + "%\" bgcolor=\"" + q_(color) + "\">&nbsp;</td>";
+            };
+            std::int64_t told = 0;
+            QString legend;
+            for (const cluster::ContextPart& part: s.context.parts) {
+                if (part.tokens <= 0 || part.kind == "free") continue;
+                const std::string color = part.kind == "used" && !cluster::context_color(part.id).empty() ? cluster::context_color(part.id) : part.kind == "buffer" ? st.warn : st.muted;
+                if (part.kind == "used") {
+                    p += cell(part.tokens, color);
+                    told += part.tokens;
+                }
+                const QString mark = part.kind == "buffer" ? QString::fromUtf8("\u2592 ") : part.kind == "used" ? QString::fromUtf8("\u25a0 ") : QString::fromUtf8("\u00b7 ");
+                legend += "<tr><td>" + span_(color, mark) + span_(part.kind == "used" ? st.text : st.muted, esc_(part.name)) + "</td><td align=\"right\">"
+                    + span_(st.muted, esc_(cluster::human_tokens(part.tokens))) + "</td></tr>";
+            }
+            if (used > told) p += cell(used - told, cluster::context_color("messages"));
+            p += cell(std::max<std::int64_t>(0, window - used - buffer), st.border) + cell(buffer, st.warn) + "</tr></table><table width=\"100%\">"
+                + (s.context.threshold > 0 ? line("auto-compact at", cluster::human_tokens(s.context.threshold) + " (" + std::to_string(s.context.threshold * 100 / window) + "%)")
+                    : line("auto-compact", "off"))
+                + legend + line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))) + "</table>";
+        }
     }
     if (s.spec.panels.contains("cost")) {
         p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? cluster::human_cost(m.cost) : "local / unknown")

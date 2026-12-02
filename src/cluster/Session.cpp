@@ -925,6 +925,31 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_data.warning = "the agent was not stopped: " + cluster::one_line(response.value("error", std::string("refused by claude")), 160);
             this->_data.warningAt = cluster::now();
         }
+        if (response.value("request_id", std::string()).starts_with("ctx-")) {
+            // its context by part: a claude without it (older) never asked again, never an error shown
+            if (response.value("subtype", std::string()) == "error" || !response.contains("response") || !response["response"].is_object()) {
+                this->_contextAsked = -1;
+                return;
+            }
+            const cluster::Json& answer = response["response"];
+            cluster::ContextUsage usage;
+            for (const cluster::Json& part: answer.value("categories", cluster::Json::array()))
+                if (part.is_object())
+                    usage.parts.push_back({part.value("id", std::string()), part.value("name", std::string()), part.value("tokens", std::int64_t{0}), part.value("kind", std::string())});
+            usage.total = answer.value("totalTokens", std::int64_t{0});
+            usage.window = answer.value("maxTokens", std::int64_t{0});
+            usage.threshold = answer.value("isAutoCompactEnabled", true) ? answer.value("autoCompactThreshold", std::int64_t{0}) : 0;
+            const cluster::Json messages = answer.value("messageBreakdown", cluster::Json::object());
+            if (messages.is_object())
+                usage.messages = {{"tool calls", messages.value("toolCallTokens", std::int64_t{0})}, {"tool results", messages.value("toolResultTokens", std::int64_t{0})},
+                    {"attachments", messages.value("attachmentTokens", std::int64_t{0})}, {"assistant", messages.value("assistantMessageTokens", std::int64_t{0})},
+                    {"user", messages.value("userMessageTokens", std::int64_t{0})}};
+            usage.at = cluster::now();
+            this->_data.context = std::move(usage);
+            if (this->_data.context.window > 0) this->_data.metrics.contextWindow = this->_data.context.window; // the real one (settings, its variable)
+            this->touch_();
+            return;
+        }
         if (response.value("request_id", std::string()).starts_with("init-")) {
             // its commands and skills (the user's, its plugins'), with their description: completed from the start
             const cluster::Json answer = response.value("response", cluster::Json::object());
@@ -938,6 +963,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 }
             }
             if (response.value("subtype", std::string()) != "error") this->emit_(cluster::Event::Kind::Init);
+            this->askContext_();
             return;
         }
         if (response.value("subtype", std::string()) == "error") {
@@ -1000,8 +1026,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->_processCost = cost;
         if (std::isfinite(this->_costBase + cost)) metrics.cost = this->_costBase + cost; // never infinite: written as null, state.json no longer read
         if (event.contains("modelUsage") && event["modelUsage"].is_object())
-            for (const auto &[model, data]: event["modelUsage"].items())
-                metrics.contextWindow = std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
+            for (const auto &[model, data]: event["modelUsage"].items()) // the window of the model, unless claude told the one it uses (its settings)
+                metrics.contextWindow = this->_data.context.window > 0 ? this->_data.context.window : std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
         const bool interrupted = std::exchange(this->_interrupted, false); // its end is not an error
         const bool error = event.value("is_error", false) && !interrupted;
         const std::string text = event.contains("result") && event["result"].is_string() ? event["result"].get<std::string>() : this->_lastText;
@@ -1016,6 +1042,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_data.state = asked ? cluster::State::Waiting : cluster::State::Idle;
             this->_data.stopped = error || interrupted; // to continue (Continue / F4)
             this->emit_(cluster::Event::Kind::TurnDone, text, error, interrupted, !std::exchange(this->_prompted, false));
+            this->askContext_(); // what fills its context now
             if (std::erase_if(this->_pending, [](const cluster::Queued& q) {return q.given;}) > 0) this->queue_(); // given: claude has them
             if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
         } else {
@@ -1751,6 +1778,18 @@ _cold void cluster::Session::scrub(void)
     zero(this->_data.partial);
     zero(this->_data.thinking);
     this->_inputs.clear();
+}
+
+_cold void cluster::Session::askContext_(void)
+{
+    // what fills its context, by part (what /context shows): a control request, nothing written in the conversation; once every 3 s at most
+    if (this->_contextAsked < 0 || !this->persistent() || this->_launch.backend.provider.driver != "claude" || this->_in == -1) return;
+    const std::int64_t now = cluster::now_ms();
+    if (now - this->_contextAsked < 3000) return;
+    this->_contextAsked = now;
+    try {
+        this->write_({{"type", "control_request"}, {"request_id", "ctx-" + std::to_string(now)}, {"request", {{"subtype", "get_context_usage"}}}});
+    } catch (const utils::exception::IException&) {}
 }
 
 _cold void cluster::Session::giveQueued(const int delayMs)

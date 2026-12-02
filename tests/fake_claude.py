@@ -35,6 +35,15 @@ for line in sys.stdin:
     except ValueError: continue
     if msg.get("type") == "control_request" and msg.get("request", {}).get("subtype") == "initialize":  # never a turn for a real agent: answered as a prompt, it was an "ok" nobody asked at each start (told as a real turn)
         continue
+    if msg.get("type") == "control_request":  # its context by part (FAKE_CONTEXT_USAGE: the answer of get_context_usage, a JSON object), other requests: no turn
+        if msg.get("request", {}).get("subtype") == "get_context_usage":
+            log.write("CONTEXT_ASKED\n"); log.flush()
+            if os.environ.get("FAKE_CONTEXT_USAGE"):
+                print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"),
+                    "response": json.loads(os.environ["FAKE_CONTEXT_USAGE"])}}), flush=True)
+            else:
+                print(json.dumps({"type": "control_response", "response": {"subtype": "error", "request_id": msg.get("request_id"), "error": "Unsupported control request"}}), flush=True)
+        continue
     content = msg.get("message", {}).get("content", "")
     log.write("PROMPT " + json.dumps(content) + "\n"); log.flush()
     if transcript:

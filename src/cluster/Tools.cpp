@@ -271,6 +271,15 @@ _cold static bool path_there_(const std::string& path)
     return there;
 }
 
+std::string cluster::context_color(const std::string& part)
+{
+    // near the colours of /context in Claude Code, the same in every interface
+    static const std::map<std::string, std::string> colors = {{"system_prompt", "#9696a0"}, {"system_tools", "#6e78aa"}, {"mcp_tools", "#4aba6a"},
+        {"mcp_instructions", "#2e8c50"}, {"custom_agents", "#577df7"}, {"memory_files", "#d77757"}, {"skills", "#e6b428"}, {"messages", "#b18cff"}};
+    const std::map<std::string, std::string>::const_iterator found = colors.find(part);
+    return found == colors.end() ? std::string() : found->second;
+}
+
 std::vector<std::pair<std::size_t, std::size_t>> cluster::text_paths(const std::string& line)
 {
     // the paths of a text of the transcript that exist, [start, end) in bytes: [Image: <path with spaces>], /absolute and ~/ paths (up to a

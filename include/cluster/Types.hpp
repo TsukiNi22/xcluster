@@ -430,6 +430,23 @@ struct SubAgent {
 };
 
 // Copy of a session for the front-ends (taken under the lock of the session)
+struct ContextPart {
+    std::string id;                 // system_prompt, system_tools, mcp_tools, mcp_instructions, custom_agents, memory_files, skills, messages, *_deferred, autocompact_buffer, free_space
+    std::string name;               // as Claude Code names it
+    std::int64_t tokens = 0;
+    std::string kind;               // used | deferred (not in the context) | buffer (kept free for the compaction) | free
+};
+
+// What fills the context of a session, by part (Claude Code: its control request get_context_usage, what /context shows)
+struct ContextUsage {
+    std::vector<cluster::ContextPart> parts;
+    std::int64_t total = 0;         // in the context now
+    std::int64_t window = 0;        // its window (the model, the settings, CLAUDE_CODE_AUTO_COMPACT_WINDOW)
+    std::int64_t threshold = 0;     // compacted past it (0: auto-compact off)
+    std::map<std::string, std::int64_t> messages;   // the messages by kind: tool calls, tool results, attachments, assistant, user
+    std::int64_t at = 0;            // when it was told (unix seconds), 0: never
+};
+
 struct Snapshot {
     cluster::SessionSpec spec;
     cluster::State state = cluster::State::Starting;
@@ -467,6 +484,7 @@ struct Snapshot {
     std::size_t older = 0;              // entries of its log before the first one here (memory kept by size: loaded again on demand, cmd older)
     std::vector<cluster::Todo> todos;   // its todo list now (its last TodoWrite)
     std::vector<cluster::SubAgent> agents;  // the agents it made (its Agent tool), the last 40
+    cluster::ContextUsage context;      // its context by part (Claude Code), asked after each turn
 };
 
 //----------------------------------------------------------------//
