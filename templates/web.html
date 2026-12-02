@@ -108,6 +108,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg { max-width: 900px; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--user); padding: 8px 12px; border-radius: 12px; }
 .msg.user[data-origin] { background: color-mix(in srgb, var(--o) 12%, var(--surface)); border-right: 3px solid var(--o); }
+.msg.user .sent-token { text-decoration: underline dotted; text-underline-offset: 3px; } .msg.user .sent-paste { opacity: .8; }
 .msg.user .origin-tag { color: var(--o); font-size: 11px; font-weight: 700; letter-spacing: .3px; margin-bottom: 2px; }
 .msg.assistant { padding: 2px 0; }
 .msg.tool, .msg.tool_result { color: var(--muted); font-size: 13px; font-family: ui-monospace, Menlo, monospace; }
@@ -2541,7 +2542,7 @@ function renderTranscript(messages, error, s) {
         if (m.index !== undefined) div.dataset.index = m.index;
         if (m.kind === "user") markOrigin(div, m);
         if (m.kind === "display") renderDisplay(div, m);
-        else if (m.kind === "user") renderUser(div, m.text);
+        else if (m.kind === "user") renderUser(div, m.text, m.tool);
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
         box.append(div);
     }
@@ -3210,7 +3211,54 @@ function applyOrigin(style, colors) {
     if (own.user) root.setProperty("--o-user", own.user); else root.removeProperty("--o-user");
 }
 
-function renderUser(div, text) {
+// a prompt sent, a mark per character: 2 what was pasted (the session keeps its bytes: "paste:a-b,c-d"), 1 a token - a /skill or /command that
+// exists, an @file, a ::session, an [Image ...] / [Pasted text ...] (the marks of the terminal and the window)
+function sentMarks(text, tool) {
+    const marks = new Uint8Array(text.length);
+    if (tool && tool.startsWith("paste:")) {
+        const index = []; // a byte of the UTF-8 text -> its character
+        let bytes = 0;
+        for (let i = 0; i < text.length; i++) {
+            const c = text.codePointAt(i);
+            const n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+            for (let k = 0; k < n; k++) index[bytes + k] = i;
+            bytes += n;
+            if (c >= 0x10000) i++;
+        }
+        index[bytes] = text.length;
+        for (const range of tool.slice(6).split(",")) {
+            const [a, b] = range.split("-").map(Number);
+            if (b > a) marks.fill(2, index[Math.min(a, bytes)] ?? text.length, index[Math.min(b, bytes)] ?? text.length);
+        }
+    }
+    if (text.includes("/")) loadKnown();
+    const first = text.search(/[^ \n]/);
+    for (let at = 0; at < text.length;) {
+        if (at !== 0 && text[at - 1] !== " " && text[at - 1] !== "\n") { at++; continue; }
+        let end = text.slice(at).search(/[ \n]/);
+        end = end < 0 ? text.length : at + end;
+        const word = text.slice(at + 1, end);
+        if (text[at] === "@" || text.startsWith("::", at) || (text[at] === "/" && word && (known.names.has(word) || (at === first && !known.names.size && !word.includes("/"))))) marks.fill(1, at, end);
+        at = Math.max(end, at + 1);
+    }
+    for (const m of text.matchAll(/\[(?:Image|Pasted text)[^\]\n]*\]/g)) marks.fill(1, m.index, m.index + m[0].length);
+    return marks;
+}
+
+function renderUser(div, text, tool) {
+    // its skills, files, pictures and pastes a little apart: the tokens underlined (dotted), the pastes a shade lighter
+    const marks = sentMarks(text, tool);
+    for (let a = 0; a < text.length;) {
+        let b = a;
+        while (b < text.length && marks[b] === marks[a]) b++;
+        const target = marks[a] ? el("span", marks[a] === 1 ? "sent-token" : "sent-paste") : div;
+        renderUserPart(target, text.slice(a, b));
+        if (target !== div) div.append(target);
+        a = b;
+    }
+}
+
+function renderUserPart(div, text) {
     const root = attachInfo().root ? attachInfo().root + "/" + current + "/" : null;
     if (!root) { renderText(div, text); return; }
     let last = 0;

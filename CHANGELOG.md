@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## v2.1.0 - 2026-12-02
 ### Added
 - The tool `ask` of the MCP of xcluster: the questions of the agents without the limit of 4 of `AskUserQuestion` (taken away from the agents of the claude driver), in the same popup of every interface; `[agent] questions` (`xcluster` | `claude`), `question_count` (8) and `question_options` (12) the sizes of the user (0: no limit), told to the agent in the description of the tool, a bigger question refused with its reason; the call waits as long as the user takes (`MCP_TOOL_TIMEOUT` a day unless set), a stopped turn or a closed MCP closes the popup, a decline is told to the agent; the calls of the MCP served in parallel (a question waiting never holds the other tools)
+- A prompt sent keeps its special parts a little apart in the transcript (terminal, window, web page): its `/skills` and `/commands`, `@files`, `::sessions`, `[Image ...]` and `[Pasted text ...]` in a shade of its colour and underlined, what was pasted in a shade of its colour (where the pastes are kept with the entry of the transcript)
 - The popup of a question scrolls its options (`↑ N more options above` / `below`, clickable), `0` picks the tenth; the dialog of the window scrolls its questions
 ### Changed
 - An option without a preview shows its label and its whole description in the preview pane (terminal, window, web page); the system prompts ask for a preview on every option compared, and for the tool `ask` over `AskUserQuestion`

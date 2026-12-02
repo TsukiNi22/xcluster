@@ -217,6 +217,32 @@ std::string cluster::paste_keep(const std::string& text)
     return out;
 }
 
+std::string cluster::paste_strip(const std::string& kept, std::string* ranges)
+{
+    // the text of paste_keep() as shown, where each paste is: "paste:a-b,c-d" (bytes of the text returned; a mark alone: up to the end)
+    std::string out;
+    std::string found;
+    std::size_t from = 0;
+    int depth = 0;
+    for (std::size_t at = 0; at < kept.size();) {
+        const std::size_t open = kept.find(paste_open_(), at);
+        const std::size_t close = kept.find(paste_close_(), at);
+        const std::size_t next = std::min(open, close);
+        out += kept.substr(at, next == std::string::npos ? std::string::npos : next - at);
+        if (next == std::string::npos) break;
+        if (next == open) {
+            if (depth++ == 0) from = out.size();
+            at = next + paste_open_().size();
+        } else {
+            if (depth > 0 && --depth == 0 && out.size() > from) found += (found.empty() ? "" : ",") + std::to_string(from) + "-" + std::to_string(out.size());
+            at = next + paste_close_().size();
+        }
+    }
+    if (depth > 0 && out.size() > from) found += (found.empty() ? "" : ",") + std::to_string(from) + "-" + std::to_string(out.size());
+    if (ranges) *ranges = found.empty() ? std::string() : "paste:" + found;
+    return out;
+}
+
 std::string cluster::paste_reveal(const std::string& text)
 {
     // each paste between <pasted> and </pasted> (a mark alone, a paste cut while editing: the tags kept balanced), the rest untagged

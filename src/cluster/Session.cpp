@@ -142,13 +142,14 @@ struct Prepared {
     std::string shown;          // transcript: [Image: path]
     std::string prompt;         // per-turn agents: @path
     cluster::Json content;      // claude: text + image blocks (empty: the text alone)
+    std::string pastes{};       // the bytes of shown that were pasted ("paste:a-b,c-d", the tool of its entry: drawn a little apart)
 };
 
 _cold static Prepared prepare_(const cluster::Queued& queued, const bool blocks)
 {
     // what was pasted: between <pasted> and </pasted> for the agent, the plain text in the transcript
     const std::string sent = cluster::paste_reveal(queued.context.empty() ? queued.text : queued.context + "\n\n" + queued.text);
-    Prepared out{cluster::slash_untag(queued.text), sent, cluster::Json::array()};
+    Prepared out{cluster::paste_keep(queued.text), sent, cluster::Json::array()}; // its pastes still marked: their place found once the images are in
     for (std::size_t i = 0; i < queued.images.size(); ++i) {
         const std::string& path = queued.images[i];
         const std::string token = "[Image #" + std::to_string(i + 1) + "]";
@@ -165,6 +166,7 @@ _cold static Prepared prepare_(const cluster::Queued& queued, const bool blocks)
             : extension == ".webp" ? "image/webp" : "image/png";
         out.content.push_back(cluster::Json::object({{"type", "image"}, {"source", {{"type", "base64"}, {"media_type", media}, {"data", utils::smanip::codec::Base64Codec().encode(bytes)}}}}));
     }
+    out.shown = cluster::paste_strip(out.shown, &out.pastes);
     // one object (an initializer list given to insert() would add its elements: ["type", "text"], refused by the API)
     if (!out.content.empty()) out.content.insert(out.content.begin(), cluster::Json::object({{"type", "text"}, {"text", sent}}));
     return out;
@@ -561,7 +563,7 @@ _cold void cluster::Session::runTurns_(void)
             }
             const Prepared prepared = prepare_(this->_pending.front(), false);
             prompt = prepared.prompt;
-            this->entry_(cluster::EntryKind::User, prepared.shown, "", this->_pending.front().origin);
+            this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, this->_pending.front().origin);
             this->_data.warming = this->_pending.front().warm; // a keep-warm wake-up: nothing to tell of this turn
             this->_turnAsked = asked_(this->_pending.front());
             this->_pending.pop_front();
@@ -1693,7 +1695,7 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_sent.insert(uuid);
     if (!prompt.warm) this->_lastPrompt = prompt; // the one Esc takes back, the one a change of model sends again: never a wake-up
     this->_data.spec.resumeAt.clear(); // the conversation goes on from the cut: its new messages are the latest
-    this->entry_(cluster::EntryKind::User, prepared.shown, "", prompt.origin);
+    this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, prompt.origin);
     this->_prompted = !own_turn_(prompt); // a wake-up: a turn of its own, like the ones claude starts by itself
     this->_data.warming = prompt.warm; // a keep-warm wake-up: nothing to tell of this turn
     this->_turnAsked = asked_(prompt);
@@ -1744,7 +1746,7 @@ _cold void cluster::Session::giveQueued(const int delayMs)
         this->_turnAsked = this->_turnAsked || asked_(queued);
         this->_data.warming = false; // a real prompt given during a wake-up: a real turn
         this->_lastPrompt = queued;
-        this->entry_(cluster::EntryKind::User, prepared.shown, "", queued.origin);
+        this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, queued.origin);
         changed = true;
     }
     if (changed) {

@@ -303,15 +303,20 @@ _cold std::size_t width_(const std::string& text)
     return static_cast<std::size_t>(std::max(0, ftxui::string_width(text)));
 }
 
-_cold std::vector<std::string> wrap_(const std::string& text, const std::size_t width, std::vector<std::string>* joins = nullptr)
+_cold std::vector<std::string> wrap_(const std::string& text, const std::size_t width, std::vector<std::string>* joins = nullptr,
+    const std::vector<std::uint8_t>* marks = nullptr, std::vector<std::vector<std::uint8_t>>* lineMarks = nullptr)
 {
-    // joins: what was between a line and the previous one ("\n", " " for a break on a space, "" else): copy back
+    // joins: what was between a line and the previous one ("\n", " " for a break on a space, "" else): copy back; marks: a value per byte
+    // of the text, lineMarks gets them per byte of each line (a tab: its 4 spaces)
     std::vector<std::string> lines;
     const std::size_t max = std::max<std::size_t>(width, 10);
+    const bool marked = marks != nullptr && lineMarks != nullptr && marks->size() == text.size();
     std::string line;
+    std::vector<std::uint8_t> lineMark;
     std::size_t size = 0;
     std::string join = "\n";
     const std::function<void(std::string, const std::string&)> push = [&](std::string done, const std::string& next) {
+        if (marked) lineMarks->emplace_back(lineMark.begin(), lineMark.begin() + static_cast<std::ptrdiff_t>(std::min(done.size(), lineMark.size())));
         lines.push_back(std::move(done));
         if (joins) joins->push_back(join);
         join = next;
@@ -321,12 +326,14 @@ _cold std::vector<std::string> wrap_(const std::string& text, const std::size_t 
         if (i == text.size() || text[i] == '\n') {
             push(line, "\n");
             line.clear();
+            lineMark.clear();
             size = 0;
             continue;
         }
         const unsigned char c = static_cast<unsigned char>(text[i]);
         if (c == '\t') {
             line += "    ";
+            if (marked) lineMark.insert(lineMark.end(), 4, (*marks)[i]);
             size += 4;
             continue;
         }
@@ -334,16 +341,20 @@ _cold std::vector<std::string> wrap_(const std::string& text, const std::size_t 
             // break on the last space when there is one
             const std::size_t space = line.rfind(' ');
             if (space != std::string::npos && space > line.size() / 2) {
+                const std::vector<std::uint8_t> rest = marked ? std::vector<std::uint8_t>(lineMark.begin() + static_cast<std::ptrdiff_t>(space + 1), lineMark.end()) : std::vector<std::uint8_t>();
                 push(line.substr(0, space), " ");
                 line = line.substr(space + 1);
+                lineMark = rest;
                 size = width_(line);
             } else {
                 push(line, "");
                 line.clear();
+                lineMark.clear();
                 size = 0;
             }
         }
         line += text[i];
+        if (marked) lineMark.push_back((*marks)[i]);
         if ((c & 0xC0) != 0x80) ++size;
     }
     return lines;
@@ -5400,6 +5411,7 @@ class TtyUi {
                 std::vector<cluster::Cell> cells{};     // a line of a picture: its runs of colors (text: what is copied)
                 std::vector<Hit> hits{};                // its parts clicked
                 CodeRow code{};                         // a row of a code block: its text as written, its cells
+                std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
             };
             std::vector<Row> lines;
             const bool searching = this->_mode == Mode::Search && s.spec.id == this->_active && !this->_matches.empty();
@@ -5418,6 +5430,28 @@ class TtyUi {
                     const std::vector<std::string> wrapped = wrap_(text, room - std::min(room - 10, width_(first)), &joins);
                     for (std::size_t k = 0; k < wrapped.size(); ++k)
                         lines.push_back({(k == 0 ? first : next) + wrapped[k], style, joins[k]});
+                };
+            // the same, its bytes marked (cluster::sent_marks): the parts of a mark drawn with their own decorator over the style of the text
+            const std::function<void(const std::string&, const std::string&, const std::string&, const ftxui::Decorator&, const std::vector<std::uint8_t>&,
+                const std::vector<ftxui::Decorator>&)> addMarked = [&](const std::string& text, const std::string& first, const std::string& next,
+                const ftxui::Decorator& style, const std::vector<std::uint8_t>& marks, const std::vector<ftxui::Decorator>& looks) {
+                    std::vector<std::string> joins;
+                    std::vector<std::vector<std::uint8_t>> marked;
+                    const std::vector<std::string> wrapped = wrap_(text, room - std::min(room - 10, width_(first)), &joins, &marks, &marked);
+                    for (std::size_t k = 0; k < wrapped.size(); ++k) {
+                        const std::string& head = k == 0 ? first : next;
+                        Row row{head + wrapped[k], style, joins[k]};
+                        const std::vector<std::uint8_t> none;
+                        const std::vector<std::uint8_t>& bytes = k < marked.size() ? marked[k] : none;
+                        for (std::size_t b = 0; b < bytes.size();) {
+                            std::size_t e = b;
+                            while (e < bytes.size() && bytes[e] == bytes[b])
+                                ++e;
+                            if (bytes[b] != 0 && bytes[b] < looks.size()) row.spans.emplace_back(head.size() + b, head.size() + e, looks[bytes[b]]);
+                            b = e;
+                        }
+                        lines.push_back(std::move(row));
+                    }
                 };
             // a rich display (MCP session_display): text, boxed tables, bars, sparklines, pictures in colored blocks (chafa)
             const std::string sid = owner.empty() ? s.spec.id : owner;   // the pinned item: the session it is pinned on
@@ -6083,7 +6117,13 @@ class TtyUi {
                                 if (!color.empty()) ink = hex_(color);
                                 if (const std::string label = cluster::origin_label(origin); !label.empty()) head += label + " · ";
                             }
-                            add(text.starts_with("[voice] ") ? text.substr(8) : text, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
+                            // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined
+                            const std::string said = text.starts_with("[voice] ") ? text.substr(8) : text;
+                            std::vector<std::uint8_t> marks = cluster::sent_marks(text, e.tool, this->slashKnown_(text));
+                            if (said.size() < text.size()) marks.erase(marks.begin(), marks.begin() + static_cast<std::ptrdiff_t>(text.size() - said.size()));
+                            const ftxui::Color shade = ftxui::Color::Interpolate(0.35F, ink, this->_theme.text);
+                            if (std::find_if(marks.begin(), marks.end(), [](const std::uint8_t m) {return m != 0;}) == marks.end()) add(said, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
+                            else addMarked(said, head, "  ", ftxui::color(ink) | ftxui::bold | mark, marks, {ftxui::nothing, ftxui::color(shade) | ftxui::underlined, ftxui::color(shade)});
                         }
                         break;
                     case cluster::EntryKind::Assistant:
@@ -6377,6 +6417,18 @@ class TtyUi {
                         runs.push_back(ftxui::text(c.text) | (c.hasFg ? ftxui::color(ftxui::Color::RGB((c.fg >> 16) & 255, (c.fg >> 8) & 255, c.fg & 255)) : ftxui::nothing)
                             | (c.hasBg ? ftxui::bgcolor(ftxui::Color::RGB((c.bg >> 16) & 255, (c.bg >> 8) & 255, c.bg & 255)) : ftxui::nothing));
                     shown.push_back(ftxui::hbox(std::move(runs)));
+                    continue;
+                }
+                if ((!selecting || y < ya || y > yb || (ya == yb && xa == xb)) && !row.spans.empty()) {
+                    ftxui::Elements parts;
+                    std::size_t at = 0;
+                    for (const auto &[from, to, look]: row.spans) {
+                        if (from > at) parts.push_back(ftxui::text(row.text.substr(at, from - at)) | row.style);
+                        parts.push_back(ftxui::text(row.text.substr(from, to - from)) | look | row.style); // the inner colour wins: the mark first
+                        at = to;
+                    }
+                    if (at < row.text.size()) parts.push_back(ftxui::text(row.text.substr(at)) | row.style);
+                    shown.push_back(ftxui::hbox(std::move(parts)));
                     continue;
                 }
                 if (!selecting || y < ya || y > yb || (ya == yb && xa == xb)) {

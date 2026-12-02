@@ -917,6 +917,39 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
     return marks;
 }
 
+_cold std::vector<std::uint8_t> cluster::sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known)
+{
+    // a prompt sent, a mark per byte: 2 what was pasted (its ranges kept by the session: "paste:a-b,c-d"), 1 a token - a /skill or /command
+    // that exists, an @file, a ::session, an [Image ...] / [Pasted text ...]
+    std::vector<std::uint8_t> marks(text.size(), 0);
+    if (pastes.starts_with("paste:")) {
+        for (const std::string& range: cluster::split(pastes.substr(6), ',')) {
+            const std::size_t dash = range.find('-');
+            if (dash == std::string::npos) continue;
+            try {
+                const std::size_t from = std::stoul(range.substr(0, dash));
+                const std::size_t to = std::min<std::size_t>(std::stoul(range.substr(dash + 1)), text.size());
+                for (std::size_t i = from; i < to; ++i)
+                    marks[i] = 2;
+            } catch (const std::exception&) {} // a range of another shape: none
+        }
+    }
+    for (const cluster::PromptMark& mark: cluster::prompt_marks(text, known)) {
+        if (mark.kind == cluster::MarkKind::Unknown) continue;
+        for (std::size_t i = mark.start; i < mark.end && i < text.size(); ++i)
+            marks[i] = 1;
+    }
+    for (const std::string open: {"[Image", "[Pasted text"}) {
+        for (std::size_t at = text.find(open); at != std::string::npos; at = text.find(open, at + 1)) {
+            const std::size_t close = text.find(']', at);
+            if (close == std::string::npos || text.find('\n', at) < close) continue;
+            for (std::size_t i = at; i <= close; ++i)
+                marks[i] = 1;
+        }
+    }
+    return marks;
+}
+
 _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager& manager, std::function<std::string(void)> session)
 {
     return [&manager, session](const cluster::CompletionKind kind, const std::string& query) {

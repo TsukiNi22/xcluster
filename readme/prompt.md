@@ -37,6 +37,11 @@ origin is stored with the entry of the transcript (`origin` in its log, kept aft
 interface); an old transcript is read from the markers of its text (`[from the global session]`, `[reply from`,
 `[scheduled w`, `[tasks]`).
 
+**The special parts of a prompt sent** stay a little apart in the transcript (terminal, window, web page): the `/skills`
+and `/commands` that exist, the `@files`, `::sessions`, `[Image ...]` and `[Pasted text ...]` in a shade of its colour,
+underlined (dotted on the page); what was pasted in a shade of its colour only. Where the pastes are is kept with the
+entry (its `tool` field: `paste:a-b,c-d`, bytes of its text), so it stays after a restart.
+
 **The terminal stays in the foreground**: Ctrl+Z never sends it to the background (in the prompt: undo; at a question of
 the start: quit, asked again next time) and a stop signal is ignored; started with `&` it is refused (in `auto`, the
 window opens instead when there is a display). In the background: `xcluster --gui &` or `xcluster serve &`.

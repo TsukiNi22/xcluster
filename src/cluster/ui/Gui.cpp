@@ -471,6 +471,8 @@ class SessionView: public QFrame {
         std::string id;
         std::string branch;                     // where it runs: its git branch (read every 5 s)
         std::int64_t branchAt = 0;
+        std::set<std::string> known;            // its /skills and /commands (its prompts: drawn a little apart), read again when the cluster changed
+        std::uint64_t knownAt = 0;
         QLabel* header = nullptr;
         QTextBrowser* log = nullptr;
         QPushButton* newCue = nullptr;          // under the transcript: new output came while it is scrolled up (a click: the end)
@@ -6843,24 +6845,43 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             switch (e.kind) {
                 case cluster::EntryKind::User: {
                     // [Image: path] -> link, previewed on hover
-                    QString body;
                     static const std::regex image(R"(\[Image: ([^\]]+)\]|@(/[^\s]+))");
-                    std::string rest = text.starts_with("[voice] ") ? text.substr(8) : text; // the mark is for the agent
-                    std::smatch match;
-                    while (std::regex_search(rest, match, image)) {
-                        const bool file = match[1].str().empty(); // @/path of an attachment (a file that exists), else the [Image: path]
-                        const std::string path = file ? match[2].str() : match[1].str();
-                        std::error_code exists;
-                        if (file && !std::filesystem::is_regular_file(path, exists)) { // not a file: left as typed
-                            body += esc_(match.prefix().str() + match[0].str());
+                    const std::function<QString(std::string)> linked = [](std::string rest) {
+                        QString part;
+                        std::smatch match;
+                        while (std::regex_search(rest, match, image)) {
+                            const bool file = match[1].str().empty(); // @/path of an attachment (a file that exists), else the [Image: path]
+                            const std::string path = file ? match[2].str() : match[1].str();
+                            std::error_code exists;
+                            if (file && !std::filesystem::is_regular_file(path, exists)) { // not a file: left as typed
+                                part += esc_(match.prefix().str() + match[0].str());
+                                rest = match.suffix().str();
+                                continue;
+                            }
+                            part += esc_(match.prefix().str()) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">" + (file ? "📄 " : "[Image: ")
+                                + esc_(std::filesystem::path(path).filename().string()) + (file ? "" : "]") + "</a>";
                             rest = match.suffix().str();
-                            continue;
                         }
-                        body += esc_(match.prefix().str()) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">" + (file ? "📄 " : "[Image: ")
-                            + esc_(std::filesystem::path(path).filename().string()) + (file ? "" : "]") + "</a>";
-                        rest = match.suffix().str();
+                        return part + esc_(rest);
+                    };
+                    const std::string said = text.starts_with("[voice] ") ? text.substr(8) : text; // the mark is for the agent
+                    if (said.find('/') != std::string::npos && this->knownAt != manager.version()) {
+                        this->known = cluster::slash_known(manager, s.spec.id);
+                        this->knownAt = manager.version();
                     }
-                    body += esc_(rest);
+                    // its skills, files, pictures and pastes a little apart: a lighter weight, the tokens underlined (dotted)
+                    std::vector<std::uint8_t> marks = cluster::sent_marks(text, e.tool, this->known);
+                    if (said.size() < text.size()) marks.erase(marks.begin(), marks.begin() + static_cast<std::ptrdiff_t>(text.size() - said.size()));
+                    QString body;
+                    for (std::size_t b = 0; b < said.size();) {
+                        std::size_t end = b;
+                        while (end < said.size() && marks[end] == marks[b])
+                            ++end;
+                        const QString part = linked(said.substr(b, end - b));
+                        body += marks[b] == 1 ? "<span style=\"font-weight:500;text-decoration:underline\">" + part + "</span>"
+                            : marks[b] == 2 ? "<span style=\"font-weight:400\">" + part + "</span>" : part;
+                        b = end;
+                    }
                     // coloured by its origin (mcp / task), with its label; the user: the accent, as before
                     std::string ink = st.accent;
                     QString lead = "› ";
