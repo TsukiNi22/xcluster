@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release]
+## [pre-release] (empty)
+
+## v2.0.0 - 2026-12-02
 ### Changed
 - **[MAJOR]** Own repository [TsukiNi22/xcluster](https://github.com/TsukiNi22/xcluster), moved out of `tools/claude-cluster` of [ai-utils](https://github.com/TsukiNi22/ai-utils) with its history (no longer built by the `setup.sh` of ai-utils); the versions 1.0.0 to 1.10.1 below were made there, as `claude-cluster` (tags only, no packages)
 - **[MAJOR]** Renamed `xcluster`, with no compatibility kept: the binary and its helper `xcluster-run` (was `cluster-run`), the variables `XCLUSTER_*`, the folders `~/.config/xcluster` and `~/.local/share/xcluster`, the Android package `com.xcluster.app` (a new app: the old one is removed by hand), the `xc-` abbreviations (was `cc-`)
@@ -27,9 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The search of the documentation (`xcluster docs search`, the web page, the MCP tool `docs`) reads the index of the site, kept a day in `<data>/docs` (offline: the copy kept, else the address of the search online)
 - The map of the contextual help (the `?` of each screen) generated from the `[contexts]` of the docs site at build time, served by the web access as `/docs/docs-map.json`
 - The notes of the update popup generated from this CHANGELOG at build time (`cmake/scripts/generate_notes.py`: the entries of the last 40 versions)
+- The README in the format of the xsuite, the detail in `readme/*.md` (each part of xcluster, the setup script, the workflows)
 ### Added
 - `xcluster app [build]`: the Android app of the web access, where it is or built on this computer (the Android SDK and a JDK, its own signing key); its sources installed in `<prefix>/share/xcluster/android`, `XCLUSTER_ANDROID_DIR` to use others
 - `xcluster name [name|default]` and `[ui] name` (Settings > General): the name of xcluster on this computer, shown by the window, the terminal, the web and terminal pages, the notifications, the desktop entry and the app built next (`xcluster app build`), and a command of its own (`~/.local/bin/<name>` -> xcluster, its bash / zsh / fish completions); a new name removes the command and the completions of the previous one (only what xcluster made), `default` gives the default name again; the core applies a name written in `config.toml`; the identifiers stay `xcluster` (folders, variables, the MCP server, `--version`)
+- RPM / DEB / Arch packages, signed, in the package repository of the `gh-pages` branch: `xcluster` (installs `xcluster-op`), `xcluster-op` / `xcluster-db` / `xcluster-as` (one at a time), each with its `-pre` channel, with the completions of bash, zsh and fish; `setup.sh` registers the repository (`--install`, `--pre`, `--no-sudo`), also listed in [my-universe](https://tsukini22.github.io/my-universe/)
+- The CI / CD of the xsuite: dispatch, lint (shellcheck, actionlint, xstyle), unit tests (`ctest`: the line editor and 7 isolated checks of the binary), build, packages, the GitHub release from this CHANGELOG, the documentation on gh-pages
 ### Removed
 - **[MAJOR]** `xcluster docs serve` (the documentation alone on a port) and the copy of the site in the binary
 - The build of the Android app at install time (`post-install.sh`): `xcluster app build` instead
