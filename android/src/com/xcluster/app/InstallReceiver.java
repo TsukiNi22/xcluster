@@ -1,8 +1,8 @@
 /*
- * claude-cluster for Android: the answer of the installer of an update (the confirmation of the user asked when needed)
+ * xcluster for Android: the answer of the installer of an update (the confirmation of the user asked when needed)
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -23,7 +23,7 @@ public class InstallReceiver extends BroadcastReceiver {
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             final String message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(context, "claude-cluster: update not installed" + (message == null ? "" : " (" + message + ")"), Toast.LENGTH_LONG).show();
+            Toast.makeText(context, "xcluster: update not installed" + (message == null ? "" : " (" + message + ")"), Toast.LENGTH_LONG).show();
         }
     }
 }

@@ -45,7 +45,7 @@ struct VtCell {
 //----------------------------------------------------------------//
 /* CLASS */
 
-// A small terminal (what the terminal interface of claude-cluster emits: SGR with 24-bit colors, the cursor moved,
+// A small terminal (what the terminal interface of xcluster emits: SGR with 24-bit colors, the cursor moved,
 // lines erased, its modes): the bytes of a pty in, a grid of cells out - the window and the web page draw it
 class Vt {
     private:

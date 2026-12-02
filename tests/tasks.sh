@@ -2,15 +2,15 @@
 # Regression test: the task queue (chains with {{tN.result}}, own session, file event, priority, budget), the schedules (dry run, cron,
 # command without model, pause / resume / edit, history) and the scoped MCP of a sub-session.
 # Isolated core + a fake `claude` (tests/fake_claude_wake.py); the global session is the fake too, its log shows what it received.
-# Usage: tests/tasks.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/tasks.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"
@@ -27,14 +27,14 @@ call() {
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
         sleep 2
-    } | CLAUDE_CLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
+    } | XCLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
 }
 tools() { # the tool names a sub-session sees
     {
         printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
             '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
         sleep 2
-    } | CLAUDE_CLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
+    } | XCLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
 }
 
 fail=0

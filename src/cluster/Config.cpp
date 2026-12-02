@@ -237,7 +237,7 @@ _cold void cluster::Config::load(void)
     this->globalEffort = table["global"]["effort"].value_or(this->globalEffort);
     this->globalContext = contextWindow(table["global"]["context"].value_or(std::string("auto"))).value_or("auto");
     this->sessionsContext = contextWindow(table["sessions"]["context"].value_or(std::string("auto"))).value_or("auto");
-    this->globalPrompt = table["global"]["prompt"].value_or((cluster::config_dir() / "global.md").string()); // the config dir of this process (CLAUDE_CLUSTER_CONFIG_DIR), not the one of HOME
+    this->globalPrompt = table["global"]["prompt"].value_or((cluster::config_dir() / "global.md").string()); // the config dir of this process (XCLUSTER_CONFIG_DIR), not the one of HOME
     this->remoteName = table["global"]["remote_name"].value_or(this->remoteName);
 
     /* sessions */
@@ -424,7 +424,7 @@ _cold void cluster::Config::load(void)
     this->usage.account = table["usage"]["account"].value_or(this->usage.account);
     this->usage.accountRefresh = std::clamp(static_cast<int>(table["usage"]["account_refresh"].value_or(this->usage.accountRefresh)), 30, 3600);
     if (table["usage"]["transcripts"].as_array()) this->usage.transcripts = strings_(table["usage"]["transcripts"], this->usage.transcripts);
-    else if (const char* env = std::getenv("CLAUDE_CLUSTER_TRANSCRIPTS")) // the environment of the core (tests): folders apart by ':', empty: none
+    else if (const char* env = std::getenv("XCLUSTER_TRANSCRIPTS")) // the environment of the core (tests): folders apart by ':', empty: none
         this->usage.transcripts = cluster::split(env, ':');
     if (const toml::table* prices = table["usage"]["prices"].as_table()) {
         this->usage.prices.clear();

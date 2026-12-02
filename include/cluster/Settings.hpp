@@ -6,7 +6,7 @@ File Name:
 ##  @file Settings.hpp
 
 File Description:
-##  Settings page (BIOS-like) of claude-cluster: every option of
+##  Settings page (BIOS-like) of xcluster: every option of
 ##  config.toml with its kind, and the writing of the changes in
 ##  the file (its comments kept)
 \**************************************************************/

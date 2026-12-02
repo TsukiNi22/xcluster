@@ -124,10 +124,10 @@ def render(tools: list[dict], lang: str) -> str:
     placed: set[str] = set()
     out: list[str] = []
     if lang == "en":
-        out.append("The global session drives claude-cluster through the MCP server `claude-cluster mcp`. This page is generated from the tool schemas in the sources (`Mcp.cpp`, `Orchestrator-Control.cpp`): the names, descriptions and parameters below are exactly what the model is told. Each tool can be turned off in `[mcp_tools]` (settings page *MCP*): `<tool> = false`.\n")
+        out.append("The global session drives xcluster through the MCP server `xcluster mcp`. This page is generated from the tool schemas in the sources (`Mcp.cpp`, `Orchestrator-Control.cpp`): the names, descriptions and parameters below are exactly what the model is told. Each tool can be turned off in `[mcp_tools]` (settings page *MCP*): `<tool> = false`.\n")
         out.append("> [!NOTE]\n> A sub-session of the claude driver has its own small MCP with `task_*`, `schedule_*` and the job tools only, limited to what it created.\n")
     else:
-        out.append("La session globale pilote claude-cluster par le serveur MCP `claude-cluster mcp`. Cette page est générée à partir des schémas d'outils des sources (`Mcp.cpp`, `Orchestrator-Control.cpp`) : les noms, descriptions et paramètres ci-dessous sont exactement ce que le modèle reçoit. Chaque outil peut être désactivé dans `[mcp_tools]` (page de réglages *MCP*) : `<outil> = false`.\n")
+        out.append("La session globale pilote xcluster par le serveur MCP `xcluster mcp`. Cette page est générée à partir des schémas d'outils des sources (`Mcp.cpp`, `Orchestrator-Control.cpp`) : les noms, descriptions et paramètres ci-dessous sont exactement ce que le modèle reçoit. Chaque outil peut être désactivé dans `[mcp_tools]` (page de réglages *MCP*) : `<outil> = false`.\n")
         out.append("> [!NOTE]\n> Les descriptions viennent du code et sont donc en anglais, la langue dans laquelle le modèle les lit.\n")
         out.append("> [!NOTE]\n> Une sous-session du pilote claude a son propre petit MCP avec seulement `task_*`, `schedule_*` et les outils de travaux, limités à ce qu'elle a créé.\n")
     for gid, en, fr, names in GROUPS:

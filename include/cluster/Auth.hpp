@@ -31,7 +31,7 @@ namespace cluster { // namespace start
 
 enum class AuthKind {
     Login,      // the agent CLI has its own login (claude auth, codex login, opencode auth)
-    Key,        // API key stored by claude-cluster (keyring or credentials.json)
+    Key,        // API key stored by xcluster (keyring or credentials.json)
     None,       // nothing to set up (local server)
 };
 

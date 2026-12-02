@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # An update never stays stuck: asked while the global session is not there yet (the question of the previous run waits: its placeholder in the lists) it goes on to the switch; something failing on
 # its way (a file not written) cancels it: this version goes on, its prompts held sent, nothing frozen, the update can be asked again.
-# Usage: tests/update_stuck.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/update_stuck.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """An exception in the thread of the update."""
 import json
 import os
@@ -20,7 +20,7 @@ def newer(c: Core, copy: str) -> None:
     shutil.copy(BIN, real)
     os.chmod(real, os.stat(real).st_mode | stat.S_IEXEC)
     with open(f"{copy}.new", "w", encoding="utf-8") as script:
-        script.write(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "claude-cluster 99.0.0"; exit 0; fi\nif [ "$1" = "--notes" ]; then exit 0; fi\nexec {real} "$@"\n')
+        script.write(f'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "xcluster 99.0.0"; exit 0; fi\nif [ "$1" = "--notes" ]; then exit 0; fi\nexec {real} "$@"\n')
     os.chmod(f"{copy}.new", 0o755)
     os.rename(f"{copy}.new", copy)
 
@@ -28,7 +28,7 @@ def newer(c: Core, copy: str) -> None:
 c = Core("update", CONFIG, "fake_claude.py", enabled=True)
 try:
     os.makedirs(f"{c.T}/bin")
-    copy = f"{c.T}/bin/claude-cluster"
+    copy = f"{c.T}/bin/xcluster"
     shutil.copy(BIN, copy)
     os.chmod(copy, os.stat(copy).st_mode | stat.S_IEXEC)
     c.start(binary=copy)
@@ -65,7 +65,7 @@ finally:
 c = Core("update-fail", CONFIG, "fake_claude.py")
 try:
     os.makedirs(f"{c.T}/bin")
-    copy = f"{c.T}/bin/claude-cluster"
+    copy = f"{c.T}/bin/xcluster"
     shutil.copy(BIN, copy)
     os.chmod(copy, os.stat(copy).st_mode | stat.S_IEXEC)
     c.start("--no-global", binary=copy)

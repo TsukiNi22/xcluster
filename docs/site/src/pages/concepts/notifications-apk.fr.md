@@ -8,11 +8,11 @@ keywords = "notifications icône visage android application apk téléphone serv
 
 ## Notifications du bureau {#desktop}
 
-La page de réglages *Notifications* les active ou désactive toutes, choisit *quand* (`unfocused` : seulement quand claude-cluster n'est pas au premier plan, `always`), chaque genre (la session globale a répondu, une session a fini, une permission, une question, une erreur, les limites, les appareils web, la file de tâches, les rappels, quelque chose de lent est prêt) et le son. Une notification cliquée (son corps ou *Open*) montre sa session. Jamais deux fois : celui qui a envoyé le dernier prompt d'une session est notifié pour elle, ici ou sur l'appareil web qui l'a envoyé. Une notification par session, urgente quand elle vous attend, avec des boutons dont la réponse part de la notification (les options d'une question, *Allow* / *Deny*).
+La page de réglages *Notifications* les active ou désactive toutes, choisit *quand* (`unfocused` : seulement quand xcluster n'est pas au premier plan, `always`), chaque genre (la session globale a répondu, une session a fini, une permission, une question, une erreur, les limites, les appareils web, la file de tâches, les rappels, quelque chose de lent est prêt) et le son. Une notification cliquée (son corps ou *Open*) montre sa session. Jamais deux fois : celui qui a envoyé le dernier prompt d'une session est notifié pour elle, ici ou sur l'appareil web qui l'a envoyé. Une notification par session, urgente quand elle vous attend, avec des boutons dont la réponse part de la notification (les options d'une question, *Allow* / *Deny*).
 
 ## Le visage de l'icône {#icon}
 
-L'icône est une pile de terminaux dont celui de devant a un visage fait de caractères de prompt ; le visage suit ce que fait claude-cluster, dans le titre du terminal, l'icône de la fenêtre, l'onglet de la page web, le dock (le nombre de sessions qui vous attendent, sinon en cours) et `claude-cluster icon [visage] [badge]` (son SVG, pour une barre d'état).
+L'icône est une pile de terminaux dont celui de devant a un visage fait de caractères de prompt ; le visage suit ce que fait xcluster, dans le titre du terminal, l'icône de la fenêtre, l'onglet de la page web, le dock (le nombre de sessions qui vous attendent, sinon en cours) et `xcluster icon [visage] [badge]` (son SVG, pour une barre d'état).
 
 | Visage | L'application maintenant |
 |---|---|
@@ -25,11 +25,11 @@ L'icône est une pile de terminaux dont celui de devant a un visage fait de cara
 
 ## L'application Android {#app}
 
-Quand l'accès web est ouvert, la page propose une application sur `/app.apk`. Elle est compilée par `android/build.sh` (le seul SDK Android, sans Gradle) et signée par une clé à vous, `~/.config/claude-cluster/android/release.jks`.
+Quand l'accès web est ouvert, la page propose une application sur `/app.apk`. Elle est compilée par `android/build.sh` (le seul SDK Android, sans Gradle) et signée par une clé à vous, `~/.config/xcluster/android/release.jks`.
 
 - C'est la page web dans une coque légère : **l'ordinateur est approuvé une fois** (son autorité épinglée après que son empreinte a été montrée et comparée, donc sans avertissement), le micro et les notifications fonctionnent, plein écran sur Android 15.
 - Onglets : *Chat* (le dernier chat ouvert, la session globale d'abord), *Sessions*, *This device* (version, build, ce téléphone ; *Check for updates* : installée depuis votre ordinateur, rien à télécharger ailleurs ; genres de notifications par téléphone).
-- Une application **plus ancienne** que celle que sert l'ordinateur est bloquée par une fenêtre jusqu'à sa mise à jour (*Install*) ; une plus récente sur l'ordinateur est proposée, jamais une plus ancienne ; une application trop ancienne pour ce claude-cluster le dit.
+- Une application **plus ancienne** que celle que sert l'ordinateur est bloquée par une fenêtre jusqu'à sa mise à jour (*Install*) ; une plus récente sur l'ordinateur est proposée, jamais une plus ancienne ; une application trop ancienne pour ce xcluster le dit.
 
 ## Notifications du téléphone {#phone}
 

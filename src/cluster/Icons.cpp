@@ -110,7 +110,7 @@ _cold std::string cluster::face_svg(const cluster::Face face, const int badge, c
 _cold std::filesystem::path cluster::face_file(const cluster::Face face)
 {
     // written when missing or changed (a new version of the drawing)
-    const std::filesystem::path path = cluster::data_dir() / "icons" / (std::string("claude-cluster-") + cluster::face_name(face) + ".svg");
+    const std::filesystem::path path = cluster::data_dir() / "icons" / (std::string("xcluster-") + cluster::face_name(face) + ".svg");
     const std::string svg = cluster::face_svg(face);
     std::ifstream in(path);
     const std::string old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -140,10 +140,10 @@ _cold void cluster::install_icon(void)
     const std::filesystem::path home = cluster::expand_home("~");
     if (exe.parent_path() != home / ".local" / "bin" && !exe.string().starts_with("/usr/")) return;
     const std::filesystem::path share = std::getenv("XDG_DATA_HOME") && *std::getenv("XDG_DATA_HOME") ? std::filesystem::path(std::getenv("XDG_DATA_HOME")) : home / ".local" / "share";
-    write_if_changed_(share / "icons" / "hicolor" / "scalable" / "apps" / "claude-cluster.svg", cluster::face_svg(cluster::Face::Happy));
-    write_if_changed_(share / "applications" / "claude-cluster.desktop", "[Desktop Entry]\nType=Application\nName=claude-cluster\n"
-        "Comment=Several Claude Code sessions driven by a global session\nExec=" + exe.string() + " --gui\nIcon=claude-cluster\nTerminal=false\n"
-        "Categories=Development;\nStartupWMClass=claude-cluster\nX-GNOME-UsesNotifications=true\n");
+    write_if_changed_(share / "icons" / "hicolor" / "scalable" / "apps" / "xcluster.svg", cluster::face_svg(cluster::Face::Happy));
+    write_if_changed_(share / "applications" / "xcluster.desktop", "[Desktop Entry]\nType=Application\nName=xcluster\n"
+        "Comment=Several Claude Code sessions driven by a global session\nExec=" + exe.string() + " --gui\nIcon=xcluster\nTerminal=false\n"
+        "Categories=Development;\nStartupWMClass=xcluster\nX-GNOME-UsesNotifications=true\n");
 }
 
 _cold void cluster::dock_badge(const int count, const bool urgent)
@@ -157,7 +157,7 @@ _cold void cluster::dock_badge(const int count, const bool urgent)
         last = {count, urgent};
     }
     if (!cluster::has_command("gdbus")) return;
-    cluster::detach({"gdbus", "emit", "--session", "--object-path", "/com/claude_cluster/launcher", "--signal", "com.canonical.Unity.LauncherEntry.Update",
-        "application://claude-cluster.desktop", "{'count': <int64 " + std::to_string(count) + ">, 'count-visible': <" + (count > 0 ? "true" : "false")
+    cluster::detach({"gdbus", "emit", "--session", "--object-path", "/com/xcluster/launcher", "--signal", "com.canonical.Unity.LauncherEntry.Update",
+        "application://xcluster.desktop", "{'count': <int64 " + std::to_string(count) + ">, 'count-visible': <" + (count > 0 ? "true" : "false")
         + ">, 'urgent': <" + (urgent ? "true" : "false") + ">}"});
 }

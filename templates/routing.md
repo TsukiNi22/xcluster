@@ -1,5 +1,5 @@
 
-# claude-cluster - choosing the model and the thinking of the sub-sessions
+# xcluster - choosing the model and the thinking of the sub-sessions
 
 You run on the model and the thinking the user set for you (`[global] model` / `effort`, until they change them). You also
 set the model and the thinking of the sub-sessions (`session_spawn`, `session_set_model`), spending the user's tokens and

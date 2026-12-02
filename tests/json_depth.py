@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # JSON nested very deep at every door of the core: a request of the control socket (an agent through its MCP tools, an interface), a request of a device of the page, a line of its agent,
 # a file read at the next start. nlohmann parses any depth but its copies and dumps recurse: the stack gone, the core ended by a SIGSEGV. Now a malformed text like any other.
-# Usage: tests/json_depth.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/json_depth.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """JSON nested very deep never ends the core."""
 import http.cookiejar
 import json
@@ -14,13 +14,13 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-depth-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-depth-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 20300 + os.getpid() % 2000
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",
-           FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_NO_SUPERVISOR="1", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1))
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",
+           FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_NO_SUPERVISOR="1", XCLUSTER_DISCOVERY_PORT=str(PORT + 1))
 DEEP = b"[" * 200000 + b"]" * 200000
 failed = False
 jar = http.cookiejar.CookieJar()

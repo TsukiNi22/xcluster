@@ -3,12 +3,12 @@ Edition:
 ##  @date 21/10/2026 by @author Tsukini
 
 File Name:
-##  @file cluster-run.cpp
+##  @file xcluster-run.cpp
 
 File Description:
-##  cluster-run [--class c] [--prio n] [--name x] [--cwd d] -- cmd...
+##  xcluster-run [--class c] [--prio n] [--name x] [--cwd d] -- cmd...
 ##  The wrapper of a heavy command: asks the resource orchestrator
-##  of claude-cluster for a slot over its control socket, waits
+##  of xcluster for a slot over its control socket, waits
 ##  for it (a "queued" line on stderr), then runs the command in
 ##  the low profile with its output and exit code passed through
 \**************************************************************/
@@ -51,29 +51,29 @@ void on_signal_(const int signal)
 
 void say_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
 {
-    if (!g_quiet) (void)!::write(STDERR_FILENO, ("cluster-run: " + text + "\n").c_str(), text.size() + 14);
+    if (!g_quiet) (void)!::write(STDERR_FILENO, ("xcluster-run: " + text + "\n").c_str(), text.size() + 14);
 }
 
 void warn_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
 {
-    (void)!::write(STDERR_FILENO, ("cluster-run: " + text + "\n").c_str(), text.size() + 14);
+    (void)!::write(STDERR_FILENO, ("xcluster-run: " + text + "\n").c_str(), text.size() + 14);
 }
 
 std::string socket_path_(void)
 {
-    for (const char* name: {"CLUSTER_RUN_SOCKET", "CLAUDE_CLUSTER_SOCKET"}) {
+    for (const char* name: {"CLUSTER_RUN_SOCKET", "XCLUSTER_SOCKET"}) {
         const char* env = std::getenv(name);
         if (env != nullptr && *env != '\0') return env;
     }
     const char* xdg = std::getenv("XDG_RUNTIME_DIR");
-    if (xdg != nullptr && *xdg != '\0') return std::string(xdg) + "/claude-cluster/control.sock";
-    return "/tmp/claude-cluster-" + std::to_string(::getuid()) + "/control.sock";
+    if (xdg != nullptr && *xdg != '\0') return std::string(xdg) + "/xcluster/control.sock";
+    return "/tmp/xcluster-" + std::to_string(::getuid()) + "/control.sock";
 }
 
 int connect_(const std::string& path)
 {
     struct stat info{};
-    if (::stat(path.c_str(), &info) != 0 || info.st_uid != ::getuid()) return -1; // a socket of another user is not a claude-cluster of this one (never told our commands)
+    if (::stat(path.c_str(), &info) != 0 || info.st_uid != ::getuid()) return -1; // a socket of another user is not a xcluster of this one (never told our commands)
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (standalone binary, libutils not linked)
     if (fd == -1) return -1;
     sockaddr_un addr{};
@@ -136,7 +136,7 @@ std::string join_(const std::vector<std::string>& words)
 
 void usage_(void)
 {
-    warn_("usage: cluster-run [--class build|tests|container|gpu|custom] [--prio N] [--name X] [--cwd DIR] [--session ID] [--timeout-minutes N] [--ram-mb N] [--quiet] [--explain [--threads N]] -- command [args...]");
+    warn_("usage: xcluster-run [--class build|tests|container|gpu|custom] [--prio N] [--name X] [--cwd DIR] [--session ID] [--timeout-minutes N] [--ram-mb N] [--quiet] [--explain [--threads N]] -- command [args...]");
 }
 
 struct Options {
@@ -279,12 +279,12 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
                     int got = 0;
                     while ((got = read_line_(fds[2], buffer, message, 0)) > 0)
                         if (message.value("event", std::string()) == "killed") {
-                            killedBy = message.value("by", std::string("claude-cluster"));
+                            killedBy = message.value("by", std::string("xcluster"));
                             killedWhy = message.value("reason", std::string());
                             tell(SIGTERM);
                         }
                     if (got < 0) {
-                        if (!coreWarned) say_("claude-cluster is gone: the command goes on, no longer counted");
+                        if (!coreWarned) say_("xcluster is gone: the command goes on, no longer counted");
                         coreWarned = true;
                         fds[2] = -1;
                         coreFd = -1;
@@ -314,7 +314,7 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         Json message;
         for (int tries = 0; tries < 5 && killedBy.empty(); ++tries) {
             if (read_line_(coreFd, buffer, message, 100) > 0 && message.value("event", std::string()) == "killed") {
-                killedBy = message.value("by", std::string("claude-cluster"));
+                killedBy = message.value("by", std::string("xcluster"));
                 killedWhy = message.value("reason", std::string());
             }
         }
@@ -409,7 +409,7 @@ int main(int argc, char* argv[])
     std::chrono::steady_clock::time_point lost = std::chrono::steady_clock::now();
     const std::function<bool(void)> too_long = [&]() {return std::chrono::steady_clock::now() - lost > std::chrono::seconds(30);};
     const std::function<int(void)> direct = [&]() {
-        warn_("claude-cluster is not back: the command runs directly, in the low profile");
+        warn_("xcluster is not back: the command runs directly, in the low profile");
         return run_(options, low, true, -1);
     };
     std::string lastLine;
@@ -418,7 +418,7 @@ int main(int argc, char* argv[])
         const int fd = connect_(socket);
         if (fd < 0) {
             if (first) {
-                warn_("claude-cluster is not running: the command runs directly, in the low profile");
+                warn_("xcluster is not running: the command runs directly, in the low profile");
                 return run_(options, low, true, -1);
             }
             if (too_long()) return direct();
@@ -449,7 +449,7 @@ int main(int argc, char* argv[])
             const int got = read_line_(fd, buffer, message, 500);
             if (got < 0) { // the core went: tried again for a while
                 ::close(fd);
-                warn_("lost claude-cluster while waiting: trying again");
+                warn_("lost xcluster while waiting: trying again");
                 if (answered) lost = std::chrono::steady_clock::now(); // (a core that drops each connection at once: the same 30 s go on)
                 break;
             }

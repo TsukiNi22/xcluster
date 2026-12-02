@@ -3,7 +3,7 @@
 # disk: another build given, it is installed in place of the one running, then the crash - the core comes back on the build installed
 # (before: the watcher forked its own image, an update lost by a crash while stopping for it); a normal stop (SIGTERM: quit, Stop all,
 # the replacement of a version) ends the watcher with it, nothing started again.
-# Usage: tests/core_supervisor.py [path/to/claude-cluster] [another build]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/core_supervisor.py [path/to/xcluster] [another build]   (default: /tmp/xcluster-build/xcluster)
 """A crashed core started again by its watcher."""
 import json
 import os
@@ -15,13 +15,13 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-super-")
-TESTED = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-super-")
+TESTED = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 OTHER = sys.argv[2] if len(sys.argv) > 2 else ""
-BIN = f"{T}/bin/claude-cluster" # a copy: installed again by the test
+BIN = f"{T}/bin/xcluster" # a copy: installed again by the test
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 failed = False
 
@@ -57,8 +57,8 @@ def version(binary: str) -> str:
     return subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.split()[-1]
 
 def install(binary: str) -> None:
-    shutil.copy2(binary, f"{T}/bin/claude-cluster.new")
-    os.rename(f"{T}/bin/claude-cluster.new", BIN) # like an install: a new file in its place, the running one kept in memory
+    shutil.copy2(binary, f"{T}/bin/xcluster.new")
+    os.rename(f"{T}/bin/xcluster.new", BIN) # like an install: a new file in its place, the running one kept in memory
 
 for folder in ("cfg", "data", "run", "cache", "work", "bin"):
     os.makedirs(f"{T}/{folder}")

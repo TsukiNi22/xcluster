@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regression test: the demo quit from its terminal (its core, its agents and its folder gone, even with sessions working).
-# Usage: tests/demo_quit.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/demo_quit.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """The demo quit from its terminal: its core, its agents and its folder gone, even with sessions working; settings not saved."""
 import fcntl
 import glob
@@ -17,9 +17,9 @@ import pyte
 import sys
 import tempfile
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-CACHE = tempfile.mkdtemp(prefix="cc-demoq-")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+CACHE = tempfile.mkdtemp(prefix="xc-demoq-")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CACHE_HOME=CACHE, TERM="xterm-256color")
 
 
@@ -51,7 +51,7 @@ def text():
 
 try:
     pump(22)
-    dirs = glob.glob(CACHE + "/claude-cluster-demo/*")
+    dirs = glob.glob(CACHE + "/xcluster-demo/*")
     check("the demo has a folder of its own (per launch)", len(dirs) == 1, str(dirs))
     agents = [line for line in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines() if "demo-agent" in line]
     check("its agents run", len(agents) >= 8, str(len(agents)))
@@ -78,7 +78,7 @@ try:
     check("its agents are gone", not agents, str(agents[:3]))
     cores = [line for line in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines() if BIN + " serve" in line]
     check("its core is gone", not cores, str(cores))
-    check("its folder is gone", not glob.glob(CACHE + "/claude-cluster-demo/*"), str(glob.glob(CACHE + "/claude-cluster-demo/*")))
+    check("its folder is gone", not glob.glob(CACHE + "/xcluster-demo/*"), str(glob.glob(CACHE + "/xcluster-demo/*")))
 finally:
     try:
         os.kill(pid, 9)

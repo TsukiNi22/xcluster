@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Force the switch: a core of an older build (the installed claude-cluster) runs a long turn, one of its terminals is open; the new
+# Force the switch: a core of an older build (the installed xcluster) runs a long turn, one of its terminals is open; the new
 # binary is put in its place and started: asked "another version runs", f - nothing waited for: the turn stopped, the old core updates
 # itself to the new binary, its terminal follows it (still alive, now on the new build), the new core continues the turn.
-# Usage: tests/force_switch.py [path/to/new/claude-cluster] [path/to/old/claude-cluster]   (default: /tmp/cc-build/claude-cluster, the installed one)
+# Usage: tests/force_switch.py [path/to/new/xcluster] [path/to/old/xcluster]   (default: /tmp/xcluster-build/xcluster, the installed one)
 """The forced switch to another build: nothing waited for, the interfaces kept."""
 import json
 import os
@@ -16,15 +16,15 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-force-")
-NEW = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-OLD = sys.argv[2] if len(sys.argv) > 2 else shutil.which("claude-cluster") or ""
-BIN = f"{T}/bin/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-force-")
+NEW = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+OLD = sys.argv[2] if len(sys.argv) > 2 else shutil.which("xcluster") or ""
+BIN = f"{T}/bin/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="120", TERM="xterm-256color",
-           CLAUDE_CLUSTER_NO_MENU="1")
+           XCLUSTER_NO_MENU="1")
 failed = False
 
 
@@ -76,7 +76,7 @@ def read(fd: int, sec: float) -> str:
 
 
 if not OLD or not os.path.exists(OLD):
-    print("skip: no installed claude-cluster to play the older build")
+    print("skip: no installed xcluster to play the older build")
     sys.exit(0)
 for folder in ("cfg", "data", "run", "cache", "home", "work", "bin"):
     os.makedirs(f"{T}/{folder}")

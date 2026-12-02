@@ -74,12 +74,12 @@ _cold cluster::Pty cluster::pty_spawn(const int cols, const int rows, const bool
     std::vector<std::string> env;
     for (char** e = environ; e != nullptr && *e != nullptr; ++e) {
         const std::string var(*e);
-        if (var.starts_with("TERM=") || var.starts_with("COLORTERM=") || var.starts_with("COLUMNS=") || var.starts_with("LINES=") || var.starts_with("CLAUDE_CLUSTER_WEB_TTY=")) continue;
+        if (var.starts_with("TERM=") || var.starts_with("COLORTERM=") || var.starts_with("COLUMNS=") || var.starts_with("LINES=") || var.starts_with("XCLUSTER_WEB_TTY=")) continue;
         env.push_back(var);
     }
     env.emplace_back("TERM=xterm-256color");
     env.emplace_back("COLORTERM=truecolor");
-    if (web) env.emplace_back("CLAUDE_CLUSTER_WEB_TTY=1");
+    if (web) env.emplace_back("XCLUSTER_WEB_TTY=1");
     std::vector<char*> envp;
     for (std::string& var: env)
         envp.push_back(var.data());

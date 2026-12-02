@@ -135,7 +135,7 @@ _cold void cluster::Manager::attach(void)
                 const auto* detail = dynamic_cast<const utils::exception::IException*>(&e);
                 {
                     std::lock_guard<std::mutex> lock(replica->mutex);
-                    replica->error = std::string("the core of claude-cluster not reached (") + (detail != nullptr ? detail->info() : e.what()) + "): reconnecting";
+                    replica->error = std::string("the core of xcluster not reached (") + (detail != nullptr ? detail->info() : e.what()) + "): reconnecting";
                 }
                 const std::int64_t now = cluster::now_ms();
                 if (replica->lostSince == 0) replica->lostSince = now;
@@ -177,7 +177,7 @@ _cold cluster::Json cluster::Manager::call(cluster::Json request) const
 {
     // a command run by the core (this process: an interface of it)
     if (this->_replica) request["client"] = this->_replica->client;
-    if (std::getenv("CLAUDE_CLUSTER_WEB_TTY") != nullptr) request["origin"] = "web"; // the terminal of the web page: its rules
+    if (std::getenv("XCLUSTER_WEB_TTY") != nullptr) request["origin"] = "web"; // the terminal of the web page: its rules
     const cluster::Json response = cluster::Control::request(request);
     if (!response.value("ok", false))
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, response.value("error", std::string("refused by the core")));
@@ -313,7 +313,7 @@ _cold void cluster::Manager::clientGone(const std::string& client)
 
 _cold void cluster::Manager::clientFocus(const std::string& client, const bool focused)
 {
-    // the focus of claude-cluster: one of its interfaces in front (the notifications are for the others)
+    // the focus of xcluster: one of its interfaces in front (the notifications are for the others)
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_clientFocus[client] = focused;
     this->_focused = std::any_of(this->_clientFocus.begin(), this->_clientFocus.end(), [](const std::pair<const std::string, bool>& f) {return f.second;}) ? 1 : 0;
@@ -408,7 +408,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
 
 _cold bool cluster::start_core(const std::vector<std::string>& args)
 {
-    // the core of claude-cluster in a process of its own (setsid: no terminal); it stops when its last interface closes
+    // the core of xcluster in a process of its own (setsid: no terminal); it stops when its last interface closes
     // its output in <data>/core.log (why it stopped)
     // put in the background by sh (which ends at once): nothing of this process waits for it
     std::vector<std::string> command = {"sh", "-c", "log=\"$1\"; shift; setsid \"$@\" >>\"$log\" 2>&1 </dev/null &", "sh", (cluster::data_dir() / "core.log").string(),
@@ -552,7 +552,7 @@ _cold cluster::Json cluster::Manager::shellRecord_(const std::shared_ptr<cluster
 _cold cluster::Json cluster::Manager::shell(const std::string& id, const std::string& command)
 {
     if (this->_replica) return this->call({{"cmd", "shell"}, {"session", id}, {"command", command}});
-    // no session (the global one off): in the folder of claude-cluster, its output only told
+    // no session (the global one off): in the folder of xcluster, its output only told
     std::shared_ptr<cluster::Session> session;
     try {
         session = this->get_(this->resolve(id));

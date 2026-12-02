@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A prompt sent but not answered yet (sending): ↑↑ never takes it back (↑ is the history); Esc Esc does - its turn stopped and the
 # prompt back in the prompt to edit (nothing queued); one Esc only tells it (never taken back by mistake).
-# Usage: tests/queue_back.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/queue_back.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Esc Esc (never ↑↑): a prompt not answered yet taken back."""
 import fcntl
 import json
@@ -18,11 +18,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-upsent-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-upsent-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="12", TERM="xterm-256color")
 failed = False
 

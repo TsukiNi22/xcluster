@@ -14,7 +14,7 @@ File Name:
 ##  @file Simple.hpp
 
 File Description:
-##  The simple mode of the interfaces (claude-cluster --simple / --ipad-kid, [ui] mode = simple): what needs you first, then a card
+##  The simple mode of the interfaces (xcluster --simple / --ipad-kid, [ui] mode = simple): what needs you first, then a card
 ##  per session in plain words (its state in one word, what it does now, its todo as a progress), the same prompt, the useful
 ##  settings only; its words in English and French ([ui] language), shared by the terminal, the window and the page / app
 \**************************************************************/

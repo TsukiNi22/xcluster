@@ -48,8 +48,8 @@ _cold static std::string fill_(std::string text)
         for (std::size_t at = text.find(token); at != std::string::npos; at = text.find(token, at + value.size()))
             text.replace(at, token.size(), value);
     };
-    replace("@@CC_VERSION@@", CLUSTER_VERSION);
-    replace("@@CC_COMMIT@@", CLUSTER_COMMIT);
+    replace("@@XC_VERSION@@", CLUSTER_VERSION);
+    replace("@@XC_COMMIT@@", CLUSTER_COMMIT);
     return text;
 }
 

@@ -8,13 +8,13 @@ keywords = "faq questions privacy data license mit ollama windows mac iphone fre
 
 ## Data and privacy {#privacy}
 
-**Does claude-cluster send my data anywhere?** No telemetry. The only network traffic is what you start: your agents talk to their provider (Anthropic, OpenAI, Ollama on your machine...), the optional voice APIs (`groq`, `deepgram`, `elevenlabs`, `cartesia`) you configured, the usage endpoint of claude.ai read with your Claude Code token, and the web access you opened. This documentation is served by your own computer and uses no external resource.
+**Does xcluster send my data anywhere?** No telemetry. The only network traffic is what you start: your agents talk to their provider (Anthropic, OpenAI, Ollama on your machine...), the optional voice APIs (`groq`, `deepgram`, `elevenlabs`, `cartesia`) you configured, the usage endpoint of claude.ai read with your Claude Code token, and the web access you opened. This documentation is served by your own computer and uses no external resource.
 
-**Where are my conversations?** On your computer, in the agent's own store and in `~/.local/share/claude-cluster/logs/`. See [Data formats](page:data-formats).
+**Where are my conversations?** On your computer, in the agent's own store and in `~/.local/share/xcluster/logs/`. See [Data formats](page:data-formats).
 
 **What does the global session read?** The map of your computer (`machine.md`) is read by it and therefore sent to its API provider; the prompt history keeps what you typed in clear in your data folder. See [Security](page:security#privacy).
 
-**Is it GDPR compliant?** The GDPR governs the processing of personal data by a controller. claude-cluster is software you run yourself: its data stays on your computer, there is no service of ours that receives it, so it does not apply to claude-cluster itself. It still applies to what you do with the providers you connect.
+**Is it GDPR compliant?** The GDPR governs the processing of personal data by a controller. xcluster is software you run yourself: its data stays on your computer, there is no service of ours that receives it, so it does not apply to xcluster itself. It still applies to what you do with the providers you connect.
 
 ## Agents and models {#agents}
 
@@ -22,7 +22,7 @@ keywords = "faq questions privacy data license mit ollama windows mac iphone fre
 
 **Why does the global session run in `bypassPermissions`?** It orchestrates: asking before each tool would defeat the purpose. The tools it holds are bounded and the protected settings are out of its reach; you can set `[global] permission_mode = "auto"` to have it ask. See [Permissions](page:permissions-models).
 
-**How much does it cost?** claude-cluster is free (MIT licence); the models cost what their provider charges. The *Tokens*, *Cost* and *Usage* panels and `/usage` show it, and `[limits]` caps it per day, week and month.
+**How much does it cost?** xcluster is free (MIT licence); the models cost what their provider charges. The *Tokens*, *Cost* and *Usage* panels and `/usage` show it, and `[limits]` caps it per day, week and month.
 
 ## Using it {#using}
 

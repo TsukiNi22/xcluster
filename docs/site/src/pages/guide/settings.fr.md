@@ -34,18 +34,18 @@ Ce qui manque à un réglage est dit en rouge à sa droite (`✗ ...`) : un prog
 
 Une carte par sous-service, avec son état et ses boutons :
 
-- **Service (systemd)** : la phrase de réveil pendant que claude-cluster est fermé (`claude-cluster service setup | enable | disable | start | stop | restart | status | logs | remove`). L'unité `~/.config/systemd/user/claude-cluster.service` démarre avec la session graphique ; ce qu'elle ouvre est *Interface > Front-end* (une fenêtre, sinon un terminal).
+- **Service (systemd)** : la phrase de réveil pendant que xcluster est fermé (`xcluster service setup | enable | disable | start | stop | restart | status | logs | remove`). L'unité `~/.config/systemd/user/xcluster.service` démarre avec la session graphique ; ce qu'elle ouvre est *Interface > Front-end* (une fenêtre, sinon un terminal).
 - **Web access** : état, adresse, code, si l'extérieur est joint ; ouvrir / fermer, nouveau code.
 - **Core** : pid, version et build, qui l'a lancé, ses interfaces par genre, sessions au travail, combien de temps il restera en arrière-plan ; redémarrer, tout arrêter.
 - **Voice**, **MCP servers**, **Outside (router / tailscale)**.
 
 ## Profils {#profiles}
 
-Chaque claude-cluster de l'ordinateur partage `config.toml` et le relit quand il change : un réglage changé quelque part l'est partout. **Réglages > Profiles** garde des copies nommées de tous les réglages : *Save the settings of now as…* (n'importe quel nom), puis sur chaque profil **Apply** (les réglages d'avant gardés : *Undo the last apply*), **Save the settings of now into it**, **Rename…**, **Note…**, **Archive** / **Unarchive**, **Delete** (la corbeille 7 jours : *Restore* ou *Delete for good*, puis supprimé). Les mêmes cartes dans le terminal, la fenêtre, la page et l'app.
+Chaque xcluster de l'ordinateur partage `config.toml` et le relit quand il change : un réglage changé quelque part l'est partout. **Réglages > Profiles** garde des copies nommées de tous les réglages : *Save the settings of now as…* (n'importe quel nom), puis sur chaque profil **Apply** (les réglages d'avant gardés : *Undo the last apply*), **Save the settings of now into it**, **Rename…**, **Note…**, **Archive** / **Unarchive**, **Delete** (la corbeille 7 jours : *Restore* ou *Delete for good*, puis supprimé). Les mêmes cartes dans le terminal, la fenêtre, la page et l'app.
 
 ## Comptes et limites {#accounts}
 
-*Accounts & limits* liste chaque fournisseur avec son état (clé stockée, connexion faite, ou ce qui manque). `claude-cluster auth login <fournisseur>` demande une clé sans écho et la stocke dans le trousseau (`secret-tool`) ou `credentials.json` (`0600`), jamais dans `config.toml`. Les **limites** plafonnent ce que les sessions peuvent dépenser ensemble par jour, semaine et mois (`[limits]`), comptées pour les clés d'API seulement (`scope = keys`) ou tout, avec *Block at the limit* et *Warn at* une part.
+*Accounts & limits* liste chaque fournisseur avec son état (clé stockée, connexion faite, ou ce qui manque). `xcluster auth login <fournisseur>` demande une clé sans écho et la stocke dans le trousseau (`secret-tool`) ou `credentials.json` (`0600`), jamais dans `config.toml`. Les **limites** plafonnent ce que les sessions peuvent dépenser ensemble par jour, semaine et mois (`[limits]`), comptées pour les clés d'API seulement (`scope = keys`) ou tout, avec *Block at the limit* et *Warn at* une part.
 
 ## Plugins et skills {#plugins}
 
@@ -59,6 +59,6 @@ La page **Plugins** (`/plugins`, la palette *Plugins*, dans chaque interface) li
 
 ## Debug et la vitrine {#debug}
 
-*Debug* a une **vitrine** qui montre pour de vrai tout ce que claude-cluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.
+*Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.
 
 En dessous, un **soundboard** : chaque son des notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) et tous à la suite, joués sur l'ordinateur du cœur quoi que dise *With a sound*. Les réglages restent ouverts, depuis n'importe quelle interface.

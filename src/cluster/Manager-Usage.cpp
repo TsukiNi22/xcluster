@@ -354,7 +354,7 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
     }
     report.vendor = vendor;
     if (!transcripts) {
-        report.source = "the ledger of claude-cluster (its own sessions)";
+        report.source = "the ledger of xcluster (its own sessions)";
         for (const cluster::UsageRecord& record: this->_usage) {
             if (record.vendor != vendor) continue;
             if (report.since == 0) report.since = record.time;
@@ -621,7 +621,7 @@ _cold void cluster::Manager::limitsWarn(void)
         const std::string text = "the limit per " + window + " (" + cluster::human_cost(limit) + "): " + (level >= 100 ? "reached" : std::to_string(static_cast<int>(used * 100.0)) + " % used");
         this->notice_("", text + (level >= 100 && limits.block ? ": the prompts are refused (send --force passes)" : ""), level >= 100);
         cluster::guarded([this, window, level, text]() {
-            (void)this->notify({"limit-budget-" + window, "claude-cluster · spending limit", text, level >= 100 ? cluster::Face::Idle : cluster::Face::Waiting, level >= 100,
+            (void)this->notify({"limit-budget-" + window, "xcluster · spending limit", text, level >= 100 ? cluster::Face::Idle : cluster::Face::Waiting, level >= 100,
                 "dialog-warning"}, "limit");
         }).detach();
     }

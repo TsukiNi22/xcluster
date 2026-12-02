@@ -76,7 +76,7 @@ _cold cluster::Json cluster::mcp_tools(void)
                  "to the task: a small fix needs far less than a long refactor; every turn and a wake-up after its cache expired cost what it holds")}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
-            "A local command of claude-cluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
+            "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
             "in its prompt (no reply): /clear starts a new conversation for the session.",
             {{"session", session}, {"text", str_("the prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answer sent back to you when done (default true)"}}},
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
@@ -107,10 +107,10 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"reason", str_("propose: why, one sentence shown to the user")}, {"max", {{"type", "integer"}, {"description", "sample: prompts shown (10, 20 at most)"}}}}, {}),
         tool_("usage", "Tokens and cost used per vendor (anthropic, ollama, openai...) over every session: today, the last 7 days, lifetime; "
             "the 5 h / 7 d limits left when the vendor tells them.", {{"vendor", str_("one vendor (empty: all)")}}, {}),
-        tool_("cluster_info", "Everything about this claude-cluster in one call, instead of searching its files: version, binary, the paths "
+        tool_("cluster_info", "Everything about this xcluster in one call, instead of searching its files: version, binary, the paths "
             "of its files (config, logs, history, usage, prompts, vocabulary, voice words, map of this computer), the global session, the "
             "agents and their commands, the voice (speech model, models installed, what is missing), the service, the interface, counts.", {}, {}),
-        tool_("config_files", "The editable files of claude-cluster: your own system prompt, the one of the sub-sessions, the vocabulary and the "
+        tool_("config_files", "The editable files of xcluster: your own system prompt, the one of the sub-sessions, the vocabulary and the "
             "words of the voice, config.toml, the map of this computer (read only); their path, what they hold, when a change is taken.", {}, {}),
         tool_("config_read", "The content of one of them (config_files).", {{"name", str_("global_prompt | sessions_prompt | vocabulary | voice_words | config | machine_map")}}, {"name"}),
         tool_("config_write", "Replace one of them with this content: read it first (config_read) and keep what the user did not ask to change. "
@@ -140,7 +140,7 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("session_describe", "Give a session its short description (a few words: what it works on, holds; shown under its name, the trash too, to find it "
             "again), its category (ONE word: bugfix, feature, docs, refactor, research, ops...) and its tags (several short words: the topic, the project, the "
             "kind of work), the way to find and group sessions (session_list filters, search \"#tag\"). Set them when you spawn or route a session and keep them "
-            "true as its topic moves; reuse the ones already in session_list. A text given: kept; empty: claude-cluster writes it again; no text: untouched. "
+            "true as its topic moves; reuse the ones already in session_list. A text given: kept; empty: xcluster writes it again; no text: untouched. "
             "category \"\" removes it; tags replaces all of them, add_tags / remove_tags change some. The user can edit them too; no model is called.",
             {{"session", session}, {"text", str_("a few words, empty: written again; leave out to keep it")}, {"category", str_("one word, \"\" removes it")},
              {"tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "all its tags (replaces them)"}}},
@@ -182,7 +182,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "set (change priority, timeout_minutes, retry, max_cost, max_tokens, notify, prompt of one not ended).",
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
-        tool_("schedule_add", "Do something at a time or on a rule, while claude-cluster runs. action: prompt (default: to session, you by default - a wake up / reminder "
+        tool_("schedule_add", "Do something at a time or on a rule, while xcluster runs. action: prompt (default: to session, you by default - a wake up / reminder "
             "\"[scheduled wN] text\") | notify (desktop) | spawn (a session, options.cwd, text = its prompt) | task (queue a task with options) | command "
             "(options.command run locally, NO model: only its output, when not empty, is sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
             "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
@@ -205,7 +205,7 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
-            {{"text", str_("the message")}, {"title", str_("its title (default: claude-cluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
+            {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
         tool_("report_status", "A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
             "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")}}, {"text"}),
         tool_("schedule_cancel", "Cancel a schedule.", {{"id", str_("schedule id (w1...)")}}, {"id"}),
@@ -214,11 +214,11 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("export", "Export the conversation of a session as Markdown (to a file when path is given: a .md / .txt out of the hidden folders).",
             {{"session", session}, {"path", str_("file (optional)")}}, {"session"}),
         tool_("providers", "Providers / backends and whether they are ready (logged in, key stored, server up).", nullptr, {}),
-        tool_("web_access", "The web access of claude-cluster on this LAN (a browser of the same network drives it after a 6-digit code, one at a "
+        tool_("web_access", "The web access of xcluster on this LAN (a browser of the same network drives it after a 6-digit code, one at a "
             "time): its address, code and the browser connected; action on / off (this run), kick (the browser out, a new code), pin (a new code). "
             "Give the user the address and the code when they ask to open it.",
             {{"action", {{"type", "string"}, {"enum", {"", "on", "off", "kick", "pin"}}, {"description", "empty: the state only"}}}}, {}),
-        tool_("external_conversations", "The conversations of the agents of this computer opened outside claude-cluster (Claude Code, Codex, opencode, "
+        tool_("external_conversations", "The conversations of the agents of this computer opened outside xcluster (Claude Code, Codex, opencode, "
             "Qwen Code): agent, id, title, folder, first prompt, age; the newest first. To open one here: session_import.",
             {{"agent", str_("claude | codex | opencode | qwen (empty: all)")}, {"limit", {{"type", "integer"}, {"description", "30 by default"}}}}, {}),
         tool_("session_import", "Open a conversation of another agent (external_conversations) as a sub-session resuming it: its transcript shown, the "
@@ -260,27 +260,27 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"index", {{"type", "integer"}, {"description", "an entry of the transcript (negative: from the end)"}}}, {"title", str_("its title")}}, {"session"}),
         tool_("session_unpin", "Remove the pin of a session (its item stays in the transcript).", {{"session", session}}, {"session"}),
         tool_("session_pin_get", "What is pinned on a session: {kind, id, title, by}, or nothing.", {{"session", session}}, {"session"}),
-        tool_("docs", "The documentation of claude-cluster itself (its sessions, tools, settings, keys, interfaces, security), embedded in the program: action search (default) "
+        tool_("docs", "The documentation of xcluster itself (its sessions, tools, settings, keys, interfaces, security), embedded in the program: action search (default) "
             "finds the pages, settings, tools and keys that answer a question (typos are tolerated); page gives the page of a screen of the app or a page name; open shows it to the user "
-            "in their browser. Use it to answer a question about how claude-cluster works instead of guessing.",
+            "in their browser. Use it to answer a question about how xcluster works instead of guessing.",
             {{"action", str_("search (default) | page | open")}, {"query", str_("what to look for (search)")}, {"page", str_("a page (settings, orchestrator, taxonomy...) or a screen of the app (settings, question, graph...) (page, open)")},
              {"lang", str_("en (default) | fr")}}, {}),
         tool_("voice_engines", "The engines of the voice: speech to text ([voice] listen_model) and text to speech ([voice] say_engine), "
             "local or free-tier APIs: what each one handles (languages), its strengths and limits against the others, its free use, its "
             "voices, its links, ready (installed / API key stored), used. To change one: settings_set; a key: the user runs "
-            "claude-cluster auth login <provider>.", nullptr, {}),
+            "xcluster auth login <provider>.", nullptr, {}),
         tool_("remote_control", "Remote Control of the global session (you): on, the user can go on with you from claude.ai / the Claude app (live both ways); off.",
             {{"on", {{"type", "boolean"}, {"description", "true: on, false: off"}}}}, {"on"}),
-        tool_("ui_state", "What the interface of claude-cluster shows: the session shown, the layout, the style, Remote Control, vim; the choices.", nullptr, {}),
+        tool_("ui_state", "What the interface of xcluster shows: the session shown, the layout, the style, Remote Control, vim; the choices.", nullptr, {}),
         tool_("ui_focus", "Show a session in the interface (a sub-session, or g: you again), while you go on talking.", {{"session", session}}, {"session"}),
         tool_("ui_layout", "Layout of the interface: list (the list + one session), grid (every session at once), tabs (window / web page only: the terminal shows the list).",
             {{"layout", str_("list | grid | tabs")}}, {"layout"}),
         tool_("ui_style", "Colors of the interface (ui_state: the styles).", {{"style", str_("a style name")}}, {"style"}),
         tool_("ui_panel", "Show / hide a panel of a session: skills, tokens, context, cost, git, diff, tools, files.",
             {{"session", session}, {"panel", str_("skills | tokens | context | cost | git | diff | tools | files")}}, {"session", "panel"}),
-        tool_("settings_get", "The settings of claude-cluster (the settings page): section, key, value, choices, help. section: one section only.",
+        tool_("settings_get", "The settings of xcluster (the settings page): section, key, value, choices, help. section: one section only.",
             {{"section", str_("ui | agent | commands | global | sessions | voice | service (optional)")}}, {}),
-        tool_("settings_set", "Change one setting of claude-cluster (written in its config.toml, applied live except the ones marked at_next_start).",
+        tool_("settings_set", "Change one setting of xcluster (written in its config.toml, applied live except the ones marked at_next_start).",
             {{"section", str_("section of the option")}, {"key", str_("its key (settings_get)")}, {"value", str_("the new value (true / false, a number, a choice, a text)")},
                 {"confirmed", str_("\"true\" only when the user explicitly asked for this value: a dangerous one is refused without it - ask the user first. "
                     "The protected ones (a shell or the web open wider, the permissions of the agents, the programs run, the MCP servers and tools) are "
@@ -299,7 +299,7 @@ _cold cluster::Json cluster::mcp_sub_tools(const std::string& session)
     try {
         allowed = cluster::Control::request({{"cmd", "sub_tools"}, {"origin", "sub"}, {"owner", session}}).value("data", cluster::Json::object());
     } catch (const utils::exception::IException&) {
-        return cluster::Json::array(); // claude-cluster not reached: nothing
+        return cluster::Json::array(); // xcluster not reached: nothing
     }
     const cluster::Json names = allowed.value("tools", cluster::Json::array());
     const bool spawn = allowed.value("spawn", false);
@@ -351,7 +351,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     request["cmd"] = orchestrator.empty() ? it->second : orchestrator;
     request["origin"] = "mcp"; // the global session: the limits the user set for it
     request["tool"] = name;    // off in the settings (MCP page): refused
-    if (const char* sub = std::getenv("CLAUDE_CLUSTER_SESSION"); sub != nullptr && *sub != '\0') {
+    if (const char* sub = std::getenv("XCLUSTER_SESSION"); sub != nullptr && *sub != '\0') {
         request["origin"] = "sub"; // the MCP of a sub-session: its own tasks / schedules only (the core checks it)
         request["owner"] = sub;
     }
@@ -399,7 +399,7 @@ _cold cluster::Json cluster::mcp_servers(const std::vector<std::string>& servers
         if (colon == std::string::npos) continue;
         const std::string name = cluster::trim(entry.substr(0, colon));
         const std::string rest = cluster::trim(entry.substr(colon + 1));
-        if (name.empty() || rest.empty() || name == "claude-cluster") continue;
+        if (name.empty() || rest.empty() || name == "xcluster") continue;
         if (rest.starts_with("http://") || rest.starts_with("https://")) {
             out[name] = {{"type", "http"}, {"url", rest}};
             continue;
@@ -449,11 +449,11 @@ _cold int cluster::mcp_serve(void)
             response["result"] = {
                 {"protocolVersion", params.value("protocolVersion", std::string("2025-06-18"))},
                 {"capabilities", {{"tools", cluster::Json::object()}}},
-                {"serverInfo", {{"name", "claude-cluster"}, {"version", CLUSTER_VERSION}}},
-                {"instructions", "Tools of claude-cluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
+                {"serverInfo", {{"name", "xcluster"}, {"version", CLUSTER_VERSION}}},
+                {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
             };
-        } else if (method == "tools/list" && std::getenv("CLAUDE_CLUSTER_SESSION") != nullptr && *std::getenv("CLAUDE_CLUSTER_SESSION") != '\0') {
-            response["result"] = {{"tools", cluster::mcp_sub_tools(std::getenv("CLAUDE_CLUSTER_SESSION"))}};
+        } else if (method == "tools/list" && std::getenv("XCLUSTER_SESSION") != nullptr && *std::getenv("XCLUSTER_SESSION") != '\0') {
+            response["result"] = {{"tools", cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION"))}};
         } else if (method == "tools/list") {
             // the ones off in the settings (MCP page) left out
             cluster::Json tools = cluster::mcp_tools();
@@ -465,7 +465,7 @@ _cold int cluster::mcp_serve(void)
                     if (std::find(off.begin(), off.end(), tool.value("name", std::string())) == off.end()) kept.push_back(tool);
                 tools = kept;
             } catch (const utils::exception::IException&) {
-                // claude-cluster not reached: every tool listed (each call says it)
+                // xcluster not reached: every tool listed (each call says it)
             }
             response["result"] = {{"tools", tools}};
         } else if (method == "tools/call") {

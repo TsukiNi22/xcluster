@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# changelog.py - the changelog (per version, from the git log of the claude-cluster folder), the versions page (build
+# changelog.py - the changelog (per version, from the git log of the xcluster folder), the versions page (build
 #                info, requirements, version -> commit table) and the downloads page
 # =============================================================================
 
@@ -26,8 +26,8 @@ def commit_text(text: str) -> str:
 def changelog_md(ctx, lang: str) -> str:
     en = lang == "en"
     versions = _data.changes(ctx)
-    out = ["Every released version of claude-cluster with its changes, newest first. The entries are the commit messages of the repository, so they are in English; the hash after each one is the commit.\n" if en else
-           "Chaque version publiée de claude-cluster avec ses changements, de la plus récente à la plus ancienne. Les entrées sont les messages de commit du dépôt, donc en anglais ; le hash après chacune est le commit.\n"]
+    out = ["Every released version of xcluster with its changes, newest first. The entries are the commit messages of the repository, so they are in English; the hash after each one is the commit.\n" if en else
+           "Chaque version publiée de xcluster avec ses changements, de la plus récente à la plus ancienne. Les entrées sont les messages de commit du dépôt, donc en anglais ; le hash après chacune est le commit.\n"]
     groups: dict[str, list[dict]] = {}
     for v in versions:
         groups.setdefault(series(v["version"]), []).append(v)
@@ -52,7 +52,7 @@ def versions_md(ctx, lang: str) -> str:
             ("OpenSSL", "%s" % ("optional" if en else "optionnel")), ("CMake", "3.20"), ("C++", "20")]
     out = ["## %s {#build}\n" % ("This documentation" if en else "Cette documentation")]
     out.append("| | |\n|---|---|")
-    out.append("| claude-cluster | `%s` |" % ctx.version)
+    out.append("| xcluster | `%s` |" % ctx.version)
     out.append("| commit | `%s` |" % ctx.commit)
     out.append("| %s | %s |" % ("commit date" if en else "date du commit", ctx.date))
     out.append("")
@@ -74,8 +74,8 @@ def downloads_md(ctx, lang: str) -> str:
     en = lang == "en"
     rows = _data.downloads(ctx)
     out = []
-    out.append(("What can be downloaded today, with the version and the size read from the build. There is no release page yet: claude-cluster is installed from the repository with its install script, and the phone app is built on your own computer and served by it.\n" if en else
-                "Ce qui peut être téléchargé aujourd'hui, avec la version et la taille lues dans le build. Il n'y a pas encore de page de release : claude-cluster s'installe depuis le dépôt avec son script, et l'application téléphone est compilée sur votre propre ordinateur et servie par lui.\n"))
+    out.append(("What can be downloaded today, with the version and the size read from the build. There is no release page yet: xcluster is installed from the repository with its install script, and the phone app is built on your own computer and served by it.\n" if en else
+                "Ce qui peut être téléchargé aujourd'hui, avec la version et la taille lues dans le build. Il n'y a pas encore de page de release : xcluster s'installe depuis le dépôt avec son script, et l'application téléphone est compilée sur votre propre ordinateur et servie par lui.\n"))
     out.append("| %s | %s | %s |\n|---|---|---|" % ("File" if en else "Fichier", "Version", "Size" if en else "Taille"))
     for r in rows:
         out.append("| [%s](%s) | %s | %s |" % (r["name"], r["href"], r["version"], r["size"]))
@@ -84,19 +84,19 @@ def downloads_md(ctx, lang: str) -> str:
     out.append("The default prompts, taken from `templates/` of the build named in the Version column: [global.md](downloads/global.md), [sessions.md](downloads/sessions.md), [rendering.md](downloads/rendering.md). See [System prompts](page:system-prompts).\n" if en else
                "Les prompts par défaut, pris dans `templates/` du build nommé dans la colonne Version : [global.md](downloads/global.md), [sessions.md](downloads/sessions.md), [rendering.md](downloads/rendering.md). Voir [Prompts système](page:system-prompts).\n")
     out.append("## %s {#script}\n" % ("Install script" if en else "Script d'installation"))
-    out.append("`setup.sh` builds and installs claude-cluster for your user (see [Install](page:install)):\n" if en else "`setup.sh` compile et installe claude-cluster pour votre utilisateur (voir [Installation](page:install)) :\n")
-    out.append("```bash\ncurl -fsSL https://raw.githubusercontent.com/TsukiNi22/ai-utils/main/setup.sh | bash -s -- install claude-cluster\n```\n")
+    out.append("`setup.sh` builds and installs xcluster for your user (see [Install](page:install)):\n" if en else "`setup.sh` compile et installe xcluster pour votre utilisateur (voir [Installation](page:install)) :\n")
+    out.append("```bash\ncurl -fsSL https://raw.githubusercontent.com/TsukiNi22/ai-utils/main/setup.sh | bash -s -- install xcluster\n```\n")
     out.append("## %s {#apk}\n" % ("Android app" if en else "Application Android"))
-    out.append("The APK is **built on your computer** by the install script when the Android SDK is present, signed with your own key, and served by claude-cluster itself at `/app.apk` once the web access is open. It is never downloaded from a third party, so its version is always the one of your claude-cluster. See [Notifications and the phone app](page:notifications-apk).\n" if en else
-               "L'APK est **compilé sur votre ordinateur** par le script d'installation quand le SDK Android est présent, signé avec votre propre clé, et servi par claude-cluster lui-même sur `/app.apk` dès que l'accès web est ouvert. Il n'est jamais téléchargé chez un tiers, donc sa version est toujours celle de votre claude-cluster. Voir [Notifications et application téléphone](page:notifications-apk).\n")
+    out.append("The APK is **built on your computer** by the install script when the Android SDK is present, signed with your own key, and served by xcluster itself at `/app.apk` once the web access is open. It is never downloaded from a third party, so its version is always the one of your xcluster. See [Notifications and the phone app](page:notifications-apk).\n" if en else
+               "L'APK est **compilé sur votre ordinateur** par le script d'installation quand le SDK Android est présent, signé avec votre propre clé, et servi par xcluster lui-même sur `/app.apk` dès que l'accès web est ouvert. Il n'est jamais téléchargé chez un tiers, donc sa version est toujours celle de votre xcluster. Voir [Notifications et application téléphone](page:notifications-apk).\n")
     out.append("## %s {#packages}\n" % ("RPM and DEB packages" if en else "Paquets RPM et DEB"))
     out.append("> [!SOON]\n> RPM and DEB packages are not published yet.\n" if en else "> [!SOON]\n> Les paquets RPM et DEB ne sont pas encore publiés.\n")
     out.append("## %s {#audit}\n" % ("Audit report" if en else "Rapport d'audit"))
-    out.append("The security audit report is a PDF written from reading the code: [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf). See [Security audit](page:audit-report).\n" if en else
-               "Le rapport d'audit de sécurité est un PDF écrit à partir de la lecture du code : [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf). Voir [Audit de sécurité](page:audit-report).\n")
+    out.append("The security audit report is a PDF written from reading the code: [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf). See [Security audit](page:audit-report).\n" if en else
+               "Le rapport d'audit de sécurité est un PDF écrit à partir de la lecture du code : [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf). Voir [Audit de sécurité](page:audit-report).\n")
     out.append("## %s {#source}\n" % ("Source" if en else "Sources"))
-    out.append("The sources are in the `tools/claude-cluster` folder of [the repository](%s); build them as described in [Install](page:install)." % ctx.config["site"]["repo"] if en else
-               "Les sources sont dans le dossier `tools/claude-cluster` du [dépôt](%s) ; compilez-les comme décrit dans [Installation](page:install)." % ctx.config["site"]["repo"])
+    out.append("The sources are in the `tools/xcluster` folder of [the repository](%s); build them as described in [Install](page:install)." % ctx.config["site"]["repo"] if en else
+               "Les sources sont dans le dossier `tools/xcluster` du [dépôt](%s) ; compilez-les comme décrit dans [Installation](page:install)." % ctx.config["site"]["repo"])
     return "\n".join(out)
 
 def pages(ctx) -> list[dict]:

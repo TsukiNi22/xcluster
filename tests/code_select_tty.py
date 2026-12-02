@@ -2,20 +2,20 @@
 # Regression test: the selection in a fenced code block of the terminal transcript (limited to the code text, no box / padding /
 # header), the copy button. An isolated core, a fake `claude` answering with code, a fake `wl-copy` logging what is copied, the
 # terminal client in a pty read with pyte.
-# Usage: tests/code_select_tty.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/code_select_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 import os, pty, select, shutil, signal, struct, subprocess, sys, tempfile, time, fcntl, termios
 import pyte
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORK = tempfile.mkdtemp(prefix="cc-codesel-")
+WORK = tempfile.mkdtemp(prefix="xc-codesel-")
 REPLY = "before text\n```python\ndef f(x):\n    return x  \n\n\tvalue = 1\n```\nafter text\n"
 for d in ("cfg", "data", "proj", "bin"):
     os.makedirs(WORK + "/" + d)
 with open(WORK + "/bin/wl-copy", "w", encoding="utf-8") as f:
     f.write('#!/bin/sh\ncat > ' + WORK + '/copied\n')  # what is copied comes on its input (never on a command line)
 os.chmod(WORK + "/bin/wl-copy", 0o755)
-ENV = dict(os.environ, CLAUDE_CLUSTER_CONFIG_DIR=WORK + "/cfg", CLAUDE_CLUSTER_DATA_DIR=WORK + "/data", CLAUDE_CLUSTER_SOCKET=WORK + "/sock",
+ENV = dict(os.environ, XCLUSTER_CONFIG_DIR=WORK + "/cfg", XCLUSTER_DATA_DIR=WORK + "/data", XCLUSTER_SOCKET=WORK + "/sock",
            FAKE_CLAUDE_LOG=WORK + "/log", FAKE_CLAUDE_REPLY=REPLY, PATH=WORK + "/bin:" + os.environ["PATH"], TERM="xterm-256color", COLORTERM="truecolor", WAYLAND_DISPLAY="wayland-test")
 with open(WORK + "/cfg/config.toml", "w", encoding="utf-8") as f:
     f.write('[commands]\nclaude = "%s/fake_claude.py"\n' % HERE)

@@ -8,8 +8,8 @@ File Name:
 File Description:
 ##  Background service: the systemd --user unit (setup, enable,
 ##  remove...) and its loop: the wake word detector (wake.py, the
-##  recognition only on loud sounds) while no claude-cluster runs,
-##  then claude-cluster opened with its voice on
+##  recognition only on loud sounds) while no xcluster runs,
+##  then xcluster opened with its voice on
 \**************************************************************/
 
 /* include */
@@ -37,7 +37,7 @@ File Description:
 
 namespace {
 
-constexpr const char* UNIT = "claude-cluster.service";
+constexpr const char* UNIT = "xcluster.service";
 volatile std::sig_atomic_t stopping_ = 0;
 
 _cold void on_signal_(int)
@@ -66,7 +66,7 @@ _cold std::string quote_(const std::string& word)
 
 _cold void write_script_(void)
 {
-    // the detector shipped in the binary: written again at every start (same version as claude-cluster)
+    // the detector shipped in the binary: written again at every start (same version as xcluster)
     std::error_code error;
     std::filesystem::create_directories(cluster::data_dir(), error);
     std::ofstream(cluster::service_script()) << cluster::templates::WAKE_SCRIPT;
@@ -89,7 +89,7 @@ _cold void setup_(const bool debug)
     std::filesystem::create_directories(cluster::service_unit().parent_path(), error);
     std::ofstream(cluster::service_unit())
         << "[Unit]\n"
-        << "Description=claude-cluster: the wake phrase opens claude-cluster with its voice on\n"
+        << "Description=xcluster: the wake phrase opens xcluster with its voice on\n"
         << "After=graphical-session.target pipewire-pulse.service\n"
         << "PartOf=graphical-session.target\n\n"
         << "[Service]\n"
@@ -102,7 +102,7 @@ _cold void setup_(const bool debug)
         << "WantedBy=graphical-session.target\n";
     (void)systemctl_({"daemon-reload"});
     std::cout << "service written: " << cluster::short_path(cluster::service_unit().string()) << " (detector " << cluster::short_path(cluster::service_script().string()) << ")"
-        << (debug ? ", debug: the text heard goes to its journal (claude-cluster service logs; setup again without --debug to stop it)" : "") << std::endl;
+        << (debug ? ", debug: the text heard goes to its journal (xcluster service logs; setup again without --debug to stop it)" : "") << std::endl;
 }
 
 _cold bool debug_unit_(void)
@@ -123,7 +123,7 @@ _cold std::string join_(const std::vector<std::string>& words)
 
 _cold std::vector<std::string> launcher_(const cluster::Config& config, const std::string& unit, const bool gui)
 {
-    // claude-cluster with its voice on, in a window or in a terminal (outside the unit: it lives on when the service stops)
+    // xcluster with its voice on, in a window or in a terminal (outside the unit: it lives on when the service stops)
     const cluster::ServiceConf& s = config.service;
     const std::vector<std::string> app = {cluster::self_exe().string(), gui ? "--gui" : "--tty", "--voice", s.voiceMode};
     const std::string line = join_(app);
@@ -154,10 +154,10 @@ _cold std::vector<std::string> launcher_(const cluster::Config& config, const st
 
 _cold std::string attempt_(const cluster::Config& config, const bool gui)
 {
-    // claude-cluster in a unit of its own (its output: journalctl --user -u <unit>); started when its control socket
+    // xcluster in a unit of its own (its output: journalctl --user -u <unit>); started when its control socket
     // answers (""), failed when its unit fails or nothing answers in 20 s (why)
     static int launches = 0;
-    const std::string unit = "claude-cluster-app-" + std::to_string(cluster::now()) + "-" + std::to_string(++launches) + ".service";
+    const std::string unit = "xcluster-app-" + std::to_string(cluster::now()) + "-" + std::to_string(++launches) + ".service";
     std::vector<std::string> command;
     try {
         command = launcher_(config, unit, gui);
@@ -165,14 +165,14 @@ _cold std::string attempt_(const cluster::Config& config, const bool gui)
         return e.info();
     }
     const bool transient = command.front() == "systemd-run";
-    std::cerr << "service: opening claude-cluster in " << (gui ? "a window" : "a terminal") << ": " << join_(command) << std::endl;
+    std::cerr << "service: opening xcluster in " << (gui ? "a window" : "a terminal") << ": " << join_(command) << std::endl;
     const cluster::Captured out = cluster::capture(command, "", 20);
     if (out.code != 0) return "the launch failed (" + (out.code < 0 ? std::string("killed / timed out") : "exit " + std::to_string(out.code)) + ")"
         + (cluster::trim(out.out).empty() ? std::string() : ": " + cluster::one_line(out.out, 400));
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     for (int i = 0; i < 40 && !stopping_; ++i) {
         if (cluster::Control::alive()) {
-            std::cerr << "service: claude-cluster started in " << (gui ? "a window" : "a terminal") << " ("
+            std::cerr << "service: xcluster started in " << (gui ? "a window" : "a terminal") << " ("
                 << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count()
                 << " ms" << (transient ? ", its output: journalctl --user -u " + unit : std::string()) << ")" << std::endl;
             return "";
@@ -180,7 +180,7 @@ _cold std::string attempt_(const cluster::Config& config, const bool gui)
         // its unit failed (--collect unloads it at once: its journal tells it)
         const std::string journal = transient && i % 4 == 3 ? cluster::capture({"journalctl", "--user", "-u", unit, "-n", "20", "--no-pager", "-o", "cat"}, "", 10).out : "";
         if (journal.find("Failed with result") != std::string::npos) {
-            std::cerr << "service: claude-cluster failed at its start (unit " << unit << "), its last lines:\n" << journal << std::flush;
+            std::cerr << "service: xcluster failed at its start (unit " << unit << "), its last lines:\n" << journal << std::flush;
             return "failed at its start (journalctl --user -u " + unit + ")";
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
@@ -200,7 +200,7 @@ _cold void launch_(const cluster::Config& config)
             if (display) tries = {true, false};
             else std::cerr << "service: no window: no WAYLAND_DISPLAY / DISPLAY in the environment of the service (systemctl --user import-environment)" << std::endl;
         #else
-            std::cerr << "service: no window: this claude-cluster is built without its window (Qt6), a terminal instead" << std::endl;
+            std::cerr << "service: no window: this xcluster is built without its window (Qt6), a terminal instead" << std::endl;
         #endif
     }
     std::cerr << "service: wake phrase heard" << std::endl;
@@ -211,7 +211,7 @@ _cold void launch_(const cluster::Config& config)
         std::cerr << "service: " << (gui ? "the window" : "the terminal") << " did not open: " << why << (gui ? ", trying a terminal" : "") << std::endl;
         failures += std::string(failures.empty() ? "" : "; ") + (gui ? "window: " : "terminal: ") + why;
     }
-    std::cerr << "service: FAILED to open claude-cluster (" << failures << ")" << std::endl;
+    std::cerr << "service: FAILED to open xcluster (" << failures << ")" << std::endl;
 }
 
 // The detector: wake.py, its stdout read here (one line per wake event)
@@ -295,7 +295,7 @@ class Detector {
 
 _cold int run_(const bool verbose, const bool debug)
 {
-    // while an instance runs (opened by the service or by hand: claude-cluster is one instance) the detector is off
+    // while an instance runs (opened by the service or by hand: xcluster is one instance) the detector is off
     std::signal(SIGTERM, on_signal_);
     std::signal(SIGINT, on_signal_);
     cluster::Config config;
@@ -310,7 +310,7 @@ _cold int run_(const bool verbose, const bool debug)
     while (!stopping_) {
         if (config.reload()) std::cerr << "service: config reloaded" << std::endl;
         if (cluster::Control::alive()) {
-            if (!instance) std::cerr << "service: an instance of claude-cluster runs, the detector paused (the microphone free)" << std::endl;
+            if (!instance) std::cerr << "service: an instance of xcluster runs, the detector paused (the microphone free)" << std::endl;
             instance = true;
             detector.stop();
             std::this_thread::sleep_for(std::chrono::seconds(2));
@@ -357,7 +357,7 @@ _cold int cluster::service_command(const std::vector<std::string>& words, const 
     if (sub == "run") return run_(options.verbose, options.debug);
     if (sub == "setup") {
         setup_(options.debug);
-        std::cout << "next: claude-cluster service enable (started now and with the session), or restart when it runs" << std::endl;
+        std::cout << "next: xcluster service enable (started now and with the session), or restart when it runs" << std::endl;
         return 0;
     }
     if (sub == "enable") {
@@ -391,9 +391,9 @@ _cold int cluster::service_command(const std::vector<std::string>& words, const 
         const bool installed = std::filesystem::exists(cluster::service_unit());
         const std::string active = cluster::trim(cluster::capture({"systemctl", "--user", "is-active", UNIT}, "", 10).out);
         const std::string enabled = cluster::trim(cluster::capture({"systemctl", "--user", "is-enabled", UNIT}, "", 10).out);
-        std::cout << "service: " << (installed ? "installed" : "not installed (claude-cluster service setup)") << ", " << (active.empty() ? "inactive" : active)
+        std::cout << "service: " << (installed ? "installed" : "not installed (xcluster service setup)") << ", " << (active.empty() ? "inactive" : active)
             << ", " << (enabled.empty() ? "disabled" : enabled) << (installed && debug_unit_() ? ", DEBUG (the text heard in its journal)" : "")
-            << "\ninstance: " << (cluster::Control::alive() ? "running (the detector waits)" : "none") << "\nlogs: claude-cluster service logs [--follow]" << std::endl;
+            << "\ninstance: " << (cluster::Control::alive() ? "running (the detector waits)" : "none") << "\nlogs: xcluster service logs [--follow]" << std::endl;
         return 0;
     }
     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,

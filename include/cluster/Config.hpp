@@ -6,7 +6,7 @@ File Name:
 ##  @file Config.hpp
 
 File Description:
-##  config.toml of claude-cluster (defaults, styles, profiles,
+##  config.toml of xcluster (defaults, styles, profiles,
 ##  providers, keys), reloaded live
 \**************************************************************/
 
@@ -107,7 +107,7 @@ struct UserConf {
     _nodiscard bool operator==(const UserConf&) const = default;
 };
 
-// The web access: a browser of the same LAN drives claude-cluster after a 6-digit code (one at a time)
+// The web access: a browser of the same LAN drives xcluster after a 6-digit code (one at a time)
 struct WebConf {
     bool enabled = false;           // opened at the start (else: web on, the palette, --web)
     int port = 8787;
@@ -116,7 +116,7 @@ struct WebConf {
     std::string remote = "off";     // beyond the LAN: off | tailscale (its network, nothing open) | router (a port of the router, UPnP)
     std::string remoteHost;         // the name the devices use from outside (router: a dynamic DNS name; empty: its public address)
     int remotePort = 0;             // router: the port opened outside (0: the same)
-    int supervisorPort = 8788;      // the web access of the supervisor (its own core: every claude-cluster of this computer)
+    int supervisorPort = 8788;      // the web access of the supervisor (its own core: every xcluster of this computer)
     bool shell = false;             // !command / :r !command allowed from the page (a shell of this computer: off by default)
     std::vector<std::string> settings;  // the sections of the settings a device of the page may change ("all"; empty: none, read only there)
     int ttyPort = 2222;             // the terminal page (the terminal interface in a browser: its own port; 0: off)
@@ -126,11 +126,11 @@ struct WebConf {
     _nodiscard bool operator==(const WebConf&) const = default;
 };
 
-// The background service (claude-cluster service ...): the wake phrase opens claude-cluster with its voice on
+// The background service (xcluster service ...): the wake phrase opens xcluster with its voice on
 struct ServiceConf {
     std::string frontend = "auto";  // auto: a window, else a terminal | gui: a window (a terminal on its failure) | tty: a terminal
     std::string terminal;           // tty: the terminal and its option to run a command (empty: the first installed)
-    std::string voiceMode = "auto"; // the voice of the claude-cluster opened: auto (every sentence) | wake | push
+    std::string voiceMode = "auto"; // the voice of the xcluster opened: auto (every sentence) | wake | push
     std::string wakeWord;           // empty: [voice] wake_word
     std::string python = "~/.local/share/voice/venv/bin/python"; // the python of voice-listen (sherpa-onnx)
     std::string source;             // microphone (PulseAudio / PipeWire source), empty: the default one
@@ -141,7 +141,7 @@ struct ServiceConf {
 struct UsageConf {
     bool account = true;            // the windows of the Claude account read from its usage endpoint (the token of Claude Code)
     int accountRefresh = 120;       // seconds: the account read again past this age (one read shared by every instance of this user)
-    std::vector<std::string> transcripts = {"~/.claude/projects"};  // the transcripts of Claude Code summed (every session of this computer); empty: the ledger of claude-cluster only
+    std::vector<std::string> transcripts = {"~/.claude/projects"};  // the transcripts of Claude Code summed (every session of this computer); empty: the ledger of xcluster only
     std::map<std::string, std::pair<double, double>> prices;        // [usage.prices] model = input $/M tokens (output 5x), or [input, output]
 
     _nodiscard bool operator==(const UsageConf&) const = default;
@@ -216,12 +216,12 @@ struct OrchConf {                   // [orchestrator]: the heavy jobs of the ses
     int psiIoReduce = 80;
     int resumeAfter = 20;           // seconds under the thresholds before a stopped job resumes
     bool killOnOom = false;
-    bool memoryGuard = true;        // under guard_free_mb available: the biggest of what claude-cluster runs killed (never the core), told
+    bool memoryGuard = true;        // under guard_free_mb available: the biggest of what xcluster runs killed (never the core), told
     int guardFreeMb = 0;            // the memory kept free (0: 5 % of the RAM, at least 500 MB)
     int guardMinMb = 100;           // a command smaller than this is never the one killed
     int agingSeconds = 30;          // a waiting job gains one point of priority every so many seconds
     int focusBoost = 15;            // points of the session the user looks at
-    bool subAdd = false;            // a sub-session may queue heavy jobs (MCP heavy_run, jobs_add): off until the permissions of its mode gate them; its Bash cluster-run is not concerned
+    bool subAdd = false;            // a sub-session may queue heavy jobs (MCP heavy_run, jobs_add): off until the permissions of its mode gate them; its Bash xcluster-run is not concerned
     bool subKillOwn = true;         // ... kill its own
     bool subSeeOthers = false;      // ... see the jobs of the others
     bool notifyKilled = true;       // a notification when a job is killed
@@ -291,7 +291,7 @@ class Config {
         bool notifyDone = true;                 // a sub-session finished its turn
         bool notifyPermission = true;           // a permission waits
         bool notifySound = true;                // a short sound with the notifications (one per kind)
-        std::string notifyWhen = "unfocused";   // unfocused: only when claude-cluster is not in front (its popups there) | always
+        std::string notifyWhen = "unfocused";   // unfocused: only when xcluster is not in front (its popups there) | always
         bool notifyQuestion = true;             // a question of an agent
         bool notifyError = true;                // an error, a crash, the safety check
         bool notifyLimits = true;               // a limit close / reached (5 h, 7 d, the budget)
@@ -299,7 +299,7 @@ class Config {
         bool notifyTasks = true;                // the task queue done
         bool notifyReminders = true;            // a reminder (schedule add --notify)
         bool notifyApp = true;                  // the Android app: the notifications published to it (the kinds below apply; each device opts in)
-        bool notifyReady = true;                // something slow ready: claude-cluster started, the speech model loaded, the map written
+        bool notifyReady = true;                // something slow ready: xcluster started, the speech model loaded, the map written
         bool vim = false;                       // vim mode of the prompt (Insert / Normal / Visual)
         bool groupByCategory = false;           // the session list grouped under the category of its sessions (the palette, /group, a click on the list title)
         int pasteLines = 3;                     // a paste of more lines becomes [Pasted text #N +L lines] (0: never)
@@ -339,7 +339,7 @@ class Config {
         std::string globalEffort;               // empty: the one of [agent]
         std::string globalContext = "auto";     // its context at most: auto (the window of the model) | 100k..1M, compacted past it (claude: CLAUDE_CODE_AUTO_COMPACT_WINDOW)
         std::string globalPrompt{};              // empty here, <config dir>/global.md when load() finds no [global] prompt (never a path built from HOME)
-        std::string remoteName = "claude-cluster";
+        std::string remoteName = "xcluster";
 
         /* sessions */
         int trashDays = 14;

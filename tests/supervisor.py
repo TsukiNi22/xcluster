@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# The supervisor: every claude-cluster of this computer (the main one, the independent instances; never its own .supervisor folder) read
+# The supervisor: every xcluster of this computer (the main one, the independent instances; never its own .supervisor folder) read
 # on its socket - its version, its sessions by state - a stopped instance with its sessions kept; stop / start one; the start menu offers
-# it (s); claude-cluster --supervisor: the terminal view, F2 its details (the sessions), q quits.
-# Usage: tests/supervisor.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
-"""The supervisor of every claude-cluster of this computer."""
+# it (s); xcluster --supervisor: the terminal view, F2 its details (the sessions), q quits.
+# Usage: tests/supervisor.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
+"""The supervisor of every xcluster of this computer."""
 import fcntl
 import http.cookiejar
 import json
@@ -22,14 +22,14 @@ import urllib.request
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-sup-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-sup-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/log",
            TERM="xterm-256color", HOME=f"{T}/home") # a home of its own: the jobs and sessions of the real ~/.claude are read for each view (slow with many agents running)
-MAIN = f"{T}/run/claude-cluster/control.sock"
-INST = f"{T}/share/claude-cluster/instances"
+MAIN = f"{T}/run/xcluster/control.sock"
+INST = f"{T}/share/xcluster/instances"
 failed = False
 probe = socket.socket()
 probe.bind(("127.0.0.1", 0))
@@ -79,7 +79,7 @@ def ask_alive(path: str) -> bool:
 
 def instance_env(name: str) -> dict:
     env = dict(ENV)
-    env.update(CLAUDE_CLUSTER_DATA_DIR=f"{INST}/{name}", CLAUDE_CLUSTER_SOCKET=f"{INST}/{name}/sock", CLAUDE_CLUSTER_INSTANCE=name)
+    env.update(XCLUSTER_DATA_DIR=f"{INST}/{name}", XCLUSTER_SOCKET=f"{INST}/{name}/sock", XCLUSTER_INSTANCE=name)
     return env
 
 def by_name(sup: dict) -> dict:
@@ -115,16 +115,16 @@ class Term:
         except OSError:
             pass
 
-for folder in ("config/claude-cluster", "share/claude-cluster/instances/beta", "share/claude-cluster/instances/.supervisor", "run", "cache", "work", "home"):
+for folder in ("config/xcluster", "share/xcluster/instances/beta", "share/xcluster/instances/.supervisor", "run", "cache", "work", "home"):
     os.makedirs(f"{T}/{folder}")
-with open(f"{T}/config/claude-cluster/config.toml", "w", encoding="utf-8") as config:
+with open(f"{T}/config/xcluster/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  f'[web]\nsupervisor_port = {PORT}\nhttps = false\napprove = false\n[commands]\nclaude = "{FAKE}"\n')
 os.makedirs(f"{INST}/gamma")
-os.makedirs(f"{T}/share/claude-cluster/app")  # the Android app of the computer, built in the main data folder
-with open(f"{T}/share/claude-cluster/app/version.txt", "w", encoding="utf-8") as built:
+os.makedirs(f"{T}/share/xcluster/app")  # the Android app of the computer, built in the main data folder
+with open(f"{T}/share/xcluster/app/version.txt", "w", encoding="utf-8") as built:
     built.write("9.9.9\n")
-with open(f"{T}/share/claude-cluster/app/claude-cluster.apk", "wb") as apk:
+with open(f"{T}/share/xcluster/app/xcluster.apk", "wb") as apk:
     apk.write(b"PK-not-a-real-apk")
 with open(f"{INST}/gamma/state.json", "w", encoding="utf-8") as state:
     state.write('{"version": 1, "sessions": [{"id": "s1", "name": "kept", "cwd": "/tmp", "backend": "claude"}]}')
@@ -140,7 +140,7 @@ try:
     time.sleep(2)
     sup = ask(MAIN, {"cmd": "supervisor"})
     seen = by_name(sup)
-    check("every claude-cluster listed: main, beta, gamma (no .supervisor)", set(seen) == {"main", "beta", "gamma"}, json.dumps(sup)[:400])
+    check("every xcluster listed: main, beta, gamma (no .supervisor)", set(seen) == {"main", "beta", "gamma"}, json.dumps(sup)[:400])
     check("main: running, its version and its session", seen.get("main", {}).get("alive") is True and seen["main"].get("version")
           and any(s.get("name") == "alpha" for s in seen["main"].get("sessions", [])), json.dumps(seen.get("main"))[:300])
     check("beta: running, its session counted (idle)", seen.get("beta", {}).get("alive") is True and seen["beta"].get("idle", 0) + seen["beta"].get("working", 0) >= 1
@@ -170,7 +170,7 @@ try:
     term = Term(["--supervisor", "--tty"])
     term.pump(4)
     shown = term.text()
-    check("--supervisor: the view, its version", "claude-cluster supervisor" in shown and "normal (F2)" in shown, shown[-900:])
+    check("--supervisor: the view, its version", "xcluster supervisor" in shown and "normal (F2)" in shown, shown[-900:])
     check("... every one listed with its state, its kind", "main" in shown and "beta" in shown and "gamma" in shown and "stopped" in shown and "sessions ·" in shown
           and "independent" in shown, shown[-900:])
     check("... a face per state (-_- idle, z_z stopped)", "-_-" in shown and "z_z" in shown, shown[-900:])
@@ -218,7 +218,7 @@ try:
     web = ask(own, {"cmd": "web"}) if ask_alive(own) else {}
     check("... its own core, the web access on", (web.get("data") or {}).get("on") is True, json.dumps(web)[:300])
     seen = by_name(ask(own, {"cmd": "supervisor"})) if ask_alive(own) else {}
-    check("... it reads every claude-cluster (not itself)", set(seen) == {"main", "beta", "gamma"}, json.dumps(seen)[:300])
+    check("... it reads every xcluster (not itself)", set(seen) == {"main", "beta", "gamma"}, json.dumps(seen)[:300])
     probe = socket.socket()
     check("... its port answers", probe.connect_ex(("127.0.0.1", PORT)) == 0)
     probe.close()
@@ -226,12 +226,12 @@ try:
         http_("/api/login", {"pin": ((web.get("data") or {}).get("pin") or "").replace(" ", ""), "name": "phone"})
         state = http_("/api/state?v=0")
         page = {it["name"] for it in (state.get("supervisor") or {}).get("instances") or []}
-        check("the page: /api/state carries the supervisor (every claude-cluster)", page == {"main", "beta", "gamma"}, json.dumps(state)[:300])
+        check("the page: /api/state carries the supervisor (every xcluster)", page == {"main", "beta", "gamma"}, json.dumps(state)[:300])
         check("... and the other agents of the computer", "agents" in (state.get("supervisor") or {}), json.dumps(state.get("supervisor"))[:200])
         served = http_("/api/version")
         check("... the app of the computer served by its web access too (updates of the app)", served.get("app") is True and served.get("app_version") == "9.9.9", json.dumps(served))
         acted = http_("/api/cmd", {"cmd": "supervisor_act", "name": "nobody", "action": "stop"})
-        check("... its actions let through (an unknown one refused by the supervisor itself)", "no claude-cluster named nobody" in json.dumps(acted), json.dumps(acted)[:300])
+        check("... its actions let through (an unknown one refused by the supervisor itself)", "no xcluster named nobody" in json.dumps(acted), json.dumps(acted)[:300])
     except OSError as error:
         check("the page of the supervisor answers", False, str(error))
     # stopping the main one (Enter, Stop it, Yes): the supervisor stays (it is not one of its interfaces)
@@ -252,7 +252,7 @@ try:
         term.pump(0.3)
     term.pump(3)
     check("the main core stopped", main.poll() is not None)
-    check("... the supervisor still there (never closed with the interfaces of what it stops)", os.waitpid(term.pid, os.WNOHANG)[0] == 0 and "claude-cluster supervisor" in term.text(),
+    check("... the supervisor still there (never closed with the interfaces of what it stops)", os.waitpid(term.pid, os.WNOHANG)[0] == 0 and "xcluster supervisor" in term.text(),
           term.text()[-500:])
     # a mouse drag on its title: selected, copied when released (SGR mouse events)
     term.send(b"\x1b[<0;3;1M")
@@ -289,7 +289,7 @@ try:
     check("the start menu offers the supervisor (s)", "Supervisor" in menu.text(), menu.text()[-900:])
     menu.send(b"s")
     menu.pump(3)
-    check("s: the supervisor view", "claude-cluster supervisor" in menu.text(), menu.text()[-700:])
+    check("s: the supervisor view", "xcluster supervisor" in menu.text(), menu.text()[-700:])
     menu.send(b"q")
     menu.pump(1)
 finally:

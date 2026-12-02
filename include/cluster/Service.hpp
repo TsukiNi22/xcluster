@@ -7,7 +7,7 @@ File Name:
 
 File Description:
 ##  Background service (systemd --user): it listens for the wake
-##  phrase ("ok claude") with almost no CPU and opens claude-cluster
+##  phrase ("ok claude") with almost no CPU and opens xcluster
 ##  (terminal or window, voice on) when no instance runs
 \**************************************************************/
 
@@ -38,10 +38,10 @@ struct ServiceOptions {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-_cold _nodiscard inline std::filesystem::path service_unit(void)   {return cluster::expand_home("~/.config/systemd/user") / "claude-cluster.service";};
+_cold _nodiscard inline std::filesystem::path service_unit(void)   {return cluster::expand_home("~/.config/systemd/user") / "xcluster.service";};
 _cold _nodiscard inline std::filesystem::path service_script(void) {return cluster::data_dir() / "wake.py";}; // the detector (from the binary)
 
-// claude-cluster service setup | enable | disable | start | stop | restart | status | remove | logs | run [--verbose] [--debug]
+// xcluster service setup | enable | disable | start | stop | restart | status | remove | logs | run [--verbose] [--debug]
 _cold _nodiscard int service_command(const std::vector<std::string>& words, const cluster::ServiceOptions& options);
 
 } // namespace end

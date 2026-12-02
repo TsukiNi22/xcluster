@@ -52,7 +52,7 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
     ++this->_version;
     this->notice_(session, question);
     cluster::guarded([this, question]() {
-        (void)this->notify({"core-ask", "claude-cluster · a question", question, cluster::Face::Waiting, true, "dialog-question"}, "permission");
+        (void)this->notify({"core-ask", "xcluster · a question", question, cluster::Face::Waiting, true, "dialog-question"}, "permission");
     }).detach();
 }
 

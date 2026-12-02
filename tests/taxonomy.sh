@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Regression test: the taxonomy of the categories and tags (parent of a node, cycles refused, descendants in the list filters, rename / merge /
 # delete on the sessions, kept in taxonomy.json), through the CLI of an isolated core + a fake `claude` (tests/fake_claude.py).
-# Usage: tests/taxonomy.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/taxonomy.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"

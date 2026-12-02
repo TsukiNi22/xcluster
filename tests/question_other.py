@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A multiple choice answered by its Other alone: Enter validates it (never unticks it), and back on it its text is still there, ticked;
 # its text emptied: Other no longer ticked.
-# Usage: tests/question_other.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/question_other.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Other of a multiple choice: kept when coming back, unticked when emptied."""
 import fcntl
 import json
@@ -19,11 +19,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-other-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-other-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 failed = False
 

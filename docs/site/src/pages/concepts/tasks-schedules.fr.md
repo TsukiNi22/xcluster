@@ -19,7 +19,7 @@ Un clic sur une ligne ouvre ses actions : démarrer maintenant (au-delà de la l
 
 ## Tâches {#tasks}
 
-Une tâche est un prompt mis en file pour une session. `claude-cluster task add [--target T] [--after t1,t2] <prompt>`, `task list`, `task cancel`, ou l'outil MCP `task_add`. `[sessions] max_parallel` sous-sessions travaillent en même temps et `task_queue` borne combien attendent.
+Une tâche est un prompt mis en file pour une session. `xcluster task add [--target T] [--after t1,t2] <prompt>`, `task list`, `task cancel`, ou l'outil MCP `task_add`. `[sessions] max_parallel` sous-sessions travaillent en même temps et `task_queue` borne combien attendent.
 
 | Option de `task_add` | Effet |
 |---|---|
@@ -46,7 +46,7 @@ n'importe quelle session demande, étape par étape dans une popup (pareil dans 
 Une heure invalide est refusée à son étape, avant d'écrire le prompt. La planification apparaît ensuite dans la session Tasks (pause,
 modifier, lancer maintenant, annuler) comme les autres.
 
-`claude-cluster schedule add <quand> <texte> [--target s] [--every N] [--notify]`, `schedule list`, `schedule cancel`, ou `schedule_add`, `schedule_list`, `schedule_edit`, `schedule_act`.
+`xcluster schedule add <quand> <texte> [--target s] [--every N] [--notify]`, `schedule list`, `schedule cancel`, ou `schedule_add`, `schedule_list`, `schedule_edit`, `schedule_act`.
 
 | Option de `schedule_add` | Effet |
 |---|---|

@@ -66,7 +66,7 @@ for line in sys.stdin:
     out({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": SID, "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1,
          "usage": {"input_tokens": 1, "output_tokens": 1}})
 
-    def shell_ends():  # the shell ends after the turn: its output written (line by line, FAKE_SHELL_SECONDS), its notification (the session idle: woken by claude-cluster)
+    def shell_ends():  # the shell ends after the turn: its output written (line by line, FAKE_SHELL_SECONDS), its notification (the session idle: woken by xcluster)
         output = os.path.join(os.environ.get("FAKE_CLAUDE_OUT", "/tmp"), "task-sh.output")
         seconds = float(os.environ.get("FAKE_SHELL_SECONDS", "1.0"))
         with open(output, "w", encoding="utf-8") as file:

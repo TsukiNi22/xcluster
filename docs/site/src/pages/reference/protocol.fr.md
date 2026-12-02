@@ -1,14 +1,14 @@
 +++
 title = "Protocole local"
-summary = "Le socket de contrôle (un JSON par ligne), les messages du wrapper cluster-run, les points d'accès de l'API web et le pont MCP."
+summary = "Le socket de contrôle (un JSON par ligne), les messages du wrapper xcluster-run, les points d'accès de l'API web et le pont MCP."
 section = "reference"
 order = 50
-keywords = "protocole socket de contrôle json unix cmd hello sync origin cluster-run wrapper api web points d'accès notify mcp"
+keywords = "protocole socket de contrôle json unix cmd hello sync origin xcluster-run wrapper api web points d'accès notify mcp"
 +++
 
 ## Socket de contrôle {#control}
 
-Le cœur écoute sur un socket unix, `$XDG_RUNTIME_DIR/claude-cluster/control.sock` (`CLAUDE_CLUSTER_SOCKET` le remplace ; le dossier est en `0700`, le socket en `0600` : seul votre utilisateur l'atteint). Une connexion porte un nombre quelconque de requêtes ; chacune est **un objet JSON sur une ligne** et reçoit **une ligne JSON** en retour :
+Le cœur écoute sur un socket unix, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`XCLUSTER_SOCKET` le remplace ; le dossier est en `0700`, le socket en `0600` : seul votre utilisateur l'atteint). Une connexion porte un nombre quelconque de requêtes ; chacune est **un objet JSON sur une ligne** et reçoit **une ligne JSON** en retour :
 
 ```json
 {"cmd": "list"}
@@ -27,9 +27,9 @@ Commandes spéciales : `hello` rend la version, l'identifiant de build, le pid e
 
 Une requête n'arrête jamais le cœur : tout ce qu'elle lève est rendu en `{"ok": false, "error": "bad request: ..."}`.
 
-## cluster-run {#run}
+## xcluster-run {#run}
 
-`cluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` parle au même socket avec un flux :
+`xcluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` parle au même socket avec un flux :
 
 | Sens | Message |
 |---|---|
@@ -62,4 +62,4 @@ L'accès web sert une page unique et une petite API JSON en https, seulement apr
 
 ## Le pont MCP {#mcp}
 
-`claude-cluster mcp` parle le Model Context Protocol sur stdio. `tools/list` rend les [outils](page:mcp-tools) ; `tools/call` associe le nom de l'outil à une commande de contrôle (`session_display` vers `display`, `jobs_add` vers `job_add`, ...) et pose `origin`. La variable d'environnement `CLAUDE_CLUSTER_SESSION` en fait le MCP d'une sous-session. Un outil désactivé dans `[mcp_tools]` est refusé aussitôt avec un message pour l'utilisateur.
+`xcluster mcp` parle le Model Context Protocol sur stdio. `tools/list` rend les [outils](page:mcp-tools) ; `tools/call` associe le nom de l'outil à une commande de contrôle (`session_display` vers `display`, `jobs_add` vers `job_add`, ...) et pose `origin`. La variable d'environnement `XCLUSTER_SESSION` en fait le MCP d'une sous-session. Un outil désactivé dans `[mcp_tools]` est refusé aussitôt avec un message pour l'utilisateur.

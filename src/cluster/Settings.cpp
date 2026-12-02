@@ -133,7 +133,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
     std::vector<cluster::SettingsPage> pages = {
         {"ui", "Interface", {
             {"ui", "frontend", "Front-end", SettingKind::Choice, {"auto", "tty", "gui"}, "auto: terminal when in a terminal, else a window (--tty / --gui win); "
-                "also what the wake phrase opens when claude-cluster is closed (auto: a window, a terminal on its failure)", true,
+                "also what the wake phrase opens when xcluster is closed (auto: a window, a terminal on its failure)", true,
                 [](const cluster::Config& cf) {return cf.frontend;}},
             {"ui", "terminal", "Terminal emulator", SettingKind::Text, {}, "the terminal opened when one is needed (the wake phrase with Front-end tty, or "
                 "a window that failed), with its option to run a command (kitty, alacritty -e...); empty: the first installed", false,
@@ -149,7 +149,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.shellContext;},
                 [](const std::string& v) {return v == "ask" ? std::string("asked after each !command") : v == "always" ? std::string("always given, never asked")
                     : std::string("never given (only shown in the conversation)");}},
-            {"ui", "shared_core", "Several terminals / windows at once", SettingKind::Bool, {}, "claude-cluster opened again: attached to the one running, every "
+            {"ui", "shared_core", "Several terminals / windows at once", SettingKind::Bool, {}, "xcluster opened again: attached to the one running, every "
                 "terminal and window in sync (the core of the sessions in a process of its own, until the last one closes); off: opened again is refused", true,
                 [](const cluster::Config& cf) {return cf.sharedCore ? std::string("true") : std::string("false");}},
             {"ui", "restart_core", "Restart a crashed core", SettingKind::Bool, {}, "the core runs under a small watcher: crashed (a fault, an abort), it is "
@@ -158,7 +158,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.restartCore ? std::string("true") : std::string("false");}},
             {"ui", "quit_background", "Quit with sessions running", SettingKind::Choice, {"ask", "always", "never"}, "the last terminal / window closed while a "
                 "session works (or has prompts queued):\n• ask: a popup - keep them running in background (the core goes on without interface, its web access closed, "
-                "stopped by itself once every session is idle; claude-cluster opened again meanwhile shows them) / stop everything / back\n• always: kept without asking\n"
+                "stopped by itself once every session is idle; xcluster opened again meanwhile shows them) / stop everything / back\n• always: kept without asking\n"
                 "• never: stopped (the turns interrupted, the sessions kept for the next start)", false,
                 [](const cluster::Config& cf) {return cf.quitBackground;}},
             {"ui", "gui_mode", "Window mode", SettingKind::Choice, {"gui", "tty"}, "gui: the window and its own interface; tty: the window shows the terminal "
@@ -216,10 +216,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         {"notify", "Notifications", {
             {"ui", "notify", "Desktop notifications", SettingKind::Bool, {}, "all of them (off: none); their face, their buttons (Allow / Deny, the options of a question, Open), one per session", false,
                 [](const cluster::Config& cf) {return cf.notify ? std::string("true") : std::string("false");}},
-            {"ui", "start_menu", "Start menu", SettingKind::Bool, {}, "at each start of the terminal: open the claude-cluster that runs, an independent instance (its own sessions "
+            {"ui", "start_menu", "Start menu", SettingKind::Bool, {}, "at each start of the terminal: open the xcluster that runs, an independent instance (its own sessions "
                 "and global session), restore the previous run, start new, or quit (off: the previous run is asked only when there is one)", false,
                 [](const cluster::Config& cf) {return cf.startMenu ? std::string("true") : std::string("false");}},
-            {"ui", "notify_when", "When", SettingKind::Choice, {"unfocused", "always"}, "unfocused: only when claude-cluster is not in front (its terminal / window "
+            {"ui", "notify_when", "When", SettingKind::Choice, {"unfocused", "always"}, "unfocused: only when xcluster is not in front (its terminal / window "
                 "not focused: its own popups are in front of you); always: also when it is", false,
                 [](const cluster::Config& cf) {return cf.notifyWhen;}},
             {"ui", "notify_global", "The global session answers", SettingKind::Bool, {}, "^_^ the end of its answers (their first words)", false,
@@ -242,7 +242,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.notifyTaskEach ? std::string("true") : std::string("false");}},
             {"ui", "notify_reminders", "Reminders", SettingKind::Bool, {}, "•_• schedule add --notify, at its time", false,
                 [](const cluster::Config& cf) {return cf.notifyReminders ? std::string("true") : std::string("false");}},
-            {"ui", "notify_ready", "Something slow is ready", SettingKind::Bool, {}, "^_^ claude-cluster started (its global session), the speech "
+            {"ui", "notify_ready", "Something slow is ready", SettingKind::Bool, {}, "^_^ xcluster started (its global session), the speech "
                 "model loaded, the map of this computer written: come back when it is there", false,
                 [](const cluster::Config& cf) {return cf.notifyReady ? std::string("true") : std::string("false");}},
             {"ui", "notify_app", "Android app", SettingKind::Bool, {}, "the same notifications published to the Android app (the kinds above apply; shown when the app is not in front, "
@@ -274,11 +274,11 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "dozens of agents, a lot of tokens): on - allowed and asked, it uses them on a big task; off - never (the tool taken away from it). For the sessions started from now", true,
                 [](const cluster::Config& cf) {return cf.workflow ? std::string("true") : std::string("false");}},
             {"service", "keep_awake", "Keep the computer awake", SettingKind::Choice, {"off", "working", "always"},
-                "the computer does not go to sleep by itself (idle suspend; a locked screen never stops claude-cluster, only a suspend does): off - never; working - while a "
-                "session works on a turn; always - while claude-cluster runs. The lid and the suspend menu still work (systemd-inhibit, idle only)", false,
+                "the computer does not go to sleep by itself (idle suspend; a locked screen never stops xcluster, only a suspend does): off - never; working - while a "
+                "session works on a turn; always - while xcluster runs. The lid and the suspend menu still work (systemd-inhibit, idle only)", false,
                 [](const cluster::Config& cf) {return cf.keepAwake;},
                 [](const std::string& value) {
-                    return value == "off" ? std::string("the computer sleeps as usual") : value == "always" ? std::string("no idle sleep while claude-cluster runs")
+                    return value == "off" ? std::string("the computer sleeps as usual") : value == "always" ? std::string("no idle sleep while xcluster runs")
                         : std::string("no idle sleep while a session works");
                 }},
             {"agent", "work_method", "Work method", SettingKind::Choice, {"free", "list-review", "one-task", "plan-first", "custom"},
@@ -309,7 +309,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "any session (MCP session_pin, session_unpin); you can always pin by hand (right click, Ctrl+K: Pin / Unpin)", false,
                 [](const cluster::Config& cf) {return cf.pinGlobal ? std::string("true") : std::string("false");}},
             {"agent", "taxonomy_edit", "Global session can edit the taxonomy", SettingKind::Bool, {}, "the global session may set the parent of a category / tag, rename, delete "
-                "and merge them (MCP taxonomy), which moves the sessions in the graph and the grouped list; you can always edit it by hand (graph, palette, `claude-cluster taxonomy`)", false,
+                "and merge them (MCP taxonomy), which moves the sessions in the graph and the grouped list; you can always edit it by hand (graph, palette, `xcluster taxonomy`)", false,
                 [](const cluster::Config& cf) {return cf.taxonomyEdit ? std::string("true") : std::string("false");}},
             {"agent", "sub_pin", "Sub-sessions can pin", SettingKind::Bool, {}, "a sub-session may pin an item on its own view (a task list, a form you keep seeing); "
                 "never on another session", false, [](const cluster::Config& cf) {return cf.subPin ? std::string("true") : std::string("false");}},
@@ -435,7 +435,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.voice.enabled ? std::string("true") : std::string("false");}},
             {"voice", "mode", "Listening", SettingKind::Choice, {"push", "auto", "wake"}, "push-to-talk key, always, or after the wake phrase", true,
                 [](const cluster::Config& cf) {return cf.voice.mode;}},
-            {"voice", "source", "Microphone", SettingKind::Text, {}, "PulseAudio / PipeWire source of the wake phrase heard while claude-cluster is closed "
+            {"voice", "source", "Microphone", SettingKind::Text, {}, "PulseAudio / PipeWire source of the wake phrase heard while xcluster is closed "
                 "(Services > Service), empty: the default one", false,
                 [](const cluster::Config& cf) {return cf.service.source;}},
             {"voice", "wake_word", "Wake phrase", SettingKind::Text, {}, "wake mode, variants separated by commas (ok claude, okay claude)", false,
@@ -469,7 +469,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.voice.sayCommand;}},
             {"voice", "listen_model", "Speech recognition", SettingKind::Choice, {"", "parakeet", "whisper", "kroko-fr", "groq", "deepgram"},
                 "speech to text (←→: what each one handles): local models, or the free-tier APIs groq / deepgram (their key: "
-                "claude-cluster auth login groq); an API failing: the local model", false,
+                "xcluster auth login groq); an API failing: the local model", false,
                 [](const cluster::Config& cf) {return cf.voice.listenModel;}},
             {"voice", "listen_language", "Language spoken", SettingKind::Text, {}, "for whisper / groq / deepgram: fr, en...; empty: found by the model (deepgram: multi, languages mixed)", false,
                 [](const cluster::Config& cf) {return cf.voice.listenLanguage;}},
@@ -499,7 +499,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return std::to_string(cf.machineDays);}},
         }},
         {"web", "Web", {
-            {"web", "enabled", "Open the web access at start", SettingKind::Bool, {}, "a browser or the app of a phone / another computer drives claude-cluster.\n"
+            {"web", "enabled", "Open the web access at start", SettingKind::Bool, {}, "a browser or the app of a phone / another computer drives xcluster.\n"
                 "• who: the devices of this network (same LAN); beyond it: Beyond the LAN\n"
                 "• how: the address and the 6-digit code shown at the top (a click copies the code), then your yes here (a popup)\n"
                 "• several at once; trusted: no code next time; banned: refused (devices › at the top, the palette: Web devices)\n"
@@ -513,10 +513,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return std::to_string(cf.web.port);}},
             {"web", "remote_port", "Port outside", SettingKind::Int, {}, "router: the port opened on the router (0: the same as here)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.web.remotePort);}},
-            {"web", "supervisor_port", "Supervisor port", SettingKind::Int, {}, "the web access of the supervisor (claude-cluster --supervisor, w): every "
-                "claude-cluster of this computer at a glance in the page and the app, its own code and devices", true,
+            {"web", "supervisor_port", "Supervisor port", SettingKind::Int, {}, "the web access of the supervisor (xcluster --supervisor, w): every "
+                "xcluster of this computer at a glance in the page and the app, its own code and devices", true,
                 [](const cluster::Config& cf) {return std::to_string(cf.web.supervisorPort);}},
-            {"web", "tty_port", "Terminal page port", SettingKind::Int, {}, "the terminal interface of claude-cluster in a browser (its own port, the same code and "
+            {"web", "tty_port", "Terminal page port", SettingKind::Int, {}, "the terminal interface of xcluster in a browser (its own port, the same code and "
                 "approval): a real terminal of this computer, its keys, its mouse; the browser only (never the app); 0: off", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.web.ttyPort);}},
             {"web", "tty_remote_port", "Terminal page port outside", SettingKind::Int, {}, "router: the port opened outside for the terminal page (0: the same)", false,
@@ -578,7 +578,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "a phone or another computer always uploads", false,
                 [](const cluster::Config& cf) {return cf.attach.link ? std::string("true") : std::string("false");}},
             {"attachments", "global", "The global session may attach", SettingKind::Bool, {}, "it may attach a local file to a prompt it sends (MCP session_send attachments): "
-                "the project folder of the session and the home of the user only (no hidden folder of the home, nothing of claude-cluster itself)", false,
+                "the project folder of the session and the home of the user only (no hidden folder of the home, nothing of xcluster itself)", false,
                 [](const cluster::Config& cf) {return cf.attach.globalAttach ? std::string("true") : std::string("false");}},
             {"attachments", "global_max", "Files per prompt of the global session", SettingKind::Int, {}, "at most this many", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.attach.globalMax);}},
@@ -598,11 +598,11 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "last turn told only", false,
                 [](const cluster::Config& cf) {return cf.usage.account ? std::string("true") : std::string("false");}},
             {"usage", "account_refresh", "Account refresh (s)", SettingKind::Int, {}, "the account windows read again past this age (30 to 3600 s); one read shared by "
-                "every instance of this user (~/.cache/claude-cluster/account-usage.json): an independent instance or a second core reads the one already made", false,
+                "every instance of this user (~/.cache/xcluster/account-usage.json): an independent instance or a second core reads the one already made", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.usage.accountRefresh);}},
             {"usage", "transcripts", "Claude Code transcripts", SettingKind::List, {}, "the folders of the transcripts of Claude Code (~/.claude/projects): every answer's usage "
-                "(the API's own numbers: input, cache written / read, output, thinking) summed by day and model, every session of this computer - in claude-cluster or not; "
-                "empty: the ledger of claude-cluster's own sessions only.\nThe prices: [usage.prices] in config.toml (model = $ per million input tokens), else the ones learned "
+                "(the API's own numbers: input, cache written / read, output, thinking) summed by day and model, every session of this computer - in xcluster or not; "
+                "empty: the ledger of xcluster's own sessions only.\nThe prices: [usage.prices] in config.toml (model = $ per million input tokens), else the ones learned "
                 "from the cost Claude Code tells, else the public table", false,
                 [](const cluster::Config& cf) {
                     std::string out;
@@ -623,7 +623,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config&) {return std::string("show");}},
             {"debug", "showcase_previews", "Questions with previews", SettingKind::Action, {}, "a question whose options carry a preview beside the list: markdown, "
                 "a coloured diff, a table, a chart, a mock-up and a picture - answered here, sent to nobody", false, [](const cluster::Config&) {return std::string("show");}},
-            {"debug", "showcase_upgrade", "Update popup", SettingKind::Action, {}, "the popup of a newer claude-cluster installed (Update / Ignore / Quit with the arrows "
+            {"debug", "showcase_upgrade", "Update popup", SettingKind::Action, {}, "the popup of a newer xcluster installed (Update / Ignore / Quit with the arrows "
                 "and Enter): a pretend version, nothing is installed or stopped", false, [](const cluster::Config&) {return std::string("show");}},
             {"debug", "showcase_permission", "Permission popup", SettingKind::Action, {}, "a permission asked by an agent (Allow / Always / Deny): "
                 "nothing is run", false, [](const cluster::Config&) {return std::string("show");}},
@@ -643,7 +643,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config&) {return std::string("play");}},
             {"debug", "sound_dialog-warning", "Sound: a problem", SettingKind::Action, {}, "dialog-warning: an error, a dangerous permission, a job failed", false,
                 [](const cluster::Config&) {return std::string("play");}},
-            {"debug", "sound_service-login", "Sound: ready", SettingKind::Action, {}, "service-login: claude-cluster ready, a device connected", false,
+            {"debug", "sound_service-login", "Sound: ready", SettingKind::Action, {}, "service-login: xcluster ready, a device connected", false,
                 [](const cluster::Config&) {return std::string("play");}},
         }},
         {"services", "Services", {
@@ -654,10 +654,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"services", "delay", "Delay (s)", SettingKind::Int, {}, "seconds between two reads (interval), the slow parts kept so long (live)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.services.delay);}},
             {"services", "svc_service", "Service (systemd)", SettingKind::Action, {},
-                "the service of your session (systemd --user): it listens for the wake phrase while claude-cluster is closed and opens it when heard.\n"
+                "the service of your session (systemd --user): it listens for the wake phrase while xcluster is closed and opens it when heard.\n"
                 "• Setup: its unit written · Enable: started now and with your session · Disable: stopped, not started any more\n"
                 "• Start / Stop / Restart: now only · Remove: its unit and its detector removed\n"
-                "Its detector is paused while claude-cluster runs (the microphone is the voice's of the core): what is heard now is under Voice", false,
+                "Its detector is paused while xcluster runs (the microphone is the voice's of the core): what is heard now is under Voice", false,
                 [](const cluster::Config&) {return std::string("service");}},
             {"services", "svc_web", "Web access", SettingKind::Action, {},
                 "the web page and the app of the phone: open / close it now (Open the web access at start: at the start), a new code (the devices "
@@ -667,7 +667,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "• Restart: it stops, its terminals / windows start it again, the sessions resumed (their conversations kept)\n"
                 "• Stop all: the core and every terminal / window closed", false, [](const cluster::Config&) {return std::string("core");}},
             {"services", "svc_processes", "Processes and version", SettingKind::Action, {},
-                "what claude-cluster runs now: its version (this interface and the core), since when, the changes of the last versions; the memory of the "
+                "what xcluster runs now: its version (this interface and the core), since when, the changes of the last versions; the memory of the "
                 "core, of each interface and of each session with what it started (its shells, its MCP servers), the tokens of this launch.\n"
                 "• Stop the shells of a session (or every shell): the shells it runs in the background stopped, the session goes on", false,
                 [](const cluster::Config&) {return std::string("processes");}},
@@ -675,7 +675,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "the voice of the core: listening or not, what it hears now (what is being said, the transcriptions waiting), what it misses", false,
                 [](const cluster::Config&) {return std::string("voice");}},
             {"services", "svc_update", "Update", SettingKind::Action, {},
-                "the version running and the one installed on disk (./setup.sh install claude-cluster): a newer one is offered in a popup (Update / Ignore / "
+                "the version running and the one installed on disk (./setup.sh install xcluster): a newer one is offered in a popup (Update / Ignore / "
                 "Quit); ignored, it comes back here.\n• Update now: the smooth update (the turns end first, the sessions kept)\n• Offer it again: its popup back "
                 "(no longer ignored)\n• Check again: the binary on disk read again (also /update)", false, [](const cluster::Config&) {return std::string("update");}},
             {"services", "svc_mcp", "MCP servers", SettingKind::Action, {},
@@ -744,7 +744,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [name](const cluster::Config& cf) {return cf.command(name);}, {},
             [name](const std::string& v) {return cluster::trim(v).empty() ? std::string() : "this program is run as the " + name + " agent, with your rights, in your projects";}});
     }
-    // the tools of the global session (claude-cluster MCP): each one on / off
+    // the tools of the global session (xcluster MCP): each one on / off
     for (cluster::SettingsPage& page: pages) {
         if (page.section != "mcp") continue;
         for (const cluster::Json& tool: cluster::mcp_tools()) {
@@ -754,7 +754,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             if (name == "session_fork" || name == "session_edit")
                 description += std::string(" Also needs Sessions > Global session can ") + (name == "session_fork" ? "fork." : "edit.");
             page.settings.push_back({"mcp_tools", name, name, SettingKind::Bool, {}, description + " Off: refused at once, out of its tool list at its "
-                "next start (mcp__claude-cluster__" + name + ")", false,
+                "next start (mcp__xcluster__" + name + ")", false,
                 [name](const cluster::Config& cf) {return cf.mcpTool(name) ? std::string("true") : std::string("false");}});
         }
     }
@@ -801,7 +801,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
     {
         cluster::SettingsPage page{"profiles", "Profiles", {}};
         page.settings.push_back({"profiles", "svc_profiles", "Profiles", SettingKind::Action, {}, "a profile keeps every setting of now under the name you "
-            "choose; Apply puts them back on every claude-cluster of this computer (they share config.toml and read it again when it changes), Undo "
+            "choose; Apply puts them back on every xcluster of this computer (they share config.toml and read it again when it changes), Undo "
             "brings back the settings before. Archive keeps one apart, Delete puts it in the trash for " + std::to_string(PROFILES_TRASH_DAYS)
             + " days (Restore), then it goes for good", false, [](const cluster::Config&) {return std::string();}});
         for (const cluster::SettingsProfile& p: cluster::profiles_list())
@@ -831,7 +831,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 ? "an API key for " + name + ": Enter stores / replaces it (asked without echo; the keyring of the system, else credentials.json 0600; never in config.toml). "
                   "Use it: [agent] provider = \"" + name + "\", or /model, or a profile's backend"
                 : name + " logs in with its own tool (" + cluster::one_line(cluster::Auth(c).loginCommand(p).empty() ? std::string() : cluster::Auth(c).loginCommand(p)[0], 40)
-                  + "): Enter runs it in a terminal; claude-cluster stores nothing", false,
+                  + "): Enter runs it in a terminal; xcluster stores nothing", false,
                 [name, state](const cluster::Config&) {return state(name);}});
             if (p.auth == cluster::AuthKind::Key)
                 page.settings.push_back({"accounts", "account_rm_" + name, "  remove the key of " + name, SettingKind::Action, {}, "Enter removes the stored key of " + name, false,

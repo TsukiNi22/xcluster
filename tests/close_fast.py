@@ -2,7 +2,7 @@
 # A session closed leaves the lists at once, even while its agent takes its time to stop (SIGTERM ignored: killed after 3 s); the version
 # the interfaces wait on only grows - a new conversation (/clear: the session made again, its own version from 1) then a close never
 # bring it back to a number already seen (an interface then never drew the list again: the closed session still shown).
-# Usage: tests/close_fast.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/close_fast.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """A closed session out of the lists at once; the sync version never goes back."""
 import json
 import os
@@ -13,11 +13,11 @@ import tempfile
 import threading
 import time
 
-T = tempfile.mkdtemp(prefix="cc-closefast-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-closefast-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_STUBBORN="1")
 failed = False
 

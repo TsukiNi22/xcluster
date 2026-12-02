@@ -3,7 +3,7 @@
 # A paste is never keys: a popup of keys open (the map of this computer, a device asking...) takes nothing of it; the core lost: its letters never quit; an end that never
 # comes: the keys are keys again. The clipboard (Ctrl+V, a slow wl-paste, a slow magick): read in the background, its steps, then [Image #N] / [Pasted text #N]. The terminal of
 # the page: megabytes pasted at once over its WebSocket, the connection kept.
-# Usage: tests/paste_import.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/paste_import.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """A big paste, a big image: the popup of the import; a paste is never keys."""
 import base64
 import fcntl
@@ -26,15 +26,15 @@ import urllib.request
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-import-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-import-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 24300 + os.getpid() % 2000
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", PATH=f"{T}/bin:" + os.environ.get("PATH", ""), CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1),
-           CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", PATH=f"{T}/bin:" + os.environ.get("PATH", ""), XCLUSTER_DISCOVERY_PORT=str(PORT + 1),
+           XCLUSTER_NO_SUPERVISOR="1")
 PNG = bytes.fromhex("89504e470d0a1a0a") + b"\0" * 3000000
 failed = False
 

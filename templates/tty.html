@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>claude-cluster · terminal</title>
+<title>xcluster · terminal</title>
 <style>
 :root { --bg: #15171b; --surface: #1e2126; --line: #30343b; --text: #e6e7ea; --muted: #9aa0ab; --accent: #e08a55; --error: #ef6b5b; --ok: #5cc27a; }
 * { box-sizing: border-box; }
@@ -24,7 +24,7 @@ body:fullscreen #bar { display: none; } body:fullscreen #term { top: 0; }
 </head>
 <body>
 <div id="bar">
-    <b>claude-cluster</b><span class="muted">terminal</span><span id="status" class="muted"></span><span class="grow"></span>
+    <b>xcluster</b><span class="muted">terminal</span><span id="status" class="muted"></span><span class="grow"></span>
     <span id="hint" class="muted">Ctrl+T / N / W: fullscreen (⛶) locks the keyboard (Chrome); else Alt+T / N / W</span>
     <button id="full" title="fullscreen, the keyboard locked: every key goes to the terminal (F11 to leave)">⛶</button>
     <button id="again" class="hidden">Reconnect</button>
@@ -32,7 +32,7 @@ body:fullscreen #bar { display: none; } body:fullscreen #term { top: 0; }
     <button id="logout">Log out</button>
 </div>
 <div id="term" tabindex="0"><canvas id="screen"></canvas></div>
-<div id="login" class="veil hidden"><form class="card" id="loginForm"><h2>claude-cluster</h2><p>The 6-digit code shown on the computer (its web line), then its approval.</p>
+<div id="login" class="veil hidden"><form class="card" id="loginForm"><h2>xcluster</h2><p>The 6-digit code shown on the computer (its web line), then its approval.</p>
     <input id="pin" inputmode="numeric" autocomplete="one-time-code" placeholder="code" maxlength="7"><input id="name" placeholder="name of this device (optional)" maxlength="40">
     <button class="primary" type="submit">Connect</button><div id="loginError" class="error"></div></form></div>
 <div id="closed" class="veil hidden"><div class="card"><h2>Terminal closed</h2><p id="closedWhy">The terminal interface quit (Ctrl+Q), or the connection was lost.</p><button class="primary" id="reopen">Open it again</button></div></div>
@@ -40,7 +40,7 @@ body:fullscreen #bar { display: none; } body:fullscreen #term { top: 0; }
 "use strict";
 const $ = (id) => document.getElementById(id);
 
-// ---- the terminal: what claude-cluster --tty emits (SGR 24-bit, the cursor moved, lines erased, its modes) ----
+// ---- the terminal: what xcluster --tty emits (SGR 24-bit, the cursor moved, lines erased, its modes) ----
 const BASIC = [0x000000, 0xcd3131, 0x0dbc79, 0xe5e510, 0x2472c8, 0xbc3fbc, 0x11a8cd, 0xe5e5e5, 0x666666, 0xf14c4c, 0x23d18b, 0xf5f543, 0x3b8eea, 0xd670d6, 0x29b8db, 0xffffff];
 function palette(i) {
     if (i < 16) return BASIC[i];

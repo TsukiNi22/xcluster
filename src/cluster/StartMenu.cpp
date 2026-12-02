@@ -64,9 +64,9 @@ namespace {
     Seen look_(const std::filesystem::path& socket)
     {
         Seen seen;
-        const char* before = std::getenv("CLAUDE_CLUSTER_SOCKET");
+        const char* before = std::getenv("XCLUSTER_SOCKET");
         const std::string saved = before != nullptr ? before : "";
-        ::setenv("CLAUDE_CLUSTER_SOCKET", socket.c_str(), 1);
+        ::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
         try {
             seen.alive = cluster::Control::alive();
             if (seen.alive) {
@@ -78,8 +78,8 @@ namespace {
                     }
             }
         } catch (const utils::exception::IException&) {}
-        if (before != nullptr) ::setenv("CLAUDE_CLUSTER_SOCKET", saved.c_str(), 1);
-        else ::unsetenv("CLAUDE_CLUSTER_SOCKET");
+        if (before != nullptr) ::setenv("XCLUSTER_SOCKET", saved.c_str(), 1);
+        else ::unsetenv("XCLUSTER_SOCKET");
         return seen;
     }
 
@@ -160,9 +160,9 @@ _cold void cluster::start_instance(const std::string& name)
     const std::filesystem::path dir = instances_() / name;
     std::error_code error;
     std::filesystem::create_directories(dir, error);
-    ::setenv("CLAUDE_CLUSTER_DATA_DIR", dir.c_str(), 1);
-    ::setenv("CLAUDE_CLUSTER_SOCKET", (dir / "sock").c_str(), 1);
-    ::setenv("CLAUDE_CLUSTER_INSTANCE", name.c_str(), 1);
+    ::setenv("XCLUSTER_DATA_DIR", dir.c_str(), 1);
+    ::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
+    ::setenv("XCLUSTER_INSTANCE", name.c_str(), 1);
 }
 
 _cold cluster::StartChoice cluster::start_menu(const std::string& version)
@@ -214,7 +214,7 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
             list.push_back({{cluster::StartChoice::Kind::Independent, ""}, "n", "+ New independent instance…", "you name it; its own sessions and global session, nothing shared (no web access)"});
             return list;
         }
-        if (running.alive) list.push_back({{cluster::StartChoice::Kind::Open, ""}, "o", "Connect to the running claude-cluster", count_(running)});
+        if (running.alive) list.push_back({{cluster::StartChoice::Kind::Open, ""}, "o", "Connect to the running xcluster", count_(running)});
         if (!running.alive && previous > 0)
             list.push_back({{cluster::StartChoice::Kind::Restore, ""}, "r", "Restore the previous run",
                 std::to_string(previous) + " session" + (previous == 1 ? "" : "s") + " come back, the global conversation goes on · " + ago_(lastMain)});
@@ -222,7 +222,7 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
             list.push_back({{cluster::StartChoice::Kind::New, ""}, "n", "Start new", previous > 0 ? "nothing restored: the previous sessions go to the trash" : "nothing to restore: an empty start"});
         list.push_back({{cluster::StartChoice::Kind::Open, "list"}, "i", std::string("Independent instances") + (instances.empty() ? "" : " (" + std::to_string(instances.size()) + ")"),
             instances.empty() ? "start one of its own: its own sessions and global session, nothing shared (no web access)" : "open one of yours, or start a new one"});
-        list.push_back({{cluster::StartChoice::Kind::Supervisor, ""}, "s", "Supervisor", "every claude-cluster of this computer at a glance: sessions, version, update"});
+        list.push_back({{cluster::StartChoice::Kind::Supervisor, ""}, "s", "Supervisor", "every xcluster of this computer at a glance: sessions, version, update"});
         list.push_back({{cluster::StartChoice::Kind::Quit, ""}, "q", "Quit", "nothing started"});
         return list;
     };
@@ -244,7 +244,7 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
     const std::function<int(void)> room = []() {return std::max(2, (ftxui::Terminal::Size().dimy - 10) / 2);};   // the entries (two lines each) that fit
 
     ftxui::Component component = ftxui::Renderer([&]() {
-        ftxui::Elements rows = {ftxui::text(" claude-cluster " + version + (view == View::Main ? "" : view == View::List ? " · independent instances" : view == View::Delete ? " · delete an independent instance" : " · new independent instance")) | ftxui::bold,
+        ftxui::Elements rows = {ftxui::text(" xcluster " + version + (view == View::Main ? "" : view == View::List ? " · independent instances" : view == View::Delete ? " · delete an independent instance" : " · new independent instance")) | ftxui::bold,
             ftxui::text("")};
         if (view == View::Delete) {
             const auto found = std::find_if(instances.begin(), instances.end(), [&](const Instance& i) {return i.name == target;});
@@ -404,11 +404,11 @@ _cold cluster::StartChoice cluster::start_menu_buttons(const std::string& versio
     std::sort(instances.begin(), instances.end(), [](const Instance& a, const Instance& b) {return a.name < b.name;});
     std::vector<std::string> buttons;
     std::vector<cluster::StartChoice> picks;
-    std::string text = "claude-cluster " + version + "\n\n";
+    std::string text = "xcluster " + version + "\n\n";
     if (running.alive) {
         buttons.push_back("Connect");
         picks.push_back({cluster::StartChoice::Kind::Open, ""});
-        text += "Connect: the running claude-cluster (" + count_(running) + ")\n";
+        text += "Connect: the running xcluster (" + count_(running) + ")\n";
     } else {
         if (previous > 0) {
             buttons.push_back("Restore");
@@ -424,10 +424,10 @@ _cold cluster::StartChoice cluster::start_menu_buttons(const std::string& versio
     text += "Independent: an instance of its own (its own sessions and global session, nothing shared)\n";
     buttons.push_back("Supervisor");
     picks.push_back({cluster::StartChoice::Kind::Supervisor, ""});
-    text += "Supervisor: every claude-cluster of this computer at a glance (their sessions, version, update)\n";
+    text += "Supervisor: every xcluster of this computer at a glance (their sessions, version, update)\n";
     buttons.push_back("Quit");
     picks.push_back({cluster::StartChoice::Kind::Quit, ""});
-    const int chosen = choose("claude-cluster", text, buttons);
+    const int chosen = choose("xcluster", text, buttons);
     if (chosen < 0 || chosen >= static_cast<int>(picks.size())) return {cluster::StartChoice::Kind::Quit, ""};
     if (picks[static_cast<std::size_t>(chosen)].instance != "list") return picks[static_cast<std::size_t>(chosen)];
     // the independent instances: one of them, or a new one (its name: the next free indep-N)
@@ -441,7 +441,7 @@ _cold cluster::StartChoice cluster::start_menu_buttons(const std::string& versio
     }
     names.push_back("New (" + suggestion + ")");
     names.push_back("Back");
-    const int which = choose("claude-cluster: independent instances", list + (instances.empty() ? "none yet\n" : ""), names);
+    const int which = choose("xcluster: independent instances", list + (instances.empty() ? "none yet\n" : ""), names);
     if (which < 0) return {cluster::StartChoice::Kind::Quit, ""};
     if (which == static_cast<int>(names.size()) - 1) return cluster::start_menu_buttons(version, choose);
     if (which == static_cast<int>(instances.size())) return {cluster::StartChoice::Kind::Independent, suggestion};

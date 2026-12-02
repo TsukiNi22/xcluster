@@ -3,15 +3,15 @@
 # inline block pinned at once, a message pinned by its index, one pin per session (a new one replaces it), listed by session_list,
 # kept by the trash / a restore, refused when the settings say so (global_pin, sub_pin).
 # Isolated core + a fake `claude` (tests/fake_claude.py).
-# Usage: tests/pin.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/pin.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"
@@ -92,7 +92,7 @@ check "the global session never changes the setting" 'changed by the user only' 
 user_set agent global_pin false
 check "the global session refused when off" 'not allowed' "$(call session_pin "{\"session\":\"${A}\",\"display\":{\"type\":\"callout\",\"text\":\"x\"}}")"
 user_set agent global_pin true
-SUB() { CLAUDE_CLUSTER_SESSION="${A}" call "$@"; }
+SUB() { XCLUSTER_SESSION="${A}" call "$@"; }
 check "a sub-session pins on itself" 'sub' "$(SUB session_pin "{\"session\":\"${A}\",\"display\":{\"type\":\"callout\",\"text\":\"mine\"},\"title\":\"sub\"}")"
 user_set agent sub_pin false
 check "a sub-session refused when off" 'sub-sessions' "$(SUB session_pin "{\"session\":\"${A}\",\"display\":{\"type\":\"callout\",\"text\":\"x\"}}")"

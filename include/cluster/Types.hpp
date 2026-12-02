@@ -209,8 +209,8 @@ struct SessionSpec {
     std::int64_t deleted = 0;       // trash: time of the close
     double cost = 0.0;              // kept over the runs (USD)
     std::int64_t tokens = 0;        // kept over the runs
-    std::string summary;            // a short description (what it works on, holds): given, or written by claude-cluster
-    bool summaryAuto = true;        // written by claude-cluster (false: given by the user or the global session, kept)
+    std::string summary;            // a short description (what it works on, holds): given, or written by xcluster
+    bool summaryAuto = true;        // written by xcluster (false: given by the user or the global session, kept)
     std::int64_t summaryTurns = 0;  // its turns when it was written (written again after more)
     std::string category;           // its category (one, lower case: bugfix, docs...), set by the global session or the user
     std::vector<std::string> tags;  // its labels (several, lower case), same
@@ -385,7 +385,7 @@ struct Failure {
 struct Progress {
     std::uint64_t id = 0;
     std::string title;
-    std::string session;            // its session (the notices of it under it), empty: claude-cluster
+    std::string session;            // its session (the notices of it under it), empty: xcluster
     std::string now;                // what it does now (its end: the result)
     int percent = -1;               // of what it does now, -1: not known (a file: known; a pasted text: its size only)
     std::vector<std::string> log;   // its last lines (greyed under it)
@@ -403,7 +403,7 @@ struct Todo {
     std::string activeForm;
 };
 
-// What a session runs in the background itself: an agent (its Agent tool: a sub-agent of claude, not a sub-session of claude-cluster) or
+// What a session runs in the background itself: an agent (its Agent tool: a sub-agent of claude, not a sub-session of xcluster) or
 // a shell (a command run in the background: a script, a server, a watcher)
 struct SubAgent {
     std::string kind = "agent";     // agent | shell
@@ -482,7 +482,7 @@ _nodiscard inline std::string join_labels(const std::vector<std::string>& tags) 
 _nodiscard inline std::string label_text(const cluster::SessionSpec& spec)      {std::string out = spec.category; for (const std::string& tag: spec.tags) out += (out.empty() ? "#" : " #") + tag; return out;};
 
 // Permission modes of Claude Code (2.1): <mode, description>; "default" is the old name of "manual"
-_nodiscard inline const std::vector<std::pair<std::string, std::string>>& permission_modes(void) {static const std::vector<std::pair<std::string, std::string>> modes = {{"auto", "the classifier allows the safe actions (default of claude-cluster)"}, {"manual", "asks for every sensitive tool"}, {"default", "same as manual"}, {"acceptEdits", "file edits allowed, the rest asked"}, {"plan", "read only, plans"}, {"dontAsk", "never asks: what is not allowed is refused"}, {"bypassPermissions", "everything allowed"}}; return modes;};
+_nodiscard inline const std::vector<std::pair<std::string, std::string>>& permission_modes(void) {static const std::vector<std::pair<std::string, std::string>> modes = {{"auto", "the classifier allows the safe actions (default of xcluster)"}, {"manual", "asks for every sensitive tool"}, {"default", "same as manual"}, {"acceptEdits", "file edits allowed, the rest asked"}, {"plan", "read only, plans"}, {"dontAsk", "never asks: what is not allowed is refused"}, {"bypassPermissions", "everything allowed"}}; return modes;};
 
 } // namespace end
 

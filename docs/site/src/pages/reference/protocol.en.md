@@ -1,14 +1,14 @@
 +++
 title = "Local protocol"
-summary = "The control socket (one JSON per line), the cluster-run wrapper messages, the web API endpoints and the MCP bridge."
+summary = "The control socket (one JSON per line), the xcluster-run wrapper messages, the web API endpoints and the MCP bridge."
 section = "reference"
 order = 50
-keywords = "protocol control socket json unix cmd hello sync origin cluster-run wrapper web api endpoints notify mcp"
+keywords = "protocol control socket json unix cmd hello sync origin xcluster-run wrapper web api endpoints notify mcp"
 +++
 
 ## Control socket {#control}
 
-The core listens on a unix socket, `$XDG_RUNTIME_DIR/claude-cluster/control.sock` (`CLAUDE_CLUSTER_SOCKET` overrides it; the folder is `0700`, the socket `0600`: only your user reaches it). A connection carries any number of requests; each is **one JSON object on one line** and gets **one JSON line** back:
+The core listens on a unix socket, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`XCLUSTER_SOCKET` overrides it; the folder is `0700`, the socket `0600`: only your user reaches it). A connection carries any number of requests; each is **one JSON object on one line** and gets **one JSON line** back:
 
 ```json
 {"cmd": "list"}
@@ -27,9 +27,9 @@ Special commands: `hello` returns the version, build id, pid and binary of the c
 
 A request never stops the core: anything it throws is answered as `{"ok": false, "error": "bad request: ..."}`.
 
-## cluster-run {#run}
+## xcluster-run {#run}
 
-`cluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` talks to the same socket with a stream:
+`xcluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` talks to the same socket with a stream:
 
 | Direction | Message |
 |---|---|
@@ -62,4 +62,4 @@ The web access serves a single page and a small JSON API over https, only after 
 
 ## The MCP bridge {#mcp}
 
-`claude-cluster mcp` speaks the Model Context Protocol on stdio. `tools/list` returns the [tools](page:mcp-tools); `tools/call` maps the tool name to a control command (`session_display` to `display`, `jobs_add` to `job_add`, ...) and sets `origin`. The environment variable `CLAUDE_CLUSTER_SESSION` makes it the MCP of a sub-session. A tool turned off in `[mcp_tools]` is refused at once with a message for the user.
+`xcluster mcp` speaks the Model Context Protocol on stdio. `tools/list` returns the [tools](page:mcp-tools); `tools/call` maps the tool name to a control command (`session_display` to `display`, `jobs_add` to `job_add`, ...) and sets `origin`. The environment variable `XCLUSTER_SESSION` makes it the MCP of a sub-session. A tool turned off in `[mcp_tools]` is refused at once with a message for the user.

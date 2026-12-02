@@ -39,7 +39,7 @@ File Description:
     //----------------------------------------------------------------//
     /* DEFINE */
 
-    #define KEEP_WARM_MARK "[claude-cluster keep-warm:" // the start of a keep-warm prompt
+    #define KEEP_WARM_MARK "[xcluster keep-warm:" // the start of a keep-warm prompt
     // a keep-warm wake-up, its whole text: how one is known in a transcript (its text never gives it a silent turn or a take-back: Queued::warm does; said by anyone else it asks nothing)
     #define KEEP_WARM_PROMPT KEEP_WARM_MARK " nothing to do: reply with just: ok]"
 
@@ -66,7 +66,7 @@ struct Queued {
     std::string context{};      // given to the agent before the text, not shown (the !commands run since the last prompt)
     std::int64_t at = 0;        // unix ms when it was queued
     bool given = false;         // written to the agent while its turn runs (taken at its next step): no longer editable
-    std::string origin{};       // user (empty) | mcp | task | schedule | wake (claude-cluster woke the agent for itself: its background
+    std::string origin{};       // user (empty) | mcp | task | schedule | wake (xcluster woke the agent for itself: its background
                                 // done, a [job] / [tasks] told - a turn of its own): shown as the colour of the prompt
     bool warm = false;          // a keep-warm wake-up (Session::wake only, never from its text, never saved): its turn silent, itself taken back by the next one
 };
@@ -191,7 +191,7 @@ class Session {
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
         _cold void stop(void);
         _cold void rename(const std::string& name);
-        _cold void describe(const std::string& text, const bool given);     // its short description (written by claude-cluster: not over one given)
+        _cold void describe(const std::string& text, const bool given);     // its short description (written by xcluster: not over one given)
         _cold _nodiscard std::vector<cluster::Queued> unfinished(void) const;  // the running turn's prompt and the queued ones (a restart: sent again)
         _cold _nodiscard std::vector<cluster::Queued> waiting(void) const;     // the queued prompts (given during the turn or not): saved, a quit keeps them
         _cold void setPin(const cluster::Json& pin);   // the pinned item of its view (null: none), kept with the session

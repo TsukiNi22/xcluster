@@ -51,7 +51,7 @@ _cold void cluster::Manager::startOrchestrator_(void)
 
 _cold std::vector<std::pair<std::string, std::string>> cluster::Manager::jobEnv_(const std::string& session) const
 {
-    // the environment of a session: its id and the socket for cluster-run, and the folder holding it first in the PATH
+    // the environment of a session: its id and the socket for xcluster-run, and the folder holding it first in the PATH
     const char* path = std::getenv("PATH");
     const std::string bin = cluster::orchestrator_bin_dir().string();
     return {{"CLUSTER_RUN_SESSION", session}, {"CLUSTER_RUN_SOCKET", cluster::socket_path().string()}, {"PATH", bin + ":" + (path ? path : "/usr/local/bin:/usr/bin:/bin")}};

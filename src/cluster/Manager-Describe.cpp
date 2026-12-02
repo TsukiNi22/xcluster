@@ -151,7 +151,7 @@ _cold static std::string written_(const OneShot& command, const std::filesystem:
 /* descriptions */
 _cold void cluster::Manager::describe(const std::string& id, const std::string& text)
 {
-    // given (the user, the global session): kept, never written again; empty: written again by claude-cluster
+    // given (the user, the global session): kept, never written again; empty: written again by xcluster
     // a live session (its id or name), else one of the trash (its id or name)
     std::string found = id;
     try {
@@ -237,7 +237,7 @@ _cold void cluster::Manager::label(const std::string& id, const std::optional<st
 
 _cold bool cluster::Manager::describe_(const std::string& id, const std::string& text, const bool given)
 {
-    // a live session or one of the trash; one written by claude-cluster never replaces one given
+    // a live session or one of the trash; one written by xcluster never replaces one given
     std::shared_ptr<cluster::Session> session;
     bool found = false;
     {
@@ -284,7 +284,7 @@ _cold void cluster::Manager::describeAuto_(const std::string& id)
             OneShot command;                    // the model that writes it (none: its first prompt)
             Source source;
             {
-                // what it needs read while claude-cluster runs (it quits: nothing more touched)
+                // what it needs read while xcluster runs (it quits: nothing more touched)
                 std::lock_guard<std::mutex> hold(describer->mutex);
                 if (!describer->alive || describer->queue.empty()) {
                     describer->running = false;
@@ -360,11 +360,11 @@ _cold void cluster::Manager::describeMissing_(void)
 /* "Chat about this" */
 _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
 {
-    if (ask.requestId.starts_with("core-")) { // a question of claude-cluster itself (a costly model asked by the global session): a fixed answer, nothing spent
+    if (ask.requestId.starts_with("core-")) { // a question of xcluster itself (a costly model asked by the global session): a fixed answer, nothing spent
         cluster::guarded([this, describer = this->_describer, requestId = ask.requestId]() {
             std::lock_guard<std::mutex> hold(describer->mutex);
             if (!describer->alive) return;
-            this->asking().chatAnswer(requestId, "This question comes from claude-cluster, not from an agent: the global session asked to run a session on a costly model or "
+            this->asking().chatAnswer(requestId, "This question comes from xcluster, not from an agent: the global session asked to run a session on a costly model or "
                 "thinking effort (Settings > Model policy decides which ones ask). Allow applies it to that session (its conversation goes on), Deny keeps it as it is and "
                 "tells the global session.");
             ++this->_version;
@@ -376,7 +376,7 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
             std::this_thread::sleep_for(std::chrono::milliseconds(1200));
             std::lock_guard<std::mutex> hold(describer->mutex);
             if (!describer->alive) return;
-            this->asking().chatAnswer(requestId, "This is the chat about the questions (showcase: answered by claude-cluster, not a model). With a real "
+            this->asking().chatAnswer(requestId, "This is the chat about the questions (showcase: answered by xcluster, not a model). With a real "
                 "question, the model of its session answers here - it sees the questions and the last messages of the session, the agent sees none of this "
                 "chat. You wrote: \"" + cluster::one_line(said, 120) + "\". It scrolls when it grows (PgUp / PgDn, the wheel), Esc goes back to the options.");
             ++this->_version;
@@ -407,7 +407,7 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
     cluster::guarded([this, describer = this->_describer, command, file, requestId = ask.requestId]() {
         const std::string text = answer_(command, file);
         std::lock_guard<std::mutex> hold(describer->mutex);
-        if (!describer->alive) return; // claude-cluster quits
+        if (!describer->alive) return; // xcluster quits
         this->asking().chatAnswer(requestId, text.empty() ? "(no answer: the model failed, try again)" : text);
         ++this->_version;
     }).detach();

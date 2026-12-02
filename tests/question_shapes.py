@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A question of an agent of any shape (AskUserQuestion: only a non-empty array is checked): the terminal shows it (never the whole screen lost), Esc declines it whatever its shape, an
 # answer typed on Other goes back to the agent; a preview that is not what it says shows as a text: a line of # alone, a chart without series.
-# Usage: tests/question_shapes.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/question_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Questions of odd shapes: shown, declined, answered."""
 import fcntl
 import json
@@ -19,8 +19,8 @@ import time
 
 import pyte
 
-ROOT = tempfile.mkdtemp(prefix="cc-askshapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+ROOT = tempfile.mkdtemp(prefix="xc-askshapes-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 failed = False
 AGENT = r'''#!/usr/bin/env python3
 # a stand-in for claude: its turn asks the question of questions.json next to its log, as it is
@@ -114,7 +114,7 @@ class Term:
     def first_frame(self) -> None:
         # the interface drawn (a build with sanitizers on a busy machine: seconds), the map of this computer asked at its start answered
         end = time.time() + 40
-        while time.time() < end and "claude-cluster" not in self.text():
+        while time.time() < end and "xcluster" not in self.text():
             self.pump(0.2)
         self.pump(1.5)
         if "asked again at the next start" in self.text():
@@ -141,9 +141,9 @@ class Term:
 
 def run(index: int, name: str, questions: list, mark: str) -> None:
     T = f"{ROOT}/{index}"
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-               HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+               HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1")
     for folder in ("cfg", "data", "run", "cache", "home", "work"):
         os.makedirs(f"{T}/{folder}", mode=0o700)
     open(f"{T}/fake.log", "w", encoding="utf-8").close()

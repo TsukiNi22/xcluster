@@ -8,7 +8,7 @@ File Name:
 File Description:
 ##  The low profile of a heavy command (resource orchestrator):
 ##  its parallelism lowered to the share granted, nice, ionice.
-##  Shared by the core and by the cluster-run wrapper (standard
+##  Shared by the core and by the xcluster-run wrapper (standard
 ##  library only)
 \**************************************************************/
 
@@ -39,7 +39,7 @@ struct Grant {
 // The variables limiting the parallelism of the usual tools to `threads` (MAKEFLAGS, CMAKE_BUILD_PARALLEL_LEVEL, CARGO_BUILD_JOBS,
 // OMP_THREAD_LIMIT - so that nproc says it too -, ...); `current` is the environment the command would get (a MAKEFLAGS with
 // a jobserver is kept)
-[[nodiscard]] std::vector<std::pair<std::string, std::string>> grant_env(const int threads, const std::vector<std::string>& current = {}); // xstyle: ignore LU-ATTRIBUTE (standard library only: shared with cluster-run)
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> grant_env(const int threads, const std::vector<std::string>& current = {}); // xstyle: ignore LU-ATTRIBUTE (standard library only: shared with xcluster-run)
 // The command with its explicit -jN / --parallel N / --jobs N / -n N (make, ninja, cmake, ctest, cargo, pytest...) lowered to `threads`
 // (never raised); ninja gets -jN when it has none
 [[nodiscard]] std::vector<std::string> grant_argv(const std::vector<std::string>& argv, const int threads); // xstyle: ignore LU-ATTRIBUTE (same)

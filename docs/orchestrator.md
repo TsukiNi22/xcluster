@@ -28,7 +28,7 @@ orchestrator makes the sessions take turns instead of fighting.
 |------|-------|------|
 | `Orchestrator` | `Orchestrator*.cpp` | queue, state machine, scheduler thread, persistence, control commands |
 | `Hardware` | `Hardware.cpp` | scan at start / on demand (cores, RAM, swap, disk, GPU, power) + live sample of `/proc` |
-| `cluster-run` | `src/run/cluster-run.cpp` | the wrapper a session puts before a heavy command; its own small binary |
+| `xcluster-run` | `src/run/xcluster-run.cpp` | the wrapper a session puts before a heavy command; its own small binary |
 | `RunProfile` | `RunProfile.cpp` | shared: the parallelism of a command lowered to its granted share, nice / ionice |
 | MCP tools | `Orchestrator-Mcp.cpp` | `heavy_run`, `jobs_list`, `job_*`, `jobs_add`, `hardware_scan`, `orchestrator_config` |
 | Tasks session | the interfaces | a Jobs section next to the task queue (queue, gauges, kill / stop / resume / priority) |
@@ -38,7 +38,7 @@ The core owns one `Orchestrator`; an interface of another process reads it throu
 ## Job
 
 `id` (`j1`...), `name`, `class` (build | tests | container | gpu | custom), `prio` (-10..10, higher first), `session` (the owner:
-`g`, `s3`, empty = the user), `origin` (`wrap`: a `cluster-run` of a session; `run`: started by the core for `heavy_run` /
+`g`, `s3`, empty = the user), `origin` (`wrap`: a `xcluster-run` of a session; `run`: started by the core for `heavy_run` /
 `jobs_add`), `command` / `argv`, `cwd`, `state`, `reason`, `by` (who stopped / killed it), `created` / `started` / `ended`,
 `pid` (process group), `exit` code, `threads` granted, `ram_mb` estimated, `rss_mb` seen, `callback`, `tail` (last 4 KB of
 output), `log` (run origin: the whole output).
@@ -105,19 +105,19 @@ the stopped-by-pressure jobs resume one at a time (highest score first). A stale
 be short too). Never killed by default; `kill_on_oom = true`: under `oom_mem_mb` the newest job is killed (`by pressure`).
 
 Auto-detect: every 5 s the process table is read; a process group under a session, outside the queue, with more than
-`detect_cpu_seconds` CPU is listed as `detected` and the session is told once to use `cluster-run` (`detect_action`:
+`detect_cpu_seconds` CPU is listed as `detected` and the session is told once to use `xcluster-run` (`detect_action`:
 off | notice | tell).
 
 ## Hardware scan
 
 `hardware_scan` at start (and on demand: the `hardware_scan` tool, the palette): CPU model, logical / physical cores, RAM, swap, disk
 (data folder), GPUs (`nvidia-smi`, `lspci`, `rocm-smi` when present), power (AC / battery), highest temperature. Saved in
-`<data>/hardware.json` with `scan_version` (1) and the claude-cluster version. `proc_dir` / `sys_dir` in the settings point the
+`<data>/hardware.json` with `scan_version` (1) and the xcluster version. `proc_dir` / `sys_dir` in the settings point the
 sample to a fake tree (tests: pressure on demand).
 
 ## Wrapper protocol
 
-`cluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` (session: `$CLUSTER_RUN_SESSION`, set with
+`xcluster-run [--class c] [--prio n] [--name x] [--cwd d] [--session id] -- cmd...` (session: `$CLUSTER_RUN_SESSION`, set with
 the `PATH` of the core's own `bin` folder in the environment of every session). Over the control socket, one JSON per line:
 
 | Direction | Message |
@@ -128,7 +128,7 @@ the `PATH` of the core's own `bin` folder in the environment of every session). 
 | wrapper -> core | `{"event":"started","pid"}` (the command's process group), later `{"event":"exit","code","signal","tail"}` |
 | core -> wrapper | `{"event":"killed","by","reason"}` (the core already signalled the group) |
 
-The wrapper prints `cluster-run: queued: position N, waiting for X` on stderr, runs the command (own process group, stdout /
+The wrapper prints `xcluster-run: queued: position N, waiting for X` on stderr, runs the command (own process group, stdout /
 stderr / exit code passed through; a tee keeps the tail when they are pipes), forwards its own SIGINT / SIGTERM to the group
 and exits with the code of the command (143 when killed). The core releases the slot at the `exit` event **or when the
 connection drops** (the wrapper died: the command's group is terminated). When the core is not running the wrapper runs the
@@ -152,7 +152,7 @@ what it waits for), `running`, `stopped` (partial: stopped / resumed, since when
 A job added with `jobs_add` (callback on by default) wakes its owner when it ends or is killed: a prompt
 `[job j3 done] exit 0 in 4m12s` + the tail, sent with the same path as the `[task ...]` messages (`Manager::send`: a woken-up
 turn of the owner; when the global session follows that sub-session, its answer is relayed by `replyEnd_` as usual). A
-sub-session may also poll `job_status` (one line) or block in `job_wait`. Jobs run through `cluster-run` need no callback
+sub-session may also poll `job_status` (one line) or block in `job_wait`. Jobs run through `xcluster-run` need no callback
 (the command of the session returns by itself). `notify_killed` / `notify_done` also raise a desktop / app notification.
 
 ## Persistence and cleanup
@@ -177,7 +177,7 @@ A session closed / archived: its queued jobs are removed, its running ones kille
 Ctrl+K / the **Tasks** session: a Jobs section (running / waiting / stopped, the gauges load, memory, swap, PSI, per session)
 with kill / stop / resume / priority; the settings page tab; terminal, window, web page and app (notification when a job is
 killed / finished, if enabled).
-Not done yet (TODO): a headless `claude-cluster jobs ...` command (the MCP tools and the interfaces cover it), the Android app's own jobs view (its notifications come through the `task` kind).
+Not done yet (TODO): a headless `xcluster jobs ...` command (the MCP tools and the interfaces cover it), the Android app's own jobs view (its notifications come through the `task` kind).
 
 ## Tests
 

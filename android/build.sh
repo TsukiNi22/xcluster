@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# claude-cluster for Android: its APK built with the Android SDK alone (aapt2, javac, d8, apksigner; no Gradle).
-# Usage: android/build.sh <version> <claude-cluster binary> [out dir]   (default: ~/.local/share/claude-cluster/app)
-# The signing key is made once (~/.config/claude-cluster/android/release.jks): the updates of the app need the same one.
+# xcluster for Android: its APK built with the Android SDK alone (aapt2, javac, d8, apksigner; no Gradle).
+# Usage: android/build.sh <version> <xcluster binary> [out dir]   (default: ~/.local/share/xcluster/app)
+# The signing key is made once (~/.config/xcluster/android/release.jks): the updates of the app need the same one.
 set -euo pipefail
 
 version="${1:?version}"
-binary="${2:?claude-cluster binary (its icon)}"
-out="${3:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-cluster/app}"
+binary="${2:?xcluster binary (its icon)}"
+out="${3:-${XDG_DATA_HOME:-$HOME/.local/share}/xcluster/app}"
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 
@@ -25,9 +25,9 @@ code=$(( major * 1000000 + minor * 1000 + ${patch:-0} ))
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 command mkdir -p "$work/res/mipmap-mdpi" "$work/res/mipmap-hdpi" "$work/res/mipmap-xhdpi" "$work/res/mipmap-xxhdpi" "$work/res/mipmap-xxxhdpi" \
-    "$work/gen/com/claudecluster/app" "$work/classes" "$out"
+    "$work/gen/com/xcluster/app" "$work/classes" "$out"
 
-# its icon: ^_^ of claude-cluster on a dark rounded square
+# its icon: ^_^ of xcluster on a dark rounded square
 "$binary" icon happy > "$work/icon.svg" < /dev/null
 for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
     density="${pair%%:*}"
@@ -66,21 +66,21 @@ fi
 "$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$android" --manifest "$here/AndroidManifest.xml" -o "$work/base.apk" --java "$work/gen" \
     --min-sdk-version 29 --target-sdk-version 35 --version-code "$code" --version-name "$version" "$work/res.zip"
-printf 'package com.claudecluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" \
-    > "$work/gen/com/claudecluster/app/BuildConfig.java"
+printf 'package com.xcluster.app;\npublic final class BuildConfig {\n    public static final String VERSION = "%s";\n    public static final int CODE = %d;\n    public static final String BUILT = "%s";\n}\n' "$version" "$code" "$(date +%Y-%m-%d\ %H:%M)" \
+    > "$work/gen/com/xcluster/app/BuildConfig.java"
 javac --release 17 -nowarn -classpath "$android" -d "$work/classes" $(find "$here/src" "$work/gen" -name '*.java') 2> "$work/javac.log" \
     || { cat "$work/javac.log"; exit 1; }
 "$tools/d8" --release --min-api 29 --lib "$android" --output "$work" $(find "$work/classes" -name '*.class')
 (cd "$work" && zip -q -j base.apk classes.dex)
 "$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
-key="${XDG_CONFIG_HOME:-$HOME/.config}/claude-cluster/android/release.jks"
+key="${XDG_CONFIG_HOME:-$HOME/.config}/xcluster/android/release.jks"
 if [[ ! -f "$key" ]]; then
     command mkdir -p "$(dirname "$key")"
-    keytool -genkeypair -keystore "$key" -alias claude-cluster -keyalg EC -groupname secp256r1 -validity 10000 \
-        -storepass claude-cluster -keypass claude-cluster -dname "CN=claude-cluster" > /dev/null 2>&1
+    keytool -genkeypair -keystore "$key" -alias xcluster -keyalg EC -groupname secp256r1 -validity 10000 \
+        -storepass xcluster -keypass xcluster -dname "CN=xcluster" > /dev/null 2>&1
     chmod 600 "$key"
 fi
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:claude-cluster --key-pass pass:claude-cluster --out "$out/claude-cluster.apk" "$work/aligned.apk"
-rm -f "$out/claude-cluster.apk.idsig"
+"$tools/apksigner" sign --ks "$key" --ks-pass pass:xcluster --key-pass pass:xcluster --out "$out/xcluster.apk" "$work/aligned.apk"
+rm -f "$out/xcluster.apk.idsig"
 echo "$version" > "$out/version.txt"
-echo "android app $version built -> $out/claude-cluster.apk"
+echo "android app $version built -> $out/xcluster.apk"

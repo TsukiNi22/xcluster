@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Several /entries of the same name (a command of claude-cluster, the agent's own one, a skill): each one listed by the completion, its
+# Several /entries of the same name (a command of xcluster, the agent's own one, a skill): each one listed by the completion, its
 # id hidden after its name (tag characters, never shown); the one picked decides - the agent's own one or the skill goes to the agent,
-# the command of claude-cluster runs here, a plain /name stays the command of claude-cluster; the hidden id never reaches the agent.
-# Usage: tests/slash_ids.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# the command of xcluster runs here, a plain /name stays the command of xcluster; the hidden id never reaches the agent.
+# Usage: tests/slash_ids.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The hidden ids of the /entries of the same name."""
 import json
 import os
@@ -12,11 +12,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-slashids-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-slashids-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_SKILLS="export", FAKE_CLAUDE_COMMANDS="export,context,compact")
 COMMAND = 3 # cluster::CompletionKind::Command
 failed = False
@@ -66,18 +66,18 @@ try:
     for item in items:
         by.setdefault(item["label"], []).append(item)
     context, export, compact = by.get("context", []), by.get("export", []), by.get("compact", [])
-    check("both /context listed (claude-cluster, the agent)", sorted(i.get("source") for i in context) == ["built-in", "local"], json.dumps(context))
-    check("both /export listed (claude-cluster, the skill)", len(export) == 2, json.dumps(export))
+    check("both /context listed (xcluster, the agent)", sorted(i.get("source") for i in context) == ["built-in", "local"], json.dumps(context))
+    check("both /export listed (xcluster, the skill)", len(export) == 2, json.dumps(export))
     check("a name given once: no hidden id", len(compact) == 1 and not hidden(compact[0]["value"]), json.dumps(compact))
     check("the same name: each value its hidden id, the labels plain", all(hidden(i["value"]) and not hidden(i["label"]) for i in context + export)
           and len({i["value"] for i in context + export}) == 4, json.dumps(context + export))
     agent = next((i["value"] for i in context if i.get("source") == "built-in"), "/context")
     ours = next((i["value"] for i in context if i.get("source") == "local"), "/context")
-    skill = next((i["value"] for i in export if "Markdown" not in i.get("description", "")), "export") # claude-cluster's: "conversation as Markdown"
+    skill = next((i["value"] for i in export if "Markdown" not in i.get("description", "")), "export") # xcluster's: "conversation as Markdown"
 
     check("the agent's /context picked: not run here", ask({"cmd": "slash", "session": session, "text": "/" + agent + " now"}).get("data", {}).get("local") is False)
-    check("claude-cluster's /context picked: run here", ask({"cmd": "slash", "session": session, "text": "/" + ours}).get("data", {}).get("local") is True)
-    check("a plain /context: claude-cluster's (as before)", ask({"cmd": "slash", "session": session, "text": "/context"}).get("data", {}).get("local") is True)
+    check("xcluster's /context picked: run here", ask({"cmd": "slash", "session": session, "text": "/" + ours}).get("data", {}).get("local") is True)
+    check("a plain /context: xcluster's (as before)", ask({"cmd": "slash", "session": session, "text": "/context"}).get("data", {}).get("local") is True)
     check("the skill /export picked: not run here", ask({"cmd": "slash", "session": session, "text": "/" + skill + " the notes"}).get("data", {}).get("local") is False)
 
     ask({"cmd": "send", "session": session, "text": "/" + agent + " now"})

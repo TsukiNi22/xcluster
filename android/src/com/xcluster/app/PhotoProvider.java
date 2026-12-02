@@ -1,9 +1,9 @@
 /*
- * claude-cluster for Android: the files of the camera. A tiny content provider (the platform has no FileProvider without androidx): the camera
+ * xcluster for Android: the files of the camera. A tiny content provider (the platform has no FileProvider without androidx): the camera
  * app writes its photo / video in the cache folder of the app through a content:// URI, the page then uploads it. Nothing else is served.
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -18,7 +18,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 public class PhotoProvider extends ContentProvider {
-    static final String AUTHORITY = "com.claudecluster.app.photos";
+    static final String AUTHORITY = "com.xcluster.app.photos";
 
     // the file of a new capture: <cache>/camera/<name>, its content:// URI given to the camera app
     static File fileFor(Context context, String name) {

@@ -119,7 +119,7 @@ _cold std::string cluster::Manager::exportMarkdown(const std::string& id) const
     std::ifstream in(cluster::data_dir() / "logs" / (id + ".jsonl"));
     if (!in) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no history for '" + id + "'");
     std::ostringstream md;
-    md << "# " << name << "\n\n> claude-cluster session `" << id << "`" << (cwd.empty() ? "" : " in `" + cluster::short_path(cwd) + "`") << "\n";
+    md << "# " << name << "\n\n> xcluster session `" << id << "`" << (cwd.empty() ? "" : " in `" + cluster::short_path(cwd) + "`") << "\n";
 
     std::string line;
     while (std::getline(in, line)) {

@@ -2,7 +2,7 @@
 # The terminal view of the supervisor under the sanitizers: F9, a value edited (a row of its list replaced under the reference that named it); an action still running when an
 # instance is opened from it (its thread outlives the view: the interface of that instance runs in this process); a file of another tool with fields of another type (a job of
 # Claude Code, a session of Claude Code, a transcript): the view opens and stays alive.
-# Usage: tests/supervisor_safe.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster): a sanitizer build tells the most
+# Usage: tests/supervisor_safe.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster): a sanitizer build tells the most
 """The supervisor, memory and foreign files."""
 import fcntl
 import glob
@@ -20,7 +20,7 @@ import tempfile
 import termios
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 
@@ -30,17 +30,17 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
 class View:
-    """claude-cluster --supervisor --tty in a terminal of its own, its folders apart."""
+    """xcluster --supervisor --tty in a terminal of its own, its folders apart."""
 
     def __init__(self, prefix: str, config: str = "") -> None:
-        self.T = tempfile.mkdtemp(prefix=f"cc-{prefix}-")
+        self.T = tempfile.mkdtemp(prefix=f"xc-{prefix}-")
         T = self.T
         for folder in ("cfg", "data", "run", "cache", "home"):
             os.makedirs(f"{T}/{folder}")
         open(f"{T}/fake.log", "w", encoding="utf-8").close()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-        self.env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-                        XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_MENU="1",
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+                        XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_MENU="1",
                         ASAN_OPTIONS=f"detect_leaks=0:detect_container_overflow=0:abort_on_error=0:print_stacktrace=1:detect_stack_use_after_return=1:log_path={T}/asan")
         with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as out:
             out.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
@@ -139,7 +139,7 @@ probe.bind(("127.0.0.1", 0))
 port = probe.getsockname()[1]
 probe.close()
 view = View("supthread", f"[web]\nsupervisor_port = {port}\nhttps = false\n")
-view.env["CLAUDE_CLUSTER_DISCOVERY_PORT"] = str(port + 1)
+view.env["XCLUSTER_DISCOVERY_PORT"] = str(port + 1)
 try:
     view.launch()
     check("drawn (2)", view.drawn(), view.screen[-200:].decode(errors="replace"))
@@ -168,7 +168,7 @@ view = View("supforeign")
 agent = None
 try:
     foreign(view.T)
-    # an agent of its own, out of any tree of claude-cluster: a process named claude, its session file, its transcript
+    # an agent of its own, out of any tree of xcluster: a process named claude, its session file, its transcript
     fake = f"{view.T}/claude"
     with open(fake, "w", encoding="utf-8") as f:
         f.write("import os, time\nopen(os.environ['PID_FILE'], 'w').write(str(os.getpid()))\ntime.sleep(120)\n")

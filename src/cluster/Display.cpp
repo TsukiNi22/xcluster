@@ -692,7 +692,7 @@ _cold std::string cluster::display_help(void)
         "actions {buttons: [{label, prompt, session}]: clicked, the prompt sent to the session (default: the one shown)}; form {fields: [{name, label, "
         "type: text | number | choice | bool | date, options, value}], submit}: its values come back to you; details {summary, text}; compare "
         "{left: {title, text}, right: {...}} | {before, after}; metrics {items: [{label, value, unit, delta, trend: [numbers]}]}; heatmap {rows: [[n]], "
-        "xlabels, ylabels} | {days: {YYYY-MM-DD: n}}; audio {path | text: spoken by the voice of claude-cluster}; math {latex}; file {path | paths: "
+        "xlabels, ylabels} | {days: {YYYY-MM-DD: n}}; audio {path | text: spoken by the voice of xcluster}; math {latex}; file {path | paths: "
         "files of this computer to open / download (png, pdf, zip, apk...: a preview for images and PDFs)}; each with an "
         "optional title; an id given back (session_display_update)";
 }

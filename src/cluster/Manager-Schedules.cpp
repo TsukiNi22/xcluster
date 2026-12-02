@@ -773,7 +773,7 @@ _cold void cluster::Manager::handoff_(void)
         }
         gaveBack = true;
         try {
-            this->send(id, "[claude-cluster was replaced by another version while this turn ran: the turn was stopped. Continue where you were - "
+            this->send(id, "[xcluster was replaced by another version while this turn ran: the turn was stopped. Continue where you were - "
                 "what was done is in the conversation above.]", false, {}, "wake");
         } catch (const std::exception& e) {
             cluster::debug("core", "the turn of " + id + " not continued: " + e.what());
@@ -826,7 +826,7 @@ _cold void cluster::Manager::handoff_(void)
                 list += "\n- " + std::string(b.value("kind", std::string()) == "shell" ? "background shell" : "background agent") + " \""
                     + cluster::one_line(b.value("description", std::string()), 160) + "\"" + (b.value("prompt", std::string()).empty() ? std::string()
                     : " (it was: " + cluster::one_line(b.value("prompt", std::string()), 300) + ")");
-            this->send(it.key(), "[claude-cluster was switched to another version: these background items of yours were stopped by the switch:" + list
+            this->send(it.key(), "[xcluster was switched to another version: these background items of yours were stopped by the switch:" + list
                 + "\nStart again the ones still needed, the same way.]", false, {}, "wake");
         } catch (const std::exception& e) {
             cluster::debug("core", "the background of " + it.key() + " not told: " + e.what());

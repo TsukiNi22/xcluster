@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 PROMPT_FILES = ("global.md", "sessions.md", "rendering.md")
-SUBJECT = re.compile(r"^(?:feat|fix|docs|refactor|perf|test|chore|build)\(claude-cluster\):\s*(.*?)(?:,\s*(\d+\.\d+\.\d+))?\s*$")
+SUBJECT = re.compile(r"^(?:feat|fix|docs|refactor|perf|test|chore|build)\(xcluster\):\s*(.*?)(?:,\s*(\d+\.\d+\.\d+))?\s*$")
 RELEASE = re.compile(r"^(\d+\.\d+\.\d+)\s+-\s+(.*)$", re.S)  # the subject of a release: "1.9.4 - what changed" (older ones: "what changed, 1.4.72")
 
 
@@ -25,7 +25,7 @@ def short(text: str, limit: int = 110) -> str:
 
 def changes(ctx) -> list[dict]:
     """One entry per version, newest first: version, date, the commits (hash, subject) of that version."""
-    out = ctx.git("log", "--format=%h|%cs|%s", "--", ".", ":(top)ai/claude-cluster")  # its folder before the move to tools/
+    out = ctx.git("log", "--format=%h|%cs|%s", "--", ".", ":(top)ai/xcluster")  # its folder before the move to tools/
     versions: list[dict] = []
     pending: list[dict] = []  # commits without a version: they belong to the next newer version
     for line in reversed(out.splitlines()):
@@ -66,10 +66,10 @@ def downloads(ctx) -> list[dict]:
     raw = "https://raw.githubusercontent.com/TsukiNi22/ai-utils/main/setup.sh"
     rows.append({"name": "setup.sh", "href": raw, "version": "main", "size": human_size(setup.stat().st_size) if setup.exists() else "-"})
     apk = artifact(ctx, "*.apk")
-    rows.append({"name": "claude-cluster.apk", "href": "downloads.html#apk", "version": ctx.version, "size": human_size(apk.stat().st_size) if apk else "built at install"})
-    pdf = artifact(ctx, "claude-cluster-audit-report.pdf") or (ctx.out / "downloads" / "claude-cluster-audit-report.pdf")
+    rows.append({"name": "xcluster.apk", "href": "downloads.html#apk", "version": ctx.version, "size": human_size(apk.stat().st_size) if apk else "built at install"})
+    pdf = artifact(ctx, "xcluster-audit-report.pdf") or (ctx.out / "downloads" / "xcluster-audit-report.pdf")
     if pdf.exists():
-        rows.append({"name": "audit-report.pdf", "href": "downloads/claude-cluster-audit-report.pdf", "version": ctx.version, "size": human_size(pdf.stat().st_size)})
+        rows.append({"name": "audit-report.pdf", "href": "downloads/xcluster-audit-report.pdf", "version": ctx.version, "size": human_size(pdf.stat().st_size)})
     for name in PROMPT_FILES:
         source = ctx.code_root / "templates" / name
         if source.exists():

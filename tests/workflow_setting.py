@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # [agent] workflow, the multi-agent workflows of the model itself: off by default - the tool taken away from claude (--disallowedTools Workflow), not allowed in its system
 # prompt; on - no such flag, asked in its system prompt, for the sessions started from then on. The row is under the orchestration mode; the global session never changes it.
-# Usage: tests/workflow_setting.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/workflow_setting.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The setting of the workflows of the model."""
 import json
 import os
@@ -11,11 +11,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-workflow-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-workflow-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 failed = False
 
@@ -39,7 +39,7 @@ def ask(request: dict) -> dict:
     return json.loads(data)
 
 def last_args() -> list:
-    # the command line of the last session started (not the one-shot calls of claude-cluster: a description of a session has no stream-json)
+    # the command line of the last session started (not the one-shot calls of xcluster: a description of a session has no stream-json)
     found = []
     with open(f"{T}/fake.log", encoding="utf-8") as log:
         for line in log:

@@ -26,7 +26,7 @@ File Description:
 #include <thread>
 #include <set>
 
-#define SERVICE_UNIT "claude-cluster.service"
+#define SERVICE_UNIT "xcluster.service"
 
 // the slow parts (systemd, its journal, tailscale): kept [services] delay seconds
 static std::mutex slow_mutex_;
@@ -51,7 +51,7 @@ _cold static cluster::Json slow_state_(cluster::Manager& manager)
         unit.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
     out["debug"] = unit.find("service run --debug") != std::string::npos;
-    // its journal: the last lines, their time and message ("2026-10-15T20:31:02+0200 host claude-cluster[12]: service: ...")
+    // its journal: the last lines, their time and message ("2026-10-15T20:31:02+0200 host xcluster[12]: service: ...")
     cluster::Json log = cluster::Json::array();
     if (installed)
         for (const std::string& line: cluster::split(cluster::capture({"journalctl", "--user", "-u", SERVICE_UNIT, "--no-pager", "-n", "6", "-o", "short-iso"}, "", 5).out, '\n')) {
@@ -96,7 +96,7 @@ _cold static cluster::Json core_info_(cluster::Manager& manager)
         const std::string cmdline = read_proc_("/proc/" + std::to_string(pid) + "/cmdline");
         const std::string variables = read_proc_("/proc/" + std::to_string(pid) + "/environ");
         const bool gui = cmdline.find(std::string("--gui") + '\0') != std::string::npos || cmdline.find(std::string("-g") + '\0') != std::string::npos;
-        const std::string kind = variables.find("CLAUDE_CLUSTER_WEB_TTY=") != std::string::npos ? "web terminal"
+        const std::string kind = variables.find("XCLUSTER_WEB_TTY=") != std::string::npos ? "web terminal"
             : gui ? (cmdline.find("--tty-mode") != std::string::npos ? "window (terminal mode)" : "window") : "terminal";
         interfaces.push_back({{"pid", pid}, {"kind", kind}});
     }
@@ -109,8 +109,8 @@ _cold static cluster::Json core_info_(cluster::Manager& manager)
         queued += s.queued;
     }
     const std::string self = read_proc_("/proc/self/cmdline");
-    const std::string startedBy = !c.sharedCore ? "this interface (shared core off)" : read_proc_("/proc/self/cgroup").find("claude-cluster.service") != std::string::npos ? "the systemd service"
-        : self.find(std::string("--linger") + '\0') != std::string::npos ? "an interface (it stops with the last one)" : "claude-cluster serve";
+    const std::string startedBy = !c.sharedCore ? "this interface (shared core off)" : read_proc_("/proc/self/cgroup").find("xcluster.service") != std::string::npos ? "the systemd service"
+        : self.find(std::string("--linger") + '\0') != std::string::npos ? "an interface (it stops with the last one)" : "xcluster serve";
     std::int64_t rss = 0;
     for (const std::string& line: cluster::split(read_proc_("/proc/self/status"), '\n'))
         if (line.starts_with("VmRSS:")) rss = std::atoll(line.substr(6).c_str());
@@ -122,7 +122,7 @@ _cold static cluster::Json core_info_(cluster::Manager& manager)
         {"quit_background", c.quitBackground}};
 }
 
-/* the processes: claude-cluster, the sessions and what they started, their memory */
+/* the processes: xcluster, the sessions and what they started, their memory */
 _cold static std::int64_t rss_kb_(const int pid)
 {
     for (const std::string& line: cluster::split(read_proc_("/proc/" + std::to_string(pid) + "/status"), '\n'))
@@ -156,7 +156,7 @@ _cold static std::string command_(const int pid)
 
 _cold static cluster::Json processes_info_(cluster::Manager& manager, const cluster::Json& core)
 {
-    // the versions and uptime, the memory of everything claude-cluster runs (the core, its interfaces, each session: its agent and what it
+    // the versions and uptime, the memory of everything xcluster runs (the core, its interfaces, each session: its agent and what it
     // started - its shells, its MCP servers), the tokens of this launch, the changes of the last versions
     const std::map<int, std::vector<int>> tree = children_();
     std::int64_t total = core.value("rss_kb", std::int64_t{0});
@@ -206,14 +206,14 @@ _cold cluster::Json cluster::services(cluster::Manager& manager)
     const cluster::Config& c = manager.config();
     const cluster::Json slow = slow_state_(manager);
     cluster::Json out;
-    // service (systemd): its detector paused while claude-cluster runs (the microphone free for the voice of the core)
+    // service (systemd): its detector paused while xcluster runs (the microphone free for the voice of the core)
     const bool installed = slow.value("installed", false);
     const std::string active = slow.value("active", std::string());
     out["service"] = {{"installed", installed}, {"active", active.empty() ? "inactive" : active}, {"enabled", slow.value("enabled", std::string())},
         {"debug", slow.value("debug", false)}, {"log", slow.value("log", cluster::Json::array())},
         {"wake", c.service.wakeWord.empty() ? c.voice.wakeWord : c.service.wakeWord},
         {"detector", !installed ? "not installed (Setup writes it, Enable starts it with your session)" : active != "active" ? "stopped"
-            : "paused: claude-cluster runs (the microphone is the voice's of the core); it listens for the wake phrase again once claude-cluster is closed"}};
+            : "paused: xcluster runs (the microphone is the voice's of the core); it listens for the wake phrase again once xcluster is closed"}};
     // web
     const std::optional<cluster::WebStatus> web = cluster::web_status(manager);
     std::size_t connected = 0;
@@ -262,13 +262,13 @@ _cold cluster::Json cluster::services(cluster::Manager& manager)
 
 _cold static std::string run_service_(const std::string& action)
 {
-    // claude-cluster service <action>: its output under the popup, its last line told when it fails
+    // xcluster service <action>: its output under the popup, its last line told when it fails
     std::string last;
     const int code = cluster::run_logged({cluster::self_exe().string(), "service", action}, [&last](const std::string& line) {
         cluster::busy_log(line);
         if (!cluster::trim(line).empty()) last = cluster::trim(line);
     });
-    if (code != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "claude-cluster service " + action + ": "
+    if (code != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "xcluster service " + action + ": "
         + (last.empty() ? "exit " + std::to_string(code) : last));
     return "service " + action + ": done" + (last.empty() ? "" : " (" + cluster::one_line(last, 80) + ")");
 }
@@ -350,7 +350,7 @@ _cold static std::string act_(cluster::Manager& manager, const std::string& serv
     }
     if (service == "core") {
         if (!c.sharedCore) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction,
-            "the core is this interface (Several terminals / windows at once: off): close it and open claude-cluster again");
+            "the core is this interface (Several terminals / windows at once: off): close it and open xcluster again");
         if (action == "background_on" || action == "background_off") {
             manager.setBackground(action == "background_on");
             return action == "background_on" ? "kept in background: once its interfaces are closed, it stops when every session is idle (web access closed meanwhile)"
@@ -373,7 +373,7 @@ _cold static std::string act_(cluster::Manager& manager, const std::string& serv
                     (void)::kill(pid, SIGTERM);
             (void)::kill(::getpid(), SIGTERM);
         }).detach();
-        return action == "restart" ? "the core restarts: its terminals / windows start it again, the sessions resumed" : "claude-cluster stops (the core and its terminals / windows)";
+        return action == "restart" ? "the core restarts: its terminals / windows start it again, the sessions resumed" : "xcluster stops (the core and its terminals / windows)";
     }
     if (service == "voice") {
         cluster::Voice* voice = manager.voice();
@@ -524,7 +524,7 @@ _cold std::string cluster::service_summary(const std::string& name, const cluste
         if (installed.empty() || cluster::version_compare(installed, running) <= 0) return "up to date (" + running + ")";
         return installed + " installed (running " + running + ")" + (s.value("ignored", std::string()) == installed ? std::string(" · ignored") : std::string(" · offered"));
     }
-    if (name == "processes") return "claude-cluster " + s.value("version", std::string()) + " · up " + duration_(cluster::now() - s.value("since", cluster::now())) + " · "
+    if (name == "processes") return "xcluster " + s.value("version", std::string()) + " · up " + duration_(cluster::now() - s.value("since", cluster::now())) + " · "
         + std::to_string(s.value("total_kb", std::int64_t{0}) / 1024) + " MB in all · " + cluster::human_tokens(s.value("tokens", std::int64_t{0})) + " tokens this launch";
     if (name == "outside") {
         const std::string mode = s.value("mode", std::string("off"));
@@ -539,7 +539,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
     const cluster::Json s = part_(name, all);
     std::vector<cluster::ServiceLine> out;
     if (name == "profiles") {
-        out.push_back({"a profile keeps every setting of now under a name (any name): Apply puts them back in a few clicks, on every claude-cluster of "
+        out.push_back({"a profile keeps every setting of now under a name (any name): Apply puts them back in a few clicks, on every xcluster of "
             "this computer (they share config.toml and read it again when it changes)", "muted"});
         const cluster::Json previous = s.value("previous", cluster::Json::object());
         if (!previous.empty()) out.push_back({"Undo: the settings " + previous.value("reason", std::string()) + " (" + day_(previous.value("at", static_cast<std::int64_t>(0)))
@@ -577,7 +577,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         }
         if (!s.value("error", std::string()).empty()) out.push_back({"✗ " + s.value("error", std::string()), "error"});
     } else if (name == "core") {
-        out.push_back({"claude-cluster " + s.value("version", std::string()) + " · build " + s.value("build", std::string()) + " · started by "
+        out.push_back({"xcluster " + s.value("version", std::string()) + " · build " + s.value("build", std::string()) + " · started by "
             + s.value("started_by", std::string()), "muted"});
         out.push_back({"on " + s.value("platform", std::string()) + " · " + std::to_string(s.value("rss_kb", 0) / 1024) + " MB", "muted"});
         if (!s.value("shared", true)) out.push_back({"the core is this interface (Interface > Several terminals / windows at once: off): Restart / Stop all not offered", "warn"});
@@ -604,7 +604,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         const std::string installed = s.value("installed", std::string());
         out.push_back({"running " + s.value("running", std::string()) + " · installed on disk " + (installed.empty() ? std::string("unknown") : installed), "text"});
         if (!s.value("ignored", std::string()).empty()) out.push_back({"ignored: " + s.value("ignored", std::string()) + " (Offer it again: its popup back)", "log"});
-        out.push_back({"a new version: installed by ./setup.sh install claude-cluster, then offered here (Update keeps the sessions)", "log"});
+        out.push_back({"a new version: installed by ./setup.sh install xcluster, then offered here (Update keeps the sessions)", "log"});
     } else if (name == "mcp") {
         const cluster::Json servers = s.value("servers", cluster::Json::array());
         if (servers.empty()) out.push_back({"none (MCP > Custom MCP servers)", "log"});
@@ -613,7 +613,7 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
     } else if (name == "processes") {
         // this interface: the binary drawing it (its own version, the core may be another one)
         const std::int64_t up = cluster::now() - s.value("since", cluster::now());
-        out.push_back({"this interface: claude-cluster " CLUSTER_VERSION " · the core: " + s.value("version", std::string()) + " (pid " + std::to_string(s.value("pid", 0))
+        out.push_back({"this interface: xcluster " CLUSTER_VERSION " · the core: " + s.value("version", std::string()) + " (pid " + std::to_string(s.value("pid", 0))
             + ", up " + duration_(up) + ", build " + s.value("build", std::string()) + ")", s.value("version", std::string()) == CLUSTER_VERSION ? "text" : "warn"});
         out.push_back({"memory " + std::to_string(s.value("total_kb", std::int64_t{0}) / 1024) + " MB in all: the core " + std::to_string(s.value("core_kb", std::int64_t{0}) / 1024)
             + " MB", "text"});

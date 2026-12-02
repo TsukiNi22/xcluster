@@ -2,7 +2,7 @@
 # What a device of the web page may not do with [web] shell off and no [web] settings: a shell of this computer, whatever the way (a prompt !x, its hidden
 # characters first, :r, a task or a schedule running a command), the settings that protect it (:set), a file written anywhere (/export, :w), the update;
 # with [web] shell on the same !command runs. A header never takes what a display or a Host says (a type with a line break, a Host with a CR).
-# Usage: tests/web_gate.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/web_gate.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The gate of the web page: its shell, its settings, its files."""
 import http.cookiejar
 import json
@@ -15,13 +15,13 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-webgate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-webgate-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 18000 + os.getpid() % 2000
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1))
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1))
 failed = False
 jar = http.cookiejar.CookieJar()
 web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -164,7 +164,7 @@ try:
     check("a Host with a control character refused", " 403 " in reply.split("\r\n")[0], reply[:120])
     # a big body: read for a device really connected only (made up cookies: refused before it, told)
     s = socket.create_connection(("127.0.0.1", PORT), timeout=15)
-    s.sendall(f"POST /api/attach?session=s1&name=x HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nOrigin: http://127.0.0.1:{PORT}\r\nCookie: cc_web=made-up; cc_dev=made-up\r\n"
+    s.sendall(f"POST /api/attach?session=s1&name=x HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nOrigin: http://127.0.0.1:{PORT}\r\nCookie: xc_web=made-up; xc_dev=made-up\r\n"
               "Content-Length: 10000000\r\n\r\n".encode())
     reply = s.recv(4096).decode("latin-1")
     s.close()

@@ -34,7 +34,7 @@ The global session's answers are spoken as a short summary in their language (`s
 
 ## Engines {#engines}
 
-`listen_model` chooses the recogniser: local `parakeet` (French, English, mixed), `whisper` (99 languages, slower), `kroko-fr` (French only, live, fastest), or the free-tier APIs `groq` and `deepgram` (a key stored by `claude-cluster auth login groq`). `claude-cluster engines` lists each engine with its limits, free use and whether it is ready.
+`listen_model` chooses the recogniser: local `parakeet` (French, English, mixed), `whisper` (99 languages, slower), `kroko-fr` (French only, live, fastest), or the free-tier APIs `groq` and `deepgram` (a key stored by `xcluster auth login groq`). `xcluster engines` lists each engine with its limits, free use and whether it is ready.
 
 ## The web page and the phone {#web}
 
@@ -42,4 +42,4 @@ The web page uses the microphone of the browser (https is required): *tap to tal
 
 ## Wake phrase while closed {#service}
 
-`claude-cluster service enable` installs a user systemd unit whose light detector hears the wake phrase and opens claude-cluster with the voice on. Nothing heard is kept: the audio goes through a ring of 0.5 s that is overwritten in place. See [Settings](page:settings#service).
+`xcluster service enable` installs a user systemd unit whose light detector hears the wake phrase and opens xcluster with the voice on. Nothing heard is kept: the audio goes through a ring of 0.5 s that is overwritten in place. See [Settings](page:settings#service).

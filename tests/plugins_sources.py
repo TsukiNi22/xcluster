@@ -2,7 +2,7 @@
 # The plugins page: the sources listed with their counts and dates (a folder: its newest SKILL.md, a repository: its last commit), several
 # ticks written at once (install, off), a source turned off (its items off, kept installed) and on again, its auto sync turned off, a
 # source synced by hand (its new commit seen), an item removed. Isolated: a HOME of its own (the skills linked in its ~/.claude/skills).
-# Usage: tests/plugins_sources.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/plugins_sources.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The sources of the plugins page and its bulk changes."""
 import json
 import os
@@ -13,11 +13,11 @@ import tempfile
 import time
 from typing import Callable
 
-T = tempfile.mkdtemp(prefix="cc-plugins-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-plugins-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", HOME=f"{T}/home", GIT_CONFIG_NOSYSTEM="1")
 failed = False
 

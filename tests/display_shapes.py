@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A display of any shape (an agent writes them, they stay in its log): every type, every field of the wrong kind or missing, a question of the agent with odd options -
 # the core answers, a terminal showing them keeps running, the page reads its state. A wrong shape fails that display, never an interface or the core.
-# Usage: tests/display_shapes.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/display_shapes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Displays of odd shapes: the core and a terminal go on."""
 import fcntl
 import json
@@ -20,11 +20,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-shapes-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-shapes-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 failed = False
 TYPES = ["markdown", "table", "chart", "image", "diagram", "svg", "callout", "progress", "code", "diff", "json", "tree", "terminal", "checklist", "steps", "timeline", "kanban",

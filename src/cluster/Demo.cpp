@@ -97,13 +97,13 @@ namespace {
     std::filesystem::path root_(void)
     {
         const char* cache = std::getenv("XDG_CACHE_HOME");
-        return (cache != nullptr && *cache != '\0' ? std::filesystem::path(cache) : cluster::expand_home("~/.cache")) / "claude-cluster-demo";
+        return (cache != nullptr && *cache != '\0' ? std::filesystem::path(cache) : cluster::expand_home("~/.cache")) / "xcluster-demo";
     }
 
     // the folder of this demo: one per launch (its terminal, its core and its agents share it through the environment)
     std::filesystem::path base_(void)
     {
-        const char* own = std::getenv("CLAUDE_CLUSTER_DEMO_DIR");
+        const char* own = std::getenv("XCLUSTER_DEMO_DIR");
         return own != nullptr && *own != '\0' ? std::filesystem::path(own) : root_() / std::to_string(::getpid());
     }
 
@@ -149,7 +149,7 @@ namespace {
 
 _cold bool cluster::demo_enabled(void)
 {
-    const char* env = std::getenv("CLAUDE_CLUSTER_DEMO");
+    const char* env = std::getenv("XCLUSTER_DEMO");
     return env != nullptr && *env != '\0' && std::string(env) != "0";
 }
 
@@ -190,11 +190,11 @@ _cold void cluster::demo_prepare(const bool web)
         "quit_background = \"never\"\n[user]\nname = \"Demo\"\nemail = \"demo@example.com\"\n[usage]\naccount = false\n[commands]\nclaude = \"" << agent.string() << "\"\n"
         "[agent]\norchestration = \"ultra\"\n[service]\nkeep_awake = \"off\"\n[web]\nenabled = " << (web ? "true" : "false") << "\nport = 8444\ntty_port = 2223\napprove = false\n";
     ledger_(dir / "data");
-    ::setenv("CLAUDE_CLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
-    ::setenv("CLAUDE_CLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
-    ::setenv("CLAUDE_CLUSTER_SOCKET", (dir / "sock").c_str(), 1);
-    ::setenv("CLAUDE_CLUSTER_DEMO", "1", 1);
-    ::setenv("CLAUDE_CLUSTER_DEMO_DIR", dir.c_str(), 1);
+    ::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
+    ::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
+    ::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
+    ::setenv("XCLUSTER_DEMO", "1", 1);
+    ::setenv("XCLUSTER_DEMO_DIR", dir.c_str(), 1);
 }
 
 _cold void cluster::demo_cleanup(const bool core)
@@ -275,7 +275,7 @@ _cold void cluster::demo_seed(cluster::Manager& manager)
             (void)manager.addScheduleJson({{"when", "17:30"}, {"action", "notify"}, {"text", "Review the release notes of orbit-mobile 3.2 before the store submission"}}, "demo", false);
             busy.end(true, "the demo is loaded");
         } catch (const std::exception& e) {
-            std::cerr << "claude-cluster demo: " << e.what() << std::endl;
+            std::cerr << "xcluster demo: " << e.what() << std::endl;
         }
     }).detach();
 }
@@ -496,8 +496,8 @@ namespace {
         const std::string mood = script != nullptr ? script->mood : global ? "the checkout redesign" : "your request";
         out_({{"type", "system"}, {"subtype", "init"}, {"session_id", agent.session}, {"model", "claude-sonnet-5-5"}, {"tools", cluster::Json::array()}, {"mcp_servers", cluster::Json::array()}});
         if (global) { // the orchestrator: it lists, splits and spawns (what the global session does), without ending
-            const std::vector<std::string> steps = {"mcp__claude-cluster__session_list", "mcp__claude-cluster__models_policy", "mcp__claude-cluster__session_spawn",
-                "mcp__claude-cluster__task_add", "mcp__claude-cluster__session_display"};
+            const std::vector<std::string> steps = {"mcp__xcluster__session_list", "mcp__xcluster__models_policy", "mcp__xcluster__session_spawn",
+                "mcp__xcluster__task_add", "mcp__xcluster__session_display"};
             assistant_({{{"type", "thinking"}, {"thinking", "The request has three independent parts: design tokens, the cart summary and the payment step. They touch different files, so three sub-sessions can work "
                 "in parallel; I will ask the cheapest model for the tokens, the default one for the payment step."}, {"signature", ""}}});
             listen_(agent, 2500);

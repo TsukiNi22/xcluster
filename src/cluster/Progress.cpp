@@ -117,7 +117,7 @@ _cold void cluster::Manager::progressDrop(const std::uint64_t id)
 
 _cold void cluster::Manager::progressNotice_(const cluster::Notice& notice)
 {
-    // what is told while an operation runs: under the last one running (its session, or claude-cluster)
+    // what is told while an operation runs: under the last one running (its session, or xcluster)
     std::lock_guard<std::mutex> lock(this->_progressMutex);
     for (std::vector<cluster::Progress>::reverse_iterator p = this->_progresses.rbegin(); p != this->_progresses.rend(); ++p) {
         if (p->done || (!p->session.empty() && !notice.session.empty() && notice.session != p->session)) continue;

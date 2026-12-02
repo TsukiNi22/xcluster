@@ -2,7 +2,7 @@
 # A paste in a text field of the terminal: put there at once, whole, its filter run once (never replayed key by key: no frame until its end, a search of the transcript per
 # character); never a key of what is over or behind it (the core lost, a failure popup); in the chat of a question it goes to the chat, keeping its lines, never to the answer; on
 # the review of the questions nothing changes; a path dropped on the sources of the plugins opens the field with it. A click after a popup closed is not eaten by its old field.
-# Usage: tests/paste_fields.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/paste_fields.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """A paste in a text field: at once, in that field, nothing else."""
 import fcntl
 import json
@@ -20,8 +20,8 @@ import time
 
 import pyte
 
-ROOT = tempfile.mkdtemp(prefix="cc-pastefields-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+ROOT = tempfile.mkdtemp(prefix="xc-pastefields-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 failed = False
 used = 0
@@ -57,7 +57,7 @@ class Term:
     def first_frame(self) -> None:
         # the interface drawn (a build with sanitizers on a busy machine: seconds), the map of this computer asked at its start answered
         end = time.time() + 40
-        while time.time() < end and "claude-cluster" not in self.text():
+        while time.time() < end and "xcluster" not in self.text():
             self.pump(0.2)
         self.pump(1.5)
         if "asked again at the next start" in self.text():
@@ -99,9 +99,9 @@ class Box:
         used += 1
         self.T = f"{ROOT}/{used}"
         T = self.T
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-        self.env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-                        HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+                        HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1")
         for folder in ("cfg", "data", "run", "cache", "home", "work"):
             os.makedirs(f"{T}/{folder}", mode=0o700)
         open(f"{T}/fake.log", "w", encoding="utf-8").close()

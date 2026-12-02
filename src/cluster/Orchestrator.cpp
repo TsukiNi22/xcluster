@@ -430,7 +430,7 @@ _cold void cluster::Orchestrator::processes_(const cluster::OrchConf& c)
     for (const auto &[session, pid]: this->_agents)
         if (pid > 1) agents[pid] = session;
     const long ticks = ::sysconf(_SC_CLK_TCK);
-    static const std::set<std::string> shells = {"sh", "bash", "zsh", "dash", "fish", "node", "claude", "tmux", "ssh", "sleep", "cat", "tail", "less", "vim", "nvim", "claude-cluster", "setsid"};
+    static const std::set<std::string> shells = {"sh", "bash", "zsh", "dash", "fish", "node", "claude", "tmux", "ssh", "sleep", "cat", "tail", "less", "vim", "nvim", "xcluster", "setsid"};
     for (const auto &[pid, p]: table) {
         if (agents.contains(pid) || shells.contains(p.comm) || managed.contains(p.pgrp) || this->_seen.contains(pid) || p.cpu / ticks < c.detectCpuSeconds) continue;
         const auto parent = table.find(p.ppid);
@@ -452,7 +452,7 @@ _cold void cluster::Orchestrator::processes_(const cluster::OrchConf& c)
         this->_detected.push_back({{"pid", pid}, {"session", session}, {"command", command}, {"cpu_seconds", seconds}, {"class", cluster::job_class(command, {}, c.patterns)}, {"at", cluster::now()}});
         if (this->_detected.size() > 20) this->_detected.erase(this->_detected.begin());
         const std::string text = "[orchestrator] your command `" + command + "` (pid " + std::to_string(pid) + ") burned " + std::to_string(seconds)
-            + " s of CPU outside the queue: heavy commands go through `cluster-run -- <command>` (or heavy_run) so the sessions take turns";
+            + " s of CPU outside the queue: heavy commands go through `xcluster-run -- <command>` (or heavy_run) so the sessions take turns";
         if (c.detectAction == "tell" && this->_hooks.tell) this->post_([this, session, text]() {this->_hooks.tell(session, text);});
         else if (this->_hooks.notice) this->post_([this, session, text]() {this->_hooks.notice(session + ": " + text, false);});
         this->touch_();
@@ -467,7 +467,7 @@ _cold long cluster::Orchestrator::guardFloor_(const cluster::OrchConf& c) const
 
 _cold void cluster::Orchestrator::guard_(const cluster::OrchConf& c)
 {
-    // under the memory kept free: the biggest of what claude-cluster runs killed before the system kills anything itself - a command of a
+    // under the memory kept free: the biggest of what xcluster runs killed before the system kills anything itself - a command of a
     // session (a child of its agent: its shell, a background task, what an agent ran; its whole tree), a heavy job, at worst an agent
     // grown abnormal (the global one last); never the core, nor an MCP server; one every 3 s (its memory freed meanwhile)
     const std::int64_t now = cluster::now_ms();
@@ -528,7 +528,7 @@ _cold void cluster::Orchestrator::guard_(const cluster::OrchConf& c)
         if (const auto kids = children.find(agent); kids != children.end())
             for (const int kid: kids->second) {
                 const std::string cmd = command(kid);
-                if (kid == core || agentPids.contains(kid) || cmd.find(" mcp") != std::string::npos || table[kid].comm == "claude-cluster") continue; // the tools of the session kept
+                if (kid == core || agentPids.contains(kid) || cmd.find(" mcp") != std::string::npos || table[kid].comm == "xcluster") continue; // the tools of the session kept
                 Pick p{session, "command", kid, 0, tree(kid), nullptr};
                 for (const int pid: p.pids)
                     p.kb += table[pid].rssKb;
@@ -560,7 +560,7 @@ _cold void cluster::Orchestrator::guard_(const cluster::OrchConf& c)
         if (now - this->_guardIdleTold >= 60000 && this->_hooks.notice) {
             this->_guardIdleTold = now;
             const std::string text = "memory guard: " + std::to_string(h.memAvailMb) + " MB free (kept: " + std::to_string(floor)
-                + " MB), but nothing claude-cluster runs is big: the rest of the computer uses it";
+                + " MB), but nothing xcluster runs is big: the rest of the computer uses it";
             this->post_([this, text]() {this->_hooks.notice(text, true);});
         }
         return;
@@ -569,7 +569,7 @@ _cold void cluster::Orchestrator::guard_(const cluster::OrchConf& c)
     const std::string cmd = chosen->job != nullptr ? chosen->job->command : command(chosen->pid);
     const std::string mb = std::to_string(chosen->kb / 1024);
     const std::string why = "the computer had " + std::to_string(h.memAvailMb) + " MB of memory free of " + std::to_string(h.memTotalMb) + " MB (the memory guard keeps "
-        + std::to_string(floor) + " MB free so the system never kills anything itself) and it was the biggest of what claude-cluster runs";
+        + std::to_string(floor) + " MB free so the system never kills anything itself) and it was the biggest of what xcluster runs";
     const std::string name = this->_hooks.nameOf ? this->_hooks.nameOf(chosen->session) : chosen->session;
     if (chosen->job != nullptr) {
         this->kill_(*chosen->job, "memory", "killed by the memory guard (" + mb + " MB): " + why);
@@ -581,9 +581,9 @@ _cold void cluster::Orchestrator::guard_(const cluster::OrchConf& c)
         {"mb", chosen->kb / 1024}, {"free_mb", h.memAvailMb}, {"floor_mb", floor}, {"processes", chosen->pids.size()}});
     if (this->_guardKills.size() > 20) this->_guardKills.erase(this->_guardKills.begin());
     const std::string what = chosen->kind == "agent" ? "the agent of " + name + " itself" : "`" + cmd + "`";
-    const std::string text = "[claude-cluster memory guard] " + what + " (pid " + std::to_string(chosen->pid) + ", " + std::to_string(chosen->pids.size())
+    const std::string text = "[xcluster memory guard] " + what + " (pid " + std::to_string(chosen->pid) + ", " + std::to_string(chosen->pids.size())
         + " process(es), " + mb + " MB) was killed: " + why + ". If it is still needed, run it again using less memory - fewer parallel jobs (-j1 / -j2), "
-        "a smaller input, one test at a time - or through `cluster-run -- <command>` so it waits until the memory is there; tell the user if it cannot be done with less.";
+        "a smaller input, one test at a time - or through `xcluster-run -- <command>` so it waits until the memory is there; tell the user if it cannot be done with less.";
     if (chosen->kind == "command" && this->_hooks.tell) this->post_([this, session = chosen->session, text]() {this->_hooks.tell(session, text);});
     if (this->_hooks.notice) this->post_([this, name, what, mb, h, floor]() {
         this->_hooks.notice("memory guard: killed " + what + " of " + name + " (" + mb + " MB) - " + std::to_string(h.memAvailMb) + " MB were free, "

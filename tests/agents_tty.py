@@ -2,7 +2,7 @@
 # A session whose turn is over but whose shell / agent still runs in the background: purple, ~_~ background (idle only once it ended);
 # Alt+B opens its agents and shells, the time of a running one goes on live, a running shell shows its last lines as they come (its output
 # file found where Claude Code writes it, even when claude does not tell it).
-# Usage: tests/queue_back.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/queue_back.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Agents and shells: the background state, the popup live."""
 import fcntl
 import json
@@ -19,11 +19,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-agtty-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-agtty-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_SHELL_SECONDS="20", TMPDIR=f"{T}/tmp", TERM="xterm-256color")
 failed = False
 

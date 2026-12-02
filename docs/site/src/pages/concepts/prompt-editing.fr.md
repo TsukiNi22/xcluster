@@ -19,7 +19,7 @@ Ce qu'un retour a retiré est gardé dans `rewind/<session>-<heure>.json` du dos
 
 ## Commandes et skills du même nom {#same-name}
 
-La complétion de `/` liste chaque commande et skill avec sa source (`local`, `built-in`, un plugin, un lien importé). Quand deux portent le même nom - le `/context` de claude-cluster et celui de l'agent, votre skill `export` et le `/export` de claude-cluster -, les deux sont listés, et celui choisi garde un identifiant caché après son nom : des caractères « tag » invisibles que le curseur et Retour arrière traitent comme un seul bloc avec la dernière lettre. Le cœur lance alors la commande de claude-cluster ou envoie la commande de l'agent / le skill à l'agent ; l'identifiant est retiré avant que quoi que ce soit n'atteigne l'agent ou le transcript. Un `/nom` tapé à la main reste la commande de claude-cluster.
+La complétion de `/` liste chaque commande et skill avec sa source (`local`, `built-in`, un plugin, un lien importé). Quand deux portent le même nom - le `/context` de xcluster et celui de l'agent, votre skill `export` et le `/export` de xcluster -, les deux sont listés, et celui choisi garde un identifiant caché après son nom : des caractères « tag » invisibles que le curseur et Retour arrière traitent comme un seul bloc avec la dernière lettre. Le cœur lance alors la commande de xcluster ou envoie la commande de l'agent / le skill à l'agent ; l'identifiant est retiré avant que quoi que ce soit n'atteigne l'agent ou le transcript. Un `/nom` tapé à la main reste la commande de xcluster.
 
 ## La réserve {#stash}
 

@@ -2,7 +2,7 @@
 # The terminal of the page opened by several requests at once (two tabs of one device): one terminal kept - a second one dropped with its reader thread running ended
 # the core (std::terminate). A quit with a long poll of an interface and of the page still running: a normal end (a request using what was destroyed: a crash, the
 # watcher then starting a core nobody wants).
-# Usage: tests/web_tty_race.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/web_tty_race.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The terminal of the page opened at once; the quit under long polls."""
 import http.cookiejar
 import json
@@ -17,14 +17,14 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-ttyrace-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-ttyrace-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 22300 + os.getpid() % 2000
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1), CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1), XCLUSTER_NO_SUPERVISOR="1")
 failed = False
 jar = http.cookiejar.CookieJar()
 web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))

@@ -139,10 +139,10 @@ _cold std::vector<std::string> cluster::Manager::conversationIds(void) const
 
 _cold std::string cluster::Manager::importConversation(const std::string& agent, const std::string& id, const std::string& name, const bool fork)
 {
-    // a conversation of an agent opened outside: a session of claude-cluster resuming it, its transcript shown
+    // a conversation of an agent opened outside: a session of xcluster resuming it, its transcript shown
     const std::optional<cluster::Conversation> found = cluster::external_conversation(agent, id);
     if (!found) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId,
-        "no conversation '" + id + "' of " + (agent.empty() ? "the agents" : agent_label_(agent)) + " (claude-cluster external)");
+        "no conversation '" + id + "' of " + (agent.empty() ? "the agents" : agent_label_(agent)) + " (xcluster external)");
     std::error_code error;
     if (found->cwd.empty() || !std::filesystem::is_directory(found->cwd, error))
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "its folder is gone: " + found->cwd);
@@ -613,10 +613,10 @@ _cold std::string cluster::Manager::displayAct(const std::string& id, const std:
         done = "form sent";
     } else if (type == "audio") {
         // played on this computer (the web page plays it itself)
-        const std::filesystem::path path = cluster::private_temp("claude-cluster-play-" + displayId);
+        const std::filesystem::path path = cluster::private_temp("xcluster-play-" + displayId);
         std::ofstream(path, std::ios::binary) << cluster::display_bytes(d);
         if (act.value("stop", false)) { // stopped: its player (its file is unique to the display) ended
-            (void)cluster::capture({"pkill", "-f", "claude-cluster-play-" + displayId}, "", 5);
+            (void)cluster::capture({"pkill", "-f", "xcluster-play-" + displayId}, "", 5);
             return "stopped";
         }
         const std::string player = cluster::has_command("pw-play") ? "pw-play" : cluster::has_command("paplay") ? "paplay" : "aplay";

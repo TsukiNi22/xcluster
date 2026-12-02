@@ -1,10 +1,10 @@
 /*
- * claude-cluster for Android: the requests of the app itself (its updates, its notifications), trusting the authorities of
+ * xcluster for Android: the requests of the app itself (its updates, its notifications), trusting the authorities of
  * the system (a real certificate: the tailnet) and the authority of the computer pinned once; anything only to read /ca.crt
  * the first time (its fingerprint shown to the user); the computers of this network found by a broadcast (discover)
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.content.SharedPreferences;
 import android.util.Base64;
@@ -43,9 +43,9 @@ import javax.net.ssl.X509TrustManager;
 final class Net {
     private Net() {}
 
-    // the claude-cluster of this network answer this broadcast while their web access is open ([web] discovery)
+    // the xcluster of this network answer this broadcast while their web access is open ([web] discovery)
     static final int DISCOVERY_PORT = 8789;
-    static final String DISCOVERY_ASK = "claude-cluster?";
+    static final String DISCOVERY_ASK = "xcluster?";
 
     // a computer found: its name, its address (the one it answered from), the fingerprint of its authority, its version
     static final class Found {
@@ -62,7 +62,7 @@ final class Net {
         }
     }
 
-    // SHA-256 of a certificate, AA:BB:... (as claude-cluster shows it)
+    // SHA-256 of a certificate, AA:BB:... (as xcluster shows it)
     static String fingerprint(X509Certificate cert) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(cert.getEncoded());
@@ -104,14 +104,14 @@ final class Net {
                 try {
                     socket.receive(packet);
                     JSONObject answer = new JSONObject(new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8));
-                    if (!"claude-cluster".equals(answer.optString("app"))) continue;
+                    if (!"xcluster".equals(answer.optString("app"))) continue;
                     String host = packet.getAddress().getHostAddress();
                     String url = (answer.optBoolean("https", true) ? "https://" : "http://") + host + ":" + answer.optInt("port", 8787);
                     found.put(url, new Found(answer.optString("name", host), url, answer.optString("authority", ""), answer.optString("version", "")));
                 } catch (SocketTimeoutException e) {
                     // nothing yet: asked again
                 } catch (Exception e) {
-                    // not an answer of claude-cluster: ignored
+                    // not an answer of xcluster: ignored
                 }
             }
         } catch (Exception e) {
@@ -141,7 +141,7 @@ final class Net {
         if (all == null) return;
         for (String part : all.split(";")) {
             String pair = part.trim();
-            if (pair.startsWith("cc_dev=") || pair.startsWith("cc_trust="))
+            if (pair.startsWith("xc_dev=") || pair.startsWith("xc_trust="))
                 cookies.setCookie(to, pair + "; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Strict");
         }
         cookies.flush();
@@ -166,7 +166,7 @@ final class Net {
         } else {
             KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null, null);
-            store.setCertificateEntry("claude-cluster", ca);
+            store.setCertificateEntry("xcluster", ca);
             factory.init(store);
         }
         for (TrustManager manager: factory.getTrustManagers())
@@ -216,7 +216,7 @@ final class Net {
             https.setSSLSocketFactory(context.getSocketFactory());
         }
         if (cookie != null && !cookie.isEmpty()) connection.setRequestProperty("Cookie", cookie);
-        connection.setRequestProperty("User-Agent", "claude-cluster-app/" + BuildConfig.VERSION);
+        connection.setRequestProperty("User-Agent", "xcluster-app/" + BuildConfig.VERSION);
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(readTimeout);
         if (connection.getResponseCode() == 401) throw new SecurityException("not connected");

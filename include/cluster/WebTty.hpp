@@ -33,7 +33,7 @@ namespace cluster { // namespace start
 //----------------------------------------------------------------//
 /* STRUCT */
 
-// A terminal interface of claude-cluster (claude-cluster --tty) in a pty: its process, its master side
+// A terminal interface of xcluster (xcluster --tty) in a pty: its process, its master side
 struct Pty {
     int pid = -1;
     int fd = -1;
@@ -42,8 +42,8 @@ struct Pty {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-// claude-cluster --tty started in a pty of cols x rows (the window in its terminal mode, the terminal page of the web
-// access: web: its rules - CLAUDE_CLUSTER_WEB_TTY); the master side to read / write, resized with pty_resize
+// xcluster --tty started in a pty of cols x rows (the window in its terminal mode, the terminal page of the web
+// access: web: its rules - XCLUSTER_WEB_TTY); the master side to read / write, resized with pty_resize
 _cold _nodiscard cluster::Pty pty_spawn(const int cols, const int rows, const bool web);
 _cold void pty_resize(const cluster::Pty& pty, const int cols, const int rows);
 _cold void pty_kill(cluster::Pty& pty);         // the process killed (SIGHUP, then SIGKILL), waited for; its fd kept (a reader ends on its own)

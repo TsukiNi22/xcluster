@@ -37,7 +37,7 @@ _cold cluster::WebVoice::WebVoice(cluster::Manager& manager, cluster::Voice& voi
     : _manager(manager), _voice(voice)
 {
     const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-    this->_dir = (runtime != nullptr && *runtime ? std::filesystem::path(runtime) : cluster::data_dir()) / ("claude-cluster-web-" + std::to_string(::getpid()));
+    this->_dir = (runtime != nullptr && *runtime ? std::filesystem::path(runtime) : cluster::data_dir()) / ("xcluster-web-" + std::to_string(::getpid()));
 }
 
 _cold cluster::WebVoice::~WebVoice()
@@ -111,7 +111,7 @@ _cold std::string cluster::WebVoice::transcribe(const std::string& wav)
 {
     // the recording written, its path given to voice-listen, its text read (the model loads once: ~10 s the first time)
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (this->_halted) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "claude-cluster is ending");
+    if (this->_halted) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "xcluster is ending");
     const cluster::VoiceConf& conf = this->_manager.config().voice;
     if (this->_process && (conf.listenModel != this->_model || conf.listenLanguage != this->_language)) this->stop_(); // the settings changed
     if (!this->_process) this->start_();
@@ -139,7 +139,7 @@ _cold std::string cluster::WebVoice::transcribe(const std::string& wav)
         if (size <= 0) {
             this->stop_();
             std::filesystem::remove(path, error);
-            throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no text from voice-listen (see claude-cluster engines)");
+            throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no text from voice-listen (see xcluster engines)");
         }
         this->_buffer.append(chunk.data(), static_cast<std::size_t>(size));
     }
@@ -168,7 +168,7 @@ _cold void cluster::WebVoice::tick(void)
 _cold std::string cluster::WebVoice::speech(const std::string& text)
 {
     // voice-say -o: the engine and the voice of the settings for the language of the text, Piper when it fails
-    if (this->_halted) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "claude-cluster is ending");
+    if (this->_halted) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "xcluster is ending");
     std::vector<std::string> args = this->_voice.sayArgs(text);
     const std::filesystem::path path = this->file_("say");
     args.insert(args.end() - 1, {"-o", path.string()});
@@ -186,6 +186,6 @@ _cold std::string cluster::WebVoice::speech(const std::string& text)
     std::error_code error;
     std::filesystem::remove(path, error);
     if (!status.exited || status.code != 0 || wav.size() <= 44)
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no speech made (voice-say, claude-cluster engines)");
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no speech made (voice-say, xcluster engines)");
     return wav;
 }

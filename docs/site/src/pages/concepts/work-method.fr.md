@@ -1,6 +1,6 @@
 +++
 title = "Méthode de travail"
-summary = "Dire à claude-cluster comment vous aimez organiser le travail : préréglages, votre texte, et la proposition issue de vos habitudes."
+summary = "Dire à xcluster comment vous aimez organiser le travail : préréglages, votre texte, et la proposition issue de vos habitudes."
 section = "concepts"
 order = 90
 keywords = "méthode de travail préréglage list-review one-task plan-first custom détection work_method proposition"

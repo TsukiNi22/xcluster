@@ -2,7 +2,7 @@
 # The smooth update and the background of the sessions: each background agent / shell is labelled at its start (safe | dangerous, a
 # tag in the lists); while an update waits, a young safe one (< 1 min) is stopped and run again after it (its session told by the
 # new version, held.json), a dangerous one is never stopped (the update waits for it).
-# Usage: tests/update_background.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/update_background.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """Young safe background items stopped and run again after an update, dangerous ones waited for."""
 import json
 import os
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 failed = False
 
@@ -40,17 +40,17 @@ def ask(t: str, request: dict) -> dict:
 
 def run(description: str) -> tuple:
     # a session whose turn leaves an agent in the background described so; the update held: what was stopped, what was held
-    t = tempfile.mkdtemp(prefix="cc-upbg-")
+    t = tempfile.mkdtemp(prefix="xc-upbg-")
     for folder in ("cfg", "data", "run", "cache", "work", "out"):
         os.makedirs(f"{t}/{folder}")
     open(f"{t}/fake.log", "w", encoding="utf-8").close()
     with open(f"{t}/cfg/config.toml", "w", encoding="utf-8") as config:
         config.write('[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                      f'[commands]\nclaude = "{FAKE}"\n')
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{t}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{t}/data", CLAUDE_CLUSTER_SOCKET=f"{t}/sock", XDG_RUNTIME_DIR=f"{t}/run",
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{t}/cfg", XCLUSTER_DATA_DIR=f"{t}/data", XCLUSTER_SOCKET=f"{t}/sock", XDG_RUNTIME_DIR=f"{t}/run",
                XDG_CACHE_HOME=f"{t}/cache", FAKE_CLAUDE_LOG=f"{t}/fake.log", FAKE_CLAUDE_OUT=f"{t}/out", FAKE_SHELL_SECONDS="30", FAKE_BG_DESC=description,
-               CLAUDE_CLUSTER_TEST="1")
+               XCLUSTER_TEST="1")
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):

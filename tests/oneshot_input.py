@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The words of a conversation never on a command line (/proc/<pid>/cmdline is readable by every user of the computer): the automatic description, "Chat about this" and an audio made
 # from a text give them on the input of their program. Each driver with a fake program: its arguments, what it reads, its answer used.
-# Usage: tests/oneshot_input.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/oneshot_input.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The text of a conversation on the input of a program, not in its arguments."""
 import base64
 import json
@@ -12,12 +12,12 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-oneshot-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-oneshot-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_oneshot.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
            HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_ONESHOT_LOG=f"{T}/oneshot.log", FAKE_ONESHOT_SESSION="fake_claude_ask.py", OPENAI_API_KEY="k", PATH=f"{T}/bin:{os.environ['PATH']}")
 SECRET = "my-secret-prompt-" + "s" * 40
 failed = False

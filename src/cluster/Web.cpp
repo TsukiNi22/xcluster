@@ -378,7 +378,7 @@ _cold static void docs_(Conn& conn, const Request& request)
     }
     const std::optional<cluster::DocAsset> asset = cluster::docs_built() ? cluster::docs_asset(path) : std::nullopt;
     if (!asset) {
-        respond_(conn, 404, "text/plain", cluster::docs_built() ? "no such page\n" : "the documentation was not built into this claude-cluster (python3 3.11+ is needed at build)\n");
+        respond_(conn, 404, "text/plain", cluster::docs_built() ? "no such page\n" : "the documentation was not built into this xcluster (python3 3.11+ is needed at build)\n");
         return;
     }
     const std::string headers = "Cache-Control: public, max-age=3600\r\nETag: " + asset->etag + "\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
@@ -598,7 +598,7 @@ _cold int cluster::docs_serve(const int port, const bool lan)
     // the documentation alone on a port: nothing but GET / HEAD of /docs (read only: no core, no session, no setting behind it); this computer only,
     // or the LAN too (every interface, a peer outside the LAN refused); one thread per request, 32 at most
     if (!cluster::docs_built()) {
-        std::cerr << "the documentation is not in this build (python3 3.11+ is needed to build claude-cluster with it)" << std::endl;
+        std::cerr << "the documentation is not in this build (python3 3.11+ is needed to build xcluster with it)" << std::endl;
         return 1;
     }
     const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (HTTP: one thread per request, the peer address)
@@ -714,7 +714,7 @@ _cold int cluster::Web::listen_(const int port, std::string& error)
 
 _cold static int discovery_port_(void)
 {
-    const char* other = std::getenv("CLAUDE_CLUSTER_DISCOVERY_PORT");
+    const char* other = std::getenv("XCLUSTER_DISCOVERY_PORT");
     return other != nullptr && std::atoi(other) > 0 ? std::atoi(other) : DISCOVERY_PORT;
 }
 
@@ -911,7 +911,7 @@ _cold void cluster::Web::remote_(void)
         std::string address;
         if (cluster::has_command("upnpc")) {
             cluster::busy_step("asking the router to open its port " + std::to_string(outside) + " (UPnP)");
-            const cluster::Captured map = cluster::capture({"upnpc", "-e", "claude-cluster", "-r", std::to_string(this->_port), std::to_string(outside), "TCP"}, "", 20);
+            const cluster::Captured map = cluster::capture({"upnpc", "-e", "xcluster", "-r", std::to_string(this->_port), std::to_string(outside), "TCP"}, "", 20);
             for (const std::string& line: cluster::split(map.out, '\n'))
                 cluster::busy_log(line);
             if (map.code == 0 && map.out.find("is redirected") != std::string::npos) this->_mapped = outside;
@@ -919,7 +919,7 @@ _cold void cluster::Web::remote_(void)
             if (conf.ttyPort > 0 && map.code == 0) { // the terminal page too
                 const int ttyOutside = conf.ttyRemotePort > 0 ? conf.ttyRemotePort : conf.ttyPort;
                 cluster::busy_step("asking the router to open its port " + std::to_string(ttyOutside) + " for the terminal page");
-                const cluster::Captured tty = cluster::capture({"upnpc", "-e", "claude-cluster tty", "-r", std::to_string(conf.ttyPort), std::to_string(ttyOutside), "TCP"}, "", 20);
+                const cluster::Captured tty = cluster::capture({"upnpc", "-e", "xcluster tty", "-r", std::to_string(conf.ttyPort), std::to_string(ttyOutside), "TCP"}, "", 20);
                 if (tty.code == 0 && tty.out.find("is redirected") != std::string::npos) this->_mappedTty = ttyOutside;
             }
             cluster::busy_step("its public address (UPnP)");
@@ -1016,7 +1016,7 @@ _cold void cluster::Web::serve_(void)
             std::array<char, INET_ADDRSTRLEN> text{};
             ::inet_ntop(AF_INET, &peer.sin_addr, text.data(), text.size());
             if (this->_busy >= 64 || !ip_take_(text.data())) { // full, or this address alone takes too many: told, closed
-                static const std::string full = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 20\r\nConnection: close\r\n\r\nclaude-cluster: busy\n";
+                static const std::string full = "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 20\r\nConnection: close\r\n\r\nxcluster: busy\n";
                 (void)::send(client, full.data(), full.size(), MSG_NOSIGNAL);
                 ::close(client);
                 continue;
@@ -1049,7 +1049,7 @@ _cold void cluster::Web::found_(void)
     if (cluster::now_ms() - last < 500) return; // before same_lan_ (it reads the interfaces): a flood costs a look in this map per datagram
     last = cluster::now_ms();
     if (!same_lan_(text.data())) return;
-    const std::string answer = cluster::Json{{"app", "claude-cluster"}, {"name", cluster::host_name()}, {"port", this->_port}, {"https", this->_tls != nullptr},
+    const std::string answer = cluster::Json{{"app", "xcluster"}, {"name", cluster::host_name()}, {"port", this->_port}, {"https", this->_tls != nullptr},
         {"authority", this->_authority}, {"version", CLUSTER_VERSION}}.dump(-1, ' ', false, cluster::JSON_LENIENT); // a host name of any bytes: never its thread ended
     (void)::sendto(this->_findFd, answer.data(), answer.size(), MSG_NOSIGNAL, reinterpret_cast<const sockaddr*>(&peer), size);
 }
@@ -1159,7 +1159,7 @@ _cold std::string cluster::Web::tls_(void)
             (void)::gethostname(own.data(), own.size() - 1);
             const std::string host = own[0] != '\0' ? std::string(own.data()).substr(0, std::string(own.data()).find('.')) : "this computer";
             const cluster::Captured made = cluster::capture({"openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                "-days", "7300", "-subj", "/O=claude-cluster/CN=" + cn("claude-cluster on " + host),
+                "-days", "7300", "-subj", "/O=xcluster/CN=" + cn("xcluster on " + host),
                 "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", caKey.string(),
                 "-out", ca.string()}, "", 30);
             ::chmod(caKey.c_str(), S_IRUSR | S_IWUSR);
@@ -1187,7 +1187,7 @@ _cold std::string cluster::Web::tls_(void)
             const std::filesystem::path extensions = dir / "cert.ext";
             std::ofstream(extensions) << "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=" << wanted << "\n";
             const cluster::Captured req = cluster::capture({"openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                "-subj", "/O=claude-cluster/CN=" + cn(own[0] != '\0' ? own.data() : "claude-cluster"), "-keyout", key.string(), "-out", request.string()}, "", 30);
+                "-subj", "/O=xcluster/CN=" + cn(own[0] != '\0' ? own.data() : "xcluster"), "-keyout", key.string(), "-out", request.string()}, "", 30);
             ::chmod(key.c_str(), S_IRUSR | S_IWUSR);
             const cluster::Captured sign = req.code != 0 ? req : cluster::capture({"openssl", "x509", "-req", "-in", request.string(), "-CA", ca.string(), "-CAkey",
                 caKey.string(), "-CAcreateserial", "-days", "397", "-sha256", "-extfile", extensions.string(), "-out", cert.string()}, "", 30);
@@ -1254,7 +1254,7 @@ _cold static std::string device_name_(const std::string& agent)
 {
     // its browser and its system, from its user agent
     const std::function<bool(const char*)> has = [&agent](const char* word) {return agent.find(word) != std::string::npos;};
-    const std::string browser = has("claude-cluster-app") ? "the app" : has("Edg/") ? "Edge" : has("Firefox/") ? "Firefox" : has("OPR/") ? "Opera"
+    const std::string browser = has("xcluster-app") ? "the app" : has("Edg/") ? "Edge" : has("Firefox/") ? "Firefox" : has("OPR/") ? "Opera"
         : has("Chrome/") ? "Chrome" : has("Safari/") ? "Safari" : "a browser";
     const std::string system = has("Android") ? "Android" : has("iPhone") ? "iPhone" : has("iPad") ? "iPad" : has("Windows") ? "Windows"
         : has("Mac OS") ? "macOS" : has("Linux") ? "Linux" : "";
@@ -1537,7 +1537,7 @@ _cold void cluster::Web::client_(const int fd, const std::string& peer, const bo
         }
     #endif
     try {
-        if (!this->allowed_(peer)) respond_(conn, 403, "text/plain", "claude-cluster: this network only\n");
+        if (!this->allowed_(peer)) respond_(conn, 403, "text/plain", "xcluster: this network only\n");
         else if (ready) this->request_(&conn, peer, this->_tls != nullptr && plain, tty);
     } catch (const std::exception& e) {
         json_(conn, 500, {{"error", e.what()}});
@@ -1620,8 +1620,8 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
     attach_cap_ = static_cast<std::size_t>(std::max(1, this->_manager.config().attach.maxMb)) * 1048576U; // before its request is read (the first one after a start may be an upload)
     const std::function<bool(const Request&)> known = [this, &peer](const Request& asked) {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        const auto it = this->_access.find(cookie_(asked, "cc_dev"));
-        return it != this->_access.end() && it->second.device.state == "connected" && !it->second.token.empty() && same_secret_(cookie_(asked, "cc_web"), it->second.token)
+        const auto it = this->_access.find(cookie_(asked, "xc_dev"));
+        return it != this->_access.end() && it->second.device.state == "connected" && !it->second.token.empty() && same_secret_(cookie_(asked, "xc_web"), it->second.token)
             && it->second.device.address == peer;
     };
     if (!read_request_(conn, request, known, &stranger)) {
@@ -1637,7 +1637,7 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
     const std::string named = cluster::lower(host.substr(0, host.rfind(':') == std::string::npos ? host.size() : host.rfind(':')));
     const bool remoteName = std::find(this->_remoteNames.begin(), this->_remoteNames.end(), named) != this->_remoteNames.end();
     if (!host_clean_(host) || (!host_ok_(host) && !remoteName)) {
-        respond_(conn, 403, "text/plain", "claude-cluster: open it by the address of this computer\n");
+        respond_(conn, 403, "text/plain", "xcluster: open it by the address of this computer\n");
         return;
     }
     if (toHttps) {
@@ -1655,8 +1655,8 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
     if (tty && request.method == "GET" && (request.path == "/" || request.path == "/index.html")) {
         // the terminal page (the browser only: the app has its page); its script by a nonce too
         const std::string agent = request.headers.contains("user-agent") ? request.headers.at("user-agent") : "";
-        if (agent.find("claude-cluster-app/") != std::string::npos) {
-            respond_(conn, 403, "text/plain", "claude-cluster: the terminal page is for a browser, not the app (its page: port " + std::to_string(this->_port) + ")\n");
+        if (agent.find("xcluster-app/") != std::string::npos) {
+            respond_(conn, 403, "text/plain", "xcluster: the terminal page is for a browser, not the app (its page: port " + std::to_string(this->_port) + ")\n");
             return;
         }
         const std::string nonce = random_hex_(16);
@@ -1704,13 +1704,13 @@ self.addEventListener("notificationclick", (e) => {
         std::ifstream in(cluster::config_dir() / "web" / "ca.pem");
         const std::string pem((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         if (pem.empty()) respond_(conn, 404, "text/plain", "no authority (plain http)\n");
-        else respond_(conn, 200, "application/x-x509-ca-cert", pem, "Content-Disposition: attachment; filename=\"claude-cluster-ca.crt\"\r\n");
+        else respond_(conn, 200, "application/x-x509-ca-cert", pem, "Content-Disposition: attachment; filename=\"xcluster-ca.crt\"\r\n");
         return;
     }
-    // the app of this computer: built in the data folder of the main claude-cluster, served by every core (an instance, the supervisor too)
+    // the app of this computer: built in the data folder of the main xcluster, served by every core (an instance, the supervisor too)
     const std::filesystem::path app = [&]() {
-        if (const char* main = std::getenv("CLAUDE_CLUSTER_MAIN_DATA"); main != nullptr && *main) return std::filesystem::path(main) / "app";
-        if (std::getenv("CLAUDE_CLUSTER_INSTANCE") != nullptr) return cluster::data_dir().parent_path().parent_path() / "app"; // <data>/instances/<name>
+        if (const char* main = std::getenv("XCLUSTER_MAIN_DATA"); main != nullptr && *main) return std::filesystem::path(main) / "app";
+        if (std::getenv("XCLUSTER_INSTANCE") != nullptr) return cluster::data_dir().parent_path().parent_path() / "app"; // <data>/instances/<name>
         return cluster::data_dir() / "app";
     }();
     if (request.method == "GET" && request.path == "/api/version") {
@@ -1718,13 +1718,13 @@ self.addEventListener("notificationclick", (e) => {
         std::ifstream in(app / "version.txt");
         std::string built;
         std::getline(in, built);
-        json_(conn, 200, {{"version", CLUSTER_VERSION}, {"app_min", 1}, {"app_version", cluster::trim(built)}, {"app", std::filesystem::exists(app / "claude-cluster.apk")}});
+        json_(conn, 200, {{"version", CLUSTER_VERSION}, {"app_min", 1}, {"app_version", cluster::trim(built)}, {"app", std::filesystem::exists(app / "xcluster.apk")}});
         return;
     }
     if (request.method == "GET" && request.path == "/app.apk") { // the Android app built by setup.sh (no secret in it)
         std::error_code missing;
-        if (!std::filesystem::is_regular_file(app / "claude-cluster.apk", missing)) respond_(conn, 404, "text/plain", "no Android app built on this computer (the Android SDK: setup.sh install claude-cluster)\n");
-        else respond_file_(conn, app / "claude-cluster.apk", "application/vnd.android.package-archive", "Content-Disposition: attachment; filename=\"claude-cluster.apk\"\r\n");
+        if (!std::filesystem::is_regular_file(app / "xcluster.apk", missing)) respond_(conn, 404, "text/plain", "no Android app built on this computer (the Android SDK: setup.sh install xcluster)\n");
+        else respond_file_(conn, app / "xcluster.apk", "application/vnd.android.package-archive", "Content-Disposition: attachment; filename=\"xcluster.apk\"\r\n");
         return;
     }
     if (request.method == "GET" && (request.path == "/docs" || request.path.starts_with("/docs/"))) { // the documentation: no login (nothing secret in it)
@@ -1740,8 +1740,8 @@ self.addEventListener("notificationclick", (e) => {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->expire_();
         // its device, its cookie of this connection, from its address
-        auto it = this->_access.find(cookie_(request, "cc_dev"));
-        connected = it != this->_access.end() && it->second.device.state == "connected" && !it->second.token.empty() && same_secret_(cookie_(request, "cc_web"), it->second.token)
+        auto it = this->_access.find(cookie_(request, "xc_dev"));
+        connected = it != this->_access.end() && it->second.device.state == "connected" && !it->second.token.empty() && same_secret_(cookie_(request, "xc_web"), it->second.token)
             && it->second.device.address == peer;
         if (connected) it->second.device.seen = now_ms_();
         if (connected && post && request.path == "/api/logout") {
@@ -1761,11 +1761,11 @@ self.addEventListener("notificationclick", (e) => {
     if (request.path.starts_with("/api/tty/")) {
         // the terminal of this device (the terminal port only, the browser only)
         const std::string agent = request.headers.contains("user-agent") ? request.headers.at("user-agent") : "";
-        if (!tty || agent.find("claude-cluster-app/") != std::string::npos) {
+        if (!tty || agent.find("xcluster-app/") != std::string::npos) {
             json_(conn, 404, {{"error", "the terminal page lives on its own port, for a browser"}});
             return;
         }
-        const std::string device = cookie_(request, "cc_dev");
+        const std::string device = cookie_(request, "xc_dev");
         if (request.method == "GET" && request.path == "/api/tty/ws") {
             this->ws_(connection, &request, device, peer);
         } else if (post && request.path == "/api/tty/open") {
@@ -1789,11 +1789,11 @@ self.addEventListener("notificationclick", (e) => {
             json_(conn, 404, {{"error", "unknown"}});
         }
     } else if (request.path == "/api/logout") {
-        json_(conn, 200, {{"ok", true}}, "Set-Cookie: cc_web=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + secure + "\r\n");
+        json_(conn, 200, {{"ok", true}}, "Set-Cookie: xc_web=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict" + secure + "\r\n");
     } else if (post && request.path == "/api/ping") {
         // its round trip before this one, measured by the page (the ping of the devices)
         if (body.is_object() && body.contains("rtt") && body["rtt"].is_number()) // clamped first: a number no int holds (1e300) is not cast, ping refuses what is out of its range
-            this->ping(cookie_(request, "cc_dev"), static_cast<int>(std::clamp(body["rtt"].get<double>(), -1.0, 200000.0)));
+            this->ping(cookie_(request, "xc_dev"), static_cast<int>(std::clamp(body["rtt"].get<double>(), -1.0, 200000.0)));
         json_(conn, 200, {{"ok", true}});
     } else if (request.method == "GET" && request.path == "/api/notify") {
         // the notifications of the desktop for the Android app: the ones after `since` (a number told by the last answer), waits for one
@@ -1813,7 +1813,7 @@ self.addEventListener("notificationclick", (e) => {
             seen = request.query.contains("v") ? std::stoull(request.query.at("v")) : 0;
         } catch (const std::exception&) {}
         // the supervisor: what it shows is read from the other cores (no version of its own): asked again every 2 s
-        const bool supervising = std::getenv("CLAUDE_CLUSTER_SUPERVISOR") != nullptr;
+        const bool supervising = std::getenv("XCLUSTER_SUPERVISOR") != nullptr;
         const std::int64_t end = now_ms_() + (supervising ? 2000 : 15000);
         // the version of the cluster and of the question being answered (both only grow)
         const std::function<std::uint64_t(void)> version = [this]() {
@@ -1843,7 +1843,7 @@ self.addEventListener("notificationclick", (e) => {
             if (snap.state == cluster::State::Working) item["turn"] = cluster::turn_state(snap);
             sessions.push_back(item);
         }
-        // the colors of the style of claude-cluster: the page takes them (the same look as the terminal and the window)
+        // the colors of the style of xcluster: the page takes them (the same look as the terminal and the window)
         const cluster::Config& config = this->_manager.config();
         const std::string styleName = this->_manager.ui("style", config.style);
         const cluster::Style& st = config.styles.contains(styleName) ? config.styles.at(styleName) : config.currentStyle();
@@ -1871,8 +1871,8 @@ self.addEventListener("notificationclick", (e) => {
             {"face", {{"name", cluster::face_name(face.face)}, {"text", cluster::face_text(face.face)}, {"badge", face.badge},
                 {"svg", cluster::face_svg(face.face, face.badge, face.urgent)}}},
             {"attach", {{"enabled", config.attach.enabled}, {"root", cluster::attach_root(config).string()}, {"max_mb", config.attach.maxMb}, {"max_files", config.attach.maxFiles}, {"link", config.attach.link && (peer.starts_with("127.") || peer == "::1")}}},
-            {"client", peer}, {"device", cookie_(request, "cc_dev")}, {"tty_port", this->_ttyFd != -1 ? this->_ttyPort : 0}, {"style", style}, {"prompt_colors", promptColors}, {"version_app", CLUSTER_VERSION},
-            {"update", [this]() { // a newer claude-cluster installed, an update waiting (chosen in a terminal or a window of the computer)
+            {"client", peer}, {"device", cookie_(request, "xc_dev")}, {"tty_port", this->_ttyFd != -1 ? this->_ttyPort : 0}, {"style", style}, {"prompt_colors", promptColors}, {"version_app", CLUSTER_VERSION},
+            {"update", [this]() { // a newer xcluster installed, an update waiting (chosen in a terminal or a window of the computer)
                 const cluster::UpgradeOffer offer = this->_manager.upgradeOffer();
                 return cluster::Json{{"version", offer.version}, {"started", offer.started}, {"upgrading", offer.upgrading}, {"target", offer.target}, {"waiting", offer.waiting},
                     {"jump", offer.jump}, {"notes", offer.notes}};
@@ -1932,7 +1932,7 @@ self.addEventListener("notificationclick", (e) => {
             // a prompt of this device: it is the one notified for this session (not the desktop here)
             if ((cmd == "send" || cmd == "allow" || cmd == "ask") && answer.value("ok", false) && command.contains("session") && command["session"].is_string()
                 && command["session"].get<std::string>() != TASKS_ID) // the Tasks session: not a session to notify
-                this->_manager.setOrigin(command["session"].get<std::string>(), "web:" + cookie_(request, "cc_dev"));
+                this->_manager.setOrigin(command["session"].get<std::string>(), "web:" + cookie_(request, "xc_dev"));
             json_(conn, 200, answer);
         }
     } else if (post && request.path == "/api/complete") {
@@ -1989,7 +1989,7 @@ _cold void cluster::Web::login_(void* connection, const void* requestData, const
     const Request& request = *static_cast<const Request*>(requestData);
     const std::string year = "; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict" + secure + "\r\n";
     const std::string session = "; Path=/; HttpOnly; SameSite=Strict" + secure + "\r\n";
-    std::string id = cookie_(request, "cc_dev");
+    std::string id = cookie_(request, "xc_dev");
     const std::string agent = request.headers.contains("user-agent") ? request.headers.at("user-agent") : "";
     std::unique_lock<std::mutex> lock(this->_mutex);
     this->expire_();
@@ -2005,13 +2005,13 @@ _cold void cluster::Web::login_(void* connection, const void* requestData, const
     }
     if (request.method == "GET") {
         auto it = this->_access.find(id);
-        if (it == this->_access.end() || !same_secret_(cookie_(request, "cc_web"), it->second.token)) {
+        if (it == this->_access.end() || !same_secret_(cookie_(request, "xc_web"), it->second.token)) {
             json_(conn, 200, {{"state", "none"}});
             return;
         }
         std::string cookies;
         if (it->second.device.state == "connected" && it->second.giveTrust) {
-            cookies = "Set-Cookie: cc_trust=" + it->second.secret + year;
+            cookies = "Set-Cookie: xc_trust=" + it->second.secret + year;
             it->second.giveTrust = false;
         }
         json_(conn, 200, {{"state", it->second.device.state}, {"name", it->second.device.name}, {"trusted", it->second.device.trusted}}, cookies);
@@ -2026,7 +2026,7 @@ _cold void cluster::Web::login_(void* connection, const void* requestData, const
         if (std::isdigit(static_cast<unsigned char>(c))) digits += c;
     // remembered: its secret
     auto trusted = this->_trusted.find(id);
-    if (trusted != this->_trusted.end() && !cookie_(request, "cc_trust").empty() && same_secret_(cookie_(request, "cc_trust"), trusted->second.secret)) {
+    if (trusted != this->_trusted.end() && !cookie_(request, "xc_trust").empty() && same_secret_(cookie_(request, "xc_trust"), trusted->second.secret)) {
         Access access = trusted->second;
         access.device.state = "connected";
         access.device.address = peer;
@@ -2040,7 +2040,7 @@ _cold void cluster::Web::login_(void* connection, const void* requestData, const
         this->_manager.notice(GLOBAL_ID, "web: " + access.device.name + " (" + peer + ") connected (trusted)");
         lock.unlock(); // a notification takes time (gdbus): never with every request and the status of the interfaces waiting on this lock
         (void)this->_manager.notify({"web-" + id, "web access", access.device.name + " connected (trusted) · " + peer, cluster::Face::Happy, false, "service-login"}, "web");
-        json_(conn, 200, {{"ok", true}, {"state", "connected"}, {"trusted", true}}, "Set-Cookie: cc_web=" + access.token + session);
+        json_(conn, 200, {{"ok", true}, {"state", "connected"}, {"trusted", true}}, "Set-Cookie: xc_web=" + access.token + session);
         return;
     }
     if (digits.empty()) {
@@ -2072,7 +2072,7 @@ _cold void cluster::Web::login_(void* connection, const void* requestData, const
         this->_blocked.erase(peer);
         if (!approve) access.device.state = "connected";
         this->_access[id] = access;
-        const std::string cookies = "Set-Cookie: cc_dev=" + id + year + "Set-Cookie: cc_web=" + access.token + session;
+        const std::string cookies = "Set-Cookie: xc_dev=" + id + year + "Set-Cookie: xc_web=" + access.token + session;
         if (approve) {
             this->ask_(id);
             json_(conn, 202, {{"ok", true}, {"state", "waiting"}, {"name", name}}, cookies);
@@ -2227,7 +2227,7 @@ _cold void cluster::Web::ws_(void* connection, const void* data, const std::stri
             if (::EVP_Digest(text.data(), text.size(), digest.data(), &size, ::EVP_sha1(), nullptr) == 1) {
                 const std::string accept = utils::smanip::codec::Base64Codec().encode(std::string(reinterpret_cast<const char*>(digest.data()), size));
                 upgraded = send_all_(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
-                if (upgraded) this->wsLoop_(connection, device, peer, cookie_(request, "cc_web"));
+                if (upgraded) this->wsLoop_(connection, device, peer, cookie_(request, "xc_web"));
             }
         } catch (const std::exception& e) {
             // its upgrade done, this connection speaks WebSocket: a close frame (1011), never an HTTP answer in the middle of its frames

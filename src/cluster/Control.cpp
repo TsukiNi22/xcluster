@@ -64,7 +64,7 @@ _cold static sockaddr_un address_(const std::filesystem::path& path)
 _cold static int connect_(const std::filesystem::path& path)
 {
     struct stat info{};
-    if (::stat(path.c_str(), &info) != 0 || info.st_uid != ::getuid()) return -1; // a socket of another user is not a claude-cluster of this one (never told our prompts)
+    if (::stat(path.c_str(), &info) != 0 || info.st_uid != ::getuid()) return -1; // a socket of another user is not a xcluster of this one (never told our prompts)
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (unix socket: libutils only has TCP)
     if (fd == -1) return -1;
     const sockaddr_un addr = address_(path);
@@ -206,7 +206,7 @@ _cold static std::string hidden_in_(const cluster::Json& json)
     return "";
 }
 
-/* the heavy jobs (Orchestrator.hpp): the commands, and the wrapper cluster-run whose connection is its job's until it ends */
+/* the heavy jobs (Orchestrator.hpp): the commands, and the wrapper xcluster-run whose connection is its job's until it ends */
 _cold static bool job_command_(const std::string& cmd)
 {
     return cmd.starts_with("job_") || cmd == "heavy_run" || cmd == "hardware_scan" || cmd.starts_with("orch_");
@@ -254,13 +254,13 @@ _cold void cluster::Control::start(void)
     std::error_code error;
     std::filesystem::create_directories(this->_path.parent_path(), error);
     ::chmod(this->_path.parent_path().c_str(), S_IRWXU);
-    // its folder: this user's (/tmp/claude-cluster-<uid>, without a runtime folder: made before by someone else, a socket there would be theirs to read)
+    // its folder: this user's (/tmp/xcluster-<uid>, without a runtime folder: made before by someone else, a socket there would be theirs to read)
     struct stat folder{};
     if (::stat(this->_path.parent_path().c_str(), &folder) != 0 || !S_ISDIR(folder.st_mode) || folder.st_uid != ::getuid())
         throw utils::exception::ErrorException(utils::exception::InternalCode::SocketInit, "the folder of the socket is not yours: " + this->_path.parent_path().string());
     if (cluster::Control::alive())
         throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning,
-            "claude-cluster is already running (" + this->_path.string() + "): use the headless commands (claude-cluster list...)");
+            "xcluster is already running (" + this->_path.string() + "): use the headless commands (xcluster list...)");
     std::filesystem::remove(this->_path, error); // left by a crash
 
     this->_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (unix socket: libutils only has TCP)
@@ -317,7 +317,7 @@ _cold void cluster::Control::client_(const int fd)
             const std::optional<std::string> line = read_line_(fd, buffer, 500, closed);
             if (!line) continue;
             if (!this->_running) break;
-            if (job_serve_(this->_manager, fd, *line)) break; // a cluster-run: this connection is its job until it ends
+            if (job_serve_(this->_manager, fd, *line)) break; // a xcluster-run: this connection is its job until it ends
             cluster::Json response;
             try {
                 response = cluster::Control::handle(this->_manager, cluster::json_parse(*line));
@@ -340,10 +340,10 @@ _cold cluster::Json cluster::Control::request(const cluster::Json& request, std:
 
 _cold cluster::Json cluster::Control::requestAt(const std::filesystem::path& socket, const cluster::Json& request, std::atomic<int>* current)
 {
-    // the core on that socket (the supervisor: another claude-cluster than this one)
+    // the core on that socket (the supervisor: another xcluster than this one)
     const int fd = connect_(socket);
     if (fd == -1) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning,
-        "claude-cluster is not running (start it: claude-cluster)");
+        "xcluster is not running (start it: xcluster)");
     if (current) *current = fd;
     std::string buffer;
     bool closed = false;
@@ -351,7 +351,7 @@ _cold cluster::Json cluster::Control::requestAt(const std::filesystem::path& soc
     const std::optional<std::string> line = sent ? read_line_(fd, buffer, 120000, closed) : std::nullopt;
     if (current) *current = -1;
     ::close(fd);
-    if (!line) throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no answer from claude-cluster");
+    if (!line) throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no answer from xcluster");
     return cluster::json_parse(*line);
 }
 
@@ -377,7 +377,7 @@ _cold static std::vector<ConfigFile> config_files_(cluster::Manager& manager)
             "the next sentence heard", true},
         {"voice_words", cluster::voice_words_path(c.voice.words), "words said alone while a voice transcription waits: [cancel] / [send], one per line",
             "the next sentence heard", true},
-        {"config", c.path(), "every option of claude-cluster (TOML)", "reloaded at once (the options marked at_next_start: at the next start)", true},
+        {"config", c.path(), "every option of xcluster (TOML)", "reloaded at once (the options marked at_next_start: at the next start)", true},
         {"machine_map", cluster::config_dir() / "machine.md", "the map of this computer (written by its scan: machine_sync)", "read only", false},
     };
 }
@@ -405,7 +405,7 @@ _cold static void config_file_gate_(const ConfigFile& file)
             + ": the global session and the page reach a .md / .txt of the folder of the config or out of the hidden folders only: the user edits it");
 }
 
-/* everything about this claude-cluster */
+/* everything about this xcluster */
 _cold static std::string resolve_command_(const std::string& name)
 {
     // a command: its file in PATH (completed at the start: ~/.local/bin...), "" not found
@@ -469,10 +469,10 @@ _cold static cluster::Json cluster_info_(cluster::Manager& manager)
     // the background service
     std::ifstream unit(cluster::service_unit());
     const std::string text((std::istreambuf_iterator<char>(unit)), std::istreambuf_iterator<char>());
-    info["service"] = {{"unit", file(cluster::service_unit())}, {"active", cluster::trim(cluster::capture({"systemctl", "--user", "is-active", "claude-cluster.service"}, "", 5).out)},
-        {"enabled", cluster::trim(cluster::capture({"systemctl", "--user", "is-enabled", "claude-cluster.service"}, "", 5).out)},
+    info["service"] = {{"unit", file(cluster::service_unit())}, {"active", cluster::trim(cluster::capture({"systemctl", "--user", "is-active", "xcluster.service"}, "", 5).out)},
+        {"enabled", cluster::trim(cluster::capture({"systemctl", "--user", "is-enabled", "xcluster.service"}, "", 5).out)},
         {"debug", text.find("service run --debug") != std::string::npos}, {"opens", c.service.frontend}, {"voice_mode", c.service.voiceMode},
-        {"logs", "claude-cluster service logs (journalctl --user -u claude-cluster.service)"}};
+        {"logs", "xcluster service logs (journalctl --user -u xcluster.service)"}};
     info["interface"] = {{"frontend", c.frontend}, {"layout", manager.ui("layout", c.layout)}, {"style", manager.ui("style", c.style)}, {"keys", c.keys}};
     info["sessions"] = manager.list(false).size();
     info["trash"] = manager.trash().size();
@@ -567,7 +567,7 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
     const cluster::Json allowed = sub_tools_(manager.config()).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
         refuse("the tool " + tool + " is off for the sub-sessions ("
-            + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add: its permissions are not asked on this path; in a shell, cluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
+            + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add: its permissions are not asked on this path; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
             + " in the settings): ask the user");
     const bool spawn = manager.config().subSpawn;
     const cluster::Json options = request.contains("options") && request["options"].is_object() ? request["options"] : cluster::Json::object();
@@ -601,7 +601,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
     try {
         if (from_global && request.contains("tool") && !manager.config().mcpTool(request.value("tool", std::string())))
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool " + request.value("tool", std::string())
-                + " is off in the settings of claude-cluster (MCP page): tell the user, they turn it on there if they want");
+                + " is off in the settings of xcluster (MCP page): tell the user, they turn it on there if they want");
         if (from_sub) subGate_(manager, owner, request);
         // through a prompt (both ways of sending one): what the page or the global session may not run
         if ((cmd == "send" || cmd == "slash") && (from_web || from_global))
@@ -631,7 +631,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             return {{"ok", true}, {"data", manager.orchestrator()->handle(cmd, request, caller)}};
         }
         if (cmd == "sync" && request.value("build", std::string()) != cluster::build_id()) // an interface of another build: not mixed
-            return {{"ok", false}, {"error", "another version of claude-cluster runs the core (" + cluster::build_id() + "): close this one and open it again"}};
+            return {{"ok", false}, {"error", "another version of xcluster runs the core (" + cluster::build_id() + "): close this one and open it again"}};
         if (cmd == "sync") {
             // its state, waited for up to 10 s until something changes
             const std::uint64_t seen = request.value("v", std::uint64_t{0});
@@ -717,7 +717,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                     request.value("query", std::string())))
                 data.push_back({{"value", c.value}, {"label", c.label}, {"description", c.description}, {"directory", c.directory}, {"source", c.source}});
         } else if (cmd == "face") {
-            // the face of the app now (the web page, claude-cluster icon, a status bar)
+            // the face of the app now (the web page, xcluster icon, a status bar)
             const cluster::AppFace face = manager.appFace(false);
             data = {{"name", cluster::face_name(face.face)}, {"text", cluster::face_text(face.face)}, {"badge", face.badge}, {"urgent", face.urgent},
                 {"svg", cluster::face_svg(face.face, face.badge, face.urgent)}};
@@ -968,7 +968,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (action != "list") {
                 if (from_global && !manager.config().taxonomyEdit)
                     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the global session may not edit the taxonomy (setting "
-                        "\"Global session can edit the taxonomy\" is off): tell the user, they set the parent by hand (graph, palette, claude-cluster taxonomy)");
+                        "\"Global session can edit the taxonomy\" is off): tell the user, they set the parent by hand (graph, palette, xcluster taxonomy)");
                 std::string other = arg_(request, "to");
                 if (other.empty()) other = arg_(request, "parent");
                 if (other.empty()) other = arg_(request, "into");
@@ -1053,7 +1053,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                         for (const std::string& key: changed)
                             list += (list.empty() ? "" : ", ") + key;
                         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "config.toml not written: " + list
-                            + " changed by the user only, in the settings page of claude-cluster: ask them (settings_set for the other options)");
+                            + " changed by the user only, in the settings page of xcluster: ask them (settings_set for the other options)");
                     }
                 }
             }
@@ -1102,7 +1102,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.setBackground(true);
             data = {{"busy", manager.busy()}};
         } else if (cmd == "notify") {
-            const bool sent = manager.notifyDesktop(arg_(request, "title", "claude-cluster"), arg_(request, "text"), request.value("urgent", false));
+            const bool sent = manager.notifyDesktop(arg_(request, "title", "xcluster"), arg_(request, "text"), request.value("urgent", false));
             data = {{"sent", sent}};
             if (!sent) data["note"] = "desktop notifications are off ([ui] notify)";
         } else if (cmd == "schedule_add") {
@@ -1196,7 +1196,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // the soundboard of the Debug page: a sound of the notifications, on this computer
             data = {{"message", manager.playSound(arg_(request, "sound", "all"))}};
         } else if (cmd == "showcase") {
-            // the Debug page: everything claude-cluster can show, on the interface asking (its platform)
+            // the Debug page: everything xcluster can show, on the interface asking (its platform)
             data = {{"message", cluster::showcase(manager, arg_(request, "what", "all"), arg_(request, "platform"))}};
         } else if (cmd == "services") {
             // its state, and the card of each one made here (the web page draws them as they are)
@@ -1274,7 +1274,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, WEB_READ_ONLY);
             if (from_global && cluster::setting_protected(section, key)) // the user alone (the tools of the global session never ask them)
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: " + section + "." + key
-                    + " is changed by the user only, in the settings page of claude-cluster (F9, Ctrl+K settings): ask them");
+                    + " is changed by the user only, in the settings page of xcluster (F9, Ctrl+K settings): ask them");
             for (const cluster::SettingsPage& page: cluster::settings_pages(manager.config()))
                 for (const cluster::Setting& setting: page.settings)
                     if (setting.section == section && setting.key == key && value != setting.value(manager.config()) && !confirmed)
@@ -1307,9 +1307,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.displayUpdate(session(), arg_(request, "id"), request["display"]);
             data = {{"id", arg_(request, "id")}};
         } else if (cmd == "upgrade") {
-            // a newer claude-cluster installed: update / ignore / quit (the user, in an interface of this computer)
+            // a newer xcluster installed: update / ignore / quit (the user, in an interface of this computer)
             if (from_web || from_global)
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the update is chosen by the user, in a terminal or a window of claude-cluster");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the update is chosen by the user, in a terminal or a window of xcluster");
             data = {{"done", manager.upgradeAct(arg_(request, "action"))}};
         } else if (cmd == "shells") {
             data = manager.shells();
@@ -1378,7 +1378,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             }
             if (action != "say" && action != "global" && action != "chat" && action != "forward") data = asking.json();
         } else if (cmd == "external") {
-            // the conversations of the agents opened outside claude-cluster, not the ones opened here
+            // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();
             for (const cluster::Conversation& c: cluster::external_conversations(arg_(request, "agent"), std::clamp(request.value("limit", 30), 1, 200),
                 manager.conversationIds()))
@@ -1397,10 +1397,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the settings profiles are changed by the user only");
             data = {{"message", cluster::profile_act(arg_(request, "action"), arg_(request, "name"), arg_(request, "arg"))}};
             (void)manager.config().reload();
-        } else if (cmd == "supervisor") { // every claude-cluster of this computer (the supervisor)
+        } else if (cmd == "supervisor") { // every xcluster of this computer (the supervisor)
             data = cluster::supervisor_json(cluster::supervisor_scan());
         } else if (cmd == "supervisor_act") { // one of them (or "*"): update | force | stop | start
-            if (std::getenv("CLAUDE_CLUSTER_SUPERVISOR") == nullptr && from_web)
+            if (std::getenv("XCLUSTER_SUPERVISOR") == nullptr && from_web)
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the actions of the supervisor: from its own web access only");
             data = {{"message", cluster::supervisor_act(arg_(request, "name"), arg_(request, "action"))}};
         } else if (cmd == "keep_warm") { // a session kept warm or not: on | off | toggle
@@ -1446,7 +1446,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown action '" + action
                     + "' (web [on|off|pin|devices|kick [ids]|approve <id> allow|trust|deny|untrust [ids]|ban <ids>|unban [ids]])");
             if ((action == "kick" || action == "pin" || action == "approve") && !web->status().on)
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the web access is closed: claude-cluster web on");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the web access is closed: xcluster web on");
             std::vector<std::string> ids;
             for (const std::string& id: cluster::split(arg_(request, "ids"), ','))
                 if (!cluster::trim(id).empty() && cluster::trim(id) != "all") ids.push_back(cluster::trim(id));
@@ -1474,7 +1474,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "docs") {
             // the documentation embedded in this binary: searched, the page of a screen of the app, or opened in the browser of the desktop (a web device opens its own panel)
             if (!cluster::docs_built())
-                throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "the documentation is not in this build of claude-cluster (python3 3.11+ is needed to build it)");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "the documentation is not in this build of xcluster (python3 3.11+ is needed to build it)");
             const std::string action = arg_(request, "action").empty() ? "search" : arg_(request, "action");
             const std::string lang = arg_(request, "lang") == "fr" ? "fr" : "en";
             const std::string target = arg_(request, "page").empty() ? arg_(request, "screen") : arg_(request, "page");

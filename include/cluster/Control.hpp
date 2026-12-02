@@ -6,7 +6,7 @@ File Name:
 ##  @file Control.hpp
 
 File Description:
-##  Control socket of a running claude-cluster (unix socket, one
+##  Control socket of a running xcluster (unix socket, one
 ##  JSON request / response per line): used by the headless CLI
 ##  and by the MCP server of the global session
 \**************************************************************/

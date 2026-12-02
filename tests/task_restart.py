@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A task across a restart and an update: a task with its own session goes back to that session (never the first idle session of another project), a task added while an update
 # waits runs once (not its queued copy and its held copy), a task waiting for a session of the previous run does not fail while the restore is not answered.
-# Usage: tests/task_restart.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/task_restart.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """A task across a restart."""
 import json
 import os
@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_claude_cwd.py")
 failed = False
@@ -24,13 +24,13 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 class Core:
     def __init__(self, prefix: str, **env: str) -> None:
-        self.T = tempfile.mkdtemp(prefix=f"cc-{prefix}-")
+        self.T = tempfile.mkdtemp(prefix=f"xc-{prefix}-")
         T = self.T
         for folder in ("cfg", "data", "run", "cache", "home", "work", "work2"):
             os.makedirs(f"{T}/{folder}")
         open(f"{T}/fake.log", "w", encoding="utf-8").close()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-        self.env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
                         XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", **env)
         with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
             config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
@@ -125,7 +125,7 @@ finally:
     box.clean()
 
 # ---- a task added while an update waits: the new version runs it, once
-box = Core("taskhold", CLAUDE_CLUSTER_TEST="1", FAKE_CLAUDE_DELAY="0")
+box = Core("taskhold", XCLUSTER_TEST="1", FAKE_CLAUDE_DELAY="0")
 try:
     box.start()
     sid = box.spawn("work", "worker")

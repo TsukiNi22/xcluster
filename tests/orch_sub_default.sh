@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Regression test: by default a sub-session has NO heavy_run / jobs_add (the MCP path asks no permission), the global session keeps
-# them, the sub-session keeps job_status / jobs_list / job_wait and its shell cluster-run (not an MCP tool).
-# Isolated core + a fake `claude`. Usage: tests/orch_sub_default.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# them, the sub-session keeps job_status / jobs_list / job_wait and its shell xcluster-run (not an MCP tool).
+# Isolated core + a fake `claude`. Usage: tests/orch_sub_default.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"
@@ -25,14 +25,14 @@ call() { # tool, JSON arguments -> the answer (SUB: a sub-session id -> its own 
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
         sleep 1
-    } | CLAUDE_CLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
+    } | XCLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
 }
 tools() { # the tool names a sub-session sees
     {
         printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
             '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
         sleep 1
-    } | CLAUDE_CLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
+    } | XCLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
 }
 
 fail=0

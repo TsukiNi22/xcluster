@@ -1,6 +1,6 @@
-# claude-cluster: security audit
+# xcluster: security audit
 
-**Date**: October 21, 2026 · **Version**: 1.4.62 · **Commit read**: `2139c37` (integration tree, branch `integ`) · **Sources**: `ai/claude-cluster/src/cluster/` (`Web.cpp`, `Control.cpp`, `Auth.cpp`, `Attachments.cpp`, `Settings.cpp`, `Session.cpp`, `Manager*.cpp`, `Orchestrator*.cpp`, `Display.cpp`, `Tools.cpp`, `Mcp.cpp`), `templates/config.toml`, `README.md`
+**Date**: October 21, 2026 · **Version**: 1.4.62 · **Commit read**: `2139c37` (integration tree, branch `integ`) · **Sources**: `ai/xcluster/src/cluster/` (`Web.cpp`, `Control.cpp`, `Auth.cpp`, `Attachments.cpp`, `Settings.cpp`, `Session.cpp`, `Manager*.cpp`, `Orchestrator*.cpp`, `Display.cpp`, `Tools.cpp`, `Mcp.cpp`), `templates/config.toml`, `README.md`
 
 > **How to read this document**
 > This is a **code-reading audit**: the findings come from reading the sources listed above and following each guard from its entry point to the action it protects. Nothing was exploited on a running instance and no dynamic tool was run.
@@ -50,7 +50,7 @@ Severity scale used below:
 
 ## 2. Scope and method
 
-**Scope**: the core (`claude-cluster serve`), its control socket, the web access (https page, terminal page, API), the MCP server and its tools, the settings and their protection, the attachments, the displays, the resource orchestrator and `cluster-run`, and the storage of secrets. The terminal, window and phone interfaces are covered as clients of these.
+**Scope**: the core (`xcluster serve`), its control socket, the web access (https page, terminal page, API), the MCP server and its tools, the settings and their protection, the attachments, the displays, the resource orchestrator and `xcluster-run`, and the storage of secrets. The terminal, window and phone interfaces are covered as clients of these.
 
 **Method**: for each entry point the code was read from the place a request enters (the accept loop, the control handler, the MCP tool call) down to the guard and the action. Guards were then compared with what `README.md` and the settings help promise. Where a promise and a guard differ the finding says which one is wrong. Function names are given because line numbers move.
 
@@ -61,11 +61,11 @@ Severity scale used below:
 | Actor | Can reach | Trust placed in them |
 |---|---|---|
 | The user at the keyboard | everything | full |
-| Any program running as the same user | the control socket, the config and data folders | the same trust as the account: it can drive claude-cluster |
+| Any program running as the same user | the control socket, the config and data folders | the same trust as the account: it can drive xcluster |
 | Another local user | nothing, **if** the runtime folder is private (see F4) | none |
 | A device on the LAN | the https page, public paths (`/`, `/ca.crt`, `/app.apk`, `/api/version`) | none until: the 6-digit code **and** the user's approval |
 | A device from outside (Tailscale / router) | the same, https only | same, approval always asked |
-| An approved web device | what the keyboard can do, minus a shell and minus the settings not opened to it | high: a lost phone is a lost claude-cluster |
+| An approved web device | what the keyboard can do, minus a shell and minus the settings not opened to it | high: a lost phone is a lost xcluster |
 | The Android app | the same page; pins the authority of the computer | as an approved device |
 | The global session (a model) | the MCP tools, bounded by protected settings | **low**: it reads outside content; a prompt injected in a sub-session returns to it |
 | A sub-session | its own small MCP (tasks, schedules, jobs of its own) | low to medium: depends on its permission mode |
@@ -80,7 +80,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 | F1 | **High** | permission gates | a sub-session runs arbitrary shell commands through `heavy_run` / `jobs_add` with no permission prompt |
 | F2 | Medium | protected settings | `sessions.global_fork`, `global_edit`, `global_answers` are not protected: the protection list names the wrong section |
 | F3 | Medium | file access | the hidden-file guard of displays reads the wrong field, so `path` / `paths` are never checked |
-| F4 | Medium | control socket | the `/tmp/claude-cluster-<uid>` fallback is predictable and its owner is not verified |
+| F4 | Medium | control socket | the `/tmp/xcluster-<uid>` fallback is predictable and its owner is not verified |
 | F5 | Medium | web access | the local certificate authority is valid 20 years, has no name constraint and its key is unencrypted |
 | F6 | Medium | secrets | the describe / chat one-shot run puts an API key on a command line |
 | F7 | Low | web access | `[web] settings = all` (or `config`, `commands`, `web`) is equivalent to code execution on the computer |
@@ -95,11 +95,11 @@ The core assumption of the design is that **the global session and the sub-sessi
 
 **Where**: `Manager-Tasks.cpp` (`subArgs_`), `Manager.cpp` (global arguments), `Orchestrator-Control.cpp`, `Orchestrator.cpp` (job start), `Control.cpp` (`subGate_`), `templates/config.toml` (`[orchestrator] sub_add = true`).
 
-**Evidence**: the arguments of a sub-session are `--mcp-config mcp-<id>.json --allowedTools mcp__claude-cluster`: every tool of the claude-cluster MCP is pre-approved in Claude Code's own permission system. That MCP exposes `heavy_run` and `jobs_add` to sub-sessions when `[orchestrator] sub_add` is on, which is the default. `subGate_` only checks that the tool is in the list opened by the settings. The orchestrator then starts the job with `argv = {"sh", "-c", job.command}` (the job start in `Orchestrator.cpp`), as the user, with no look at the permission mode of the owner session.
+**Evidence**: the arguments of a sub-session are `--mcp-config mcp-<id>.json --allowedTools mcp__xcluster`: every tool of the xcluster MCP is pre-approved in Claude Code's own permission system. That MCP exposes `heavy_run` and `jobs_add` to sub-sessions when `[orchestrator] sub_add` is on, which is the default. `subGate_` only checks that the tool is in the list opened by the settings. The orchestrator then starts the job with `argv = {"sh", "-c", job.command}` (the job start in `Orchestrator.cpp`), as the user, with no look at the permission mode of the owner session.
 
 **Impact**: the permission mode of a sub-session (`manual`, `acceptEdits`, `auto`, and, depending on the Claude Code version, `plan`) is the main safety boundary between a prompt-injected agent and your account. Through `heavy_run` the agent runs a command with no prompt and no classifier, so that boundary does not hold. It is reachable by default and needs no privilege: only text the agent reads.
 
-**Fix**: do not pre-allow the job tools for sub-sessions (leave them out of `--allowedTools` so Claude Code asks), or make the core refuse `heavy_run` / `jobs_add` from a session whose mode is not `bypassPermissions`; and default `[orchestrator] sub_add` to off. The `cluster-run` wrapper is not affected: it runs inside the agent's own shell, which is already gated.
+**Fix**: do not pre-allow the job tools for sub-sessions (leave them out of `--allowedTools` so Claude Code asks), or make the core refuse `heavy_run` / `jobs_add` from a session whose mode is not `bypassPermissions`; and default `[orchestrator] sub_add` to off. The `xcluster-run` wrapper is not affected: it runs inside the agent's own shell, which is already gated.
 
 ### F2. Three "protected" settings are not protected
 
@@ -125,7 +125,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 
 **Where**: `Tools.cpp` (`runtime_dir`), `Control.cpp` (the constructor), `Manager-Tasks.cpp` (`mcp-<id>.json`).
 
-**Evidence**: without `XDG_RUNTIME_DIR` the folder is `/tmp/claude-cluster-<uid>`: a predictable name in a world-writable folder. The code calls `create_directories` and `chmod(0700)` and does not check afterwards that the folder is a real directory, owned by the user. On a shared machine another user can create it first (as a directory with mode `0777`, or a symlink). The core then binds `control.sock` there, and writes `mcp-<id>.json`, the file a session reads to launch its MCP server (`"command"`), in a folder the attacker controls. The client side (`connect_`) does not verify the owner of the socket either.
+**Evidence**: without `XDG_RUNTIME_DIR` the folder is `/tmp/xcluster-<uid>`: a predictable name in a world-writable folder. The code calls `create_directories` and `chmod(0700)` and does not check afterwards that the folder is a real directory, owned by the user. On a shared machine another user can create it first (as a directory with mode `0777`, or a symlink). The core then binds `control.sock` there, and writes `mcp-<id>.json`, the file a session reads to launch its MCP server (`"command"`), in a folder the attacker controls. The client side (`connect_`) does not verify the owner of the socket either.
 
 **Impact**: reading and replying to the control requests (prompts, permission answers), and replacing the MCP configuration of a session, which is code execution as the victim. The precondition (no `XDG_RUNTIME_DIR`, a multi-user machine) is uncommon on a systemd desktop and realistic on a shared server or a container.
 
@@ -135,7 +135,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 
 **Where**: `Web.cpp` (`tls_`).
 
-**Evidence**: the authority is made once with `openssl req -x509 ... -days 7300 -nodes` (a P-256 key, 20 years, unencrypted `ca-key.pem` in `~/.config/claude-cluster/web/`), `basicConstraints=CA:TRUE,pathlen:0` and no `nameConstraints`. Every device is invited to trust it (the login page, `web trust-ca` in the system store).
+**Evidence**: the authority is made once with `openssl req -x509 ... -days 7300 -nodes` (a P-256 key, 20 years, unencrypted `ca-key.pem` in `~/.config/xcluster/web/`), `basicConstraints=CA:TRUE,pathlen:0` and no `nameConstraints`. Every device is invited to trust it (the login page, `web trust-ca` in the system store).
 
 **Impact**: any process of the user, or a backup, that reads `ca-key.pem` can issue a certificate for any site that the trusting devices will accept, including this computer's system store. The key file is `0600` in a `0700` folder, which is the right baseline; the blast radius is what is large.
 
@@ -169,7 +169,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 
 ### F9. Smaller points on the login and the connections
 
-- The code and the trust secret are compared in constant time (`same_secret_`); the session token (`cc_web`) is compared with `==`. The token is 24 random bytes, the exposure is very small, but the same helper should be used.
+- The code and the trust secret are compared in constant time (`same_secret_`); the session token (`xc_web`) is compared with `==`. The token is 24 random bytes, the exposure is very small, but the same helper should be used.
 - Five wrong codes from anyone make the core rotate the code (`_failures`); a device on the LAN can keep rotating the code and lock a legitimate login out. Per-address blocking (15 minutes) limits it to one address at a time.
 
 ### F10. Whole files in memory
@@ -195,7 +195,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 | API surface | `/api/cmd` accepts a fixed list of commands and forces `origin: "web"`; the shell, the settings and the services have their own switches |
 | TLS | TLS 1.2 minimum, no renegotiation, server cipher preference; a P-256 key per certificate, 397 days, made again 30 days before the end and when the addresses change |
 | Control socket | the folder is `chmod 0700`, the socket `0600`; any exception of a request is answered, never fatal; a request from the MCP carries `origin` and the settings can turn each tool off |
-| Attachments | uploads stored `0600`, never executable; names reduced to letters, digits, `.`, `_`, `-`; the type is read from the content and a program (ELF, PE) is refused; images re-encoded without EXIF; links resolved with `canonical`, compared component by component, never into the claude-cluster folders, and for the global session never into a hidden folder of the home; a file is linked only from a loopback peer |
+| Attachments | uploads stored `0600`, never executable; names reduced to letters, digits, `.`, `_`, `-`; the type is read from the content and a program (ELF, PE) is refused; images re-encoded without EXIF; links resolved with `canonical`, compared component by component, never into the xcluster folders, and for the global session never into a hidden folder of the home; a file is linked only from a loopback peer |
 | Prompts rewriting | `config_write` refuses the global session unless the matching `rewrite_*` switch is on; the protected keys of `config.toml` are compared before the write; `export` writes `.md` / `.txt` outside hidden folders only; `context` refuses hidden files |
 | Secrets | API keys in the keyring or in a `0600` file, never in `config.toml`, logs or transcripts; the agents of the sessions receive them on a pipe; the token of Claude Code is read for the usage endpoint only |
 | Orchestrator | the wrapper protocol runs on the same socket; the slot is released when the connection drops; limits, pressure rules and the per-session scope (`sub_kill_own`, `sub_see_others`) are enforced by the core |
@@ -216,7 +216,7 @@ The core assumption of the design is that **the global session and the sub-sessi
 
 ## 7. Privacy and the GDPR
 
-claude-cluster is software the user runs on their own computer. Its conversations, history, attachments, keys and the map of the computer stay in the user's folders; there is no server operated by the project, no telemetry and no account. The **GDPR does not apply to claude-cluster itself**, because no personal data is collected, transmitted to or processed by the project. It does still apply to what the user chooses to send to the providers they connect (an API provider reads the prompts, the files and the map of the computer that a session sends it), and the user remains responsible for that processing and for the choice of provider. The web access serves only the user's own devices.
+xcluster is software the user runs on their own computer. Its conversations, history, attachments, keys and the map of the computer stay in the user's folders; there is no server operated by the project, no telemetry and no account. The **GDPR does not apply to xcluster itself**, because no personal data is collected, transmitted to or processed by the project. It does still apply to what the user chooses to send to the providers they connect (an API provider reads the prompts, the files and the map of the computer that a session sends it), and the user remains responsible for that processing and for the choice of provider. The web access serves only the user's own devices.
 
 ## 8. Sources
 

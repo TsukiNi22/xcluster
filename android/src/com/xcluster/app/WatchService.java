@@ -1,11 +1,11 @@
 /*
- * claude-cluster for Android: while the app is not in front, the notifications of the computer followed by a long poll (the cookie
+ * xcluster for Android: while the app is not in front, the notifications of the computer followed by a long poll (the cookie
  * of its page; /api/notify) and shown: the end of an answer, a session waiting on a permission or a question, an error, a
  * reminder...; a tap opens its session. Without Google services (no push): this connection, kept by a foreground service, is the
  * channel; a computer without /api/notify (older): the sessions this phone sent the last prompt of, followed in its state
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.app.Notification;
 import android.app.Service;
@@ -42,7 +42,7 @@ public class WatchService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int id) {
         Alerts.channels(this);
-        Notification quiet = Alerts.builder(this, "watch").setContentTitle("claude-cluster")
+        Notification quiet = Alerts.builder(this, "watch").setContentTitle("xcluster")
             .setContentText("following your sessions").setContentIntent(Alerts.open(this, null)).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, quiet, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, quiet);
@@ -88,7 +88,7 @@ public class WatchService extends Service {
     }
 
     private void watch() {
-        SharedPreferences prefs = getSharedPreferences("claude-cluster", MODE_PRIVATE);
+        SharedPreferences prefs = getSharedPreferences("xcluster", MODE_PRIVATE);
         long since = fresh ? -1 : prefs.getLong("push_seq", -1); // -1: from now
         boolean legacy = false;
         long legacySince = 0;

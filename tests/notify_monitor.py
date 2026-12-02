@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # gdbus monitor (the clicks of the notifications) ends while the core lives (the session bus restarted): the next notification starts another one, never a thread assigned over the one that ended
 # (std::terminate, the core gone). A core that ends never leaves its gdbus monitor behind (it only writes when a signal comes: it would wait for ever).
-# Usage: tests/notify_monitor.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/notify_monitor.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The monitor of the notifications ended."""
 import os
 import time

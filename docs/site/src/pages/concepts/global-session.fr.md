@@ -10,9 +10,9 @@ La **session globale** est une session Claude Code à part entière (`Ctrl+G` ; 
 
 ## Ce qu'elle a {#has}
 
-- Un **prompt système** `~/.config/claude-cluster/global.md`, écrit une fois et à vous d'éditer (réglages *Global session > System prompt* ; elle redémarre sur la même conversation), ajouté à votre `CLAUDE.md` global. Il se termine par une **boîte à outils** compacte : les outils MCP par famille et quand utiliser chacun. Les guides de rendu et de routage viennent du binaire (`rendering.md`, `routing.md`).
+- Un **prompt système** `~/.config/xcluster/global.md`, écrit une fois et à vous d'éditer (réglages *Global session > System prompt* ; elle redémarre sur la même conversation), ajouté à votre `CLAUDE.md` global. Il se termine par une **boîte à outils** compacte : les outils MCP par famille et quand utiliser chacun. Les guides de rendu et de routage viennent du binaire (`rendering.md`, `routing.md`).
 - La **carte de votre ordinateur** `machine.md` : vous, votre système et matériel, outils et versions, alias de shell (les dangereux et ceux qui remplacent une commande courante), identité git, config de Claude Code, conteneurs, hôtes SSH et dépôts git de votre dossier personnel. Locale ; lue quand une demande touche un projet local ou le système. Ce qu'elle lit est envoyé à son fournisseur d'API.
-- Les **outils** du [serveur MCP](page:mcp-tools) `claude-cluster mcp`, autorisés sans demande mais bornés (voir [Sécurité](page:security#global)).
+- Les **outils** du [serveur MCP](page:mcp-tools) `xcluster mcp`, autorisés sans demande mais bornés (voir [Sécurité](page:security#global)).
 
 ## Comment elle travaille avec les autres {#callbacks}
 
@@ -31,4 +31,4 @@ Elle reste : si son processus s'arrête de lui-même il redémarre sur sa conver
 
 ## Son mode de permission {#mode}
 
-Par défaut elle tourne en `bypassPermissions` (`[global] permission_mode`) : elle ne demande jamais, ce qui est le but d'un orchestrateur et son risque, car un prompt injecté dans une sous-session (une page web qu'elle a lue) lui revient comme réponse. Régler `auto` la fait demander avant une commande ; les outils MCP de claude-cluster restent bornés dans les deux cas.
+Par défaut elle tourne en `bypassPermissions` (`[global] permission_mode`) : elle ne demande jamais, ce qui est le but d'un orchestrateur et son risque, car un prompt injecté dans une sous-session (une page web qu'elle a lue) lui revient comme réponse. Régler `auto` la fait demander avant une commande ; les outils MCP de xcluster restent bornés dans les deux cas.

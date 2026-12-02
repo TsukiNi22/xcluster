@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # What an outsider or a broken client sends to the web access: requests cut anywhere, oversized, of made up lengths and methods, paths that leave their folder, frames of a WebSocket
 # of any shape, connections dropped in the middle, a device sending its API junk - the core answers or closes, keeps running, serves the next request, and gives no file of outside.
-# Usage: tests/web_fuzz.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/web_fuzz.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The web access under malformed input."""
 import base64
 import http.cookiejar
@@ -18,14 +18,14 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-webfuzz-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-webfuzz-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 26300 + os.getpid() % 2000
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1), CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1), XCLUSTER_NO_SUPERVISOR="1")
 RANDOM = random.Random(20261102)
 failed = False
 jar = http.cookiejar.CookieJar()
@@ -108,7 +108,7 @@ try:
              b"POST /api/login HTTP/1.1\r\nContent-Length: 18446744073709551615\r\n" + host + b"\r\n", b"POST /api/login HTTP/1.1\r\nContent-Length: 5\r\n" + host + b"\r\nnot{", b"POST /api/login HTTP/1.1\r\nContent-Length: 4\r\n" + host + b"\r\nnull",
              b"POST /api/login HTTP/1.1\r\nContent-Length: 2\r\n" + host + b"\r\n[]", b"POST /api/login HTTP/1.1\r\nContent-Length: 11\r\n" + host + b"\r\n{\"pin\": 12}", b"POST /api/cmd HTTP/1.1\r\nContent-Length: 5000\r\n" + host + b"\r\n",
              b"GET /api/state?v=abc HTTP/1.1\r\n" + host + b"\r\n", b"GET /api/state?v=-1 HTTP/1.1\r\n" + host + b"\r\n", b"GET /api/state?v=99999999999999999999999 HTTP/1.1\r\n" + host + b"\r\n",
-             b"GET /%zz%%%00 HTTP/1.1\r\n" + host + b"\r\n", b"GET /?a=%&b&=&&&=%ff HTTP/1.1\r\n" + host + b"\r\n", b"GET / HTTP/1.1\r\nCookie: ;;;=;cc_web;cc_web=\r\n" + host + b"\r\n", b"GET / HTTP/1.1\r\nHost:\r\n\r\n",
+             b"GET /%zz%%%00 HTTP/1.1\r\n" + host + b"\r\n", b"GET /?a=%&b&=&&&=%ff HTTP/1.1\r\n" + host + b"\r\n", b"GET / HTTP/1.1\r\nCookie: ;;;=;xc_web;xc_web=\r\n" + host + b"\r\n", b"GET / HTTP/1.1\r\nHost:\r\n\r\n",
              b"GET / HTTP/1.1\r\nHost: \xff\xfe\r\n\r\n", b"OPTIONS * HTTP/1.1\r\n" + host + b"\r\n", b"DELETE / HTTP/1.1\r\n" + host + b"\r\n", b"PUT /api/cmd HTTP/1.1\r\nContent-Length: 2\r\n" + host + b"\r\n{}", b"GET /../../../../etc/passwd HTTP/1.1\r\n" + host + b"\r\n",
              b"GET /docs/../../../../etc/passwd HTTP/1.1\r\n" + host + b"\r\n", b"GET /docs/%2e%2e/%2e%2e/%2e%2e/etc/passwd HTTP/1.1\r\n" + host + b"\r\n", b"\x16\x03\x01\x02\x00\x01\x00\x01\xfc\x03\x03" + b"\x00" * 64]
     exposed = 0
@@ -147,7 +147,7 @@ try:
     # ---- a device ----
     pin = json.loads(subprocess.run([BIN, "web", "pin", "--json"], env=ENV, capture_output=True, text=True).stdout or "{}").get("pin", "").replace(" ", "")
     answer = post("/api/login", {"pin": pin, "name": "phone"})
-    check("a device connected", any(c.name == "cc_web" for c in jar), json.dumps(answer)[:200])
+    check("a device connected", any(c.name == "xc_web" for c in jar), json.dumps(answer)[:200])
     session = post("/api/cmd", {"cmd": "spawn", "cwd": f"{T}/work", "name": "s"}).get("data", {}).get("id", "s1")
     time.sleep(1)
     # its API: everything of the wrong kind, on the commands it may use

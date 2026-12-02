@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The sessions kept warm (/keepwarm, mode chosen) are still kept warm after a restart of the core (an update): their choice is saved in
 # state.json (it was not before 1.9.2, every restart left them to cool).
-# Usage: tests/keep_warm_restart.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/keep_warm_restart.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """Keep warm chosen, kept over a restart."""
 import json
 import os
@@ -11,12 +11,12 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-warmbg-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-warmbg-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV["CLAUDE_CLUSTER_TEST"] = "1"
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV["XCLUSTER_TEST"] = "1"
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_OUT=f"{T}/out")
 failed = False
 

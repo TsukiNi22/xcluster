@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The agent gone (a crash, an OOM kill) while a background shell of it runs: its status no longer "running" for ever (nothing can end it any more): the session no longer busy, the background mode of
 # keep warm leaves it to cool, a one-shot session can close, an update does not wait for it.
-# Usage: tests/background_dead_agent.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/background_dead_agent.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The background of a dead agent."""
 import os
 import signal

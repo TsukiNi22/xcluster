@@ -70,7 +70,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"plugins", "Plugins: sources (a repository, a folder, a .zip), install / remove, on / off, their files", "", "", true},
         {"keep_warm", "Keep this session warm (or not): woken up before its prompt cache expires, ♨ on it", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
-        {"upgrade", "Update claude-cluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
+        {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
         {"info", "Session info: model, thinking, api / login, cost, limits, everything about the one in focus", "", "", false},
         {"stats", "Statistics: cost and tokens per day / model / provider, sessions ranking, cache, uptime, heatmap, tools, limits (F10)", "", "", false},
         {"jobs", "Background jobs: what runs (!commands, heavy jobs, tasks, working sessions) with the id to stop it (a popup, /kill <id>)", "", "", false},
@@ -264,7 +264,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         list.push_back({"style:" + name, "Style: " + name + (style.dark ? " (dark)" : " (light)"), "", "", true});
     list.push_back({"purge", "Empty the expired sessions of the trash", "", "", false});
     list.push_back({"config", "Open the config file (path)", "", "", false});
-    list.push_back({"quit", "Quit claude-cluster (sessions kept for the next run)", "", "", true});
+    list.push_back({"quit", "Quit xcluster (sessions kept for the next run)", "", "", true});
     return list;
 }
 
@@ -489,7 +489,7 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             const cluster::DocOpened opened = cluster::docs_open(target, web != nullptr && web->status().on ? web->status().url : std::string());
             result.message = (opened.opened ? "docs opened: " : "docs, no display: open ") + opened.url;
         } else if (base == "web_trust_ca") {
-            // claude-cluster web trust-ca in the background (the window of the password), its end told
+            // xcluster web trust-ca in the background (the window of the password), its end told
             cluster::guarded([&manager]() {
                 const cluster::Captured done = cluster::capture({cluster::self_exe().string(), "web", "trust-ca"}, "", 300);
                 manager.notice(GLOBAL_ID, done.code == 0 ? "web: its certificate trusted by this computer (restart the browser: no warning)"
@@ -708,7 +708,7 @@ _cold static std::string model_warn_text_(const std::string& model, const std::p
 
 _cold static std::string session_name_(cluster::Manager& manager, const std::string& session)
 {
-    if (session.empty()) return "claude-cluster";
+    if (session.empty()) return "xcluster";
     const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
     return snap ? snap->spec.name + " (" + session + ")" : session;
 }
@@ -766,7 +766,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"status", "the same as /info"},
         {"mcp", "the MCP servers given to the sessions: a popup"},
         {"plugins", "the plugins browser: sources (repositories, folders, .zip), install / remove, on / off, their files"},
-        {"update", "the newer claude-cluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
+        {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
         {"keepwarm", "[on|off]: this session kept warm - woken up a little before its prompt cache expires (its context never unloaded); ♨ on it"},
         {"rewind", "go back in the conversation: the chooser of its prompts (= Esc on an empty prompt)"},
@@ -809,7 +809,7 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
         else if (imported.contains(command)) entries.push_back({imported.at(command) + ":" + command, imported.at(command), text, false, "l"});
         else entries.push_back({command, "built-in", text, false, "a"});
     }
-    // the same name more than once (a command of claude-cluster and the agent's own, a skill of the same name...): each one its id
+    // the same name more than once (a command of xcluster and the agent's own, a skill of the same name...): each one its id
     std::map<std::string, int> names;
     std::map<std::string, int> kinds;
     for (cluster::SlashEntry& entry: entries) {
@@ -979,7 +979,7 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
         switch (kind) {
             case cluster::CompletionKind::File:
                 if (snap && snap->spec.global && !query.starts_with("/") && !query.starts_with("~")) {
-                    // the global session: from the folder claude-cluster was started in, as ~/... paths (valid for it too)
+                    // the global session: from the folder xcluster was started in, as ~/... paths (valid for it too)
                     std::error_code error;
                     const std::string base = cluster::short_path(std::filesystem::current_path(error).string());
                     const std::string prefix = base == "~" ? "~/" : base + "/";
@@ -1361,7 +1361,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             result.ui = "message";
         } else if (name == "mcp") {
             result.message = "MCP servers";
-            result.message += "\nclaude-cluster (the global session: its tools, settings > MCP)";
+            result.message += "\nxcluster (the global session: its tools, settings > MCP)";
             for (const std::string& server: manager.config().mcpServers)
                 result.message += "\n" + server + " (the global session)";
             result.message += "\nthe ones of Claude Code itself (claude mcp list) for every session";

@@ -20,7 +20,7 @@ File Description:
 /* functions */
 _cold const std::vector<cluster::VoiceEngine>& cluster::voice_engines(void)
 {
-    // free or free-tier only; the APIs: their key stored by claude-cluster auth login <provider>, read by the voice tools
+    // free or free-tier only; the APIs: their key stored by xcluster auth login <provider>, read by the voice tools
     static const std::vector<cluster::VoiceEngine> engines = {
         {.id = "parakeet", .kind = "listen", .name = "NVIDIA Parakeet TDT 0.6B v3 (int8, sherpa-onnx)", .local = true,
             .languages = "25 European languages (fr, en, de, es, it, pt, nl, pl, ru, uk...), each piece of a sentence its own one",
@@ -95,7 +95,7 @@ _cold const cluster::VoiceEngine* cluster::voice_engine(const std::string& kind,
 
 _cold std::vector<std::string> cluster::voice_engine_lines(const cluster::VoiceEngine& engine)
 {
-    std::vector<std::string> lines = {engine.name + (engine.local ? " - local" : " - API, its key: claude-cluster auth login " + engine.provider)};
+    std::vector<std::string> lines = {engine.name + (engine.local ? " - local" : " - API, its key: xcluster auth login " + engine.provider)};
 
     lines.push_back("Languages: " + engine.languages);
     lines.push_back("+ " + engine.strengths);
@@ -131,7 +131,7 @@ _cold cluster::Json cluster::voice_engines_json(const cluster::Config& config)
         if (const std::optional<cluster::Provider> provider = engine.provider.empty() ? std::nullopt : auth.find(engine.provider)) {
             const auto [stored, detail] = auth.status(*provider);
             ready = stored;
-            state = stored ? detail : "no key: claude-cluster auth login " + engine.provider + " (" + engine.keyLink + ")";
+            state = stored ? detail : "no key: xcluster auth login " + engine.provider + " (" + engine.keyLink + ")";
         }
         const std::string used = engine.kind == "listen" ? config.voice.listenModel : (config.voice.sayEngine.empty() ? "piper" : config.voice.sayEngine);
         list.push_back({{"id", engine.id}, {"kind", engine.kind == "listen" ? "speech to text" : "text to speech"}, {"name", engine.name},

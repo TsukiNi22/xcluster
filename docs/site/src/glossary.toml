@@ -2,8 +2,8 @@
 
 [[term]]
 name = "Core"
-en = "The one process per user that owns the sessions (`claude-cluster serve`); every terminal, window, web page and phone is an interface of it."
-fr = "Le processus unique par utilisateur qui possède les sessions (`claude-cluster serve`) ; chaque terminal, fenêtre, page web et téléphone en est une interface."
+en = "The one process per user that owns the sessions (`xcluster serve`); every terminal, window, web page and phone is an interface of it."
+fr = "Le processus unique par utilisateur qui possède les sessions (`xcluster serve`) ; chaque terminal, fenêtre, page web et téléphone en est une interface."
 
 [[term]]
 name = "Session"
@@ -32,8 +32,8 @@ fr = "Une copie d'une conversation Claude Code à ce jour ; chaque copie suit en
 
 [[term]]
 name = "Subagent"
-en = "A helper a Claude Code session starts inside itself; invisible to claude-cluster."
-fr = "Un assistant qu'une session Claude Code lance en elle-même ; invisible pour claude-cluster."
+en = "A helper a Claude Code session starts inside itself; invisible to xcluster."
+fr = "Un assistant qu'une session Claude Code lance en elle-même ; invisible pour xcluster."
 
 [[term]]
 name = "Driver"
@@ -106,7 +106,7 @@ en = "The scheduler that makes heavy jobs (builds, tests, containers, GPU) take 
 fr = "L'ordonnanceur qui fait se relayer les travaux lourds (compilations, tests, conteneurs, GPU)."
 
 [[term]]
-name = "cluster-run"
+name = "xcluster-run"
 en = "The wrapper to put before a heavy command so it waits for a slot in the orchestrator."
 fr = "Le wrapper à placer devant une commande lourde pour qu'elle attende un créneau dans l'orchestrateur."
 
@@ -147,8 +147,8 @@ fr = "La comparaison de chaînes de libutils utilisée par les complétions, la 
 
 [[term]]
 name = "MCP"
-en = "Model Context Protocol: how an agent calls tools; claude-cluster has a server for the global session."
-fr = "Model Context Protocol : la façon dont un agent appelle des outils ; claude-cluster a un serveur pour la session globale."
+en = "Model Context Protocol: how an agent calls tools; xcluster has a server for the global session."
+fr = "Model Context Protocol : la façon dont un agent appelle des outils ; xcluster a un serveur pour la session globale."
 
 [[term]]
 name = "auto mode"
@@ -187,8 +187,8 @@ fr = "L'autorité de certification de votre ordinateur qui signe le certificat h
 
 [[term]]
 name = "Tailscale"
-en = "A WireGuard network (tailnet) used to reach claude-cluster from outside without opening the Internet."
-fr = "Un réseau WireGuard (tailnet) utilisé pour joindre claude-cluster de l'extérieur sans ouvrir Internet."
+en = "A WireGuard network (tailnet) used to reach xcluster from outside without opening the Internet."
+fr = "Un réseau WireGuard (tailnet) utilisé pour joindre xcluster de l'extérieur sans ouvrir Internet."
 
 [[term]]
 name = "Remote Control"
@@ -197,8 +197,8 @@ fr = "Fonction de Claude Code qui met la session globale elle-même sur claude.a
 
 [[term]]
 name = "Face"
-en = "The expression of the claude-cluster icon (^_^, >_<, o_o...) that follows what it does."
-fr = "L'expression de l'icône de claude-cluster (^_^, >_<, o_o...) qui suit ce qu'il fait."
+en = "The expression of the xcluster icon (^_^, >_<, o_o...) that follows what it does."
+fr = "L'expression de l'icône de xcluster (^_^, >_<, o_o...) qui suit ce qu'il fait."
 
 [[term]]
 name = "Work method"
@@ -207,5 +207,5 @@ fr = "La façon dont vous aimez organiser le travail (list-review, one-task, pla
 
 [[term]]
 name = "Showcase"
-en = "The Debug session that shows everything claude-cluster can draw, without spending anything."
-fr = "La session Debug qui montre tout ce que claude-cluster sait dessiner, sans rien dépenser."
+en = "The Debug session that shows everything xcluster can draw, without spending anything."
+fr = "La session Debug qui montre tout ce que xcluster sait dessiner, sans rien dépenser."

@@ -1,6 +1,6 @@
 +++
 title = "Formats de données"
-summary = "Où claude-cluster garde ses fichiers, et le format de chacun : état, transcriptions, historique, réserve, taxonomie, usage, appareils."
+summary = "Où xcluster garde ses fichiers, et le format de chacun : état, transcriptions, historique, réserve, taxonomie, usage, appareils."
 section = "reference"
 order = 60
 keywords = "formats de données fichiers state.json logs jsonl historique stash taxonomie usage stats trusted banned hardware method rewind pièces jointes dossiers chemins"
@@ -10,9 +10,9 @@ keywords = "formats de données fichiers state.json logs jsonl historique stash 
 
 | Dossier | Défaut | Remplacement |
 |---|---|---|
-| config | `~/.config/claude-cluster` | `CLAUDE_CLUSTER_CONFIG_DIR` |
-| données | `~/.local/share/claude-cluster` | `CLAUDE_CLUSTER_DATA_DIR` |
-| socket | `$XDG_RUNTIME_DIR/claude-cluster/control.sock` | `CLAUDE_CLUSTER_SOCKET` |
+| config | `~/.config/xcluster` | `XCLUSTER_CONFIG_DIR` |
+| données | `~/.local/share/xcluster` | `XCLUSTER_DATA_DIR` |
+| socket | `$XDG_RUNTIME_DIR/xcluster/control.sock` | `XCLUSTER_SOCKET` |
 
 Les dossiers de config et de données sont en `0700`. En dehors d'eux un binaire installé écrit son icône et son fichier desktop dans le thème d'icônes, et le service son unité systemd utilisateur.
 
@@ -51,8 +51,8 @@ Les dossiers de config et de données sont en `0700`. En dehors d'eux un binaire
 
 ## Entrées de transcription {#entries}
 
-Une entrée de `logs/<id>.jsonl` est un objet JSON `{time, kind, text, tool, origin}` : `kind` est un nombre qui nomme le type d'entrée (prompt, réponse, appel d'outil, réflexion, bloc d'affichage, notice...), `tool` l'outil concerné et `origin` d'où venait un prompt. Les blocs d'affichage de la session globale (`session_display`) y sont aussi stockés, donc cherchés et exportés en texte. Les anciennes transcriptions sans `origin` sont lues d'après les marqueurs de leur texte (`[from the global session]`, `[reply from`, `[scheduled w`, `[tasks]`). `claude-cluster export <s> [fichier]` écrit du Markdown ; `claude-cluster search <texte>` cherche dans tous les historiques.
+Une entrée de `logs/<id>.jsonl` est un objet JSON `{time, kind, text, tool, origin}` : `kind` est un nombre qui nomme le type d'entrée (prompt, réponse, appel d'outil, réflexion, bloc d'affichage, notice...), `tool` l'outil concerné et `origin` d'où venait un prompt. Les blocs d'affichage de la session globale (`session_display`) y sont aussi stockés, donc cherchés et exportés en texte. Les anciennes transcriptions sans `origin` sont lues d'après les marqueurs de leur texte (`[from the global session]`, `[reply from`, `[scheduled w`, `[tasks]`). `xcluster export <s> [fichier]` écrit du Markdown ; `xcluster search <texte>` cherche dans tous les historiques.
 
 ## Échange {#interchange}
 
-Tout est du JSON, JSONL, TOML ou Markdown simple : rien n'a besoin de claude-cluster pour être lu. La conversation de l'agent lui-même reste dans le stockage propre de l'agent (pour Claude Code `~/.claude/projects`) : claude-cluster la reprend par identifiant et ne la réécrit jamais, sauf `session_edit` et le retour en arrière explicites, qui écrivent une nouvelle conversation à côté de l'ancienne.
+Tout est du JSON, JSONL, TOML ou Markdown simple : rien n'a besoin de xcluster pour être lu. La conversation de l'agent lui-même reste dans le stockage propre de l'agent (pour Claude Code `~/.claude/projects`) : xcluster la reprend par identifiant et ne la réécrit jamais, sauf `session_edit` et le retour en arrière explicites, qui écrivent une nouvelle conversation à côté de l'ancienne.

@@ -147,7 +147,7 @@ namespace {
     {
         const std::string error = cluster::Config::check(text);
         if (!error.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, what + " is not valid: " + error);
-        write_(config_(), text); // every claude-cluster of this computer reads config.toml again by itself (its date changed)
+        write_(config_(), text); // every xcluster of this computer reads config.toml again by itself (its date changed)
     }
 }
 
@@ -237,7 +237,7 @@ _cold std::string cluster::profile_act(const std::string& action, const std::str
         const std::string text = read_(dir_() / (it->file + ".toml"));
         keep_previous_("before " + it->name);
         apply_text_(text, "profile " + it->name);
-        return "profile " + it->name + " applied (every claude-cluster of this computer follows it; Undo puts the settings before back)";
+        return "profile " + it->name + " applied (every xcluster of this computer follows it; Undo puts the settings before back)";
     }
     if (action == "rename") {
         const std::string to = cluster::trim(arg);

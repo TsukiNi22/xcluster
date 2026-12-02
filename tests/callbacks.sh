@@ -3,15 +3,15 @@
 # a turn woken up by a Monitor / background task, an API error (weekly limit) - and the task queue fails with a clear reason; a callback
 # owed is saved, a session closed before it answered is told.
 # Isolated core + a fake `claude` (tests/fake_claude_wake.py); the global session is the fake too, its log shows what it received.
-# Usage: tests/callbacks.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/callbacks.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"
@@ -44,7 +44,7 @@ sleep 6
 expect "spawn: the first answer comes back" "reply from watcher" 2
 expect "spawn: the wake-up turn comes back" "woken by the monitor" 1
 
-# (2b) a build in its background: "waiting" comes back, then the turn claude-cluster wakes it for (its <task-notification>) with the
+# (2b) a build in its background: "waiting" comes back, then the turn xcluster wakes it for (its <task-notification>) with the
 # real result - before, that last one never came back (the global session waited for nothing)
 call session_spawn "{\"cwd\":\"${WORK}/proj\",\"name\":\"builder\",\"prompt\":\"run the build\"}" > /dev/null
 sleep 8
@@ -85,7 +85,7 @@ if [[ "$(owed)" == 0 ]]; then echo "ok   nothing owed left after the close"; els
 # (6) a sub-session (watcher, s1) queues a task with a session of its own: its result comes back to it as [tasks], and the turn its
 # Monitor wakes it for as [reply from helper ...] - to the sub-session that asked, not to the global session
 WATCHER=s1   # the first session spawned by this test
-CLAUDE_CLUSTER_SESSION="${WATCHER}" call task_add "{\"prompt\":\"arm a monitor\",\"spawn\":{\"cwd\":\"${WORK}/proj\",\"name\":\"helper\"}}" > /dev/null
+XCLUSTER_SESSION="${WATCHER}" call task_add "{\"prompt\":\"arm a monitor\",\"spawn\":{\"cwd\":\"${WORK}/proj\",\"name\":\"helper\"}}" > /dev/null
 sleep 8
 expect "task of a sub-session: its result told to it" "[tasks] task t3 done" 1
 expect "task of a sub-session: the woken turn of its session told to it" "reply from helper" 1

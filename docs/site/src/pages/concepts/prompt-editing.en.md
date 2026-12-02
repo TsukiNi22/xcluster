@@ -19,7 +19,7 @@ What a rewind removed is kept in `rewind/<session>-<time>.json` of the data fold
 
 ## Commands and skills of the same name {#same-name}
 
-The completion of `/` lists every command and skill with its source (`local`, `built-in`, a plugin, an imported link). When two have the same name - claude-cluster's `/context` and the agent's, your skill `export` and claude-cluster's `/export` - both are listed, and the one you choose keeps a hidden id after its name: invisible tag characters that the cursor and Backspace treat as one block with the last letter. The core then runs claude-cluster's command or sends the agent's command / the skill to the agent; the id is removed before anything reaches the agent or the transcript. A `/name` typed by hand stays claude-cluster's command.
+The completion of `/` lists every command and skill with its source (`local`, `built-in`, a plugin, an imported link). When two have the same name - xcluster's `/context` and the agent's, your skill `export` and xcluster's `/export` - both are listed, and the one you choose keeps a hidden id after its name: invisible tag characters that the cursor and Backspace treat as one block with the last letter. The core then runs xcluster's command or sends the agent's command / the skill to the agent; the id is removed before anything reaches the agent or the transcript. A `/name` typed by hand stays xcluster's command.
 
 ## The stash {#stash}
 

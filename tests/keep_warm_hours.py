@@ -2,7 +2,7 @@
 # keep_warm_hours: a session marked, its last real prompt older than it: not kept warm any more and not shown so (its ♨ gone, told once), never a mark that seems on;
 # /keepwarm counts as a use: on again at once, woken up before its cache expires (it was marked again and stopped at the next window: its ♨ stayed on, its cache
 # expired). Its core restarted with an old state (cache life 1 min, margin 16 s here).
-# Usage: tests/keep_warm_hours.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/keep_warm_hours.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """keep_warm_hours: the mark, the ♨, a use by /keepwarm."""
 import json
 import os
@@ -12,12 +12,12 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-warmhours-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-warmhours-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_NO_SUPERVISOR="1")
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:

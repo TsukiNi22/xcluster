@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Regression test: the skills / commands offered by the completion of `/` tell where they come from (local, built-in, plugin, imported link),
 # an imported skill is "<link>:<skill>" and reaches the agent as "/<skill>".
-# Isolated core + a fake `claude` (tests/fake_claude.py). Usage: tests/skill_source.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Isolated core + a fake `claude` (tests/fake_claude.py). Usage: tests/skill_source.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log" FAKE_CLAUDE_SKILLS="demo,plug:thing,mine" FAKE_CLAUDE_COMMANDS="demo,plug:thing,mine,compact"
 command mkdir -p "${WORK}/cfg" "${WORK}/data/plugins" "${WORK}/proj"
@@ -33,7 +33,7 @@ s.sendall((sys.argv[2] + "\n").encode()); buf = b""
 while not buf.endswith(b"\n"): buf += s.recv(65536)
 data = json.loads(buf).get("data")
 print(" ".join(i["label"] + "|" + i.get("source", "") for i in data) if isinstance(data, list) else json.dumps(data))
-' "${CLAUDE_CLUSTER_SOCKET}" "$1"
+' "${XCLUSTER_SOCKET}" "$1"
 }
 fail=0
 check() { # <what> <entry> <text>
@@ -43,7 +43,7 @@ ITEMS="$(ask "{\"cmd\":\"complete\",\"session\":\"${ID}\",\"kind\":3,\"query\":\
 check "imported skill: <link>:<skill>, its link as source" "owner-repo:demo|owner-repo" "${ITEMS}"
 check "plugin skill: its plugin as source" "plug:thing|plug" "${ITEMS}"
 check "user skill: local" "mine|local" "${ITEMS}"
-check "local command of claude-cluster: local" "cd|local" "${ITEMS}"
+check "local command of xcluster: local" "cd|local" "${ITEMS}"
 check "command of the agent: built-in" "compact|built-in" "${ITEMS}"
 if grep -qwF 'demo|' <<< "${ITEMS}"; then echo "FAIL the plain imported skill is listed too"; fail=1; else echo "ok   the imported skill is listed once"; fi
 

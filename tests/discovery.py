@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# The app finds the computer on its network: while the web access is open, the core answers its broadcast ("claude-cluster?", UDP) with
+# The app finds the computer on its network: while the web access is open, the core answers its broadcast ("xcluster?", UDP) with
 # its name, its port, https and the fingerprint of its authority (the one the app pinned) - never its code; anything else unanswered,
 # one answer per address every 0.5 s, [web] discovery = false: silent.
-# Usage: tests/discovery.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/discovery.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The core found by the app on the LAN."""
 import hashlib
 import json
@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 PORT = 18799
 FIND = 18789
 failed = False
@@ -44,9 +44,9 @@ def core(folder, discovery):
     with open(f"{folder}/cfg/config.toml", "w", encoding="utf-8") as config:
         config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                      f'[web]\nenabled = true\nport = {PORT}\nhttps = true\ntty_port = 0\ndiscovery = {"true" if discovery else "false"}\n')
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{folder}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{folder}/data", CLAUDE_CLUSTER_SOCKET=f"{folder}/sock",
-               XDG_RUNTIME_DIR=f"{folder}/run", XDG_CACHE_HOME=f"{folder}/cache", CLAUDE_CLUSTER_DISCOVERY_PORT=str(FIND))
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{folder}/cfg", XCLUSTER_DATA_DIR=f"{folder}/data", XCLUSTER_SOCKET=f"{folder}/sock",
+               XDG_RUNTIME_DIR=f"{folder}/run", XDG_CACHE_HOME=f"{folder}/cache", XCLUSTER_DISCOVERY_PORT=str(FIND))
     process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         if os.path.exists(f"{folder}/cfg/web/ca.pem") and os.path.exists(f"{folder}/sock"):
@@ -65,11 +65,11 @@ def stop(process, folder):
     os.system(f"pkill -f {folder} > /dev/null 2>&1")
 
 
-T = tempfile.mkdtemp(prefix="cc-discovery-")
+T = tempfile.mkdtemp(prefix="xc-discovery-")
 one = core(f"{T}/on", True)
 try:
-    answer = ask("claude-cluster?")
-    check("the broadcast of the app answered", isinstance(answer, dict) and answer.get("app") == "claude-cluster", json.dumps(answer))
+    answer = ask("xcluster?")
+    check("the broadcast of the app answered", isinstance(answer, dict) and answer.get("app") == "xcluster", json.dumps(answer))
     answer = answer or {}
     check("its port and https told", answer.get("port") == PORT and answer.get("https") is True, json.dumps(answer))
     with open(f"{T}/on/cfg/web/ca.pem", encoding="utf-8") as pem:
@@ -77,16 +77,16 @@ try:
     mine = ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
     check("the fingerprint of its authority (what the app pinned)", answer.get("authority") == mine, f"{answer.get('authority')} != {mine}")
     check("nothing secret in it (its code)", set(answer) <= {"app", "name", "port", "https", "authority", "version"}, json.dumps(answer))
-    check("asked again at once: one answer per address every 0.5 s", ask("claude-cluster?", 0.3) is None)
+    check("asked again at once: one answer per address every 0.5 s", ask("xcluster?", 0.3) is None)
     time.sleep(0.6)
     check("anything else unanswered", ask("hello there") is None)
     time.sleep(0.6)
-    check("asked again later: answered", ask("claude-cluster?") is not None)
+    check("asked again later: answered", ask("xcluster?") is not None)
 finally:
     stop(one, f"{T}/on")
 two = core(f"{T}/off", False)
 try:
-    check("[web] discovery = false: silent", ask("claude-cluster?") is None)
+    check("[web] discovery = false: silent", ask("xcluster?") is None)
 finally:
     stop(two, f"{T}/off")
 sys.exit(1 if failed else 0)

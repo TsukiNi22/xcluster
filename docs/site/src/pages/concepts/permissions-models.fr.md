@@ -17,7 +17,7 @@ keywords = "permissions mode auto manual acceptEdits plan dontAsk bypassPermissi
 | `dontAsk` | ce qui n'est pas autorisé est refusé sans demander |
 | `bypassPermissions` | ne demande jamais (défaut de la session globale : `[global] permission_mode`) |
 
-`Shift+Tab` parcourt auto, acceptEdits, plan, bypassPermissions, manual ; `/mode <mode>`, `claude-cluster mode <s> <mode>` ou `session_set_mode` en fixent un. Les sessions sont lancées avec `--allow-dangerously-skip-permissions` (`[agent] allow_bypass`) pour que bypass puisse être choisi plus tard ; le mode affiché est celui que Claude Code confirme. Les autres pilotes lancent un processus par tour, donc leurs permissions suivent le mode et ne peuvent pas être demandées en direct.
+`Shift+Tab` parcourt auto, acceptEdits, plan, bypassPermissions, manual ; `/mode <mode>`, `xcluster mode <s> <mode>` ou `session_set_mode` en fixent un. Les sessions sont lancées avec `--allow-dangerously-skip-permissions` (`[agent] allow_bypass`) pour que bypass puisse être choisi plus tard ; le mode affiché est celui que Claude Code confirme. Les autres pilotes lancent un processus par tour, donc leurs permissions suivent le mode et ne peuvent pas être demandées en direct.
 
 ## Répondre {#answering}
 
@@ -36,7 +36,7 @@ La session globale tourne sur `[global] model` / `effort` et **fixe le modèle e
 
 Son prompt système porte toujours un **guide de routage** : modèle bon marché et réflexion basse pour les recherches et le travail mécanique, équilibré pour le code ordinaire, premium et réflexion haute seulement pour les problèmes difficiles ; commencer bas et monter sur un vrai échec ; ne jamais passer une grande session sur un modèle plus fort pour une étape (tout son contexte est relu au nouveau prix) mais ouvrir une nouvelle sous-session avec un bref énoncé. L'outil `models_policy` lui donne vos règles en direct : les modèles de son fournisseur avec niveau, prix, s'ils sont coûteux ou autorisés, et ce qu'un tour de chacun vous a vraiment coûté.
 
-Un choix coûteux revient aussitôt en `asked` : la session garde son modèle jusqu'à votre réponse ; Allow l'applique et le dit à la session globale, Deny le garde et dit pourquoi. Ces questions sont les vôtres seules. Un changement que vous faites vous-même (palette, `/model`, `claude-cluster model`) n'est jamais filtré par la politique.
+Un choix coûteux revient aussitôt en `asked` : la session garde son modèle jusqu'à votre réponse ; Allow l'applique et le dit à la session globale, Deny le garde et dit pourquoi. Ces questions sont les vôtres seules. Un changement que vous faites vous-même (palette, `/model`, `xcluster model`) n'est jamais filtré par la politique.
 
 ## Changer le modèle d'une session chargée {#model-change}
 
@@ -44,4 +44,4 @@ Le cache du prompt appartient à un modèle : le tour suivant sur un autre modè
 
 ## Fournisseurs {#backends}
 
-`--backend` et `[agent] provider` prennent `<fournisseur>[/<modèle>]` : `claude` (défaut), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code sur un point d'accès compatible Anthropic), `openai` et `ollama-openai` (Qwen Code), `opencode/<fournisseur>/<modèle>`, `codex`, ou vos propres `[providers.<nom>]`. Le pilote **claude** est le complet : un processus par session, permissions en direct, le serveur MCP, Remote Control. `claude-cluster auth list` montre ce qui est prêt. Le coût affiché pour un fournisseur non Anthropic via Claude Code est une estimation de claude et s'affiche `local / unknown`.
+`--backend` et `[agent] provider` prennent `<fournisseur>[/<modèle>]` : `claude` (défaut), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code sur un point d'accès compatible Anthropic), `openai` et `ollama-openai` (Qwen Code), `opencode/<fournisseur>/<modèle>`, `codex`, ou vos propres `[providers.<nom>]`. Le pilote **claude** est le complet : un processus par session, permissions en direct, le serveur MCP, Remote Control. `xcluster auth list` montre ce qui est prêt. Le coût affiché pour un fournisseur non Anthropic via Claude Code est une estimation de claude et s'affiche `local / unknown`.

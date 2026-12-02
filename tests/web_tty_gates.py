@@ -3,7 +3,7 @@
 # shell: :!cmd), the viewer of a chip, what opens a file or a folder clicked, a program handed the terminal - its settings stay read only (the window of the simple mode, the
 # questions of the map of this computer), the clipboard of the computer is neither read nor written (the keys of the prompt and of the text fields; OSC 52 goes to the device).
 # Reached by a real device too, over the WebSocket. With [web] shell on the editor starts, the sections of [web] settings are written: a device keeps what it may do.
-# Usage: tests/web_tty_gates.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/web_tty_gates.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """The terminal page: no program, no setting, no clipboard of the computer past its gates."""
 import base64
 import fcntl
@@ -24,8 +24,8 @@ import urllib.request
 
 import pyte
 
-ROOT = tempfile.mkdtemp(prefix="cc-webttygate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+ROOT = tempfile.mkdtemp(prefix="xc-webttygate-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 BASE_PORT = 26000 + os.getpid() % 3000
 REFUSED = "shell from the page is off"
@@ -49,9 +49,9 @@ class Core:
         self.port = BASE_PORT + used * 4
         self.tty = self.port + 2
         T = self.T
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-        self.env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-                        HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_SUPERVISOR="1", CLAUDE_CLUSTER_DISCOVERY_PORT=str(self.port + 1),
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+                        HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1", XCLUSTER_DISCOVERY_PORT=str(self.port + 1),
                         PATH=f"{T}/bin:" + os.environ.get("PATH", ""), WAYLAND_DISPLAY="wayland-9", DISPLAY=":99", WINDOWID="1")
         for folder in ("cfg", "data", "run", "cache", "home", "work", "bin", "marks"):
             os.makedirs(f"{T}/{folder}", mode=0o700)
@@ -93,7 +93,7 @@ class Core:
 
     def terminal(self) -> "Term":
         self.term = Term(self)
-        self.term.wait_for("claude-cluster", 40)  # a build with sanitizers on a busy machine: seconds
+        self.term.wait_for("xcluster", 40)  # a build with sanitizers on a busy machine: seconds
         self.term.pump(2)
         return self.term
 
@@ -114,7 +114,7 @@ class Term:
         self.raw = b""
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.execve(BIN, [BIN, "--tty"], {**core.env, "CLAUDE_CLUSTER_WEB_TTY": "1"})
+            os.execve(BIN, [BIN, "--tty"], {**core.env, "XCLUSTER_WEB_TTY": "1"})
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 170, 0, 0))
         self.screen = pyte.Screen(170, 50)
         self.stream = pyte.ByteStream(self.screen)
@@ -158,7 +158,7 @@ class Term:
 
     def leave_settings(self) -> None:
         for _ in range(3):
-            if "claude-cluster setup" in self.text():
+            if "xcluster setup" in self.text():
                 self.send(b"\x1b", 1.0)
 
     def click(self, x: int, y: int, button: int = 0, wait: float = 1.0) -> None:
@@ -231,7 +231,7 @@ def programs(core: Core, term: Term, sid: str, allowed: bool) -> None:
     # Ctrl+E
     term.send(b"\x05", 2.0)
     expect("Ctrl+E", "editor")
-    check("     the interface still there", "claude-cluster" in term.text(), term.text()[-300:])
+    check("     the interface still there", "xcluster" in term.text(), term.text()[-300:])
     # the editor from the palette: its titles (the core lists them for no device, a key or a click on what is left never starts it)
     if not allowed:
         for title in ("System prompt of the global session", "System prompt of the sub-sessions", "Vocabulary of the voice", "Voice words"):
@@ -249,7 +249,7 @@ def programs(core: Core, term: Term, sid: str, allowed: bool) -> None:
         term.send(b"\r", 2.0)
         expect(f"the settings, {row})", "editor")
         term.leave_settings()
-    check("     the settings closed", "claude-cluster setup" not in term.text(), term.text()[-300:])
+    check("     the settings closed", "xcluster setup" not in term.text(), term.text()[-300:])
     # a file of a display, the folder of a session: what opens them is a program of the computer
     answer = core.ask({"cmd": "display", "session": sid, "display": {"type": "file", "path": f"{core.T}/work/report.txt"}})
     check("a display of a file made", answer.get("ok") is True, json.dumps(answer)[:200])
@@ -282,7 +282,7 @@ try:
     sid = prepared(off)
     before = open(off.config, encoding="utf-8").read()
     term = off.terminal()
-    check("the terminal of the page starts", "claude-cluster" in term.text(), term.text()[-400:])
+    check("the terminal of the page starts", "xcluster" in term.text(), term.text()[-400:])
     programs(off, term, sid, False)
 
     # the clipboard: never read, never written, the prompt and the text fields

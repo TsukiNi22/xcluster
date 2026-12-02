@@ -389,7 +389,7 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     process->dup(toErr);
     process->dup(toEnv);
     // a session of its own (setsid, same pid: exec without a fork): the signals of the terminal (its tab closed: SIGHUP)
-    // never reach the agent, claude-cluster stops it itself
+    // never reach the agent, xcluster stops it itself
     int pid = -1;
     if (cluster::has_command("setsid")) {
         envArgs.insert(envArgs.begin(), "sh");
@@ -501,7 +501,7 @@ _cold void cluster::Session::start(void)
         // claude waits for the first message before its init: ready as soon as it runs
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_data.state == cluster::State::Starting) this->_data.state = cluster::State::Idle;
-        // its initialize answered once it is loaded (its tools, MCP): "ready" (claude-cluster ready, its notification)
+        // its initialize answered once it is loaded (its tools, MCP): "ready" (xcluster ready, its notification)
         if (this->_launch.backend.provider.driver == "claude" && this->_in != -1)
             this->write_({{"type", "control_request"}, {"request_id", "init-" + std::to_string(cluster::now())}, {"request", {{"subtype", "initialize"}}}});
         if (!this->_launch.remoteName.empty() && this->_launch.backend.provider.driver == "claude" && this->_in != -1)
@@ -667,7 +667,7 @@ _cold void cluster::Session::line_(const std::string& line)
             else this->claude_(event);
         } catch (const std::exception& e) {
             // an event of an unexpected shape (a null where a text was, a new field type), a prompt not written to an agent ending: left
-            // out, never the end of claude-cluster
+            // out, never the end of xcluster
             this->_stderr += std::string("event left out (") + e.what() + "): " + cluster::one_line(line, 200) + "\n";
         }
     }
@@ -1801,7 +1801,7 @@ _cold void cluster::Session::answer(const std::string& requestId, const std::str
             "a question of the agent: answer it in its popup (or session_allow with answers {question: answer})");
 
     cluster::Json response = {{"behavior", behavior == "deny" ? "deny" : "allow"}};
-    if (behavior == "deny") response["message"] = "Denied by the user (claude-cluster)";
+    if (behavior == "deny") response["message"] = "Denied by the user (xcluster)";
     else response["updatedInput"] = it->input;
     if (behavior == "always" && it->suggestions.is_array()) {
         cluster::Json rules = cluster::Json::array();

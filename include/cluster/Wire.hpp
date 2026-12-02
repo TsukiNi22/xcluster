@@ -19,7 +19,7 @@ File Description:
     #include "Icons.hpp"            // cluster::AppFace
     #include "Types.hpp"            // cluster::Snapshot, cluster::Json
 
-// The state of claude-cluster sent to its interfaces in another process (several terminals / windows on one core): every
+// The state of xcluster sent to its interfaces in another process (several terminals / windows on one core): every
 // field of the structures, in JSON both ways (a missing field: its default)
 namespace cluster { // namespace start
 

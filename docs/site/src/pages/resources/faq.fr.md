@@ -8,13 +8,13 @@ keywords = "faq questions vie privée données licence mit ollama windows mac ip
 
 ## Données et vie privée {#privacy}
 
-**claude-cluster envoie-t-il mes données quelque part ?** Aucune télémétrie. Le seul trafic réseau est ce que vous lancez : vos agents parlent à leur fournisseur (Anthropic, OpenAI, Ollama sur votre machine...), les API de voix optionnelles (`groq`, `deepgram`, `elevenlabs`, `cartesia`) que vous avez configurées, le point d'accès d'usage de claude.ai lu avec votre jeton Claude Code, et l'accès web que vous avez ouvert. Cette documentation est servie par votre propre ordinateur et n'utilise aucune ressource externe.
+**xcluster envoie-t-il mes données quelque part ?** Aucune télémétrie. Le seul trafic réseau est ce que vous lancez : vos agents parlent à leur fournisseur (Anthropic, OpenAI, Ollama sur votre machine...), les API de voix optionnelles (`groq`, `deepgram`, `elevenlabs`, `cartesia`) que vous avez configurées, le point d'accès d'usage de claude.ai lu avec votre jeton Claude Code, et l'accès web que vous avez ouvert. Cette documentation est servie par votre propre ordinateur et n'utilise aucune ressource externe.
 
-**Où sont mes conversations ?** Sur votre ordinateur, dans le stockage propre de l'agent et dans `~/.local/share/claude-cluster/logs/`. Voir [Formats de données](page:data-formats).
+**Où sont mes conversations ?** Sur votre ordinateur, dans le stockage propre de l'agent et dans `~/.local/share/xcluster/logs/`. Voir [Formats de données](page:data-formats).
 
 **Que lit la session globale ?** La carte de votre ordinateur (`machine.md`) est lue par elle et donc envoyée à son fournisseur d'API ; l'historique des prompts garde en clair ce que vous avez tapé dans votre dossier de données. Voir [Sécurité](page:security#privacy).
 
-**Est-ce conforme au RGPD ?** Le RGPD encadre le traitement de données personnelles par un responsable de traitement. claude-cluster est un logiciel que vous exécutez vous-même : ses données restent sur votre ordinateur, aucun service de notre part ne les reçoit, donc il ne s'applique pas à claude-cluster lui-même. Il s'applique toujours à ce que vous faites avec les fournisseurs que vous connectez.
+**Est-ce conforme au RGPD ?** Le RGPD encadre le traitement de données personnelles par un responsable de traitement. xcluster est un logiciel que vous exécutez vous-même : ses données restent sur votre ordinateur, aucun service de notre part ne les reçoit, donc il ne s'applique pas à xcluster lui-même. Il s'applique toujours à ce que vous faites avec les fournisseurs que vous connectez.
 
 ## Agents et modèles {#agents}
 
@@ -22,7 +22,7 @@ keywords = "faq questions vie privée données licence mit ollama windows mac ip
 
 **Pourquoi la session globale tourne-t-elle en `bypassPermissions` ?** Elle orchestre : demander avant chaque outil irait contre le but. Les outils qu'elle détient sont bornés et les réglages protégés sont hors de sa portée ; vous pouvez mettre `[global] permission_mode = "auto"` pour qu'elle demande. Voir [Permissions](page:permissions-models).
 
-**Combien ça coûte ?** claude-cluster est gratuit (licence MIT) ; les modèles coûtent ce que facture leur fournisseur. Les panneaux *Tokens*, *Cost* et *Usage* et `/usage` l'affichent, et `[limits]` le plafonne par jour, semaine et mois.
+**Combien ça coûte ?** xcluster est gratuit (licence MIT) ; les modèles coûtent ce que facture leur fournisseur. Les panneaux *Tokens*, *Cost* et *Usage* et `/usage` l'affichent, et `[limits]` le plafonne par jour, semaine et mois.
 
 ## Utilisation {#using}
 

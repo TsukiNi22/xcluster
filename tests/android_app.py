@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The Android app builds (its Java compiles: a broken one stays on the phones at its old version, without its notification icons) and
 # holds what its notifications need: the status bar mask at every density (alpha), the coloured large icon, the version given.
-# Skipped without the Android SDK. Usage: tests/android_app.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Skipped without the Android SDK. Usage: tests/android_app.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The apk built, with its notification icons."""
 import os
 import subprocess
@@ -10,8 +10,8 @@ import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-OUT = tempfile.mkdtemp(prefix="cc-apk-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+OUT = tempfile.mkdtemp(prefix="xc-apk-")
 failed = False
 
 def check(name, ok, detail: str = "") -> None:
@@ -23,7 +23,7 @@ build = subprocess.run(["bash", f"{HERE}/../android/build.sh", "9.8.7", BIN, OUT
 if "skip the Android app" in build.stdout:
     print("skip: " + build.stdout.strip())
     sys.exit(0)
-apk = f"{OUT}/claude-cluster.apk"
+apk = f"{OUT}/xcluster.apk"
 check("built (its Java compiles)", build.returncode == 0 and os.path.exists(apk), (build.stdout + build.stderr)[-1500:])
 if os.path.exists(apk):
     names = zipfile.ZipFile(apk).namelist()

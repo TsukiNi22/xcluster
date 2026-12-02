@@ -258,11 +258,11 @@ _cold cluster::Attachment cluster::attach_link(const cluster::Config& config, co
     const std::uintmax_t size = std::filesystem::file_size(target, error);
     if (size == 0) refuse_("empty file: " + path);
     if (size > cap_(config)) refuse_(path + " is too big (the limit is " + std::to_string(config.attach.maxMb) + " MB)");
-    // never the secrets of claude-cluster itself (its tokens, its config), nor an attachment of another session
+    // never the secrets of xcluster itself (its tokens, its config), nor an attachment of another session
     for (const std::filesystem::path& forbidden: {std::filesystem::weakly_canonical(cluster::config_dir(), error), std::filesystem::weakly_canonical(cluster::data_dir(), error)}) {
         const std::filesystem::path root = std::filesystem::weakly_canonical(cluster::attach_root(config), error);
         if (within_(target, forbidden) && !(within_(target, root) && within_(target, std::filesystem::weakly_canonical(cluster::attach_dir(config, session), error))))
-            refuse_("a file of claude-cluster itself is not attached: " + path);
+            refuse_("a file of xcluster itself is not attached: " + path);
     }
     if (scope == cluster::AttachScope::Global) {
         // a hidden file (.ssh, .gnupg, .aws, .config...) never, whatever its folder: a session in the home has ~/.ssh/id_rsa in its project folder, and the global session chooses the folder of a session

@@ -10,9 +10,9 @@ The **global session** is a Claude Code session of its own (`Ctrl+G`; `[global]`
 
 ## What it has {#has}
 
-- A **system prompt** `~/.config/claude-cluster/global.md`, written once and yours to edit (settings *Global session > System prompt*; it restarts on the same conversation), added to your global `CLAUDE.md`. It ends with a compact **toolbox**: the MCP tools by family and when to use each. Rendering and routing guides come from the binary (`rendering.md`, `routing.md`).
+- A **system prompt** `~/.config/xcluster/global.md`, written once and yours to edit (settings *Global session > System prompt*; it restarts on the same conversation), added to your global `CLAUDE.md`. It ends with a compact **toolbox**: the MCP tools by family and when to use each. Rendering and routing guides come from the binary (`rendering.md`, `routing.md`).
 - The **map of your computer** `machine.md`: you, your OS and hardware, tools and versions, shell aliases (the dangerous ones and the ones replacing a common command), git identity, Claude Code config, containers, SSH hosts and the git repositories of your home folder. Local only; read when a request touches a local project or the system. Note that what it reads is sent to its API provider.
-- The **tools** of [the MCP server](page:mcp-tools) `claude-cluster mcp`, allowed without a prompt but bounded (see [Security](page:security#global)).
+- The **tools** of [the MCP server](page:mcp-tools) `xcluster mcp`, allowed without a prompt but bounded (see [Security](page:security#global)).
 
 ## How it works with the others {#callbacks}
 
@@ -31,4 +31,4 @@ It stays: if its process ends by itself it starts again on its conversation (onc
 
 ## Its permission mode {#mode}
 
-By default it runs in `bypassPermissions` (`[global] permission_mode`): it never asks, which is the point of an orchestrator and its risk, because a prompt injected in a sub-session (a web page it read) comes back to it as a reply. Setting `auto` makes it ask before a command; the MCP tools of claude-cluster stay bounded either way.
+By default it runs in `bypassPermissions` (`[global] permission_mode`): it never asks, which is the point of an orchestrator and its risk, because a prompt injected in a sub-session (a web page it read) comes back to it as a reply. Setting `auto` makes it ask before a command; the MCP tools of xcluster stay bounded either way.

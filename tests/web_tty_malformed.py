@@ -2,7 +2,7 @@
 # A message of the WebSocket of the terminal page with a field of the wrong type ({"t": 1}, {"t": "resize", "cols": "x"}...): ignored, the connection goes on and speaks WebSocket only, its eventfd given
 # back when it ends (it left its loop by an exception, an HTTP 500 written in the middle of its frames: one descriptor and one reference to the terminal kept for ever per message, the core out of
 # descriptors after a thousand). The same fields of the routes of the polling mode: their default.
-# Usage: tests/web_tty_malformed.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/web_tty_malformed.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The eventfds of the WebSockets of the terminal page."""
 import base64
 import http.cookiejar
@@ -16,8 +16,8 @@ import tempfile
 import time
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-ttymalformed-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-ttymalformed-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:
@@ -35,9 +35,9 @@ def free_ports() -> int:
 
 PORT = free_ports()
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1), CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1), XCLUSTER_NO_SUPERVISOR="1")
 failed = False
 jar = http.cookiejar.CookieJar()
 web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))

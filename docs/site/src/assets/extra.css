@@ -1,5 +1,5 @@
-/* claude-cluster docs - on top of html-style: a copy of better-html-style/templates/site.css and better-html-doc/templates/markdown.css (keep them equal), then its own rules */
-/* better-html-style - the documentation site style (from the claude-cluster docs), on top of html-style: home hero, search
+/* xcluster docs - on top of html-style: a copy of better-html-style/templates/site.css and better-html-doc/templates/markdown.css (keep them equal), then its own rules */
+/* better-html-style - the documentation site style (from the xcluster docs), on top of html-style: home hero, search
    box and results, section tiles, sidebar groups, page meta, changelog list, kinds of results; phone / tablet / print */
 .layout.wide { grid-template-columns: minmax(0, 1fr); max-width: 1040px; margin-left: auto; margin-right: auto; }
 /* a page without sidebar (the home): its column centered at every width (html-style puts main in column 2 from 1340px) */
@@ -131,7 +131,7 @@ main iframe, main embed, main object, main audio { max-width: 100%; }
 .pager a > span + span { font-size: inherit; color: inherit; }
 /* on paper a table has the width of the page: what its columns keep (a min-width on its first row) is for a screen, where it can scroll */
 @media print { main th, main td { min-width: 0 !important; } }
-/* ----- the claude-cluster docs ----- */
+/* ----- the xcluster docs ----- */
 .kind.glossary { color: var(--muted); }
 .helpbtn { display: inline-block; margin-left: 8px; }
 .sec-top { float: right; font-size: 13px; }

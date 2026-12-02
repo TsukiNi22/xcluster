@@ -6,7 +6,7 @@ File Name:
 ##  @file Core.hpp
 
 File Description:
-##  Core of claude-cluster: arguments, headless commands (list,
+##  Core of xcluster: arguments, headless commands (list,
 ##  spawn, send...), auth, MCP server, and the start of the
 ##  terminal / window front-end
 \**************************************************************/
@@ -82,7 +82,7 @@ class Core {
     private:
         cluster::Options _options;
         std::vector<std::string> _words;            // command and its positional arguments
-        utils::arguments::ArgParser _parser{"claude-cluster", "Run and drive several Claude Code (or other agent) sessions in parallel, "
+        utils::arguments::ArgParser _parser{"xcluster", "Run and drive several Claude Code (or other agent) sessions in parallel, "
             "with a global session managing them, in a terminal or a window."};
         std::string _completion;
         bool _version = false;

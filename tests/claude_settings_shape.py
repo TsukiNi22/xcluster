@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # ~/.claude/settings.json is a file of another tool: a model or a thinking level of another type never fails the list of the sessions (socket, page), a text is still read.
 # A fake agent that never tells its model: the label of a session is then read from that file.
-# Usage: tests/claude_settings_shape.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/claude_settings_shape.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The labels of a session over a settings.json of an unexpected shape."""
 import json
 import os
@@ -11,11 +11,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-claudeset-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", CLAUDE_CLUSTER_DISCOVERY_PORT=str(42000 + os.getpid() % 1500))
+T = tempfile.mkdtemp(prefix="xc-claudeset-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", XCLUSTER_DISCOVERY_PORT=str(42000 + os.getpid() % 1500))
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:

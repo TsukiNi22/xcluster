@@ -2,7 +2,7 @@
 # Sub-agents of a session (its Agent tool): listed by the core from the task events of claude and their own messages (model,
 # activity, tokens), never mixed in the conversation of the session, its shells run in the background beside them (their output),
 # one stopped alone (stop_task), and the session woken when a task ends while it is idle (the callback, like Claude Code).
-# Usage: tests/subagents.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/subagents.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The agents a session makes: listed, their activity kept apart, one stopped."""
 import json
 import os
@@ -12,11 +12,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-agents-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-agents-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_OUT=T)
 failed = False
 

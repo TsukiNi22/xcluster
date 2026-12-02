@@ -35,7 +35,7 @@ _nodiscard const std::vector<std::pair<std::string, std::string>>& cluster::noti
         {"complete", "a heavy job done"},
         {"message-new-instant", "a question, a permission, a reminder"},
         {"dialog-warning", "an error, a dangerous permission, a job failed"},
-        {"service-login", "claude-cluster ready, a device connected"},
+        {"service-login", "xcluster ready, a device connected"},
     };
     return sounds;
 }
@@ -132,7 +132,7 @@ namespace {
 
     std::string session_(cluster::Manager& manager)
     {
-        // the showcase session: one, reused (its folder in the data of claude-cluster); its agent never asked anything
+        // the showcase session: one, reused (its folder in the data of xcluster); its agent never asked anything
         const std::filesystem::path folder = cluster::data_dir() / "showcase";
         std::error_code error;
         std::filesystem::create_directories(folder, error);
@@ -180,7 +180,7 @@ namespace {
         std::ofstream(picture, std::ios::binary) << png_(320, 180);
         std::ofstream(chime, std::ios::binary) << wav_();
         const std::vector<cluster::Json> blocks = {
-            {{"type", "markdown"}, {"title", "Showcase on this " + platform}, {"text", "Every block claude-cluster can show in a conversation, as the agents "
+            {{"type", "markdown"}, {"title", "Showcase on this " + platform}, {"text", "Every block xcluster can show in a conversation, as the agents "
                 "and the global session use them (the tool `session_display`). Nothing here is sent to an agent.\n\n" + platform_note_(platform)}},
             {{"type", "callout"}, {"level", "info"}, {"text", "A callout: info."}},
             {{"type", "callout"}, {"level", "success"}, {"text", "A callout: success."}},
@@ -203,7 +203,7 @@ namespace {
             {{"type", "image"}, {"title", "image (a PNG of this computer)"}, {"path", picture.string()}, {"alt", "a gradient and a disc"}},
             {{"type", "svg"}, {"title", "svg"}, {"svg", "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='80' viewBox='0 0 240 80'>"
                 "<rect x='4' y='4' width='232' height='72' rx='14' fill='#1f2a44' stroke='#7aa2f7' stroke-width='3'/>"
-                "<circle cx='40' cy='40' r='18' fill='#f6c343'/><text x='70' y='47' font-size='20' fill='#e6e7ea' font-family='sans-serif'>claude-cluster</text></svg>"}},
+                "<circle cx='40' cy='40' r='18' fill='#f6c343'/><text x='70' y='47' font-size='20' fill='#e6e7ea' font-family='sans-serif'>xcluster</text></svg>"}},
             {{"type", "diagram"}, {"title", "diagram (Graphviz)"}, {"dot", "digraph { rankdir=LR; node [shape=box, style=rounded];"
                 " interface -> core -> session -> agent; core -> web -> phone; }"}},
             {{"type", "diff"}, {"title", "diff"}, {"file", "hello.cpp"}, {"before", "int main()\n{\n    return 1;\n}\n"}, {"after", "int main(void)\n{\n    return 0;\n}\n"}},
@@ -290,8 +290,8 @@ namespace {
     bool notifications_(cluster::Manager& manager, const std::string& id)
     {
         // a plain one and an urgent one with its buttons (a click shows the showcase session), whatever the settings
-        cluster::Notification plain{id, "claude-cluster showcase", "a notification: a click shows its session", cluster::Face::Happy, false, "message"};
-        cluster::Notification urgent{"showcase-urgent", "claude-cluster showcase: urgent", "waits for you - its buttons answer it", cluster::Face::Attentive, true,
+        cluster::Notification plain{id, "xcluster showcase", "a notification: a click shows its session", cluster::Face::Happy, false, "message"};
+        cluster::Notification urgent{"showcase-urgent", "xcluster showcase: urgent", "waits for you - its buttons answer it", cluster::Face::Attentive, true,
             "message-new-instant"};
         urgent.actions = {{"open", "Open"}, {"later", "Later"}};
         urgent.onAction = [&manager, id](const std::string& key) {manager.notice(id, "showcase: the notification answered: " + key);};
@@ -342,7 +342,7 @@ _cold std::string cluster::showcase(cluster::Manager& manager, const std::string
     }
     if (what == "upgrade") {
         manager.showcaseUpgrade();
-        return "the popup of a newer claude-cluster (a pretend version: nothing installed or stopped)";
+        return "the popup of a newer xcluster (a pretend version: nothing installed or stopped)";
     }
     if (what == "permission") {
         permission_(manager, id);

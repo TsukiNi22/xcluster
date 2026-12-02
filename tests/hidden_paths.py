@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # What keeps a hidden file from a device and from the global session: a NUL in a path, a link followed by .., a display block given with a pin, an attachment of the folder of a
 # session, the default file of /export (the name of a session is no path), the files of the config behind a setting, the settings that hold a program.
-# Usage: tests/hidden_paths.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/hidden_paths.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """hidden_path and the gates built on it."""
 import base64
 import http.cookiejar
@@ -15,16 +15,16 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-hidden-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-hidden-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 37500 + os.getpid() % 1500
 HOME = f"{T}/home"
 KEY = "THE-PRIVATE-KEY-MARKER\n"
 RC = "# the rc of the user\n"
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", HOME=HOME, FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1))
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=HOME, FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1))
 failed = False
 web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 

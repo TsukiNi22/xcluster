@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # A model / mode / effort for the next new sub-sessions: written, answered as done (what settings_set answers says "at the next start", never a failure), read at once by the new sessions.
-# Usage: tests/apply_new.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/apply_new.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """`apply` scope new."""
 import json
 import re

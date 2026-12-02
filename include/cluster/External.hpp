@@ -7,7 +7,7 @@ File Name:
 
 File Description:
 ##  The conversations of the agents of this computer opened outside
-##  claude-cluster (Claude Code, Codex, opencode, Qwen Code): listed,
+##  xcluster (Claude Code, Codex, opencode, Qwen Code): listed,
 ##  their transcript read, opened again as a session (resumed)
 \**************************************************************/
 
@@ -45,17 +45,17 @@ struct Conversation {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-// the conversations of an agent (empty: every one), the newest first, the ones a session of claude-cluster runs left out
+// the conversations of an agent (empty: every one), the newest first, the ones a session of xcluster runs left out
 _cold _nodiscard std::vector<cluster::Conversation> external_conversations(const std::string& agent, const std::size_t limit,
     const std::vector<std::string>& known = {});
 
 // one of them by its id (a prefix is enough when it is unique)
 _cold _nodiscard std::optional<cluster::Conversation> external_conversation(const std::string& agent, const std::string& id);
 
-// its transcript as entries of claude-cluster (the active branch of Claude Code), the last max ones
+// its transcript as entries of xcluster (the active branch of Claude Code), the last max ones
 _cold _nodiscard std::vector<cluster::Entry> external_entries(const cluster::Conversation& conversation, const std::size_t max);
 
-// the backend of a session of claude-cluster resuming it (claude, codex, opencode, a provider of Qwen Code)
+// the backend of a session of xcluster resuming it (claude, codex, opencode, a provider of Qwen Code)
 _cold _nodiscard std::string external_backend(const std::string& agent);
 
 // as JSON (listing, MCP)

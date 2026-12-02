@@ -6,7 +6,7 @@ File Name:
 ##  @file Web.hpp
 
 File Description:
-##  Web access of claude-cluster on the local network: a page in a
+##  Web access of xcluster on the local network: a page in a
 ##  browser of the same LAN drives it, after a 6-digit code and the
 ##  approval of the host; several devices at once, the trusted ones
 ##  without code (removable), kicked one by one or all
@@ -38,8 +38,8 @@ File Description:
     //----------------------------------------------------------------//
     /* DEFINE */
 
-    #define DISCOVERY_PORT 8789 // UDP: the app searching this network (CLAUDE_CLUSTER_DISCOVERY_PORT: another one, the tests)
-    #define DISCOVERY_ASK "claude-cluster?" // what it sends (broadcast); answered: a JSON of this computer
+    #define DISCOVERY_PORT 8789 // UDP: the app searching this network (XCLUSTER_DISCOVERY_PORT: another one, the tests)
+    #define DISCOVERY_ASK "xcluster?" // what it sends (broadcast); answered: a JSON of this computer
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -85,7 +85,7 @@ struct WebStatus {
 _cold _nodiscard std::string web_line(const cluster::WebStatus& status);
 // the web access of the core, here or from an interface attached to it (the control, its state kept 1 s): none: no web access
 _cold _nodiscard std::optional<cluster::WebStatus> web_status(cluster::Manager& manager);
-// claude-cluster docs serve: the documentation alone on a port, read only (GET of /docs, no core, no session); lan: the peers of the LAN too
+// xcluster docs serve: the documentation alone on a port, read only (GET of /docs, no core, no session); lan: the peers of the LAN too
 _cold _nodiscard int docs_serve(const int port, const bool lan);
 // on | off | pin | kick [ids] | approve <id> <answer> | untrust [ids] | ban [ids] | unban [ids] (ids: none, all)
 _cold void web_act(cluster::Manager& manager, const std::string& action, const std::vector<std::string>& ids = {}, const std::string& id = "",
@@ -124,8 +124,8 @@ class Web {
         int _failures = 0;
         struct Access {
             cluster::WebDevice device;
-            std::string token;          // its cookie while it is connected (cc_web)
-            std::string secret;         // trusted: its long cookie (cc_trust)
+            std::string token;          // its cookie while it is connected (xc_web)
+            std::string secret;         // trusted: its long cookie (xc_trust)
             bool giveTrust = false;     // trusted just now: its cookie given at its next look
         };
         std::map<std::string, Access> _access;      // by device: waiting / connected / denied (gone after 30 s without a request)

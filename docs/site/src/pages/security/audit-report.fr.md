@@ -7,7 +7,7 @@ keywords = "rapport audit pdf sécurité constats authentification web socket de
 +++
 
 > [!OK]
-> **Télécharger le rapport** : [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf), 6 pages, écrit à partir de la lecture du code de la version 1.4.62 (commit `2139c37`). Le rapport est rédigé en anglais.
+> **Télécharger le rapport** : [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf), 6 pages, écrit à partir de la lecture du code de la version 1.4.62 (commit `2139c37`). Le rapport est rédigé en anglais.
 
 ## Ce qu'il couvre {#scope}
 
@@ -29,7 +29,7 @@ Méthode : chaque point d'entrée a été suivi depuis l'endroit où une requêt
 | F1 | **Élevé** | une sous-session exécute des commandes shell quelconques par `heavy_run` sans demande de permission |
 | F2 | Moyen | `sessions.global_fork`, `global_edit`, `global_answers` sont censés être protégés mais ne le sont pas (une erreur de nom) |
 | F3 | Moyen | le garde-fou des fichiers cachés des affichages vérifie `files`, pas `path` / `paths` |
-| F4 | Moyen | le repli `/tmp/claude-cluster-<uid>` du dossier d'exécution est prévisible et non vérifié |
+| F4 | Moyen | le repli `/tmp/xcluster-<uid>` du dossier d'exécution est prévisible et non vérifié |
 | F5 | Moyen | l'autorité de certification locale vaut 20 ans sans contrainte de noms |
 | F6 | Moyen | une exécution ponctuelle de description / chat met une clé d'API sur une ligne de commande |
 | F7 | Faible | `[web] settings = all` revient à une exécution de code |
@@ -46,7 +46,7 @@ La connexion web (un code comparé en temps constant, 5 mauvais codes qui bloque
 
 ## Vie privée et RGPD {#gdpr}
 
-Les données de claude-cluster restent sur votre ordinateur et le projet n'a aucun serveur, donc **le RGPD ne s'applique pas à claude-cluster lui-même**. Il s'applique à ce que vous envoyez aux fournisseurs que vous connectez.
+Les données de xcluster restent sur votre ordinateur et le projet n'a aucun serveur, donc **le RGPD ne s'applique pas à xcluster lui-même**. Il s'applique à ce que vous envoyez aux fournisseurs que vous connectez.
 
 ## Ce qui n'y est pas {#next}
 
@@ -57,7 +57,7 @@ Non couverts non plus : les agents eux-mêmes, le code Android au-delà de son m
 
 ## Le second audit, version 1.10.0 {#second}
 
-Tout claude-cluster relu en plusieurs passes, chacune avec AddressSanitizer + UBSan et ThreadSanitizer sur la suite de tests, du fuzzing de l'accès web (`tests/web_fuzz.py`) et des affichages (`tests/display_shapes.py`), chaque constat reproduit ou suivi jusqu'à son chemin de code exact, puis corrigé avec son test de non-régression.
+Tout xcluster relu en plusieurs passes, chacune avec AddressSanitizer + UBSan et ThreadSanitizer sur la suite de tests, du fuzzing de l'accès web (`tests/web_fuzz.py`) et des affichages (`tests/display_shapes.py`), chaque constat reproduit ou suivi jusqu'à son chemin de code exact, puis corrigé avec son test de non-régression.
 
 | Id du premier audit | Maintenant |
 |---|---|

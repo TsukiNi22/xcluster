@@ -36,7 +36,7 @@ struct VoiceEngine {
     std::string kind{};           // listen (speech to text) | say (text to speech)
     std::string name{};
     bool local = true;            // runs on this computer (else an API: the text / audio sent to it)
-    std::string provider{};       // its API key: claude-cluster auth login <provider> (empty: none)
+    std::string provider{};       // its API key: xcluster auth login <provider> (empty: none)
     std::string languages{};
     std::string strengths{};      // better than the others
     std::string limits{};         // worse than the others

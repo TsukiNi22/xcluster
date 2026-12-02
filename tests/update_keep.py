@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # What is on for a run survives a smooth update: the web access opened by hand (its config off) is open again in the new version (the
 # version before writes upgrade-keep.json just before its switch, the new one reads it at its start, once); a normal start never reads it.
-# Usage: tests/update_keep.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/update_keep.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The web access opened by hand kept across an update."""
 import json
 import os
@@ -11,11 +11,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-keep-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-           XDG_CACHE_HOME=f"{T}/cache", CLAUDE_CLUSTER_TEST="1")
+T = tempfile.mkdtemp(prefix="xc-keep-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", XCLUSTER_TEST="1")
 failed = False
 
 
@@ -82,7 +82,7 @@ try:
     check("what is on written before the switch", os.path.exists(f"{T}/data/upgrade-keep.json"))
 finally:
     stop(first)
-updated = core(dict(ENV, CLAUDE_CLUSTER_UPGRADED_FROM="1.0.0"))
+updated = core(dict(ENV, XCLUSTER_UPGRADED_FROM="1.0.0"))
 try:
     time.sleep(1.5)
     check("the new version: the web access open again", web_on())

@@ -57,16 +57,16 @@ _cold _nodiscard std::string usage_detail(const cluster::Usage& usage);    // "i
 _cold _nodiscard std::pair<std::string, std::string> usage_detail2(const cluster::Usage& usage);   // the same on two lines (a narrow panel)
 _cold _nodiscard std::string day_of(const std::int64_t time);              // local YYYY-MM-DD
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
-// (a test: CLAUDE_CLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
+// (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);
-// the same shared by every core of this user (~/.cache/claude-cluster/account-usage.json): read from that copy while younger than
+// the same shared by every core of this user (~/.cache/xcluster/account-usage.json): read from that copy while younger than
 // maxAge seconds, else fetched by one core only (a lock; the others read the copy); *at: when the answer was read from the account
 _cold _nodiscard std::optional<cluster::Json> account_usage_shared(const int maxAge, std::int64_t* at);
 
 //----------------------------------------------------------------//
 /* CLASS */
 
-// The transcripts of Claude Code on this computer (~/.claude/projects/*/*.jsonl: every session, in claude-cluster or
+// The transcripts of Claude Code on this computer (~/.claude/projects/*/*.jsonl: every session, in xcluster or
 // not): the usage of each answer (the API's own numbers), read as they grow, summed by day and model
 class Transcripts {
     private:

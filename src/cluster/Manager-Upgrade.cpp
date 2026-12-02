@@ -69,8 +69,8 @@ _cold static std::vector<std::string> notes_of_(const std::filesystem::path& exe
 
 _cold std::vector<std::string> cluster::release_notes(const std::string& since)
 {
-    // the subjects of the commits embedded at build time: "type(claude-cluster): 1.4.103 - what it does"
-    static const std::regex line(R"(^(\w+)\(claude-cluster\): (\d+\.\d+\.\d+) - (.*)$)");
+    // the subjects of the commits embedded at build time: "type(xcluster): 1.4.103 - what it does"
+    static const std::regex line(R"(^(\w+)\(xcluster\): (\d+\.\d+\.\d+) - (.*)$)");
     std::vector<std::string> notes;
     for (const std::string& subject: cluster::split(CLUSTER_NOTES, '\n')) {
         std::smatch m;
@@ -93,9 +93,9 @@ _cold void cluster::Manager::upgradeCheck_(void)
             std::lock_guard<std::mutex> lock(this->_mutex);
             this->_upgradeIgnored = kept->value("ignored", std::string());
         }
-        if (const char* from = std::getenv("CLAUDE_CLUSTER_UPGRADED_FROM"); from != nullptr) { // just updated: said once
-            this->notice_("", std::string("claude-cluster updated: ") + from + " -> " + CLUSTER_VERSION + " (the sessions resumed)");
-            ::unsetenv("CLAUDE_CLUSTER_UPGRADED_FROM");
+        if (const char* from = std::getenv("XCLUSTER_UPGRADED_FROM"); from != nullptr) { // just updated: said once
+            this->notice_("", std::string("xcluster updated: ") + from + " -> " + CLUSTER_VERSION + " (the sessions resumed)");
+            ::unsetenv("XCLUSTER_UPGRADED_FROM");
         }
     }
     struct stat info{};
@@ -125,7 +125,7 @@ _cold void cluster::Manager::upgradeCheck_(void)
         this->_upgradeJump = jump_(CLUSTER_VERSION, version);
     }
     ++this->_version;
-    this->notice_("", "claude-cluster " + version + " is installed (this one: " + CLUSTER_VERSION + (this->_upgradeStarted ? ", an update already waits" : "")
+    this->notice_("", "xcluster " + version + " is installed (this one: " + CLUSTER_VERSION + (this->_upgradeStarted ? ", an update already waits" : "")
         + "): Update / Ignore / Quit");
 }
 
@@ -201,7 +201,7 @@ _cold void cluster::Manager::holdAsk_(const cluster::Snapshot& s)
         }
         what += (what.empty() ? "" : "\n") + one;
     }
-    const std::string text = "[claude-cluster] claude-cluster was updated while you waited for the user on:\n" + what
+    const std::string text = "[xcluster] xcluster was updated while you waited for the user on:\n" + what
         + "\nThat request was cancelled by the restart, nothing was answered: ask it again now, the same way (the same question or the same "
           "tool call), if it is still needed.";
     (void)this->hold_(s.spec.id, text, {}, "update");
@@ -226,7 +226,7 @@ _cold void cluster::Manager::restartYoung_(std::set<std::string>& restarted)
                 this->stopAgent(s.spec.id, a.taskId);
             } catch (const utils::exception::IException&) {} // already over
             const std::string what = a.kind == "shell" ? "background shell" : "background agent";
-            (void)this->hold_(s.spec.id, "[claude-cluster] claude-cluster was updated: it stopped your " + what + " \"" + cluster::one_line(a.description, 120)
+            (void)this->hold_(s.spec.id, "[xcluster] xcluster was updated: it stopped your " + what + " \"" + cluster::one_line(a.description, 120)
                 + "\" (started " + std::to_string((now - a.started) / 1000) + " s before, labelled safe to run again). Start it again now the same way"
                 + (a.prompt.empty() ? std::string() : " (it was: " + cluster::one_line(a.prompt, 400) + ")") + " if it is still needed.", {}, "update");
             this->notice_(s.spec.id, "its " + what + " (" + cluster::one_line(a.description, 60) + ", " + std::to_string((now - a.started) / 1000) + " s old, safe) stopped for the update, run again after it");
@@ -243,7 +243,7 @@ _cold void cluster::Manager::restartYoung_(std::set<std::string>& restarted)
         } catch (const utils::exception::IException&) {} // already over
         const std::string owner = job.value("session", std::string());
         if (!owner.empty())
-            (void)this->hold_(owner, "[claude-cluster] claude-cluster was updated: it stopped your job " + id + " (" + cluster::one_line(command, 300) + ", started "
+            (void)this->hold_(owner, "[xcluster] xcluster was updated: it stopped your job " + id + " (" + cluster::one_line(command, 300) + ", started "
                 + std::to_string((now - started) / 1000) + " s before, labelled safe to run again). Run it again now the same way if it is still needed.", {}, "update");
         this->notice_(owner, "job " + id + " (" + cluster::one_line(command, 60) + ") stopped for the update, run again after it");
     }
@@ -348,7 +348,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
 {
     // update (the default) | ignore (this version) | quit (everything stopped, to start again by hand)
     if (this->_replica) return this->call({{"cmd", "upgrade"}, {"action", action}}).value("done", std::string());
-    if ((action == "hold" || action == "release" || action == "keep") && std::getenv("CLAUDE_CLUSTER_TEST") != nullptr) { // the tests: an update without a new binary
+    if ((action == "hold" || action == "release" || action == "keep") && std::getenv("XCLUSTER_TEST") != nullptr) { // the tests: an update without a new binary
         if (action == "keep") {
             this->upgradeKeep_();
             return "kept";
@@ -375,8 +375,8 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         ++this->_version;
         if (action == "update") {
             cluster::guarded([this]() {
-                const std::uint64_t id = this->progressBegin("Updating claude-cluster to 9.9.9 (showcase)");
-                for (const char* step: {"trying the new binary first", "waiting for the turns running", "saving the sessions", "starting claude-cluster 9.9.9"}) {
+                const std::uint64_t id = this->progressBegin("Updating xcluster to 9.9.9 (showcase)");
+                for (const char* step: {"trying the new binary first", "waiting for the turns running", "saving the sessions", "starting xcluster 9.9.9"}) {
                     this->progressStep(id, step);
                     std::this_thread::sleep_for(std::chrono::milliseconds(1100));
                 }
@@ -401,7 +401,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         }
         if (!installed.empty() && cluster::version_compare(installed, CLUSTER_VERSION) > 0 && (installed != version || version.empty())) {
             if (action == "check" && installed == ignored) // seen, not offered: its card tells it, Offer it again brings the popup back
-                return "claude-cluster " + installed + " is installed (this one: " + CLUSTER_VERSION + "), ignored: Offer it again or Update now";
+                return "xcluster " + installed + " is installed (this one: " + CLUSTER_VERSION + "), ignored: Offer it again or Update now";
             std::vector<std::string> notes = notes_of_(exe);
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
@@ -416,13 +416,13 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         }
         if (action == "check" || action == "offer") {
             if (version.empty())
-                return std::string("claude-cluster is up to date (") + CLUSTER_VERSION + (installed.empty() ? std::string() : ", installed " + installed) + ")";
-            return "claude-cluster " + version + " is installed (this one: " + CLUSTER_VERSION + "): Update / Ignore / Quit";
+                return std::string("xcluster is up to date (") + CLUSTER_VERSION + (installed.empty() ? std::string() : ", installed " + installed) + ")";
+            return "xcluster " + version + " is installed (this one: " + CLUSTER_VERSION + "): Update / Ignore / Quit";
         }
     }
     if (version.empty()) {
         const std::string installed = cluster::binary_version(cluster::self_exe());
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, std::string("no newer claude-cluster installed (running ") + CLUSTER_VERSION
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, std::string("no newer xcluster installed (running ") + CLUSTER_VERSION
             + (installed.empty() ? std::string(", installed: unknown") : ", installed " + installed) + ")");
     }
     if (action == "ignore") {
@@ -433,7 +433,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         }
         cluster::write_json(upgrade_file_(), {{"ignored", version}});
         ++this->_version;
-        return "claude-cluster " + version + " ignored (a newer one is offered again)";
+        return "xcluster " + version + " ignored (a newer one is offered again)";
     }
     if (action == "quit") {
         const std::vector<int> interfaces = cluster::interface_pids();
@@ -443,7 +443,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 (void)::kill(pid, SIGTERM);
             (void)::kill(::getpid(), SIGTERM);
         }).detach();
-        return "claude-cluster stops: start it again for " + version;
+        return "xcluster stops: start it again for " + version;
     }
     if (action != "update") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "upgrade: update | ignore | quit");
     if (this->_upgradeStarted.exchange(true)) { // one waits already: never a second one, it goes to this version (checked again before the switch)
@@ -463,7 +463,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
     ++this->_version;
     cluster::guarded([this, version]() {
         // the turns running end first (their sessions named), the sessions saved, then the new binary run in place of this one
-        const std::uint64_t id = this->progressBegin("Updating claude-cluster to " + version);
+        const std::uint64_t id = this->progressBegin("Updating xcluster to " + version);
         try {
             this->progressStep(id, "trying the new binary first (it must start on its own)");
             const std::filesystem::path exe = cluster::self_exe();
@@ -472,7 +472,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
             else problem = cluster::upgrade_selftest(exe);
             if (!problem.empty()) { // nothing was stopped: this version goes on, the update offered again
                 this->progressEnd(id, false, "update to " + version + " cancelled, still on " + CLUSTER_VERSION + ": " + problem, false);
-                this->notice_("", "update to " + version + " cancelled (" + problem + "): claude-cluster " + CLUSTER_VERSION + " goes on", true);
+                this->notice_("", "update to " + version + " cancelled (" + problem + "): xcluster " + CLUSTER_VERSION + " goes on", true);
                 this->_upgradeStarted = false;
                 ++this->_version;
                 return;
@@ -525,7 +525,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 this->_holding = false;
                 this->releaseHeld_();
                 this->progressEnd(id, false, "update cancelled, still on " + std::string(CLUSTER_VERSION) + ": " + late, false);
-                this->notice_("", "update cancelled (" + late + "): claude-cluster " + CLUSTER_VERSION + " goes on, the held prompts sent", true);
+                this->notice_("", "update cancelled (" + late + "): xcluster " + CLUSTER_VERSION + " goes on, the held prompts sent", true);
                 this->_upgradeStarted = false;
                 ++this->_version;
                 return;
@@ -534,7 +534,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
             this->progressAdvance(id, "saving the sessions");
             this->save();
             this->upgradeKeep_(); // the web access opened by hand, the background: on again in the new version
-            this->progressAdvance(id, "starting claude-cluster " + onDisk + " (the terminals and windows follow it)");
+            this->progressAdvance(id, "starting xcluster " + onDisk + " (the terminals and windows follow it)");
             this->_upgrading = true; // the interfaces see it: they follow the new core
             ++this->_version;
             std::this_thread::sleep_for(std::chrono::milliseconds(2500));
@@ -556,7 +556,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 cluster::debug("core", std::string("the prompts held not released: ") + released.what());
             }
             this->progressEnd(id, false, "update cancelled, still on " + std::string(CLUSTER_VERSION) + ": " + why, false);
-            this->notice_("", "update cancelled (" + why + "): claude-cluster " + CLUSTER_VERSION + " goes on, the held prompts sent", true);
+            this->notice_("", "update cancelled (" + why + "): xcluster " + CLUSTER_VERSION + " goes on, the held prompts sent", true);
             this->_upgradeStarted = false;
             ++this->_version;
         }

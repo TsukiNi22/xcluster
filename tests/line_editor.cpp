@@ -9,9 +9,9 @@ File Description:
 ##  Unit test of the line editor of the terminal front-end
 ##  (cluster::Editor cells / kill ring / words, cluster::LineEditor
 ##  keys, scrolling and drawing). No framework: exit code 0 = ok.
-##  Build: cmake -S . -B /tmp/cc-test -DCLUSTER_TESTS=ON, then
-##  cmake --build /tmp/cc-test --target line_editor_test
-##  and run /tmp/cc-test/line_editor_test
+##  Build: cmake -S . -B /tmp/xcluster-test -DCLUSTER_TESTS=ON, then
+##  cmake --build /tmp/xcluster-test --target line_editor_test
+##  and run /tmp/xcluster-test/line_editor_test
 \**************************************************************/
 
 #define _Attribute

@@ -104,7 +104,7 @@ _cold cluster::Json cluster::Manager::methodSample(const std::size_t max)
             if (!json.is_object() || json.value("kind", -1) != static_cast<int>(cluster::EntryKind::User)) continue;
             std::string text = cluster::trim(json.value("text", std::string()));
             if (text.starts_with("[voice]")) text = cluster::trim(text.substr(7));
-            // not what the user wrote: a command, a message of claude-cluster or of the global session
+            // not what the user wrote: a command, a message of xcluster or of the global session
             if (text.size() < 12 || text.starts_with("[") || text.starts_with("/") || text.starts_with("!") || text.starts_with(":")) continue;
             prompts.emplace_back(json.value("time", std::int64_t{0}), text);
         }

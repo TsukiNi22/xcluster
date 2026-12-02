@@ -497,7 +497,7 @@ class SessionView: public QFrame {
         void update(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded);
 };
 
-// The terminal interface inside the window: claude-cluster --tty in a pty, its screen drawn (the emulator), every key
+// The terminal interface inside the window: xcluster --tty in a pty, its screen drawn (the emulator), every key
 // and the mouse of a terminal given to it, resized with the window
 class TermView: public QWidget {
     private:
@@ -1038,14 +1038,14 @@ class HubView: public QGraphicsView {
             }
             if (global != nullptr) {
                 node(*global, 0, 0, 46);
-            } else { // no global session: claude-cluster itself in the middle
+            } else { // no global session: xcluster itself in the middle
                 QPen pen(QColor(QString::fromStdString(st.accent)), 2);
                 pen.setStyle(Qt::DotLine);
                 this->_scene.addEllipse(-40, -40, 80, 80, pen, QBrush(QColor(QString::fromStdString(st.surface))));
                 QGraphicsSimpleTextItem* face = this->_scene.addSimpleText("^_^", QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont).family(), 12));
                 face->setBrush(QColor(QString::fromStdString(st.accent)));
                 face->setPos(-face->boundingRect().width() / 2, -face->boundingRect().height() / 2);
-                QGraphicsSimpleTextItem* name = this->_scene.addSimpleText("claude-cluster");
+                QGraphicsSimpleTextItem* name = this->_scene.addSimpleText("xcluster");
                 name->setBrush(QColor(QString::fromStdString(st.muted)));
                 name->setPos(-name->boundingRect().width() / 2, 46);
             }
@@ -1317,7 +1317,7 @@ class HubView: public QGraphicsView {
                     const QColor c = global != nullptr ? color(*global) : QColor(QString::fromStdString(st.accent));
                     QGraphicsEllipseItem* circle = this->_scene.addEllipse(x, y - 22, 44, 44, QPen(c, 2), QBrush(surface));
                     circle->setZValue(1);
-                    circle->setToolTip(global != nullptr ? "the global session (click: open it)" : "claude-cluster");
+                    circle->setToolTip(global != nullptr ? "the global session (click: open it)" : "xcluster");
                     const char* face = global == nullptr ? "^_^" : !global->permissions.empty() ? "•_•" : global->state == cluster::State::Working ? ">_<" : global->state == cluster::State::Error ? "o_o" : cluster::background_busy(*global) ? "~_~" : "-_-";
                     QGraphicsSimpleTextItem* faceItem = this->_scene.addSimpleText(face, QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont).family(), 10));
                     faceItem->setBrush(c);
@@ -1501,8 +1501,8 @@ class Window: public QMainWindow {
             const std::string& mode = this->manager.config().quitBackground;
             if (!this->quitDecided && mode != "never" && !cluster::quit_requested() && this->manager.busy()) {
                 if (mode == "ask") {
-                    QMessageBox box(QMessageBox::Question, "claude-cluster", "Sessions are still running.\n\nKeep them running in background? The core goes on "
-                        "without window, closes its web access and stops by itself once every session is idle (opening claude-cluster meanwhile shows them again).",
+                    QMessageBox box(QMessageBox::Question, "xcluster", "Sessions are still running.\n\nKeep them running in background? The core goes on "
+                        "without window, closes its web access and stops by itself once every session is idle (opening xcluster meanwhile shows them again).",
                         QMessageBox::NoButton, this);
                     QPushButton* keep = box.addButton("Keep in background", QMessageBox::AcceptRole);
                     QPushButton* stop = box.addButton("Stop everything", QMessageBox::DestructiveRole);
@@ -1527,7 +1527,7 @@ class Window: public QMainWindow {
         Window(cluster::App& application)
             : app(application), manager(*application.manager)
         {
-            this->setWindowTitle("claude-cluster");
+            this->setWindowTitle("xcluster");
             this->resize(1400, 860);
             this->bindKeys();
             if (this->app.options.layout.empty()) this->manager.setUi("layout", "list"); // every start on the list (as the terminal and the page)
@@ -1540,7 +1540,7 @@ class Window: public QMainWindow {
             face->start(500);
             this->showFace();
             // a check of the look (tests): every view in turn, a picture of the window just after the change and once it settled
-            if (const char* shots = std::getenv("CLAUDE_CLUSTER_GUI_SHOT"); shots != nullptr && *shots != '\0') {
+            if (const char* shots = std::getenv("XCLUSTER_GUI_SHOT"); shots != nullptr && *shots != '\0') {
                 const std::string dir = shots;
                 QTimer* cycle = new QTimer(this);
                 std::shared_ptr<int> step = std::make_shared<int>(0);
@@ -2067,7 +2067,7 @@ class Window: public QMainWindow {
             });
             for (const std::string& action: {"install", "remove", "on", "off"})
                 QObject::connect(itemButtons.at(action), &QPushButton::clicked, &dialog, [items, action, &dialog]() {
-                    if (action == "remove" && QMessageBox::question(&dialog, "Remove", "Remove the ticked plugins / skills (the ones installed by claude-cluster)?") != QMessageBox::Yes) return;
+                    if (action == "remove" && QMessageBox::question(&dialog, "Remove", "Remove the ticked plugins / skills (the ones installed by xcluster)?") != QMessageBox::Yes) return;
                     items(action);
                 });
             QObject::connect(autoBox, &QCheckBox::clicked, &dialog, [source, set](const bool on) {
@@ -2094,7 +2094,7 @@ class Window: public QMainWindow {
             QObject::connect(sourceButtons.at("none"), &QPushButton::clicked, &dialog, [source, set, &dialog]() {
                 const cluster::Json s = source();
                 const std::string slug = s.value("slug", std::string());
-                if (QMessageBox::question(&dialog, "Remove all", q_("Remove every plugin / skill of " + slug + " installed by claude-cluster?")) != QMessageBox::Yes) return;
+                if (QMessageBox::question(&dialog, "Remove all", q_("Remove every plugin / skill of " + slug + " installed by xcluster?")) != QMessageBox::Yes) return;
                 cluster::Json changes = cluster::Json::array({{{"table", "select"}, {"key", slug + ":*"}, {"value", false}}});
                 for (const cluster::Json& i: s.value("items", cluster::Json::array()))
                     changes.push_back({{"table", "select"}, {"key", i.value("id", std::string())}, {"value", false}});
@@ -2366,7 +2366,7 @@ class Window: public QMainWindow {
                 for (const cluster::Json& d: jobs.value("detected", cluster::Json::array()))
                     html += "<p>" + span_(st.warn, "! outside the queue: " + esc_(cluster::one_line(d.value("command", std::string()), 100)) + " (" + QString::number(d.value("cpu_seconds", 0)) + " s CPU, "
                         + esc_(who(d.value("session", std::string()))) + ")") + "</p>";
-                if (jobs.value("jobs", cluster::Json::array()).empty()) html += "<p class=m>none: heavy commands go through cluster-run / heavy_run and wait here for a slot</p>";
+                if (jobs.value("jobs", cluster::Json::array()).empty()) html += "<p class=m>none: heavy commands go through xcluster-run / heavy_run and wait here for a slot</p>";
             }
             // the schedules
             std::vector<cluster::Schedule> planned;
@@ -2461,10 +2461,10 @@ class Window: public QMainWindow {
             pixmap.loadFromData(QByteArray::fromStdString(cluster::face_svg(face.face, face.badge, face.urgent)), "SVG");
             this->setWindowIcon(QIcon(pixmap));
             this->setWindowTitle(QString("(") + QString::fromUtf8(cluster::face_text(face.face)) + ") " + (face.badge > 0 ? QString::number(face.badge) + " · " : QString())
-                + "claude-cluster" + (update.empty() ? QString() : " · " + q_(update)));
+                + "xcluster" + (update.empty() ? QString() : " · " + q_(update)));
             if (this->brand) {
                 const cluster::Style& st = this->theme();
-                this->brand->setText(pill_(cluster::face_text(face.face), st.accent, mix_(st.surface, st.accent, 0.18), true, true, 9.5) + "&nbsp; claude-cluster"
+                this->brand->setText(pill_(cluster::face_text(face.face), st.accent, mix_(st.surface, st.accent, 0.18), true, true, 9.5) + "&nbsp; xcluster"
                     + (update.empty() ? QString() : "&nbsp; " + pill_(update, offer.started || offer.upgrading ? st.warn : st.accent,
                         mix_(st.surface, offer.started || offer.upgrading ? st.warn : st.accent, 0.18), true, true, 9.0)));
             }
@@ -2608,7 +2608,7 @@ class Window: public QMainWindow {
         void info(const std::string& text)
         {
             // a text of several lines in a popup (the information of a session...), in a fixed font
-            QMessageBox box(QMessageBox::Information, "claude-cluster", QString(), QMessageBox::Ok, this);
+            QMessageBox box(QMessageBox::Information, "xcluster", QString(), QMessageBox::Ok, this);
             box.setTextFormat(Qt::PlainText);
             box.setText(q_(text));
             box.setStyleSheet("QLabel {font-family: monospace;}");
@@ -2618,7 +2618,7 @@ class Window: public QMainWindow {
         void message(const std::string& text, const bool error)
         {
             if (text.find('\n') != std::string::npos) {
-                QMessageBox box(error ? QMessageBox::Warning : QMessageBox::Information, "claude-cluster", q_(text), QMessageBox::Ok, this);
+                QMessageBox box(error ? QMessageBox::Warning : QMessageBox::Information, "xcluster", q_(text), QMessageBox::Ok, this);
                 box.exec();
                 return;
             }
@@ -2653,7 +2653,7 @@ class Window: public QMainWindow {
             } else if (base == "quit") {
                 this->close();
             } else if (base == "auth_login" || base == "auth_logout") {
-                this->message("Interactive login: run in a terminal\n\n    claude-cluster auth " + std::string(base == "auth_login" ? "login " : "logout ") + arg, false);
+                this->message("Interactive login: run in a terminal\n\n    xcluster auth " + std::string(base == "auth_login" ? "login " : "logout ") + arg, false);
             } else {
                 this->runAction(action.id, value);
             }
@@ -2797,7 +2797,7 @@ class Window: public QMainWindow {
                 return;
             }
             if (action.input == "type yes to confirm") { // a confirmation: a yes / no popup
-                if (QMessageBox::question(this, "claude-cluster", q_(action.title + "?"), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+                if (QMessageBox::question(this, "xcluster", q_(action.title + "?"), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
                     this->run(action, "yes");
                 return;
             }
@@ -2953,7 +2953,7 @@ class Window: public QMainWindow {
             // Every option of config.toml, one tab per section; saved in the file (comments kept), reloaded live; focus: the
             // one shown (section.key), search: its field first
             QDialog dialog(this);
-            dialog.setWindowTitle("claude-cluster setup");
+            dialog.setWindowTitle("xcluster setup");
             dialog.resize(860, 620);
             dialog.setPalette(QApplication::palette());
             dialog.setStyleSheet(this->styleSheet());
@@ -3360,18 +3360,18 @@ class Window: public QMainWindow {
                 (void)this->manager.config().reload();
                 for (const auto &[key, change]: now)
                     opened[key.first + "." + key.second] = change.second;
-                dialog.setWindowTitle(q_("claude-cluster setup - " + std::to_string(now.size()) + " setting(s) saved"));
+                dialog.setWindowTitle(q_("xcluster setup - " + std::to_string(now.size()) + " setting(s) saved"));
             });
             QShortcut* closeKey = new QShortcut(QKeySequence(Qt::Key_F10), &dialog);
             QObject::connect(closeKey, &QShortcut::activated, buttons, &QDialogButtonBox::accepted);
             layout->addWidget(sections, 1);
             layout->addWidget(new QLabel("* applied at the next start · hover an option for its help · Ctrl+S save · F10 save & close · Esc close (asks to save the changes)", &dialog));
             layout->addWidget(buttons);
-            // Debug: CLAUDE_CLUSTER_SCREENSHOT also saves this page (<file>-settings.png), then closes it
-            const char* screenshot = std::getenv("CLAUDE_CLUSTER_SCREENSHOT");
+            // Debug: XCLUSTER_SCREENSHOT also saves this page (<file>-settings.png), then closes it
+            const char* screenshot = std::getenv("XCLUSTER_SCREENSHOT");
             if (screenshot && *screenshot) {
                 const QString path = QString(screenshot).replace(".png", "-settings.png");
-                if (const char* tab = std::getenv("CLAUDE_CLUSTER_SCREENSHOT_TAB"); tab && *tab) // that tab shown (its title)
+                if (const char* tab = std::getenv("XCLUSTER_SCREENSHOT_TAB"); tab && *tab) // that tab shown (its title)
                     for (int i = 0; i < sections->count(); ++i)
                         if (sections->tabText(i) == QString(tab)) sections->setCurrentIndex(i);
                 QTimer::singleShot(1200, &dialog, [&dialog, path]() {
@@ -3385,7 +3385,7 @@ class Window: public QMainWindow {
                         if (pages[p].settings[i].section + "." + pages[p].settings[i].key == focus)
                             QTimer::singleShot(0, &dialog, [showAt, p, i]() {showAt(p, i);});
             if (search) QTimer::singleShot(0, find, [find]() {find->setFocus();});
-            if (focus.empty() && !std::getenv("CLAUDE_CLUSTER_SCREENSHOT_TAB") && this->settingsTab >= 0 && this->settingsTab < sections->count()) sections->setCurrentIndex(this->settingsTab); // where it was left
+            if (focus.empty() && !std::getenv("XCLUSTER_SCREENSHOT_TAB") && this->settingsTab >= 0 && this->settingsTab < sections->count()) sections->setCurrentIndex(this->settingsTab); // where it was left
             for (const auto &[setting, read]: fields)
                 opened[setting.section + "." + setting.key] = read();
             for (const std::function<void()>& mark: marks)
@@ -3405,7 +3405,7 @@ class Window: public QMainWindow {
             }
             // closed (Esc / Cancel) with changes: asked, no = dropped
             if (!accepted && ((screenshot && *screenshot)
-                || QMessageBox::question(this, "claude-cluster setup", q_("Save the " + std::to_string(changes.size()) + " change(s)?"),
+                || QMessageBox::question(this, "xcluster setup", q_("Save the " + std::to_string(changes.size()) + " change(s)?"),
                     QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes))
                 return;
             try {
@@ -3484,7 +3484,7 @@ class Window: public QMainWindow {
                 const std::optional<cluster::Snapshot> snap = this->manager.snapshot(this->active);
                 if (snap) this->run({"mode:" + cluster::next_mode(snap->spec.mode), "", "", "", false}, "");
             } else if (action == "help") {
-                QMessageBox box(QMessageBox::Information, "claude-cluster keys", q_(cluster::help_text(this->manager.config())), QMessageBox::Ok, this);
+                QMessageBox box(QMessageBox::Information, "xcluster keys", q_(cluster::help_text(this->manager.config())), QMessageBox::Ok, this);
                 box.setStyleSheet("QLabel{font-family:monospace;}");
                 box.exec();
             } else if (action == "expand") {
@@ -3650,7 +3650,7 @@ class Window: public QMainWindow {
 
         void modeTarget(void)
         {
-            // its mode shown by its target: ! a command of the shell (in the folder of the session), : a command of claude-cluster
+            // its mode shown by its target: ! a command of the shell (in the folder of the session), : a command of xcluster
             const std::string text = this->input->plain();
             const cluster::Style& st = this->theme();
             if (text.starts_with("!")) {
@@ -4112,7 +4112,7 @@ class Window: public QMainWindow {
                             rows->addWidget(row(body, words + (twice.empty() ? "" : " !"), twice, field));
                         }
                 } else {
-                    rows->addWidget(row(body, cluster::simple_word("about_version", lang), "claude-cluster " + std::string(CLUSTER_VERSION), nullptr));
+                    rows->addWidget(row(body, cluster::simple_word("about_version", lang), "xcluster " + std::string(CLUSTER_VERSION), nullptr));
                     QPushButton* docs = new QPushButton(q_(cluster::simple_word("open", lang)), body);
                     QObject::connect(docs, &QPushButton::clicked, [this, &dialog]() {
                         dialog.reject();
@@ -4941,7 +4941,7 @@ class Window: public QMainWindow {
             // 2 an old one: proposed again machine_days later); yes: the questions about the user still empty, the scan
             const std::string title = startup == 2 ? "The map of this computer is " + std::to_string(cluster::machine_days_old()) + " days old: sync it?\n\n"
                 : startup == 3 && cluster::machine_days_old() >= 0 ? "Sync the map of this computer? (last " + cluster::machine_age() + ")\n\n" : "";
-            QMessageBox box(QMessageBox::Question, "claude-cluster", q_(title + cluster::machine_scope()), QMessageBox::Yes | QMessageBox::No, this);
+            QMessageBox box(QMessageBox::Question, "xcluster", q_(title + cluster::machine_scope()), QMessageBox::Yes | QMessageBox::No, this);
             box.setDefaultButton(QMessageBox::Yes);
             const int picked = box.exec();
             if (cluster::quit_requested()) return; // closed by a quit: not answered (asked again at the next start)
@@ -5320,7 +5320,7 @@ class Window: public QMainWindow {
 
         void showUpgrade(void)
         {
-            // a newer claude-cluster installed: Update (default) / Ignore this version / Quit
+            // a newer xcluster installed: Update (default) / Ignore this version / Quit
             const cluster::UpgradeOffer offer = this->manager.upgradeOffer();
             // an update waiting already: offered again only for a newer version than the one it goes to (Update moves it there)
             if (offer.version.empty() || offer.upgrading || (offer.started && offer.version == offer.target) || offer.version == this->upgradeAsked
@@ -5337,7 +5337,7 @@ class Window: public QMainWindow {
             if (offer.notes.size() > 10) notes += "<br>… " + std::to_string(offer.notes.size() - 10) + " more";
             const std::string jump = offer.jump.empty() ? std::string() : " &nbsp;<i>" + offer.jump + (offer.jump == "patch" ? " (fixes and small additions)" : offer.jump == "minor"
                 ? " (new features)" : " (big changes)") + "</i>";
-            QMessageBox box(QMessageBox::Information, "claude-cluster", q_(std::string(offer.started ? "<b>A newer claude-cluster came while the update waits</b>" : "<b>A newer claude-cluster is installed</b>")
+            QMessageBox box(QMessageBox::Information, "xcluster", q_(std::string(offer.started ? "<b>A newer xcluster came while the update waits</b>" : "<b>A newer xcluster is installed</b>")
                 + "<br>" + std::string(CLUSTER_VERSION) + " → " + offer.version + jump + (offer.started ? "<br>the update waiting goes to " + offer.target + ": Update moves it to " + offer.version : std::string())
                 + (notes.empty() ? std::string() : "<br><br><b>What it brings</b>" + notes)
                 + "<br><br>Update: the turns running end first, the sessions are saved, the core and every terminal / window switch to "
@@ -5363,12 +5363,12 @@ class Window: public QMainWindow {
                 if (this->linkBox != nullptr) {
                     this->linkBox->deleteLater();
                     this->linkBox = nullptr;
-                    this->message("the core of claude-cluster is back", false);
+                    this->message("the core of xcluster is back", false);
                 }
                 return;
             }
             if (this->linkBox == nullptr) {
-                this->linkBox = new QMessageBox(QMessageBox::Warning, "claude-cluster", "", QMessageBox::NoButton, this);
+                this->linkBox = new QMessageBox(QMessageBox::Warning, "xcluster", "", QMessageBox::NoButton, this);
                 QPushButton* retry = this->linkBox->addButton("Retry now", QMessageBox::AcceptRole);
                 QPushButton* quit = this->linkBox->addButton("Quit", QMessageBox::RejectRole);
                 QObject::disconnect(retry, nullptr, nullptr, nullptr); // its buttons never close it: only the core back does
@@ -5383,10 +5383,10 @@ class Window: public QMainWindow {
             }
             const std::int64_t now = cluster::now_ms();
             if (link.upgrading) {
-                this->linkBox->setText(q_("<b>Updating claude-cluster…</b><br>the core runs the new version; this window switches to it as soon as it is up"));
+                this->linkBox->setText(q_("<b>Updating xcluster…</b><br>the core runs the new version; this window switches to it as soon as it is up"));
                 return;
             }
-            this->linkBox->setText(q_("<b>Reconnecting to claude-cluster…</b><br>its core is not reached since " + cluster::took(now - link.since) + "<br>try "
+            this->linkBox->setText(q_("<b>Reconnecting to xcluster…</b><br>its core is not reached since " + cluster::took(now - link.since) + "<br>try "
                 + std::to_string(link.tries) + " · the next one in " + std::to_string((std::max<std::int64_t>(0, link.next - now) + 999) / 1000)
                 + " s (the core started again when it is gone: the sessions resumed)"));
         }
@@ -6443,7 +6443,7 @@ _cold static void agents_dialog_(Window* window, const std::string& session)
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->resize(980, 420);
     QVBoxLayout* layout = new QVBoxLayout(dialog);
-    QLabel* note = new QLabel("What this session runs itself: its agents (its Agent tool, not the sessions of claude-cluster) and its shells in the background. "
+    QLabel* note = new QLabel("What this session runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the background. "
         "Stop one: the session goes on.", dialog);
     note->setWordWrap(true);
     QTableWidget* table = new QTableWidget(0, 9, dialog);
@@ -6715,7 +6715,7 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
 
 void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at)
 {
-    // the entry under the mouse: the last anchor (cc-e<index>) before the cursor; Pin it, Unpin, Copy
+    // the entry under the mouse: the last anchor (xc-e<index>) before the cursor; Pin it, Unpin, Copy
     QMenu menu(from);
     const std::optional<cluster::Snapshot> snap = window->manager.snapshot(this->id);
     if (!snap) return;
@@ -6725,7 +6725,7 @@ void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at
         for (QTextBlock block = from->document()->begin(); block.isValid() && block.position() <= position; block = block.next())
             for (QTextBlock::iterator it = block.begin(); !it.atEnd() && it.fragment().position() <= position; ++it)
                 for (const QString& name: it.fragment().charFormat().anchorNames())
-                    if (name.startsWith("cc-e")) entry = name.mid(4).toLong();
+                    if (name.startsWith("xc-e")) entry = name.mid(4).toLong();
     }
     if (entry >= 0 && static_cast<std::size_t>(entry) < snap->entries.size()) {
         const cluster::EntryKind kind = snap->entries[static_cast<std::size_t>(entry)].kind;
@@ -6823,8 +6823,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 + (cluster::now_ms() - this->olderAsked < 3000 ? " - loading…" : " - scroll up to see them") + "</i>") + "</p>";
         }
         const std::function<QString(const std::string&)> pre = [](const std::string& text) {return "<pre style=\"margin:0;white-space:pre-wrap\">" + esc_(text) + "</pre>";};
-        // an empty anchor at the start of each entry (cc-e<index>): the right click finds the entry under the mouse by it
-        const std::function<QString(const std::size_t)> entryAnchor = [](const std::size_t index) {return "<a name=\"cc-e" + QString::number(index) + "\"></a>";};
+        // an empty anchor at the start of each entry (xc-e<index>): the right click finds the entry under the mouse by it
+        const std::function<QString(const std::size_t)> entryAnchor = [](const std::size_t index) {return "<a name=\"xc-e" + QString::number(index) + "\"></a>";};
         for (std::size_t i = start; i < frame.visible && i < s.entries.size(); ++i) {
             const cluster::Entry& e = s.entries[i];
             const std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
@@ -6934,7 +6934,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         const bool bottom = bar->value() >= bar->maximum() - 4;
         const int value = bar->value();
         const int maximum = bar->maximum();
-        // scrolled up: the entry at the top of the view (the last anchor cc-e<index> before it) and how far the view is inside it, to keep that line where it is
+        // scrolled up: the entry at the top of the view (the last anchor xc-e<index> before it) and how far the view is inside it, to keep that line where it is
         long topEntry = -1;
         int inside = 0;
         QTextDocument* document = this->log->document();
@@ -6944,7 +6944,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             for (QTextBlock block = document->begin(); block.isValid() && block.position() <= position; block = block.next())
                 for (QTextBlock::iterator it = block.begin(); !it.atEnd() && it.fragment().position() <= position; ++it)
                     for (const QString& name: it.fragment().charFormat().anchorNames())
-                        if (name.startsWith("cc-e")) {
+                        if (name.startsWith("xc-e")) {
                             topEntry = name.mid(4).toLong();
                             topBlock = block;
                         }
@@ -6956,7 +6956,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             topEntry += static_cast<long>(this->olderSeen) - static_cast<long>(s.older);
         this->olderSeen = s.older;
         if (topEntry >= 0) {
-            const QString wanted = "cc-e" + QString::number(topEntry);
+            const QString wanted = "xc-e" + QString::number(topEntry);
             for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
                 bool found = false;
                 for (QTextBlock::iterator it = block.begin(); !it.atEnd() && !found; ++it)
@@ -7142,10 +7142,10 @@ _cold int cluster::gui_choice(const std::string& title, const std::string& text,
 {
     // a question before the window (its own application, gone after)
     int argc = 1;
-    char name[] = "claude-cluster";
+    char name[] = "xcluster";
     char* argv[] = {name, nullptr};
-    QApplication::setApplicationName("claude-cluster");
-    QGuiApplication::setDesktopFileName("claude-cluster");
+    QApplication::setApplicationName("xcluster");
+    QGuiApplication::setDesktopFileName("xcluster");
     QApplication application(argc, argv);
     QMessageBox box(QMessageBox::Warning, q_(title), q_(text));
     std::vector<QAbstractButton*> buttons;
@@ -7160,14 +7160,14 @@ _cold int cluster::gui_choice(const std::string& title, const std::string& text,
 
 _cold int cluster::supervisor_gui(std::string& open)
 {
-    // every claude-cluster of this computer in a tree (F2: their sessions under them) and the agents running outside it, read again
-    // every 1.5 s, in the colours of claude-cluster; the actions in a thread, their result under the list; a device asking to come in:
+    // every xcluster of this computer in a tree (F2: their sessions under them) and the agents running outside it, read again
+    // every 1.5 s, in the colours of xcluster; the actions in a thread, their result under the list; a device asking to come in:
     // its popup; F1 the keys, F9 the web access (settings, devices), P the performance; quit: its web access closed with it
     int argc = 1;
-    char name[] = "claude-cluster";
+    char name[] = "xcluster";
     char* argv[] = {name, nullptr};
-    QApplication::setApplicationName("claude-cluster");
-    QGuiApplication::setDesktopFileName("claude-cluster");
+    QApplication::setApplicationName("xcluster");
+    QGuiApplication::setDesktopFileName("xcluster");
     QApplication application(argc, argv);
     cluster::Config config;
     config.load(); // the style chosen (a bare Config: the defaults)
@@ -7198,14 +7198,14 @@ _cold int cluster::supervisor_gui(std::string& open)
         "QScrollBar:vertical{width:8px;background:transparent;}QScrollBar::handle:vertical{background:" + st.border + ";border-radius:4px;min-height:24px;}"
         "QScrollBar::add-line,QScrollBar::sub-line{height:0;}"));
     QWidget window;
-    window.setWindowTitle("claude-cluster supervisor");
+    window.setWindowTitle("xcluster supervisor");
     window.resize(1180, 680);
     QVBoxLayout* layout = new QVBoxLayout(&window);
     QLabel* head = new QLabel(&window);
     head->setTextFormat(Qt::RichText);
     layout->addWidget(head);
     QTreeWidget* tree = new QTreeWidget(&window);
-    tree->setHeaderLabels({"claude-cluster", "kind", "version", "state", "update"});
+    tree->setHeaderLabels({"xcluster", "kind", "version", "state", "update"});
     tree->setColumnWidth(0, 250);
     tree->setColumnWidth(1, 110);
     tree->setColumnWidth(2, 80);
@@ -7236,8 +7236,8 @@ _cold int cluster::supervisor_gui(std::string& open)
         const std::string installed = cluster::supervisor_installed();
         const cluster::Json web = cluster::supervisor_web_state();
         const std::string keep = chosen();
-        head->setText(q_("<b><span style=\"color:" + st.accent + "\">^_^ claude-cluster supervisor</span></b> <span style=\"color:" + st.muted + "\">" + std::string(CLUSTER_VERSION)
-            + (installed != CLUSTER_VERSION ? " (installed " + installed + ")" : "") + " · " + std::to_string(all.size()) + " claude-cluster · " + (details ? "details" : "normal")
+        head->setText(q_("<b><span style=\"color:" + st.accent + "\">^_^ xcluster supervisor</span></b> <span style=\"color:" + st.muted + "\">" + std::string(CLUSTER_VERSION)
+            + (installed != CLUSTER_VERSION ? " (installed " + installed + ")" : "") + " · " + std::to_string(all.size()) + " xcluster · " + (details ? "details" : "normal")
             + " (F2) · F1 help</span>  " + (web.value("on", false) ? "<span style=\"color:" + st.ok + "\">web " + esc_(web.value("url", std::string())).toStdString() + "  code "
             + web.value("pin", std::string()) + "</span>" : "<span style=\"color:" + st.muted + "\">web off</span>")));
         tree->clear();
@@ -7271,7 +7271,7 @@ _cold int cluster::supervisor_gui(std::string& open)
             item->setExpanded(true);
         }
         QTreeWidgetItem* group = new QTreeWidgetItem(tree, {q_("Other agents on this computer"), QString(), QString(), q_(outside.empty() ? std::string("none running")
-            : std::to_string(outside.size()) + " running · double click: open one in claude-cluster"), QString()});
+            : std::to_string(outside.size()) + " running · double click: open one in xcluster"), QString()});
         group->setForeground(0, QColor(q_(st.muted)));
         for (std::size_t i = 0; i < outside.size(); ++i) {
             const cluster::SupAgent& a = outside[i];
@@ -7297,7 +7297,7 @@ _cold int cluster::supervisor_gui(std::string& open)
             note->setText(q_(cluster::supervisor_web_device("approve", id, box.clickedButton() == allow ? "allow" : box.clickedButton() == trust ? "trust" : "deny")));
         }
         if (cluster::version_compare(installed, CLUSTER_VERSION) > 0) { // its own update: run again on the new binary
-            ::setenv("CLAUDE_CLUSTER_SUPERVISOR", "1", 1);
+            ::setenv("XCLUSTER_SUPERVISOR", "1", 1);
             cluster::upgrade_request(false);
             application.quit();
         }
@@ -7328,12 +7328,12 @@ _cold int cluster::supervisor_gui(std::string& open)
         if (const QTreeWidgetItem* item = tree->currentItem(); item != nullptr && item->data(0, Qt::UserRole + 1).toInt() > 0) { // an outside agent
             const cluster::SupAgent a = outside[static_cast<std::size_t>(item->data(0, Qt::UserRole + 1).toInt() - 1)];
             // its choices, Cancel the default (Enter / Esc never do an action by mistake)
-            QMessageBox box(QMessageBox::Question, q_(a.agent + " outside claude-cluster"), q_(a.agent + " · " + cluster::short_path(a.cwd) + "\n" + a.title
+            QMessageBox box(QMessageBox::Question, q_(a.agent + " outside xcluster"), q_(a.agent + " · " + cluster::short_path(a.cwd) + "\n" + a.title
                 + (a.needs.empty() ? std::string() : "\n\nneeds: " + a.needs)), QMessageBox::NoButton, &window);
             QPushButton* cancel = box.addButton("Cancel", QMessageBox::RejectRole);
             QPushButton* agents = a.agent.starts_with("claude") ? box.addButton(a.state == "question" ? "Reply: Claude Code's agents view" : "Claude Code's agents view",
                 QMessageBox::ActionRole) : nullptr;
-            QPushButton* copy = a.id.empty() ? nullptr : box.addButton("Open in claude-cluster (a copy)", QMessageBox::ActionRole);
+            QPushButton* copy = a.id.empty() ? nullptr : box.addButton("Open in xcluster (a copy)", QMessageBox::ActionRole);
             QPushButton* terminal = a.cwd.empty() ? nullptr : box.addButton("A terminal in its folder", QMessageBox::ActionRole);
             QPushButton* folder = a.cwd.empty() ? nullptr : box.addButton("Copy its folder", QMessageBox::ActionRole);
             box.setDefaultButton(cancel);
@@ -7368,7 +7368,7 @@ _cold int cluster::supervisor_gui(std::string& open)
         if (sure("Force the switch?", q_("Force the switch of " + chosen() + ": its turns and its background stopped now, then continued by the new version?"))) act(chosen(), "force");
     })->setObjectName("risky");
     button("Force all", [&]() {
-        if (sure("Force the switch?", "Force the switch of every claude-cluster that is behind?")) act("*", "force");
+        if (sure("Force the switch?", "Force the switch of every xcluster that is behind?")) act("*", "force");
     })->setObjectName("risky");
     button("Stop", [&]() {
         if (sure("Stop it?", q_("Stop " + chosen() + "? Its terminals / windows closed, its sessions kept."))) act(chosen(), "stop");
@@ -7382,7 +7382,7 @@ _cold int cluster::supervisor_gui(std::string& open)
         }).detach();
     });
     const std::function<void(void)> webDialog = [&]() {
-        // F9: the settings of its web access (shared by every claude-cluster, but its port) and its devices
+        // F9: the settings of its web access (shared by every xcluster, but its port) and its devices
         QDialog dialog(&window);
         dialog.setWindowTitle("Web access of the supervisor");
         dialog.resize(760, 560);
@@ -7437,7 +7437,7 @@ _cold int cluster::supervisor_gui(std::string& open)
                 remote->addWidget(b);
             }
         }
-        QLabel* shared = new QLabel("shared by every claude-cluster of this computer (but its port); the access closed and opened again uses them", &dialog);
+        QLabel* shared = new QLabel("shared by every xcluster of this computer (but its port); the access closed and opened again uses them", &dialog);
         shared->setStyleSheet(q_("color:" + st.muted + ";"));
         inside->addWidget(shared);
         QTreeWidget* devices = new QTreeWidget(&dialog);
@@ -7556,7 +7556,7 @@ _cold int cluster::supervisor_gui(std::string& open)
     const std::function<void(void)> help = [&]() {
         QMessageBox::information(&window, "Keys", "Enter / double click: open (asked first)\nF2: normal / details (the sessions)\nF9: the web access of the supervisor (settings, devices)\n"
             "P: the performance of the computer\nF1: this help\n\nfaces: >_< working · •_• ! waits for you · >_< ~ background · o_o error · -_- idle · z_z stopped\n"
-            "◆ the main claude-cluster · ◇ an independent instance · ● the agents running outside claude-cluster (their state in colour)\n\n"
+            "◆ the main xcluster · ◇ an independent instance · ● the agents running outside xcluster (their state in colour)\n\n"
             "Stop and Force are asked again; quitting closes the web access of the supervisor.");
     };
     for (const auto &[key, run]: std::vector<std::pair<QKeySequence, std::function<void(void)>>>{{QKeySequence(Qt::Key_F1), help}, {QKeySequence(Qt::Key_F9), webDialog},
@@ -7570,7 +7570,7 @@ _cold int cluster::supervisor_gui(std::string& open)
     timer.start(1500);
     draw();
     window.show();
-    if (const char* shot = std::getenv("CLAUDE_CLUSTER_SCREENSHOT"); shot != nullptr && *shot) // Debug: the window saved, then closed
+    if (const char* shot = std::getenv("XCLUSTER_SCREENSHOT"); shot != nullptr && *shot) // Debug: the window saved, then closed
         QTimer::singleShot(2500, &window, [&window, &application, shot]() {
             (void)window.grab().save(QString::fromUtf8(shot));
             application.quit();
@@ -7599,25 +7599,25 @@ class GuardedApplication: public QApplication {
 _cold int cluster::run_gui(cluster::App& app)
 {
     int argc = 1;
-    char name[] = "claude-cluster";
+    char name[] = "xcluster";
     char* argv[] = {name, nullptr};
     // named before the application exists: registered once with the portal under this id (named after: a second
     // registration refused, "Connection already associated with an application ID")
-    QApplication::setApplicationName("claude-cluster");
-    QGuiApplication::setDesktopFileName("claude-cluster"); // the dock: its .desktop and its icon
+    QApplication::setApplicationName("xcluster");
+    QGuiApplication::setDesktopFileName("xcluster"); // the dock: its .desktop and its icon
     GuardedApplication application(argc, argv);
     cluster::debug("render", "window: Qt " + std::string(qVersion()) + " on " + QGuiApplication::platformName().toStdString() + ", scale "
         + std::to_string(application.devicePixelRatio()).substr(0, 4) + ", " + (app.options.values.contains("ttymode") || app.config.guiMode == "tty" ? "terminal mode" : "gui mode"));
     if (app.options.values.contains("ttymode") || app.config.guiMode == "tty") {
         // the terminal mode: the terminal interface in a pty fills the window (this process stays the core of the sessions)
         QMainWindow shell;
-        shell.setWindowTitle("claude-cluster · terminal");
+        shell.setWindowTitle("xcluster · terminal");
         TermView* term = new TermView(&shell);
         shell.setCentralWidget(term);
         shell.resize(1180, 740);
         shell.show();
         term->setFocus();
-        if (const char* screenshot = std::getenv("CLAUDE_CLUSTER_SCREENSHOT"); screenshot && *screenshot) {
+        if (const char* screenshot = std::getenv("XCLUSTER_SCREENSHOT"); screenshot && *screenshot) {
             const QString path = screenshot;
             QTimer::singleShot(4000, &shell, [&shell, path]() {
                 shell.grab().save(path);
@@ -7631,8 +7631,8 @@ _cold int cluster::run_gui(cluster::App& app)
     }
     Window window(app);
     window.show();
-    // tests: a picture of the window after a moment (CLAUDE_CLUSTER_GUI_SHOT=<file.png>)
-    if (const char* shot = std::getenv("CLAUDE_CLUSTER_GUI_SHOT"); shot != nullptr && *shot != '\0') {
+    // tests: a picture of the window after a moment (XCLUSTER_GUI_SHOT=<file.png>)
+    if (const char* shot = std::getenv("XCLUSTER_GUI_SHOT"); shot != nullptr && *shot != '\0') {
         const std::string path = shot;
         QTimer::singleShot(4000, &window, [&window, path]() {(void)window.grab().save(q_(path));});
     }
@@ -7646,7 +7646,7 @@ _cold int cluster::run_gui(cluster::App& app)
         std::string list;
         for (const cluster::SessionSpec& spec: previous)
             list += "\n  " + spec.name + "  (" + spec.backend + ", " + cluster::short_path(spec.cwd) + ")";
-        QMessageBox box(QMessageBox::Question, "claude-cluster", q_("Restore the previous run?" + list + "\n  global session: its conversation\n\nNo: start new (the sessions to the trash "
+        QMessageBox box(QMessageBox::Question, "xcluster", q_("Restore the previous run?" + list + "\n  global session: its conversation\n\nNo: start new (the sessions to the trash "
             + std::to_string(app.manager->config().trashDays) + " days, a new global conversation).\nQuit: asked again at the next start."),
             QMessageBox::Yes | QMessageBox::No | QMessageBox::Close, &window);
         box.button(QMessageBox::Close)->setText("Quit");
@@ -7657,15 +7657,15 @@ _cold int cluster::run_gui(cluster::App& app)
         app.manager->answerRestore(answer == QMessageBox::Yes);
         window.refresh(true);
     }
-    if (app.askMachine != 0 && !std::getenv("CLAUDE_CLUSTER_SCREENSHOT")) window.askMachine(app.askMachine);
+    if (app.askMachine != 0 && !std::getenv("XCLUSTER_SCREENSHOT")) window.askMachine(app.askMachine);
     if (cluster::quit_requested()) return 0; // a quit signal during a question at start: out (the window already closed)
-    // Debug: CLAUDE_CLUSTER_SCREENSHOT=<file.png> saves the window after 3 s then quits (with QT_QPA_PLATFORM=offscreen)
-    const char* screenshot = std::getenv("CLAUDE_CLUSTER_SCREENSHOT");
+    // Debug: XCLUSTER_SCREENSHOT=<file.png> saves the window after 3 s then quits (with QT_QPA_PLATFORM=offscreen)
+    const char* screenshot = std::getenv("XCLUSTER_SCREENSHOT");
     if (screenshot && *screenshot) {
         const QString path = screenshot;
-        if (std::getenv("CLAUDE_CLUSTER_SCREENSHOT_SETTINGS")) QTimer::singleShot(1000, &window, [&window]() {window.settings();});
-        if (std::getenv("CLAUDE_CLUSTER_SCREENSHOT_TASKS")) QTimer::singleShot(600, &window, [&window]() {window.showTasks();});
-        if (const char* typed = std::getenv("CLAUDE_CLUSTER_SCREENSHOT_TYPE")) QTimer::singleShot(1500, &window, [&window, typed]() {
+        if (std::getenv("XCLUSTER_SCREENSHOT_SETTINGS")) QTimer::singleShot(1000, &window, [&window]() {window.settings();});
+        if (std::getenv("XCLUSTER_SCREENSHOT_TASKS")) QTimer::singleShot(600, &window, [&window]() {window.showTasks();});
+        if (const char* typed = std::getenv("XCLUSTER_SCREENSHOT_TYPE")) QTimer::singleShot(1500, &window, [&window, typed]() {
             window.input->setText(typed); // debug: text typed in the prompt (completion list shown)
             window.input->refreshCompletion();
         });

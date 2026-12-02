@@ -125,7 +125,7 @@ void cluster::grant_apply(const cluster::Grant& grant)
     (void)::syscall(SYS_ioprio_set, 1 /* IOPRIO_WHO_PROCESS */, 0, (grant.ioClass << 13) | grant.ioLevel);
 }
 
-bool cluster::grant_group(const int pgid, const int nice) // xstyle: ignore CPP-SINGLE-STATEMENT (shared with cluster-run)
+bool cluster::grant_group(const int pgid, const int nice) // xstyle: ignore CPP-SINGLE-STATEMENT (shared with xcluster-run)
 {
     return pgid > 1 && ::setpriority(PRIO_PGRP, static_cast<id_t>(pgid), nice) == 0;
 }

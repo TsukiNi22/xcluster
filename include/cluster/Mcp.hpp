@@ -7,7 +7,7 @@ File Name:
 
 File Description:
 ##  MCP server (stdio, JSON-RPC 2.0) started by the global session:
-##  its tools are forwarded to the control socket of claude-cluster
+##  its tools are forwarded to the control socket of xcluster
 \**************************************************************/
 
 #ifndef CLUSTER_MCP_H
@@ -26,7 +26,7 @@ namespace cluster { // namespace start
 /* FUNCTION */
 
 _cold _nodiscard cluster::Json mcp_tools(void);                             // tools/list
-_cold _nodiscard cluster::Json mcp_sub_tools(const std::string& session);                  // tools/list of a sub-session (CLAUDE_CLUSTER_SESSION): its own tasks / schedules
+_cold _nodiscard cluster::Json mcp_sub_tools(const std::string& session);                  // tools/list of a sub-session (XCLUSTER_SESSION): its own tasks / schedules
 _cold _nodiscard cluster::Json mcp_call(const std::string& name, const cluster::Json& arguments);   // tools/call -> control request
 _cold int mcp_serve(void);
 // the custom servers of [mcp] servers as entries of an mcpServers object ("name: command args" -> stdio, "name: https://..." -> http)

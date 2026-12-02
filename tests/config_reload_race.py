@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The settings written again and again (two writers: the reload of each, the tick) while every thread reads them (the lists, the state of the interfaces, the settings page, the jobs copying their
 # settings, the styles, the providers): never a read of what a reload freed, every change applied, none lost. A config.toml broken by hand: told, the previous values kept, the next good one read.
-# Usage: tests/config_reload_race.py [path/to/claude-cluster] [seconds]   (default: /tmp/cc-build/claude-cluster, 30 s)
+# Usage: tests/config_reload_race.py [path/to/xcluster] [seconds]   (default: /tmp/xcluster-build/xcluster, 30 s)
 """Config::reload under the readers of every thread."""
 from collections.abc import Callable
 import json

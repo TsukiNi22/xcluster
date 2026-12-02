@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # Regression test: the graph view of the terminal (Alt+G): drawn, panned, zoomed, a node selected / opened, left with Esc.
 # An isolated core (own config / data / socket dirs, a fake `claude`) and the terminal client in a pty read with pyte.
-# Usage: tests/graph_tty.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/graph_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 import json, os, pty, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time, fcntl, termios
 import pyte
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORK = tempfile.mkdtemp(prefix="cc-graph-")
-ENV = dict(os.environ, CLAUDE_CLUSTER_CONFIG_DIR=WORK + "/cfg", CLAUDE_CLUSTER_DATA_DIR=WORK + "/data", CLAUDE_CLUSTER_SOCKET=WORK + "/sock",
+WORK = tempfile.mkdtemp(prefix="xc-graph-")
+ENV = dict(os.environ, XCLUSTER_CONFIG_DIR=WORK + "/cfg", XCLUSTER_DATA_DIR=WORK + "/data", XCLUSTER_SOCKET=WORK + "/sock",
            FAKE_CLAUDE_LOG=WORK + "/log", TERM="xterm-256color", COLORTERM="truecolor")
 for d in ("cfg", "data", "proj"):
     os.makedirs(WORK + "/" + d)
@@ -84,16 +84,16 @@ try:
     send("\x1bg", 1.0)  # Alt+G
     shown = text()
     check("the graph opens (title)", "Graph" in shown and "sessions" in shown)
-    check("the sessions are drawn as nodes", all(("node%d" % i) in shown for i in range(6)) and "claude-cluster" in shown)
+    check("the sessions are drawn as nodes", all(("node%d" % i) in shown for i in range(6)) and "xcluster" in shown)
     check("the nodes are boxes", "╭" in shown and "╰" in shown)
     check("the links are braille dots", any(0x2800 < ord(c) <= 0x28FF for c in shown))
     check("the hint line lists the keys", "pan" in shown and "zoom" in shown)
-    before = where("claude-cluster")
+    before = where("xcluster")
     send("d", 0.6)  # pan right: the nodes move left
-    after = where("claude-cluster")
+    after = where("xcluster")
     check("D pans (the root node moved)", before is not None and after is not None and after[0] < before[0])
     send("0", 0.6)
-    check("0 fits again (the root node back)", where("claude-cluster") == before)
+    check("0 fits again (the root node back)", where("xcluster") == before)
     width_before = text().count("╭")
     send("a", 0.6)
     send("a", 0.6)

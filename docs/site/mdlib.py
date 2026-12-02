@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# mdlib.py - the Markdown of the claude-cluster docs (deterministic, no dependency; the same file as better-html-doc/scripts/mdlib.py: keep them equal)
+# mdlib.py - the Markdown of the xcluster docs (deterministic, no dependency; the same file as better-html-doc/scripts/mdlib.py: keep them equal)
 #   front matter  +++ TOML +++ (first lines)
 #   headings      # .. ######, an explicit id with  ## Title {#id}
 #   blocks        paragraphs, lists (- * + 1. 1)) at any depth with blocks inside an item and task items - [ ] / - [x], tables (:---: aligned,

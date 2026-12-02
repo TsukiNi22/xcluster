@@ -114,7 +114,7 @@ _cold cluster::Backend cluster::Auth::resolve(const std::string& backend) const
     const std::optional<cluster::Provider> provider = this->find(name.empty() ? "anthropic" : name);
 
     if (!provider) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
-        "unknown provider '" + name + "' (claude-cluster auth list)");
+        "unknown provider '" + name + "' (xcluster auth list)");
     if (provider->driver == "voice") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
         "'" + name + "' is a voice provider ([voice] listen_model / say_engine), not an agent backend");
     return {*provider, slash == std::string::npos ? provider->model : backend.substr(slash + 1)};
@@ -130,7 +130,7 @@ _cold std::pair<bool, std::string> cluster::Auth::status(const cluster::Provider
     if (provider.driver != "voice" && !cluster::has_command(command)) return {false, "`" + command + "` is not installed"};
     if (provider.auth == cluster::AuthKind::Key) {
         if (this->secret_(provider.name)) return {true, std::string("API key stored (") + (keyring_() ? "keyring" : "credentials.json") + ")"};
-        return {false, "no API key: claude-cluster auth login " + provider.name};
+        return {false, "no API key: xcluster auth login " + provider.name};
     }
     if (provider.auth == cluster::AuthKind::None) {
         if (provider.name.starts_with("ollama")) {
@@ -147,12 +147,12 @@ _cold std::pair<bool, std::string> cluster::Auth::status(const cluster::Provider
             if (json.value("loggedIn", false))
                 return {true, json.value("authMethod", std::string("logged in")) + " " + json.value("subscriptionType", std::string())};
         } catch (const cluster::Json::exception&) {}
-        return {false, "not logged in: claude-cluster auth login anthropic"};
+        return {false, "not logged in: xcluster auth login anthropic"};
     }
     if (provider.driver == "codex") {
         const cluster::Captured out = cluster::capture({command, "login", "status"}, "", 15);
         if (out.code == 0) return {true, cluster::one_line(out.out, 60)};
-        return {false, "not logged in: claude-cluster auth login codex"};
+        return {false, "not logged in: xcluster auth login codex"};
     }
     if (provider.driver == "opencode") {
         // "N credentials" in a decorated output: the number only
@@ -255,7 +255,7 @@ _cold void cluster::Auth::logout(const std::string& name) const
 _cold std::optional<std::string> cluster::Auth::secret_(const std::string& name) const
 {
     if (keyring_()) {
-        const cluster::Captured out = cluster::capture({"secret-tool", "lookup", "application", "claude-cluster", "provider", name}, "", 10);
+        const cluster::Captured out = cluster::capture({"secret-tool", "lookup", "application", "xcluster", "provider", name}, "", 10);
         if (out.code == 0 && !cluster::trim(out.out).empty()) return cluster::trim(out.out);
     }
     const std::optional<cluster::Json> file = cluster::read_json(credentials_file_());
@@ -274,7 +274,7 @@ _cold void cluster::Auth::storeKey(const std::string& provider, const std::strin
         for (const int fd: {in.getRead(), in.getWrite()})
             ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
         process.dup(in.getRead(), STDIN_FILENO);
-        (void)process.spawn("secret-tool", {"store", "--label=claude-cluster " + provider, "application", "claude-cluster", "provider", provider});
+        (void)process.spawn("secret-tool", {"store", "--label=xcluster " + provider, "application", "xcluster", "provider", provider});
         in.closeRead();
         (void)::write(in.getWrite(), key.data(), key.size());
         in.closeWrite();
@@ -289,7 +289,7 @@ _cold void cluster::Auth::storeKey(const std::string& provider, const std::strin
 
 _cold void cluster::Auth::clearKey(const std::string& provider) const
 {
-    if (keyring_()) (void)cluster::capture({"secret-tool", "clear", "application", "claude-cluster", "provider", provider}, "", 10);
+    if (keyring_()) (void)cluster::capture({"secret-tool", "clear", "application", "xcluster", "provider", provider}, "", 10);
     std::optional<cluster::Json> file = cluster::read_json(credentials_file_());
     if (file && file->contains(provider)) {
         file->erase(provider);

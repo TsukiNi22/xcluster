@@ -1,6 +1,6 @@
 +++
 title = "Data formats"
-summary = "Where claude-cluster keeps its files, and the format of each: state, transcripts, history, stash, taxonomy, usage, devices."
+summary = "Where xcluster keeps its files, and the format of each: state, transcripts, history, stash, taxonomy, usage, devices."
 section = "reference"
 order = 60
 keywords = "data formats files state.json logs jsonl history stash taxonomy usage stats trusted banned hardware method rewind attachments folders paths"
@@ -10,9 +10,9 @@ keywords = "data formats files state.json logs jsonl history stash taxonomy usag
 
 | Folder | Default | Override |
 |---|---|---|
-| config | `~/.config/claude-cluster` | `CLAUDE_CLUSTER_CONFIG_DIR` |
-| data | `~/.local/share/claude-cluster` | `CLAUDE_CLUSTER_DATA_DIR` |
-| socket | `$XDG_RUNTIME_DIR/claude-cluster/control.sock` | `CLAUDE_CLUSTER_SOCKET` |
+| config | `~/.config/xcluster` | `XCLUSTER_CONFIG_DIR` |
+| data | `~/.local/share/xcluster` | `XCLUSTER_DATA_DIR` |
+| socket | `$XDG_RUNTIME_DIR/xcluster/control.sock` | `XCLUSTER_SOCKET` |
 
 The config and data folders are `0700`. Besides them an installed binary writes its icon and desktop file in the icon theme, and the service its systemd user unit.
 
@@ -51,8 +51,8 @@ The config and data folders are `0700`. Besides them an installed binary writes 
 
 ## Transcript entries {#entries}
 
-An entry of `logs/<id>.jsonl` is a JSON object `{time, kind, text, tool, origin}`: `kind` is a number naming the type of entry (prompt, answer, tool call, thinking, display block, notice...), `tool` the tool concerned and `origin` where a prompt came from. The display blocks of the global session (`session_display`) are stored in it too, so they are searched and exported as text. Old transcripts without `origin` are read from the markers of their text (`[from the global session]`, `[reply from`, `[scheduled w`, `[tasks]`). `claude-cluster export <s> [file]` writes Markdown; `claude-cluster search <text>` searches every history.
+An entry of `logs/<id>.jsonl` is a JSON object `{time, kind, text, tool, origin}`: `kind` is a number naming the type of entry (prompt, answer, tool call, thinking, display block, notice...), `tool` the tool concerned and `origin` where a prompt came from. The display blocks of the global session (`session_display`) are stored in it too, so they are searched and exported as text. Old transcripts without `origin` are read from the markers of their text (`[from the global session]`, `[reply from`, `[scheduled w`, `[tasks]`). `xcluster export <s> [file]` writes Markdown; `xcluster search <text>` searches every history.
 
 ## Interchange {#interchange}
 
-Everything is plain JSON, JSONL, TOML or Markdown: nothing needs claude-cluster to be read. The conversation of the agent itself stays in the agent's own store (for Claude Code `~/.claude/projects`): claude-cluster resumes it by id and never rewrites it, except the explicit `session_edit` and rewind, which write a new conversation next to the old one.
+Everything is plain JSON, JSONL, TOML or Markdown: nothing needs xcluster to be read. The conversation of the agent itself stays in the agent's own store (for Claude Code `~/.claude/projects`): xcluster resumes it by id and never rewrites it, except the explicit `session_edit` and rewind, which write a new conversation next to the old one.

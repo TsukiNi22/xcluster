@@ -14,7 +14,7 @@ File Name:
 ##  @file Showcase.hpp
 
 File Description:
-##  The Debug page: everything claude-cluster can show, shown for real on the interface asking
+##  The Debug page: everything xcluster can show, shown for real on the interface asking
 \**************************************************************/
 
 #ifndef SHOWCASE_H

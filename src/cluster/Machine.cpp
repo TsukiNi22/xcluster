@@ -62,11 +62,11 @@ _cold std::string date_(const std::filesystem::file_time_type time)
 
 _cold std::string editor_(void)
 {
-    // the one claude-cluster opens (Ctrl+E, settings) and what $EDITOR / $VISUAL say (often a default of the system)
+    // the one xcluster opens (Ctrl+E, settings) and what $EDITOR / $VISUAL say (often a default of the system)
     std::string used;
     for (const char* name: {"nvim", "vim", "vi", "emacs", "nano"})
         if (used.empty() && cluster::has_command(name)) used = name;
-    std::string text = (used.empty() ? std::string("none found") : used) + " (claude-cluster: [ui] editor, else the first of nvim, vim, vi, emacs, nano)";
+    std::string text = (used.empty() ? std::string("none found") : used) + " (xcluster: [ui] editor, else the first of nvim, vim, vi, emacs, nano)";
     const std::string editor = env_("EDITOR");
     const std::string visual = env_("VISUAL");
     std::error_code error;
@@ -172,7 +172,7 @@ _cold std::string tools_(std::size_t& found)
 _cold std::pair<std::string, std::vector<std::string>> shell_once_(const std::string& shell)
 {
     // the shell of the user started once (interactive, a session of its own: setsid, else it takes the terminal and
-    // claude-cluster is stopped by SIGTTIN): its aliases, then its functions after a mark
+    // xcluster is stopped by SIGTTIN): its aliases, then its functions after a mark
     const std::string functions = shell.ends_with("zsh") ? "print -rl -- ${(ok)functions}" : "compgen -A function";
     std::vector<std::string> command = {shell, "-ic", "alias; echo __CLUSTER_FUNCTIONS__; " + functions};
     if (cluster::has_command("setsid")) command.insert(command.begin(), {"setsid", "-w"});
@@ -618,8 +618,8 @@ _cold std::size_t cluster::machine_scan(const cluster::Config& config, const std
     begin(7, "writing " + cluster::short_path(cluster::machine_file().string()));
 
     std::ostringstream md;
-    md << "# This computer (claude-cluster map, " << date_(std::filesystem::file_time_type::clock::now()) << ")\n\n"
-        << "Written by `claude-cluster machine sync` (settings page: Global session > Map of this computer). Local only.\n\n"
+    md << "# This computer (xcluster map, " << date_(std::filesystem::file_time_type::clock::now()) << ")\n\n"
+        << "Written by `xcluster machine sync` (settings page: Global session > Map of this computer). Local only.\n\n"
         << "## System\n\n"
         << "| | |\n|---|---|\n"
         << "| OS | " << (os.empty() ? "?" : os) << " |\n"

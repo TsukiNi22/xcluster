@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The git and diff panels of a terminal read the folder of the session with git: what its .git/config and its hooks ask must not run (an archive unpacked, a folder an agent
 # wrote in: opened, a command run with no permission asked). Every way in repositories armed for real (the plain commands run them), the panel still telling its branch.
-# Usage: tests/git_panel_config.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/git_panel_config.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """What the .git/config of a folder asks, against the git panel of a terminal."""
 import fcntl
 import json
@@ -18,11 +18,11 @@ import tempfile
 import termios
 import time
 
-T = tempfile.mkdtemp(prefix="cc-gitpanel-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-gitpanel-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CLUSTER_", "GIT_"))}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith(("XCLUSTER_", "GIT_"))}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 ENV.pop("XDG_CONFIG_HOME", None)
 GIT_ENV = dict(ENV, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")

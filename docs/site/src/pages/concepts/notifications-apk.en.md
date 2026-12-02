@@ -8,11 +8,11 @@ keywords = "notifications icon face android app apk phone service poll notify_ap
 
 ## Desktop notifications {#desktop}
 
-The settings page *Notifications* turns all of them on or off, chooses *when* (`unfocused`: only when claude-cluster is not in front, `always`), each kind (the global session answered, a session finished, a permission, a question, an error, the limits, the web devices, the task queue, reminders, something slow ready) and the sound. A notification clicked (its body or *Open*) shows its session. Never twice: whoever sent the last prompt of a session is notified for it, here or on the web device that sent it. One notification per session, urgent when it waits on you, with buttons answered from the notification (a question's options, *Allow* / *Deny*).
+The settings page *Notifications* turns all of them on or off, chooses *when* (`unfocused`: only when xcluster is not in front, `always`), each kind (the global session answered, a session finished, a permission, a question, an error, the limits, the web devices, the task queue, reminders, something slow ready) and the sound. A notification clicked (its body or *Open*) shows its session. Never twice: whoever sent the last prompt of a session is notified for it, here or on the web device that sent it. One notification per session, urgent when it waits on you, with buttons answered from the notification (a question's options, *Allow* / *Deny*).
 
 ## The face of the icon {#icon}
 
-The icon is a stack of terminals whose front one has a face made of prompt characters; the face follows what claude-cluster does, in the title of the terminal, the window icon, the tab of the web page, the dock (the number of sessions waiting on you, else running) and `claude-cluster icon [face] [badge]` (its SVG, for a status bar).
+The icon is a stack of terminals whose front one has a face made of prompt characters; the face follows what xcluster does, in the title of the terminal, the window icon, the tab of the web page, the dock (the number of sessions waiting on you, else running) and `xcluster icon [face] [badge]` (its SVG, for a status bar).
 
 | Face | The app now |
 |---|---|
@@ -25,11 +25,11 @@ The icon is a stack of terminals whose front one has a face made of prompt chara
 
 ## The Android app {#app}
 
-When the web access is open, the page offers an app at `/app.apk`. It is built by `android/build.sh` (the Android SDK alone, no Gradle) and signed by a key of your own, `~/.config/claude-cluster/android/release.jks`.
+When the web access is open, the page offers an app at `/app.apk`. It is built by `android/build.sh` (the Android SDK alone, no Gradle) and signed by a key of your own, `~/.config/xcluster/android/release.jks`.
 
 - It is the web page in a thin shell: the **computer is trusted once** (its authority pinned after its fingerprint is shown and compared, so no warning), the microphone and the notifications work, it is edge to edge on Android 15.
 - Tabs: *Chat* (the last chat opened, the global session first), *Sessions*, *This device* (version, build, this phone; *Check for updates*: installed from your computer, nothing to download elsewhere; per-phone notification kinds).
-- An app **older** than the one the computer serves is blocked by a popup until updated (*Install*); a newer one on the computer is offered, never an older one; an app too old for this claude-cluster says so.
+- An app **older** than the one the computer serves is blocked by a popup until updated (*Install*); a newer one on the computer is offered, never an older one; an app too old for this xcluster says so.
 
 ## Phone notifications {#phone}
 

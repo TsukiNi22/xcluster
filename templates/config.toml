@@ -1,4 +1,4 @@
-# claude-cluster configuration (~/.config/claude-cluster/config.toml), reloaded live when saved.
+# xcluster configuration (~/.config/xcluster/config.toml), reloaded live when saved.
 # Every key is optional: a missing key keeps its default (the values below).
 
 [ui]
@@ -16,12 +16,12 @@ prompt_color_mcp = ""      # of the prompts of the global session and the cluste
 prompt_color_task = ""     # of the prompts of the tasks and the schedules ([tasks], [scheduled wN]): empty = magenta
 notify = true              # desktop notifications at all (the ones of the global session too)
 restart_core = true        # a crashed core started again by its watcher, its sessions restored (false: no watcher)
-start_menu = true          # at each start of the terminal: open the running claude-cluster / an independent instance / restore the previous run / start new / quit
+start_menu = true          # at each start of the terminal: open the running xcluster / an independent instance / restore the previous run / start new / quit
 notify_global = true       # when the global session answers
 notify_done = true         # when a sub-session finishes its turn
 notify_permission = true   # when a permission waits
 notify_sound = true        # a short sound with them (the sounds of the desktop theme, one per kind)
-notify_when = "unfocused"  # unfocused: only when claude-cluster is not in front (its popups are) | always
+notify_when = "unfocused"  # unfocused: only when xcluster is not in front (its popups are) | always
 notify_question = true     # a question of an agent (its options as buttons)
 notify_error = true        # an error, a crash, the safety check
 notify_limits = true       # a limit close (80 / 95 %) or reached
@@ -30,7 +30,7 @@ notify_tasks = true        # the task queue done
 notify_task_each = false   # each task done (task_add notify: true: that one)
 notify_reminders = true    # a reminder (schedule add --notify)
 notify_app = true          # the same notifications published to the Android app (each phone opts in, its kinds in This device)
-notify_ready = true        # something slow ready: claude-cluster started, the speech model loaded, the map written
+notify_ready = true        # something slow ready: xcluster started, the speech model loaded, the map written
 group_by_category = false  # the session list grouped by the category of its sessions (the palette: Group by category, /group)
 vim = false                # vim mode of the prompt: Esc Normal (hjkl w b e 0 $ x dd dw cw yy p u v V...), i / a / o Insert
 paste_lines = 3            # a paste of more lines is one [Pasted text #N +L lines] in the prompt (0: never)
@@ -49,7 +49,7 @@ typewriter_speed = 400     # characters per second (faster by itself when a long
 
 [agent]
 # Provider of EVERY session: the global session, every sub-session (existing ones at the next start, new ones, imported
-# conversations): "<provider>[/<model>]" (claude-cluster auth list: every provider and its state). Applied at the next start.
+# conversations): "<provider>[/<model>]" (xcluster auth list: every provider and its state). Applied at the next start.
 # The global session needs a claude driver one. Replaces the old [agent] default and [global] backend (still read when
 # this key is missing). A session of another driver (codex, opencode, qwen) keeps its own: its conversation needs it.
 #   claude driver (full: live permissions, MCP, Remote Control): anthropic (= claude, its login), anthropic-api,
@@ -61,7 +61,7 @@ provider = "claude"
 permission_mode = "auto"   # auto | manual | acceptEdits | plan | dontAsk | bypassPermissions (empty: the default of claude -p, manual)
 effort = ""                # thinking / reasoning effort of the new sessions (empty: the default of the agent):
                            #   claude low | medium | high | xhigh | max, codex / opencode minimal | low | medium | high...
-                           #   per session: /effort <level>, the palette (Effort), `claude-cluster effort <s> <level>`
+                           #   per session: /effort <level>, the palette (Effort), `xcluster effort <s> <level>`
 allow_bypass = true        # claude: launched with --allow-dangerously-skip-permissions, so bypassPermissions can be chosen
 extra_args = []
 # Work method: how the work is organised, injected (short) in the system prompt of the sub-sessions and of the global session, which
@@ -100,7 +100,7 @@ codex = "codex"
 [global]
 enabled = true
 cwd = ""                   # working folder of the global session; empty: a folder of its own
-                           #   (~/.local/share/claude-cluster/global, trusted by claude-cluster for Remote Control:
+                           #   (~/.local/share/xcluster/global, trusted by xcluster for Remote Control:
                            #   claude --bg never runs in the home folder)
 model = ""
 effort = ""                # of the global session at every start (empty: its own /effort, else the one of [agent])
@@ -108,8 +108,8 @@ context = "auto"           # its context at most: compacted once it reaches this
                            # model); a smaller one costs less at every turn and reloads less after its cache expired
 permission_mode = "bypassPermissions" # of the global session, applied at every start: it can do anything without
                            # asking (empty: the mode of [agent])
-prompt = "~/.config/claude-cluster/global.md"   # its own system prompt (added to the global CLAUDE.md)
-remote_name = "claude-cluster"                  # name of the Remote Control session
+prompt = "~/.config/xcluster/global.md"   # its own system prompt (added to the global CLAUDE.md)
+remote_name = "xcluster"                  # name of the Remote Control session
 
 [sessions]
 trash_days = 14            # a closed session stays restorable this many days
@@ -134,7 +134,7 @@ rewrite_sessions_prompt = true   # the global session may rewrite the system pro
 archive_one_shot = true   # a session the global session started for ONE task (session_spawn one_shot) is closed to the trash (restorable) once its
                            # answer is relayed; kept when you typed in it, look at it or it waits for you; off: the flag is ignored
 global_edit = false        # the global session may rewrite the conversation of a sub-session (MCP session_edit)
-prompt = "~/.config/claude-cluster/sessions.md" # system prompt of every sub-session (claude driver, added to the global
+prompt = "~/.config/xcluster/sessions.md" # system prompt of every sub-session (claude driver, added to the global
                            # CLAUDE.md; an empty file: none), taken at the next start of each session
 
 [voice]
@@ -148,10 +148,10 @@ only_me = true             # voice-listen --only-me (needs voice-enroll)
 confirm_seconds = 3        # the transcription is shown this long before it is sent (0: sent at once)
 speak = true               # spoken summary of the answers of the global session
 summary_chars = 220
-# The engines (settings page > Voice: what each one handles, its limits, its free use, its link; claude-cluster engines)
+# The engines (settings page > Voice: what each one handles, its limits, its free use, its link; xcluster engines)
 listen_model = ""          # speech to text, voice-listen --model: local parakeet (French, English, mixed) | whisper (99
                            # languages, slower) | kroko-fr (French only, live text, the fastest); free-tier APIs groq
-                           # (Whisper large, 8 h a day) | deepgram (Nova-3, $200 of credit), their key: claude-cluster
+                           # (Whisper large, 8 h a day) | deepgram (Nova-3, $200 of credit), their key: xcluster
                            # auth login groq; empty: the choice of voice-models
 listen_language = ""       # the language spoken, for whisper / groq / deepgram (fr, en...); empty: found by the model
 end_silence = 0.0          # seconds of silence ending a sentence (0: the one of voice-listen, 1.0): a shorter pause
@@ -165,17 +165,17 @@ vocabulary = ""            # proper names written back in every sentence heard (
 listen_command = "voice-listen"
 say_command = "voice-say"
 say_engine = "piper"       # text to speech: local piper (instant, synthetic) | kokoro (natural, ~1 s a sentence: voice-models
-                           # install kokoro); free-tier APIs elevenlabs | cartesia (claude-cluster auth login cartesia);
+                           # install kokoro); free-tier APIs elevenlabs | cartesia (xcluster auth login cartesia);
                            # an engine failing (no key, quota, model missing): Piper
 say_voices = ""            # the voice of that engine per language: "fr=ff_siwis, en=bf_emma" (voice-tts --list kokoro);
                            # another engine for a language: "es=kokoro:ef_dora"; a language missing: the engine's default
 voice_fr = "tom-medium"    # the Piper voices (say_engine = piper, and the fallback of the others)
 voice_en = "en_GB-northern_english_male-medium"
 
-[web]                      # the devices of this LAN drive claude-cluster (palette: Web access, claude-cluster web on, --web)
+[web]                      # the devices of this LAN drive xcluster (palette: Web access, xcluster web on, --web)
 enabled = false            # opened at each start; the code (6 digits) and the address shown at the top of the interface
 port = 8787                # several devices at once; private addresses of the same subnet only (never the internet)
-https = true               # TLS, certificate of its own (~/.config/claude-cluster/web): encrypted, the microphone of the page allowed
+https = true               # TLS, certificate of its own (~/.config/xcluster/web): encrypted, the microphone of the page allowed
 approve = true             # a new device: its code, then your yes here (allow, allow and trust, deny); the trusted ones: neither
 discovery = true           # the app finds this computer on this network by itself (UDP 8789 answered, this LAN only, never the code)
 
@@ -195,7 +195,7 @@ global_max = 5             # files per prompt of the global session
 servers = []               # custom servers it gets too: "name: command args" (stdio; env VAR=value command... for its
                            # variables) | "name: https://url" (HTTP); its tools: mcp__<name>__*; at its next start
 
-[mcp_tools]                # a tool of claude-cluster off for the global session: <tool> = false (refused at once, out of
+[mcp_tools]                # a tool of xcluster off for the global session: <tool> = false (refused at once, out of
                            # its list at its next start); every tool on when missing
 
 [user]                     # about you, for the global session (asked at the first map of this computer, F9 > User)
@@ -205,15 +205,15 @@ editor = ""                # your main editor (Ctrl+E too when [ui] editor is em
 language = ""              # of the answers: fr | en | empty (the one of the message)
 notes = ""                 # anything the global session should know
 
-[service]                  # claude-cluster service enable: "ok claude" opens claude-cluster (voice on) when none runs
-keep_awake = "working"      # off | working | always: no idle sleep (systemd-inhibit) while a session works / while claude-cluster runs; the lid and the suspend menu still work
+[service]                  # xcluster service enable: "ok claude" opens xcluster (voice on) when none runs
+keep_awake = "working"      # off | working | always: no idle sleep (systemd-inhibit) while a session works / while xcluster runs; the lid and the suspend menu still work
 frontend = "auto"          # auto: a window (when built with it and a display), else / on its failure a terminal
                            # gui: a window, a terminal on its failure | tty: a terminal only; every failure logged
 terminal = ""              # tty: the terminal with its option to run a command ("kitty", "alacritty -e"...), empty: the first installed
-voice_mode = "auto"        # the voice of the claude-cluster opened: auto (every sentence) | wake | push
+voice_mode = "auto"        # the voice of the xcluster opened: auto (every sentence) | wake | push
 wake_word = ""             # empty: [voice] wake_word
-[orchestrator]             # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: cluster-run, heavy_run (F9 > Orchestrator)
-enabled = true             # off: nothing is queued, cluster-run runs its command at once
+[orchestrator]             # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: xcluster-run, heavy_run (F9 > Orchestrator)
+enabled = true             # off: nothing is queued, xcluster-run runs its command at once
 profile = "low"            # low (1 thread, nice 19, ionice idle) | normal (2-4 threads, nice 10) | max (the share of cores, nice 5)
 max_jobs = 0               # heavy jobs running at once (0: from the hardware, the profile, the live load and memory)
 max_per_session = 2        # running at once for one session (0: no limit)
@@ -249,13 +249,13 @@ psi_io_hold = 50
 psi_io_reduce = 80
 resume_after = 20          # seconds under the thresholds before a stopped job resumes (hysteresis)
 kill_on_oom = false        # never kill by default; true: the newest job killed under oom_mem_mb
-memory_guard = true        # under guard_free_mb available: the biggest of what claude-cluster runs is killed (never the core) before
+memory_guard = true        # under guard_free_mb available: the biggest of what xcluster runs is killed (never the core) before
                            # the system kills anything itself; its session is told what and why, a notice and a notification too
 guard_free_mb = 0          # the memory kept free (0: 5 % of the RAM, at least 500 MB)
 guard_min_mb = 100         # a command smaller than this is never the one killed
 aging_seconds = 30         # a waiting job gains one point every so many seconds (nothing starves; a priority step is 10 points)
 focus_boost = 15           # points of the session you look at
-sub_add = false            # a sub-session may queue heavy jobs through the MCP (heavy_run, jobs_add): off by default (no permission prompt on that path); its Bash tool, cluster-run included, works as usual
+sub_add = false            # a sub-session may queue heavy jobs through the MCP (heavy_run, jobs_add): off by default (no permission prompt on that path); its Bash tool, xcluster-run included, works as usual
 sub_kill_own = true        # ... kill its own jobs
 sub_see_others = false     # ... see the jobs of the other sessions
 notify_killed = true       # a notification when a job is killed (desktop, app)
@@ -351,9 +351,9 @@ quit = "Ctrl+Q"
 # driver = "qwen"
 # base_url = "http://localhost:1234/v1"
 # model = "qwen3-coder-30b"
-# key = false              # true: an API key is asked by `claude-cluster auth login lmstudio`
+# key = false              # true: an API key is asked by `xcluster auth login lmstudio`
 
-# Profiles: claude-cluster spawn --profile <name> (or from the palette)
+# Profiles: xcluster spawn --profile <name> (or from the palette)
 # [profiles.libutils]
 # cwd = "~/personal_delivery/cpp/libutils"
 # backend = "claude/opus"

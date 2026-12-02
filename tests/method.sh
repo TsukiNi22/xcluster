@@ -2,15 +2,15 @@
 # Regression test: the work method - injected in the system prompts of the sessions (sub-sessions and global), read / sampled / proposed by the
 # global session (MCP work_method), never applied before the user's Allow, protected against settings_set.
 # Isolated core + a fake `claude` (tests/fake_claude.py) logging its arguments.
-# Usage: tests/method.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/method.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj"
@@ -54,7 +54,7 @@ check "the current method is not proposed again" 'already' "$(mcp work_method '{
 
 # a proposal: only the user's Allow writes the setting (a Deny keeps it)
 answer() { # <label>: the question of the global session answered as the user would (the socket of the core)
-    python3 -I - "${CLAUDE_CLUSTER_SOCKET}" "$1" <<'PY'
+    python3 -I - "${XCLUSTER_SOCKET}" "$1" <<'PY'
 import json, socket, sys
 def call(request):
     s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall((json.dumps(request) + "\n").encode())

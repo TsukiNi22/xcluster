@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The compiler launcher of claude-cluster: at most <slots> compilations at once, whatever the -j of the build (a make -j alone starts
+# The compiler launcher of xcluster: at most <slots> compilations at once, whatever the -j of the build (a make -j alone starts
 # every one: ~0.8 GB each, the memory of the computer gone); a free slot taken (a lock of <dir>, released with the compilation),
 # else waited for. Without flock: the command run as it is.
 # Usage: jobs-gate.sh <slots> <lock dir> <command...>

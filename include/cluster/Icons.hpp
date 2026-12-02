@@ -6,7 +6,7 @@ File Name:
 ##  @file Icons.hpp
 
 File Description:
-##  The icon of claude-cluster: a stack of terminals whose front one
+##  The icon of xcluster: a stack of terminals whose front one
 ##  has a face made of prompt characters (^_^), one face per state
 ##  (the notifications, the window, the dock badge, the terminal
 ##  title, the tab of the web page)
@@ -70,7 +70,7 @@ _nodiscard const char* face_text(const cluster::Face face);     // ^_^, >â€¿<, â
 _cold _nodiscard cluster::Face face_of(const std::string& name);   // its name back (happy when unknown)
 _cold _nodiscard std::string face_svg(const cluster::Face face, const int badge = 0, const bool urgent = false);
 _cold _nodiscard std::filesystem::path face_file(const cluster::Face face);  // its SVG written once (data folder)
-_cold void install_icon(void);      // the icon in the icon theme and claude-cluster.desktop (installed binary only)
+_cold void install_icon(void);      // the icon in the icon theme and xcluster.desktop (installed binary only)
 _cold void dock_badge(const int count, const bool urgent);   // the number on the icon of the dock (Unity launcher API)
 
 } // namespace end

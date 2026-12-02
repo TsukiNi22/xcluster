@@ -1,6 +1,6 @@
 +++
 title = "Premier démarrage et première session"
-summary = "Lancer claude-cluster, répondre aux premières questions, parler à la session globale, ouvrir une session sur un projet."
+summary = "Lancer xcluster, répondre aux premières questions, parler à la session globale, ouvrir une session sur un projet."
 section = "guide"
 order = 20
 keywords = "premier démarrage démarrage rapide spawn nouvelle session session globale carte ordinateur restaurer corbeille permissions"
@@ -9,7 +9,7 @@ keywords = "premier démarrage démarrage rapide spawn nouvelle session session 
 ## Premier démarrage {#start}
 
 ```bash
-claude-cluster
+xcluster
 ```
 
 Dans un terminal cela ouvre l'interface terminal, sinon la fenêtre (`--tty` / `--gui` en imposent une). Au premier démarrage deux questions sont posées :
@@ -32,7 +32,7 @@ Elle retrouve le projet dans la carte de votre ordinateur, crée une sous-sessio
 | Façon | Effet |
 |---|---|
 | `Ctrl+T`, `/new <dossier>`, palette *New session on a project* | une nouvelle session dans un dossier ou un projet de la carte (le nom le plus proche gagne, fautes de frappe tolérées) |
-| `claude-cluster spawn <dossier> --name x --prompt "..."` | pareil depuis un shell, sur l'instance en cours |
+| `xcluster spawn <dossier> --name x --prompt "..."` | pareil depuis un shell, sur l'instance en cours |
 | `/cd <dossier>` | déplacer la session courante vers un autre projet |
 
 Tapez ensuite dans le prompt et appuyez sur `Entrée`. Pendant qu'un tour tourne, vos prompts suivants sont mis en file sous la transcription ; `Échap` reprend le dernier.
@@ -45,12 +45,12 @@ Une nouvelle session démarre en mode `auto` : le classificateur de Claude Code 
 
 - `Ctrl+W` ou `/close` ferme une session vers la **corbeille** (restaurable `[sessions] trash_days` jours, 14 par défaut) : `Ctrl+Shift+T` / `Alt+T` en rouvre une ; `/delete` la supprime pour de bon après une question.
 - `Ctrl+Q` quitte. Une session encore au travail demande s'il faut la laisser tourner en arrière-plan ou tout arrêter.
-- `claude-cluster serve` lance le cœur sans interface ; les commandes ci-dessous et le [serveur MCP](page:callbacks-mcp) le pilotent.
+- `xcluster serve` lance le cœur sans interface ; les commandes ci-dessous et le [serveur MCP](page:callbacks-mcp) le pilotent.
 
 ```bash
-claude-cluster list                      # les sessions et leur état
-claude-cluster send s2 "lance les tests" # un prompt à une session
-claude-cluster status s2                 # détails et derniers messages
+xcluster list                      # les sessions et leur état
+xcluster send s2 "lance les tests" # un prompt à une session
+xcluster status s2                 # détails et derniers messages
 ```
 
 Ensuite : [les interfaces](page:interfaces) et [les touches](page:keys).

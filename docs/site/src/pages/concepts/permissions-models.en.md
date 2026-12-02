@@ -17,7 +17,7 @@ keywords = "permissions mode auto manual acceptEdits plan dontAsk bypassPermissi
 | `dontAsk` | what is not allowed is denied without asking |
 | `bypassPermissions` | never asks (default of the global session: `[global] permission_mode`) |
 
-`Shift+Tab` cycles auto, acceptEdits, plan, bypassPermissions, manual; `/mode <mode>`, `claude-cluster mode <s> <mode>` or `session_set_mode` set one. Sessions are launched with `--allow-dangerously-skip-permissions` (`[agent] allow_bypass`) so bypass can be chosen later; the mode shown is the one Claude Code confirms. The other drivers start one process per turn, so their permissions follow the mode and cannot be asked live.
+`Shift+Tab` cycles auto, acceptEdits, plan, bypassPermissions, manual; `/mode <mode>`, `xcluster mode <s> <mode>` or `session_set_mode` set one. Sessions are launched with `--allow-dangerously-skip-permissions` (`[agent] allow_bypass`) so bypass can be chosen later; the mode shown is the one Claude Code confirms. The other drivers start one process per turn, so their permissions follow the mode and cannot be asked live.
 
 ## Answering {#answering}
 
@@ -36,7 +36,7 @@ The global session runs on `[global] model` / `effort` and **sets the model and 
 
 Its system prompt always carries a **routing guide**: cheap model and low thinking for lookups and mechanical work, balanced for ordinary coding, premium and high thinking only for hard problems; start low and escalate on a real failure; never move a large session to a stronger model for one step (its whole context is re-read at the new price) but open a new sub-session with a short brief. The tool `models_policy` gives it your rules live: the models of its provider with tier, price, whether they are costly or allowed, and what a turn of each really cost you.
 
-A costly choice returns at once as `asked`: the session keeps its model until you answer; Allow applies it and tells the global session, Deny keeps it and says why. These questions are yours alone. A change you make yourself (palette, `/model`, `claude-cluster model`) is never gated by the policy.
+A costly choice returns at once as `asked`: the session keeps its model until you answer; Allow applies it and tells the global session, Deny keeps it and says why. These questions are yours alone. A change you make yourself (palette, `/model`, `xcluster model`) is never gated by the policy.
 
 ## Changing the model of a loaded session {#model-change}
 
@@ -44,4 +44,4 @@ The prompt cache belongs to a model: the next turn on another model reads the **
 
 ## Backends {#backends}
 
-`--backend` and `[agent] provider` take `<provider>[/<model>]`: `claude` (default), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code on an Anthropic-compatible endpoint), `openai` and `ollama-openai` (Qwen Code), `opencode/<provider>/<model>`, `codex`, or your own `[providers.<name>]`. The **claude** driver is the complete one: one process per session, live permissions, the MCP server, Remote Control. `claude-cluster auth list` shows what is ready. The cost shown for a non-Anthropic provider through Claude Code is a guess of claude and shown as `local / unknown`.
+`--backend` and `[agent] provider` take `<provider>[/<model>]`: `claude` (default), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code on an Anthropic-compatible endpoint), `openai` and `ollama-openai` (Qwen Code), `opencode/<provider>/<model>`, `codex`, or your own `[providers.<name>]`. The **claude** driver is the complete one: one process per session, live permissions, the MCP server, Remote Control. `xcluster auth list` shows what is ready. The cost shown for a non-Anthropic provider through Claude Code is a guess of claude and shown as `local / unknown`.

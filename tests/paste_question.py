@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Regression test: a paste into the question popup of the terminal (binary bytes of an image pasted as text, accents, a long text) - the
 # answer typed gets valid UTF-8 at once, nothing freezes or crashes (the interface and the core still answer after it).
-# Usage: tests/paste_question.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/paste_question.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """A paste in the Other answer of a question: one valid piece, no freeze, no crash."""
 import fcntl
 import json
@@ -18,11 +18,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-paste-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-paste-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 failed = False
 

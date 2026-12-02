@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# cluster-run waiting in the queue, the core restarted: it asks again for its place, it never runs directly because it waited long (30 s counted from the loss of the core, not
+# xcluster-run waiting in the queue, the core restarted: it asks again for its place, it never runs directly because it waited long (30 s counted from the loss of the core, not
 # from its own start: at any restart every job waiting started at once, what the queue exists to prevent); the core gone for good: after 30 s, the command runs directly.
-# Usage: tests/cluster_run_requeue.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster; cluster-run next to it)
-"""A queued cluster-run across a restart of the core."""
+# Usage: tests/cluster_run_requeue.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
+"""A queued xcluster-run across a restart of the core."""
 import json
 import os
 import shutil
@@ -13,12 +13,12 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-requeue-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-RUN = os.path.join(os.path.dirname(BIN), "cluster-run")
+T = tempfile.mkdtemp(prefix="xc-requeue-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+RUN = os.path.join(os.path.dirname(BIN), "xcluster-run")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 failed = False
 core = None

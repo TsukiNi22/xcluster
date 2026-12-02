@@ -1,6 +1,6 @@
 +++
 title = "First start and first session"
-summary = "Start claude-cluster, answer the first questions, talk to the global session, open a session on a project."
+summary = "Start xcluster, answer the first questions, talk to the global session, open a session on a project."
 section = "guide"
 order = 20
 keywords = "first start quick start spawn new session global session machine map restore trash permissions"
@@ -9,7 +9,7 @@ keywords = "first start quick start spawn new session global session machine map
 ## First start {#start}
 
 ```bash
-claude-cluster
+xcluster
 ```
 
 In a terminal this opens the terminal interface, otherwise the window (`--tty` / `--gui` force one). At the first start two questions are asked:
@@ -32,7 +32,7 @@ It looks the project up in the map of your computer, spawns a sub-session in tha
 | Way | Effect |
 |---|---|
 | `Ctrl+T`, `/new <folder>`, palette *New session on a project* | a new session in a folder or a project of the map (the closest name wins, typos tolerated) |
-| `claude-cluster spawn <folder> --name x --prompt "..."` | the same from a shell, on the running instance |
+| `xcluster spawn <folder> --name x --prompt "..."` | the same from a shell, on the running instance |
 | `/cd <folder>` | move the current session to another project |
 
 Then type in the prompt and press `Enter`. While a turn runs your next prompts are queued under the transcript; `Esc` takes the last one back.
@@ -45,12 +45,12 @@ A new session starts in `auto` mode: the classifier of Claude Code allows the sa
 
 - `Ctrl+W` or `/close` closes a session to the **trash** (restorable for `[sessions] trash_days`, 14 by default): `Ctrl+Shift+T` / `Alt+T` reopens one; `/delete` removes it for good after a question.
 - `Ctrl+Q` quits. A session still working asks whether to keep it running in the background or stop everything.
-- `claude-cluster serve` runs the core with no interface; the commands below and the [MCP server](page:callbacks-mcp) drive it.
+- `xcluster serve` runs the core with no interface; the commands below and the [MCP server](page:callbacks-mcp) drive it.
 
 ```bash
-claude-cluster list                      # the sessions and their state
-claude-cluster send s2 "run the tests"   # a prompt to a session
-claude-cluster status s2                 # details and the last messages
+xcluster list                      # the sessions and their state
+xcluster send s2 "run the tests"   # a prompt to a session
+xcluster status s2                 # details and the last messages
 ```
 
 Next: [the interfaces](page:interfaces) and [the keys](page:keys).

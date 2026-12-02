@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Regression test: the documentation embedded in the binary - served at /docs without a login (the version and the commit of the binary filled in,
 # one ETag per build and 304, framed by the same origin only, no path out of the table), searched by /docs/search (c2dmp-hsm: a typo found, both
-# languages), the PDF of the audit, the command `claude-cluster docs` and the MCP tool `docs`. Isolated core (own config / data / socket / port).
-# Needs a build with the docs (python3 3.11+). Usage: tests/docs.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# languages), the PDF of the audit, the command `xcluster docs` and the MCP tool `docs`. Isolated core (own config / data / socket / port).
+# Needs a build with the docs (python3 3.11+). Usage: tests/docs.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 set -uo pipefail   # no -e: a failed check is reported, the others still run
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 PORT=18792
 URL="http://127.0.0.1:${PORT}"
 trap 'kill "${SERVE:-0}" 2>/dev/null && wait "${SERVE:-0}" 2>/dev/null; rm -rf "${WORK}"' EXIT # TERM: the watcher stops its core (SIGKILL would leave it)
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 command mkdir -p "${WORK}/cfg" "${WORK}/data"
 
 fail=0
@@ -31,8 +31,8 @@ done
 version="$("${BIN}" --version | awk '{print $2}')"
 home="$(command curl -s -D "${WORK}/head" "${URL}/docs/")"
 grep -qi '^HTTP/1.1 200' "${WORK}/head"; check "/docs/ answers without a login" "$?"
-grep -q "claude-cluster docs" <<< "${home}"; check "the home page is the documentation" "$?"
-grep -q "v${version} " <<< "${home}" && ! grep -q '@@CC_' <<< "${home}"; check "its version is the one of the binary, no token left" "$?"
+grep -q "xcluster docs" <<< "${home}"; check "the home page is the documentation" "$?"
+grep -q "v${version} " <<< "${home}" && ! grep -q '@@XC_' <<< "${home}"; check "its version is the one of the binary, no token left" "$?"
 grep -qi '^X-Frame-Options: SAMEORIGIN' "${WORK}/head" && grep -qi '^Cache-Control: public' "${WORK}/head"; check "framed by its origin only, cached by the browser" "$?"
 etag="$(grep -i '^ETag:' "${WORK}/head" | cut -d' ' -f2- | tr -d '\r')"
 code="$(command curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: ${etag}" "${URL}/docs/")"
@@ -43,7 +43,7 @@ grep -qi '^X-Frame-Options: DENY' "${WORK}/head2"; check "the other pages stay D
 [[ "$(command curl -s -o /dev/null -w '%{http_code}' --path-as-is "${URL}/docs/../api/state")" != 200 ]]; check "no path out of the table" "$?"
 [[ "$(command curl -s -o /dev/null -w '%{http_code}' "${URL}/docs/nothing.html")" == 404 ]]; check "an unknown page: 404" "$?"
 [[ "$(command curl -s -o /dev/null -w '%{content_type}' "${URL}/docs/site.css")" == text/css* ]]; check "the style is served as css" "$?"
-command curl -s -o "${WORK}/audit.pdf" "${URL}/docs/downloads/claude-cluster-audit-report.pdf"
+command curl -s -o "${WORK}/audit.pdf" "${URL}/docs/downloads/xcluster-audit-report.pdf"
 head -c 4 "${WORK}/audit.pdf" | grep -q '%PDF'; check "the audit report PDF is served" "$?"
 
 en="$(command curl -s "${URL}/docs/search?q=forq&lang=en")"
@@ -57,11 +57,11 @@ grep -q '"k":"settings"' <<< "${set_}"; check "search covers the settings" "$?"
 [[ "$(command curl -s "${URL}/docs/search?q=zzzzqqqq&lang=en")" == '{"results":[]}' ]]; check "search: nothing found, an empty list" "$?"
 
 out="$("${BIN}" docs search orchestrator < /dev/null)"
-grep -qi 'orchestrator' <<< "${out}"; check "claude-cluster docs search" "$?"
+grep -qi 'orchestrator' <<< "${out}"; check "xcluster docs search" "$?"
 link="$("${BIN}" docs url settings < /dev/null)"
-[[ "${link}" == file://*settings.html ]] && [[ -f "${link#file://}" ]]; check "claude-cluster docs url: the copy on disk" "$?"
+[[ "${link}" == file://*settings.html ]] && [[ -f "${link#file://}" ]]; check "xcluster docs url: the copy on disk" "$?"
 noshow="$(env -u DISPLAY -u WAYLAND_DISPLAY "${BIN}" docs open < /dev/null)"
-grep -q 'no display' <<< "${noshow}"; check "claude-cluster docs open without a display: its address told" "$?"
+grep -q 'no display' <<< "${noshow}"; check "xcluster docs open without a display: its address told" "$?"
 
 mcp() {
     {

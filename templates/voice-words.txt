@@ -1,4 +1,4 @@
-# Voice words of claude-cluster: said alone while a transcription waits (before it is sent), or while a question of an
+# Voice words of xcluster: said alone while a transcription waits (before it is sent), or while a question of an
 # agent is shown. Compared without case, accents nor punctuation; one word or phrase per line, under its section. Used
 # from the next sentence heard. A question: say a number ("deux", "option 3") or the label of an option to choose it.
 

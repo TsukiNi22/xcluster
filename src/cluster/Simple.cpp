@@ -94,7 +94,7 @@ static const std::map<std::string, std::pair<std::string, std::string>>& words_(
         {"set_parallel", {"Helpers at once", "Aides en même temps"}}, {"set_parallel_d", {"More is faster, but uses the limit quicker", "Plus = plus rapide, mais consomme la limite plus vite"}},
         {"set_web", {"Use it from my phone", "L'utiliser depuis mon téléphone"}},
         {"set_web_d", {"Open the web access, then scan or type the address on the phone (same Wi-Fi)", "Ouvre l'accès web, puis scanne ou tape l'adresse sur le téléphone (même Wi-Fi)"}},
-        {"set_web_start", {"Open at start", "Ouvrir au démarrage"}}, {"set_web_start_d", {"The phone can connect as soon as claude-cluster runs", "Le téléphone peut se connecter dès que claude-cluster tourne"}},
+        {"set_web_start", {"Open at start", "Ouvrir au démarrage"}}, {"set_web_start_d", {"The phone can connect as soon as xcluster runs", "Le téléphone peut se connecter dès que xcluster tourne"}},
         {"web_on", {"Open now", "Ouvrir maintenant"}}, {"web_off", {"Close it", "Le fermer"}},
         {"set_keys_d", {"Click a shortcut to change it; one used twice is shown with a !", "Clique un raccourci pour le changer ; un raccourci en double est marqué d'un !"}},
         {"keys_twice", {"{key} is also {other}: only one works", "{key} est aussi {other} : un seul marche"}},

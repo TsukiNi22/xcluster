@@ -52,7 +52,7 @@ struct Job {
     std::string name;
     std::string cls;                // build | tests | container | gpu | custom
     std::string session;            // its owner: g, s3... (empty: the user)
-    std::string origin;             // wrap: a cluster-run of a session | run: started by the core (heavy_run, jobs_add)
+    std::string origin;             // wrap: a xcluster-run of a session | run: started by the core (heavy_run, jobs_add)
     std::string command;            // as shown
     std::vector<std::string> argv;  // wrap: the command given
     std::string cwd;
@@ -136,7 +136,7 @@ class Orchestrator {
         std::vector<std::pair<std::string, int>> _agents;   // the agent process of every session (the same)
         std::vector<cluster::Json> _guardKills;     // the memory guard: what it killed (the last 20)
         std::int64_t _lastGuard = 0;                // its last kill (ms): one every 3 s, the memory freed meanwhile
-        std::int64_t _guardIdleTold = 0;            // memory short, nothing of claude-cluster big: told once a minute
+        std::int64_t _guardIdleTold = 0;            // memory short, nothing of xcluster big: told once a minute
 
         // ---------- Pre-Function -------- //
         _cold void loop_(void);
@@ -184,7 +184,7 @@ class Orchestrator {
         _cold void rescan(void);                    // the hardware scanned again and saved
         // the commands of the control socket (job_*, heavy_run, hardware_scan, orch_*): the answer, throws when refused
         _cold _nodiscard cluster::Json handle(const std::string& cmd, const cluster::Json& request, const cluster::OrchCaller& caller);
-        // a cluster-run wrapper on its connection: returns when its command ended or the connection dropped
+        // a xcluster-run wrapper on its connection: returns when its command ended or the connection dropped
         _cold void serve(const int fd, const cluster::Json& request);
         _cold void sessionGone(const std::string& session, const bool purge);  // closed / archived: its jobs removed or killed; purge: forgotten
         _cold _nodiscard cluster::Json state(void) const;                       // what the interfaces show: the gauges, the limits, the jobs
@@ -208,7 +208,7 @@ _cold _nodiscard std::vector<std::string> orchestrator_sub_tools(const cluster::
 _cold _nodiscard cluster::SettingsPage orchestrator_settings_page(void);      // the Orchestrator page of the settings
 _cold _nodiscard std::vector<cluster::Json> orchestrator_tools(void);          // the MCP tools (Mcp.cpp lists them)
 _cold _nodiscard std::string orchestrator_command(const std::string& tool);    // the control command of an MCP tool ("" : not one of them)
-_cold std::filesystem::path orchestrator_bin_dir(void);                        // <runtime>/bin: cluster-run for the PATH of the sessions (made when missing)
+_cold std::filesystem::path orchestrator_bin_dir(void);                        // <runtime>/bin: xcluster-run for the PATH of the sessions (made when missing)
 
 } // namespace end
 

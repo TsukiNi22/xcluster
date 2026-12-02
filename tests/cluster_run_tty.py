@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# cluster-run from a terminal: the command, in a group of its own, is the foreground of the terminal: it reads it (a password prompt, never stopped for good by SIGTTIN), Ctrl+C
+# xcluster-run from a terminal: the command, in a group of its own, is the foreground of the terminal: it reads it (a password prompt, never stopped for good by SIGTTIN), Ctrl+C
 # reaches it, the terminal comes back at its end; Ctrl+Z stops the job for the shell and fg continues it; a stop by the core (SIGSTOP) is not one for the wrapper.
-# Usage: tests/cluster_run_tty.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster; cluster-run next to it)
-"""cluster-run and the terminal."""
+# Usage: tests/cluster_run_tty.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
+"""xcluster-run and the terminal."""
 import fcntl
 import os
 import pty
@@ -16,10 +16,10 @@ import tempfile
 import termios
 import time
 
-T = tempfile.mkdtemp(prefix="cc-runtty-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-RUN = os.path.join(os.path.dirname(BIN), "cluster-run")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
+T = tempfile.mkdtemp(prefix="xc-runtty-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+RUN = os.path.join(os.path.dirname(BIN), "xcluster-run")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(CLUSTER_RUN_OFF="1", TERM="xterm", HOME=f"{T}", PS1="READY> ", HISTFILE="/dev/null", LC_ALL="C") # the same run as when the core gives its go; what bash says, in English
 failed = False
 

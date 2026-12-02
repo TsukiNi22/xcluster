@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# Regression test: claude-cluster --demo --web (the demo instance, its sessions seeded, its web access read only).
-# Usage: tests/demo.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
-"""claude-cluster --demo --web: the page reads (list, transcript) and changes nothing (send, spawn, settings_set refused)."""
+# Regression test: xcluster --demo --web (the demo instance, its sessions seeded, its web access read only).
+# Usage: tests/demo.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+"""xcluster --demo --web: the page reads (list, transcript) and changes nothing (send, spawn, settings_set refused)."""
 import json
 import os
 import socket
@@ -12,18 +12,18 @@ import time
 import sys
 import tempfile
 
-CACHE = tempfile.mkdtemp(prefix="cc-demo-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+CACHE = tempfile.mkdtemp(prefix="xc-demo-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 import glob
 
 
 def sock_():
-    found = glob.glob(CACHE + "/claude-cluster-demo/*/sock")
+    found = glob.glob(CACHE + "/xcluster-demo/*/sock")
     return found[0] if found else CACHE + "/none"
 
 PORT = 8444
 ENV = dict(os.environ, XDG_CACHE_HOME=CACHE)
-for name in ("CLAUDE_CLUSTER_CONFIG_DIR", "CLAUDE_CLUSTER_DATA_DIR", "CLAUDE_CLUSTER_SOCKET", "CLAUDE_CLUSTER_DEMO"):
+for name in ("XCLUSTER_CONFIG_DIR", "XCLUSTER_DATA_DIR", "XCLUSTER_SOCKET", "XCLUSTER_DEMO"):
     ENV.pop(name, None)
 
 
@@ -87,13 +87,13 @@ try:
     time.sleep(14)
     pin = ask({"cmd": "web", "action": "devices"})["data"]["pin"].replace(" ", "")
     code, body, cookies = https("POST", "/api/login", json.dumps({"pin": pin, "name": "t"}))
-    cookie = f"cc_dev={cookies.get('cc_dev', '')}; cc_web={cookies.get('cc_web', '')}"
+    cookie = f"xc_dev={cookies.get('xc_dev', '')}; xc_web={cookies.get('xc_web', '')}"
     devices = ask({"cmd": "web", "action": "devices"})["data"]
     for item in devices.get("pending", []):
         ask({"cmd": "web", "action": "approve", "id": item.get("id", ""), "answer": "allow"})
     time.sleep(1)
     code, body, cookies2 = https("POST", "/api/login", json.dumps({"pin": pin, "name": "t"}), cookie)
-    cookie = f"cc_dev={cookies2.get('cc_dev', cookies.get('cc_dev', ''))}; cc_web={cookies2.get('cc_web', cookies.get('cc_web', ''))}"
+    cookie = f"xc_dev={cookies2.get('xc_dev', cookies.get('xc_dev', ''))}; xc_web={cookies2.get('xc_web', cookies.get('xc_web', ''))}"
     check("the page connected", code == 200 and body.get("state") == "connected", str((code, body)))
     code, body, _ = https("POST", "/api/cmd", json.dumps({"cmd": "list"}), cookie)
     check("list: read (the demo sessions)", body.get("ok") and len(body.get("data", [])) >= 8, str(body)[:200])

@@ -17,7 +17,7 @@ if len(sys.argv) > 1 and sys.argv[1] in ("agents", "auth", "stop") or "--no-sess
         print(os.environ.get("FAKE_AGENTS_OUT", "[]"))
     sys.exit(0)
 session_id = sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else str(uuid.uuid4())
-is_global = "--mcp-config" in sys.argv and "# claude-cluster - sub-session" not in json.dumps(sys.argv)
+is_global = "--mcp-config" in sys.argv and "# xcluster - sub-session" not in json.dumps(sys.argv)
 log.write(f"START {session_id} resumed={'--resume' in sys.argv} global={is_global}\n")
 log.flush()
 init = {"type": "system", "subtype": "init", "session_id": session_id, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd()}

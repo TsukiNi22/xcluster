@@ -14,7 +14,7 @@ File Name:
 ##  @file Supervisor.cpp
 
 File Description:
-##  The supervisor: every claude-cluster of this computer read on its socket, its light actions, its web access, its terminal view
+##  The supervisor: every xcluster of this computer read on its socket, its light actions, its web access, its terminal view
 \**************************************************************/
 
 #define _Exception
@@ -124,13 +124,13 @@ namespace {
     }
 
 
-    // the socket and the data of the main claude-cluster: the ones of this process when it is not an instance; the core of the web access
+    // the socket and the data of the main xcluster: the ones of this process when it is not an instance; the core of the web access
     // of the supervisor (an instance of its own) is given them at its start
     const std::filesystem::path& main_socket_(void)
     {
         static const std::filesystem::path socket = []() {
-            if (const char* given = std::getenv("CLAUDE_CLUSTER_MAIN_SOCKET")) return std::filesystem::path(given);
-            if (std::getenv("CLAUDE_CLUSTER_INSTANCE") == nullptr) return cluster::socket_path();
+            if (const char* given = std::getenv("XCLUSTER_MAIN_SOCKET")) return std::filesystem::path(given);
+            if (std::getenv("XCLUSTER_INSTANCE") == nullptr) return cluster::socket_path();
             return cluster::runtime_dir() / "control.sock"; // the one a core without an instance takes
         }();
         return socket;
@@ -139,8 +139,8 @@ namespace {
     const std::filesystem::path& main_data_(void)
     {
         static const std::filesystem::path data = []() {
-            if (const char* given = std::getenv("CLAUDE_CLUSTER_MAIN_DATA")) return std::filesystem::path(given);
-            return std::getenv("CLAUDE_CLUSTER_INSTANCE") == nullptr ? cluster::data_dir() : cluster::data_dir().parent_path().parent_path(); // <data>/instances/<name>
+            if (const char* given = std::getenv("XCLUSTER_MAIN_DATA")) return std::filesystem::path(given);
+            return std::getenv("XCLUSTER_INSTANCE") == nullptr ? cluster::data_dir() : cluster::data_dir().parent_path().parent_path(); // <data>/instances/<name>
         }();
         return data;
     }
@@ -215,15 +215,15 @@ namespace {
     {
         for (const cluster::SupInstance& it: cluster::supervisor_scan())
             if (it.name == name) return it;
-        throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no claude-cluster named " + name);
+        throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no xcluster named " + name);
     }
 
     // the environment of an instance for what is started now (its core), on its command line of env: never lent by this process (setenv with its threads
     // running: another one asking data_dir() meanwhile would write its state in that instance, and getenv under a setenv may read freed memory)
     std::vector<std::string> env_of_(const cluster::SupInstance& it)
     {
-        if (it.main) return {"env", "-u", "CLAUDE_CLUSTER_SOCKET", "-u", "CLAUDE_CLUSTER_DATA_DIR", "-u", "CLAUDE_CLUSTER_INSTANCE"};
-        return {"env", "CLAUDE_CLUSTER_SOCKET=" + it.socket.string(), "CLAUDE_CLUSTER_DATA_DIR=" + it.data.string(), "CLAUDE_CLUSTER_INSTANCE=" + it.name};
+        if (it.main) return {"env", "-u", "XCLUSTER_SOCKET", "-u", "XCLUSTER_DATA_DIR", "-u", "XCLUSTER_INSTANCE"};
+        return {"env", "XCLUSTER_SOCKET=" + it.socket.string(), "XCLUSTER_DATA_DIR=" + it.data.string(), "XCLUSTER_INSTANCE=" + it.name};
     }
 
     void start_(const cluster::SupInstance& it)
@@ -362,7 +362,7 @@ _cold std::string cluster::supervisor_act(const std::string& name, const std::st
                 }
                 done += (done.empty() ? "" : "\n") + one;
             }
-        return done.empty() ? "every claude-cluster runs " + installed + " already" : done;
+        return done.empty() ? "every xcluster runs " + installed + " already" : done;
     }
     const cluster::SupInstance it = find_(name);
     if (action == "update") return update_(it);
@@ -382,7 +382,7 @@ _cold std::string cluster::supervisor_act(const std::string& name, const std::st
 
 _cold void cluster::supervisor_env(const std::string& name)
 {
-    ::unsetenv("CLAUDE_CLUSTER_SUPERVISOR");
+    ::unsetenv("XCLUSTER_SUPERVISOR");
     if (name == "main") return;
     cluster::start_instance(name);
 }
@@ -407,9 +407,9 @@ _cold std::string cluster::supervisor_web_toggle(void)
     std::filesystem::create_directories(it.data, error);
     std::ofstream(it.data / "owner") << ::getpid();
     std::vector<std::string> command = env_of_(it);
-    command.insert(command.end(), {"CLAUDE_CLUSTER_MAIN_SOCKET=" + main_socket_().string(), // what it reads: the main one and its instances
-        "CLAUDE_CLUSTER_SUPERVISOR_PID=" + std::to_string(::getpid()), // its core stops when this supervisor is gone (a crash too)
-        "CLAUDE_CLUSTER_MAIN_DATA=" + main_data_().string(), "CLAUDE_CLUSTER_SUPERVISOR=1", cluster::self_exe().string(), "serve", "--no-global", "--web"});
+    command.insert(command.end(), {"XCLUSTER_MAIN_SOCKET=" + main_socket_().string(), // what it reads: the main one and its instances
+        "XCLUSTER_SUPERVISOR_PID=" + std::to_string(::getpid()), // its core stops when this supervisor is gone (a crash too)
+        "XCLUSTER_MAIN_DATA=" + main_data_().string(), "XCLUSTER_SUPERVISOR=1", cluster::self_exe().string(), "serve", "--no-global", "--web"});
     cluster::detach(command);
     // its address once it listens (10 s at most), with its code; its error when it could not open (the port taken...)
     cluster::Json web = cluster::Json::object();
@@ -572,7 +572,7 @@ _cold void cluster::supervisor_perf(cluster::SupPerf& meter, const std::vector<c
             if (std::ifstream(mon.path() / "temp1_input") >> milli) one->tempC = static_cast<double>(milli) / 1000.0;
         }
     }
-    // up since, the memory of each claude-cluster core
+    // up since, the memory of each xcluster core
     {
         std::ifstream up("/proc/uptime");
         double seconds = 0;
@@ -585,7 +585,7 @@ _cold void cluster::supervisor_perf(cluster::SupPerf& meter, const std::vector<c
         if (!it.alive || it.pid <= 0) continue;
         std::ifstream status("/proc/" + std::to_string(it.pid) + "/status");
         for (std::string line; std::getline(status, line);)
-            if (line.starts_with("VmRSS:")) meter.cores.push_back({"claude-cluster " + it.name + " (its core)", std::atol(line.substr(6).c_str()) / 1024});
+            if (line.starts_with("VmRSS:")) meter.cores.push_back({"xcluster " + it.name + " (its core)", std::atol(line.substr(6).c_str()) / 1024});
     }
     meter.at = now;
 }
@@ -700,7 +700,7 @@ namespace {
 
 _cold std::vector<cluster::SupAgent> cluster::supervisor_agents(void)
 {
-    // the agents running on this computer outside claude-cluster (a terminal of their own): Claude Code, Codex, OpenCode, Qwen Code,
+    // the agents running on this computer outside xcluster (a terminal of their own): Claude Code, Codex, OpenCode, Qwen Code,
     // Gemini, Aider, Ollama; their state from their CPU, their transcript, their children (a shell running: their background)
     static std::mutex lock;
     static std::map<int, std::pair<unsigned long long, std::int64_t>> before; // pid: its CPU ticks, when (ms)
@@ -712,12 +712,12 @@ _cold std::vector<cluster::SupAgent> cluster::supervisor_agents(void)
     for (const Proc& p: all)
         by[p.pid] = &p;
     const std::string mine = cluster::self_exe().string();
-    const std::function<bool(int)> under_cluster = [&](int pid) { // started by claude-cluster (its sessions): not an outside one
+    const std::function<bool(int)> under_cluster = [&](int pid) { // started by xcluster (its sessions): not an outside one
         for (int depth = 0; depth < 12 && pid > 1; ++depth) {
             std::error_code error;
             std::string exe = std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", error).string();
             if (exe.ends_with(" (deleted)")) exe.resize(exe.size() - 10);
-            if (!error && (exe == mine || std::filesystem::path(exe).filename() == "claude-cluster")) return true; // any install of it
+            if (!error && (exe == mine || std::filesystem::path(exe).filename() == "xcluster")) return true; // any install of it
             const auto it = by.find(pid);
             if (it == by.end()) return false;
             pid = it->second->ppid;
@@ -839,13 +839,13 @@ _cold std::vector<cluster::SupAgent> cluster::supervisor_agents(void)
 
 _cold std::string cluster::supervisor_agent_open(const cluster::SupAgent& agent)
 {
-    // its conversation in the main claude-cluster, as a copy (a fork: the terminal it runs in keeps its own)
+    // its conversation in the main xcluster, as a copy (a fork: the terminal it runs in keeps its own)
     if (agent.id.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no conversation of it to open (" + agent.agent + ")");
     const cluster::Json done = ask_(main_socket_(), {{"cmd", "import"}, {"agent", agent.agent}, {"id", agent.id},
         {"name", cluster::one_line(agent.title.empty() ? agent.agent : agent.title, 30)}, {"fork", true}});
     if (!done.value("ok", false))
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, done.value("error", std::string("the main claude-cluster does not run (start it first)")));
-    return "opened in the main claude-cluster as a copy (its terminal keeps the original)";
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, done.value("error", std::string("the main xcluster does not run (start it first)")));
+    return "opened in the main xcluster as a copy (its terminal keeps the original)";
 }
 
 namespace {
@@ -861,7 +861,7 @@ namespace {
 
 _cold int cluster::supervisor_tty(std::string& open)
 {
-    // every claude-cluster of this computer, read again every 1.5 s; F2: the details (their sessions); Enter: what to do with the one
+    // every xcluster of this computer, read again every 1.5 s; F2: the details (their sessions); Enter: what to do with the one
     // chosen (a popup, the risky ones asked again); F1 the keys, F9 its web access (settings, devices), P the performance of the computer;
     // a device asking to come in: its popup; its own update: run again at once; quit: its web access closed with it
     ftxui::ScreenInteractive screen = ftxui::ScreenInteractive::Fullscreen();
@@ -873,7 +873,7 @@ _cold int cluster::supervisor_tty(std::string& open)
     std::vector<cluster::SupInstance> all = cluster::supervisor_scan();
     std::string installed = cluster::supervisor_installed();
     cluster::Json webState = cluster::supervisor_web_state();
-    std::vector<cluster::SupAgent> agents = cluster::supervisor_agents(); // the agents running outside claude-cluster
+    std::vector<cluster::SupAgent> agents = cluster::supervisor_agents(); // the agents running outside xcluster
     bool details = false;
     int focus = 0;
     std::string& note = shared->note;
@@ -1007,7 +1007,7 @@ _cold int cluster::supervisor_tty(std::string& open)
             | ftxui::clear_under | ftxui::center;
     };
     const std::function<std::vector<cluster::Setting>(void)> web_settings = []() {
-        // the settings of the web access, the port of the supervisor in place of the one of the main claude-cluster
+        // the settings of the web access, the port of the supervisor in place of the one of the main xcluster
         std::vector<cluster::Setting> out;
         const cluster::Config config = loaded_();
         for (const cluster::SettingsPage& page: cluster::settings_pages(config))
@@ -1027,7 +1027,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         cluster::Config config = loaded_();
         (void)cluster::settings_set(config, "web", s.key, value);
         webList = web_settings();
-        note = s.label + " = " + value + " (every claude-cluster of this computer; the supervisor's access: closed and opened again to use it)";
+        note = s.label + " = " + value + " (every xcluster of this computer; the supervisor's access: closed and opened again to use it)";
     };
     const std::function<std::vector<cluster::Json>(void)> web_rows = [&]() { // F9 > Devices: connected / waiting, trusted, banned
         std::vector<cluster::Json> rows;
@@ -1056,7 +1056,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         std::lock_guard<std::mutex> lock(mutex);
         const bool webOn = webState.value("on", false);
         ftxui::Elements rows;
-        rows.push_back(ftxui::hbox({ftxui::text(" ^_^ claude-cluster supervisor ") | ftxui::bold | ftxui::color(accent),
+        rows.push_back(ftxui::hbox({ftxui::text(" ^_^ xcluster supervisor ") | ftxui::bold | ftxui::color(accent),
             ftxui::text(std::string(CLUSTER_VERSION) + (installed != CLUSTER_VERSION ? " (installed " + installed + ")" : "")) | ftxui::color(muted), ftxui::filler(),
             (ftxui::text(webOn ? " web " + webState.value("url", std::string()) + (webState.value("remote_ok", false) ? " · " + webState.value("remote_url", std::string()) : "")
                 + "  code " + webState.value("pin", std::string()) + " " : " web off ") | ftxui::color(webOn ? teal : muted)) | ftxui::reflect(codeBox),
@@ -1098,7 +1098,7 @@ _cold int cluster::supervisor_tty(std::string& open)
                     | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 26), ftxui::text(line) | ftxui::color(tint)}));
             }
         }
-        // the agents of this computer outside claude-cluster (their own terminals): a coloured dot for their state
+        // the agents of this computer outside xcluster (their own terminals): a coloured dot for their state
         rows.push_back(ftxui::text(""));
         rows.push_back(ftxui::hbox({ftxui::text(" Other agents on this computer ") | ftxui::bold | ftxui::color(accent),
             ftxui::text(agents.empty() ? "none running" : std::to_string(agents.size()) + " running · Enter: its choices (Cancel first)") | ftxui::color(muted)}));
@@ -1136,10 +1136,10 @@ _cold int cluster::supervisor_tty(std::string& open)
             }
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::text(" ↑↓ choose · Enter do it · Esc cancel") | ftxui::color(muted));
-            over = popup(a.agent + " outside claude-cluster", std::move(body));
+            over = popup(a.agent + " outside xcluster", std::move(body));
         } else if (pop == Pop::Menu && chosen() != nullptr) {
             const cluster::SupInstance& it = *chosen();
-            ftxui::Elements body = {ftxui::text(" " + std::string(it.main ? "◆ the main claude-cluster" : "◇ an independent instance") + " · " + (it.alive ? it.version + " · "
+            ftxui::Elements body = {ftxui::text(" " + std::string(it.main ? "◆ the main xcluster" : "◇ an independent instance") + " · " + (it.alive ? it.version + " · "
                 + std::to_string(it.sessions.size()) + " session(s)" : std::string("stopped"))) | ftxui::color(muted), ftxui::text("")};
             for (std::size_t i = 0; i < menu.size(); ++i) {
                 const bool on = static_cast<int>(i) == menuAt;
@@ -1158,17 +1158,17 @@ _cold int cluster::supervisor_tty(std::string& open)
             over = popup("Sure?", std::move(body));
         } else if (pop == Pop::Help) {
             ftxui::Elements body;
-            for (const auto &[key, what]: std::vector<std::pair<std::string, std::string>>{{"↑ ↓", "choose a claude-cluster"}, {"Enter", "what to do with it: open, update, force, stop, start (asked again)"},
+            for (const auto &[key, what]: std::vector<std::pair<std::string, std::string>>{{"↑ ↓", "choose a xcluster"}, {"Enter", "what to do with it: open, update, force, stop, start (asked again)"},
                 {"u / U", "its smooth update / every one behind the binary installed"}, {"f / F", "force its switch / every one behind (asked again)"},
                 {"s / S", "stop it (asked again) / start a stopped one"}, {"F2", "normal / details (the sessions of each one)"},
                 {"w", "the web access of the supervisor on / off"}, {"F9", "the web access: its settings, its outside address (tailscale / router), its devices"}, {"D", "the devices of its web access (tick, kick, ban, unban, untrust, allow)"},
                 {"c / a click", "the code of its web access copied (on the address at the top)"},
-                {"P", "the performance of the computer, live (CPU, memory, GPU, disk)"}, {"↓ below", "the other agents of the computer (Claude Code, Codex, Ollama...): Enter opens one in claude-cluster"}, {"F1", "this help"}, {"q / Esc / Ctrl+C", "quit (its web access closed with it)"}, {"mouse", "a drag selects, released: copied"}})
+                {"P", "the performance of the computer, live (CPU, memory, GPU, disk)"}, {"↓ below", "the other agents of the computer (Claude Code, Codex, Ollama...): Enter opens one in xcluster"}, {"F1", "this help"}, {"q / Esc / Ctrl+C", "quit (its web access closed with it)"}, {"mouse", "a drag selects, released: copied"}})
                 body.push_back(ftxui::hbox({ftxui::text("  " + key) | ftxui::bold | ftxui::color(accent) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12), ftxui::text(what)}));
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::hbox({ftxui::text("  faces  ") | ftxui::color(muted), ftxui::text(">_< working  ") | ftxui::color(ok), ftxui::text("•_• ! waits for you  ") | ftxui::color(warn),
                 ftxui::text(">_< ~ background  ") | ftxui::color(busy), ftxui::text("o_o error  ") | ftxui::color(bad), ftxui::text("-_- idle  z_z stopped") | ftxui::color(muted)}));
-            body.push_back(ftxui::hbox({ftxui::text("  kinds  ") | ftxui::color(muted), ftxui::text("◆ the main claude-cluster  ") | ftxui::color(accent),
+            body.push_back(ftxui::hbox({ftxui::text("  kinds  ") | ftxui::color(muted), ftxui::text("◆ the main xcluster  ") | ftxui::color(accent),
                 ftxui::text("◇ an independent instance  ") | ftxui::color(teal), ftxui::text("◆ global: the global session") | ftxui::bold}));
             body.push_back(ftxui::text(""));
             body.push_back(ftxui::text(" any key closes it") | ftxui::color(muted));
@@ -1199,7 +1199,7 @@ _cold int cluster::supervisor_tty(std::string& open)
                 if (webAt >= 0 && webAt < static_cast<int>(webList.size()))
                     body.push_back(ftxui::paragraph(" " + cluster::one_line(webList[static_cast<std::size_t>(webAt)].description, 300)) | ftxui::color(muted)
                         | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 96));
-                body.push_back(ftxui::text(" shared by every claude-cluster of this computer (but its port); the access closed and opened again uses them") | ftxui::color(muted));
+                body.push_back(ftxui::text(" shared by every xcluster of this computer (but its port); the access closed and opened again uses them") | ftxui::color(muted));
                 body.push_back(ftxui::text(" ↑↓ · Enter edit / switch · ←→ a choice · Tab devices · c copy the code · Esc close") | ftxui::color(muted));
                 body.push_back(ftxui::text(" outside: r ask the router / tailscale again · T tailscale up · O allow the tailscale certificates") | ftxui::color(muted));
             } else {
@@ -1557,7 +1557,7 @@ _cold int cluster::supervisor_tty(std::string& open)
             if (a.agent.starts_with("claude"))
                 menu.push_back({a.agent == "claude job" && a.state == "question" ? "Reply: Claude Code's agents view (a new terminal; Space replies)"
                     : "Claude Code's agents view (a new terminal)", "agent_agents"});
-            if (!a.id.empty()) menu.push_back({"Open in claude-cluster (a copy: its terminal keeps the original)", "agent_open"});
+            if (!a.id.empty()) menu.push_back({"Open in xcluster (a copy: its terminal keeps the original)", "agent_open"});
             if (!a.cwd.empty()) {
                 menu.push_back({"A terminal in its folder", "agent_terminal"});
                 menu.push_back({"Copy its folder", "agent_copy"});
@@ -1588,7 +1588,7 @@ _cold int cluster::supervisor_tty(std::string& open)
         } else if (event == ftxui::Event::Character('f') && chosen() != nullptr) {
             ask_again(chosen()->name, "force", "Force the switch of " + chosen()->name + "? Its turns and its background are stopped now, then continued by the new version.");
         } else if (event == ftxui::Event::Character('F')) {
-            ask_again("", "force*", "Force the switch of every claude-cluster behind the binary installed? Their turns and background are stopped now, then continued.");
+            ask_again("", "force*", "Force the switch of every xcluster behind the binary installed? Their turns and background are stopped now, then continued.");
         } else if (event == ftxui::Event::Character('s') && chosen() != nullptr) {
             ask_again(chosen()->name, "stop", "Stop " + chosen()->name + "? Its terminals and windows close, its sessions are kept (Start brings them back).");
         } else if (event == ftxui::Event::Character('S') && chosen() != nullptr) {
@@ -1614,7 +1614,7 @@ _cold int cluster::supervisor_tty(std::string& open)
     }
     (void)cluster::supervisor_web_close_mine(); // quit: its web access never left open
     if (updated) { // the binary installed is newer: this supervisor runs it at once (the same choice: the supervisor again)
-        ::setenv("CLAUDE_CLUSTER_SUPERVISOR", "1", 1);
+        ::setenv("XCLUSTER_SUPERVISOR", "1", 1);
         cluster::upgrade_request(false);
     }
     return 0;

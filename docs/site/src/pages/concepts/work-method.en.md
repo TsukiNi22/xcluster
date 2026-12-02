@@ -1,6 +1,6 @@
 +++
 title = "Work method"
-summary = "Tell claude-cluster how you like the work organised: presets, your own text, and the optional proposal from your habits."
+summary = "Tell xcluster how you like the work organised: presets, your own text, and the optional proposal from your habits."
 section = "concepts"
 order = 90
 keywords = "work method preset list-review one-task plan-first custom detect work_method propose"

@@ -14,7 +14,7 @@ File Name:
 ##  @file StartMenu.hpp
 
 File Description:
-##  The menu of the start of a terminal (always shown): open the running claude-cluster, an independent instance (its own sessions,
+##  The menu of the start of a terminal (always shown): open the running xcluster, an independent instance (its own sessions,
 ##  its own core), restore the previous run, start new, quit
 \**************************************************************/
 

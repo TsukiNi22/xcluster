@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Two requests at once must never replace a thread still joinable (std::terminate: the core and its sessions gone): `usage` (each one asks for a scan of the transcripts, its
 # thread short with few transcripts) and schedule_act run (its pass over the schedules, on the client thread, against the tick). Both are races: hammered for some seconds.
-# Usage: tests/thread_start_race.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/thread_start_race.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """Threads of the core started by several requests at once."""
 import json
 import os
@@ -13,11 +13,11 @@ import tempfile
 import threading
 import time
 
-T = tempfile.mkdtemp(prefix="cc-threads-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-threads-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 failed = False
 

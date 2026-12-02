@@ -340,7 +340,7 @@ _cold std::vector<cluster::Json> cluster::stats_blocks(cluster::Manager& manager
 _cold std::string cluster::stats_open(cluster::Manager& manager, const bool focus)
 {
     if (manager.replica()) return manager.call({{"cmd", "stats"}, {"focus", focus}}).value("id", std::string()); // the core builds it
-    // the Stats session: one, reused (its folder in the data of claude-cluster); its agent never asked anything
+    // the Stats session: one, reused (its folder in the data of xcluster); its agent never asked anything
     const std::filesystem::path folder = cluster::data_dir() / "stats";
     std::error_code error;
     std::filesystem::create_directories(folder, error);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A flood of the port of the discovery (UDP: anyone on the LAN, no code needed, on by default) never stops the web access: the page and the terminal page answer during it (only the first socket ready was
 # served: the UDP one, always readable, so not one more TCP connection accepted while it lasted), the discovery answers again after it.
-# Usage: tests/discovery_flood.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/discovery_flood.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """A flood of the discovery."""
 import json
 import os
@@ -13,8 +13,8 @@ import time
 import urllib.error
 import urllib.request
 
-T = tempfile.mkdtemp(prefix="cc-discoveryflood-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-discoveryflood-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 
 def free_ports() -> int:
@@ -33,9 +33,9 @@ def free_ports() -> int:
 PORT = free_ports()
 FIND = PORT + 1
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(FIND), CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(FIND), XCLUSTER_NO_SUPERVISOR="1")
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -65,7 +65,7 @@ def flood(address: str, seconds: float) -> tuple:
         sent = 0
         while time.time() < stop:
             try:
-                s.sendto(b"claude-cluster?", (address, FIND))
+                s.sendto(b"xcluster?", (address, FIND))
                 sent += 1
             except OSError:
                 pass
@@ -87,7 +87,7 @@ def ask() -> dict:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(1.5)
     try:
-        s.sendto(b"claude-cluster?", ("127.0.0.1", FIND))
+        s.sendto(b"xcluster?", ("127.0.0.1", FIND))
         return json.loads(s.recv(4096))
     except (OSError, ValueError):
         return {}
@@ -108,7 +108,7 @@ try:
         time.sleep(0.1)
     time.sleep(2)
     check("no flood: the page answers", get(PORT, "/api/version")[0] == 200)
-    check("no flood: the discovery answers", ask().get("app") == "claude-cluster")
+    check("no flood: the discovery answers", ask().get("app") == "xcluster")
     address = lan_address()
     print(f"     the flood comes from {address}", flush=True)
     for name, target in (("from this LAN", address), ("from this computer", "127.0.0.1")):
@@ -121,7 +121,7 @@ try:
         check(f"a flood {name} ({rate} datagrams/s): the page and the terminal page answer during it", all(code == 200 for code, _ in results), str(results))
         time.sleep(2)
         check("     the page answers after it", get(PORT, "/api/version")[0] == 200)
-        check("     the discovery too", ask().get("app") == "claude-cluster")
+        check("     the discovery too", ask().get("app") == "xcluster")
         time.sleep(0.6)
     check("the core alive at the end", core.poll() is None, str(core.poll()))
 finally:

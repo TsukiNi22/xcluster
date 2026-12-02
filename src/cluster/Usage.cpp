@@ -199,7 +199,7 @@ _cold std::string cluster::day_of(const std::int64_t time)
 _cold std::optional<cluster::Json> cluster::account_usage(void)
 {
     if (cluster::demo_enabled()) return std::nullopt; // the demo touches no real login, no real account
-    const char* test = std::getenv("CLAUDE_CLUSTER_ACCOUNT_URL");
+    const char* test = std::getenv("XCLUSTER_ACCOUNT_URL");
     const std::string url = test != nullptr ? test : "";
     // the token of Claude Code (~/.claude/.credentials.json, the user's own file): given to its endpoint only, by a
     // header file (never on a command line), removed at once; expired: nothing (claude refreshes it when it runs)
@@ -229,7 +229,7 @@ _cold std::optional<cluster::Json> cluster::account_usage(void)
         }
     }
     const cluster::Captured got = cluster::capture({"curl", "-s", "-m", "15", "-H", "@" + headers.string(), "-H", "anthropic-beta: oauth-2025-04-20",
-        "-H", "User-Agent: claude-cluster/" CLUSTER_VERSION, "-H", "Accept: application/json", target}, "", 20);
+        "-H", "User-Agent: xcluster/" CLUSTER_VERSION, "-H", "Accept: application/json", target}, "", 20);
     std::error_code ignored;
     std::filesystem::remove(headers, ignored);
     if (got.code != 0 || got.out.empty()) return std::nullopt;
@@ -243,7 +243,7 @@ _cold static std::filesystem::path account_cache_(void)
     // one copy for the user (every instance, every core): the cache folder, not the data of an instance
     const char* cache = std::getenv("XDG_CACHE_HOME");
     const std::filesystem::path root = cache != nullptr && cache[0] == '/' ? std::filesystem::path(cache) : cluster::expand_home("~/.cache");
-    return root / "claude-cluster" / (std::getenv("CLAUDE_CLUSTER_ACCOUNT_URL") != nullptr ? "account-usage-test.json" : "account-usage.json");
+    return root / "xcluster" / (std::getenv("XCLUSTER_ACCOUNT_URL") != nullptr ? "account-usage-test.json" : "account-usage.json");
 }
 
 _cold std::optional<cluster::Json> cluster::account_usage_shared(const int maxAge, std::int64_t* at)

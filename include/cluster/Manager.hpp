@@ -56,7 +56,7 @@ class Orchestrator;                // Orchestrator.hpp: the heavy jobs of the se
 //----------------------------------------------------------------//
 /* STRUCT */
 
-struct UpgradeOffer {               // a newer claude-cluster installed over the running one
+struct UpgradeOffer {               // a newer xcluster installed over the running one
     std::string version;            // empty: none (or ignored); the newest installed (one may come while an update waits)
     bool started = false;           // Update chosen: the turns running end first
     bool upgrading = false;         // the core about to run the new binary (the interfaces follow it)
@@ -66,7 +66,7 @@ struct UpgradeOffer {               // a newer claude-cluster installed over the
     std::vector<std::string> notes; // what it brings: "fix 1.4.103 the smooth update...", the newest first
 };
 
-// The release notes embedded in this binary (the commits of claude-cluster): "kind version text" of the versions after `since`, the newest first
+// The release notes embedded in this binary (the commits of xcluster): "kind version text" of the versions after `since`, the newest first
 _cold _nodiscard std::vector<std::string> release_notes(const std::string& since);
 
 struct ShellJob {                   // a !command running or done (the background shells: /shells, /kill)
@@ -100,7 +100,7 @@ struct SpawnRequest {
     std::string profile;
     std::string prompt;         // first prompt (optional)
     std::string effort;         // empty: config
-    bool cheap = false;         // a session of claude-cluster itself (Stats, showcase): the cheapest model and the lowest thinking
+    bool cheap = false;         // a session of xcluster itself (Stats, showcase): the cheapest model and the lowest thinking
     std::string resume{};       // the id of a conversation of the agent to go on with (claude --resume...)
     bool fork = false;          // claude: resumed as a copy (--fork-session), the original untouched
     std::vector<cluster::Entry> history{};  // its transcript so far, shown in the session
@@ -161,7 +161,7 @@ class Manager {
         std::atomic<bool> _globalStarting{false};       // startGlobal runs: never two (only one gets its saved conversation)
         std::atomic<bool> _startDecided{false};         // startGlobal called once: no question of the previous run, or answered. Before it the tick starts nothing
         std::int64_t _globalRestart = 0;                // last time the global session was started again (its process ended)
-        std::atomic<bool> _closing{false};              // claude-cluster quits: the agents ending are not an error
+        std::atomic<bool> _closing{false};              // xcluster quits: the agents ending are not an error
         std::map<std::string, int> _replies;            // sessions whose next turn ends are sent back to the global session
         std::set<std::string> _oneShot;                 // sessions to close once their answer is relayed (untouched by the user since)
         cluster::Json _handoff;                         // handoff.json read once at the start: the turns / queued prompts not given back yet
@@ -244,7 +244,7 @@ class Manager {
         std::map<std::string, std::string> _origin;     // who sent the last prompt of a session: "host" or "web:<device>" (notified)
         std::pair<cluster::Face, std::int64_t> _moment{cluster::Face::Idle, 0};   // a finished turn / a global answer: shown a moment
         std::map<std::string, int> _limitLevel;         // a limit close: the level already told (80, 95, 100)
-        std::atomic<bool> _readyTold{false};            // "claude-cluster is ready" told (once a run)
+        std::atomic<bool> _readyTold{false};            // "xcluster is ready" told (once a run)
         std::int64_t _startedAt = cluster::now();       // the start of this run
         std::atomic<int> _focused{-1};                  // the interface has the focus: 1, not: 0, unknown: -1 (notified)
         std::atomic<cluster::Web*> _web{nullptr};                   // the web access of this instance (owned by the App)
@@ -263,7 +263,7 @@ class Manager {
         mutable std::map<std::string, std::pair<std::int64_t, cluster::UsageReport>> _usageCache;   // an interface of the core: the report of the core, 2 s
         struct Describer {                              // the descriptions being written (a thread of their own, one at a time)
             std::mutex mutex;
-            bool alive = true;                          // false: claude-cluster quits (a description written after it: dropped)
+            bool alive = true;                          // false: xcluster quits (a description written after it: dropped)
             bool running = false;
             std::deque<std::string> queue;              // the sessions to describe
         };
@@ -291,7 +291,7 @@ class Manager {
         std::unique_ptr<cluster::Orchestrator> _orch;   // the core: the queue of the heavy jobs (null: an interface of another core)
         void replyEnd_(const cluster::Event& event, const std::string& name, const bool all = false);   // an end of turn: the global session told
         _cold bool describe_(const std::string& id, const std::string& text, const bool given); // false: no such session
-        _cold void describeAuto_(const std::string& id);    // written by claude-cluster (its thread)
+        _cold void describeAuto_(const std::string& id);    // written by xcluster (its thread)
         _cold void loadTaxonomy_(void);                     // Manager-Taxonomy.cpp: taxonomy.json read
         _cold void saveTaxonomy_(void) const;               // ... written
         _cold void relabel_(const std::string& from, const std::string& to);   // a label renamed / merged / removed (to empty) on every session
@@ -373,7 +373,7 @@ class Manager {
         _cold void clientSeen(const std::string& client);   // the core: an interface synced
         _cold void startOrchestrator_(void);                // Manager-Jobs.cpp
         _cold _nodiscard cluster::Json runHeavy_(const std::string& command, const std::string& cwd, const int timeout, const std::string& session);   // a heavy command of a schedule through the queue (null: not heavy)
-        _cold _nodiscard std::vector<std::pair<std::string, std::string>> jobEnv_(const std::string& session) const;   // the PATH / variables of cluster-run for a session
+        _cold _nodiscard std::vector<std::pair<std::string, std::string>> jobEnv_(const std::string& session) const;   // the PATH / variables of xcluster-run for a session
         _cold void clientGone(const std::string& client);
         _cold void clientFocus(const std::string& client, const bool focused);
         _cold _nodiscard std::size_t clients(void) const;   // its interfaces alive
@@ -402,7 +402,7 @@ class Manager {
         _cold std::string reportStatus(const std::string& id, const std::string& text); // a sub-session tells whoever follows it now (MCP report_status); its message
         _cold std::string playSound(const std::string& name);               // the soundboard of the Debug page: a sound of the notifications (all: each one, one after the other) played on this computer, whatever the settings; its message
         _cold void showcaseUpgrade(void);                                   // the Debug page: a pretend newer version offered
-        _cold _nodiscard cluster::UpgradeOffer upgradeOffer(void) const;    // a newer claude-cluster installed (the core's)
+        _cold _nodiscard cluster::UpgradeOffer upgradeOffer(void) const;    // a newer xcluster installed (the core's)
         _cold std::string upgradeAct(const std::string& action);            // update | ignore | quit
         _cold void upgradeKept(cluster::Web* web);                          // just updated: what was on before the switch on again (the web access, background)
         _cold _nodiscard std::vector<std::string> usageVendors(void) const;         // the ones in the ledger

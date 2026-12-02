@@ -1,9 +1,9 @@
 /*
- * claude-cluster for Android: the notifications of the computer shown on the phone - their channels (one importance per family),
+ * xcluster for Android: the notifications of the computer shown on the phone - their channels (one importance per family),
  * the choices of this phone (on / off, which kinds), one group per session
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -26,7 +26,7 @@ final class Alerts {
     // the kinds of the computer (its notify_* settings); the ones of a phone by default: not the connections of devices nor the readiness
     static final String DEFAULT_KINDS = "global,done,permission,question,error,limit,task,reminder,message";
 
-    // the logo of claude-cluster: the status bar icon (a flat white mask), the coloured logo large, its blue as the accent
+    // the logo of xcluster: the status bar icon (a flat white mask), the coloured logo large, its blue as the accent
     static final int ACCENT = 0xFF6D8EF0;
 
     static Notification.Builder builder(Context context, String channel) {
@@ -68,7 +68,7 @@ final class Alerts {
         manager.createNotificationChannel(channel("sessions", "Sessions", "A session or the global session finished, the task queue done", NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(channel("problems", "Errors and limits", "An error, a crash, a limit close or reached", NotificationManager.IMPORTANCE_HIGH));
         manager.createNotificationChannel(channel("reminders", "Reminders and messages", "Schedules and the notify tool of the agents", NotificationManager.IMPORTANCE_HIGH));
-        manager.createNotificationChannel(channel("info", "Information", "claude-cluster ready, the devices of the web access", NotificationManager.IMPORTANCE_LOW));
+        manager.createNotificationChannel(channel("info", "Information", "xcluster ready, the devices of the web access", NotificationManager.IMPORTANCE_LOW));
     }
 
     private static NotificationChannel channel(String id, String name, String description, int importance) {
@@ -87,10 +87,10 @@ final class Alerts {
     static void post(Context context, JSONObject event) {
         String kind = event.optString("kind", "message");
         String session = event.optString("session");
-        String title = event.optString("title", "claude-cluster");
+        String title = event.optString("title", "xcluster");
         String body = event.optString("body");
         String channel = channelOf(kind);
-        String group = "cc-" + (session.isEmpty() ? "core" : session);
+        String group = "xc-" + (session.isEmpty() ? "core" : session);
         PendingIntent tap = open(context, session);
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         Notification.Builder builder = builder(context, channel).setContentTitle(title)

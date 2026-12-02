@@ -22,7 +22,7 @@ Une image arrive à l'agent comme l'image elle-même (`[Image #N]`) ; tout autre
 
 ## La session globale {#global}
 
-Elle voit les pièces jointes dans `session_messages` (chemin, type, taille) et peut joindre des fichiers locaux avec `session_send` (`attachments: [chemins]`), seulement depuis le dossier du projet de la session et votre dossier personnel (aucun dossier caché, rien de claude-cluster lui-même), au plus `global_max` fichiers. `[attachments] global = false` l'interdit.
+Elle voit les pièces jointes dans `session_messages` (chemin, type, taille) et peut joindre des fichiers locaux avec `session_send` (`attachments: [chemins]`), seulement depuis le dossier du projet de la session et votre dossier personnel (aucun dossier caché, rien de xcluster lui-même), au plus `global_max` fichiers. `[attachments] global = false` l'interdit.
 
 ## Réglages {#settings}
 

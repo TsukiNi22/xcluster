@@ -19,7 +19,7 @@ A click on a row opens its actions: start now (past the parallel limit), cancel 
 
 ## Tasks {#tasks}
 
-A task is a prompt queued for a session. `claude-cluster task add [--target T] [--after t1,t2] <prompt>`, `task list`, `task cancel`, or the MCP tool `task_add`. `[sessions] max_parallel` sub-sessions work at once and `task_queue` bounds how many wait.
+A task is a prompt queued for a session. `xcluster task add [--target T] [--after t1,t2] <prompt>`, `task list`, `task cancel`, or the MCP tool `task_add`. `[sessions] max_parallel` sub-sessions work at once and `task_queue` bounds how many wait.
 
 | `task_add` option | What it does |
 |---|---|
@@ -45,7 +45,7 @@ session asks, step by step in a popup (the same in the terminal, the window, the
 A wrong time is refused at its step, before the prompt is typed. The schedule is then listed in the Tasks session (pause, edit, run now,
 cancel) like any other.
 
-`claude-cluster schedule add <when> <text> [--target s] [--every N] [--notify]`, `schedule list`, `schedule cancel`, or `schedule_add`, `schedule_list`, `schedule_edit`, `schedule_act`.
+`xcluster schedule add <when> <text> [--target s] [--every N] [--notify]`, `schedule list`, `schedule cancel`, or `schedule_add`, `schedule_list`, `schedule_edit`, `schedule_act`.
 
 | `schedule_add` option | What it does |
 |---|---|

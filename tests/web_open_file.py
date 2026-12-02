@@ -2,7 +2,7 @@
 # A document of an agent never acts as the device that opens it. The Open button of a file display (a blob: the origin of the page, none of the headers of /api/file) shows a picture or a PDF as it is, an
 # HTML, an SVG, an XML as text, saves the rest; the routes of JSON take application/json only (no plain form can send it: a form of a document of any origin runs no command as this device). Its code in
 # node, the routes on a core, then all of it in a real browser (an isolated headless Firefox: a report of an agent opened, its form replayed: it renamed a session, a prompt or an apply just the same).
-# Usage: tests/web_open_file.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster; no node, no firefox: those parts not run, ok)
+# Usage: tests/web_open_file.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; no node, no firefox: those parts not run, ok)
 """A document of an agent opened from the web page."""
 import base64
 import http.client
@@ -15,8 +15,8 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-webopen-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-webopen-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_claude.py")
 PAGE = open(os.path.join(HERE, "..", "templates", "web.html"), encoding="utf-8").read()
@@ -36,9 +36,9 @@ def free_ports() -> int:
 
 PORT = free_ports()
 TTY = PORT + 2
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 1), CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_DISCOVERY_PORT=str(PORT + 1), XCLUSTER_NO_SUPERVISOR="1")
 failed = False
 cookies = {}
 
@@ -166,7 +166,7 @@ try:
     statuses = [send("/api/login", wrong, "text/plain", cookie=False)[0] for _ in range(6)]
     check("a code in a plain form: refused, not counted", statuses == [415] * 6, str(statuses))
     status, answer = send("/api/login", json.dumps({"pin": pin, "name": "phone"}).encode(), "application/json")
-    check("the code in JSON: in (its address not blocked, its code not renewed)", status == 200 and "cc_web" in cookies, f"{status} {answer}")
+    check("the code in JSON: in (its address not blocked, its code not renewed)", status == 200 and "xc_web" in cookies, f"{status} {answer}")
     made = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "worker"})
     SESSION = (made.get("data") or {}).get("id", "s1")
     time.sleep(1.5)

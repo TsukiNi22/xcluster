@@ -102,7 +102,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::ex_comman
         {"w ", "w [file]: the conversation to Markdown (~/<name>.md)"},
         {"e ", "e <folder>: the session in another folder (= /cd)"},
         {"q", "q: close the session (to the trash)"},
-        {"qa", "qa: quit claude-cluster"},
+        {"qa", "qa: quit xcluster"},
         {"set ", "set <key>=<value>: a setting (:set layout=grid, :set ui.notify=false)"},
         {"g/", "g/<text>/: search the conversation"},
         {"share ", "share yes|no|always|never: the last !command given to the agent or not"},
@@ -152,7 +152,7 @@ _cold static cluster::ActionResult substitute_(cluster::Manager& manager, const 
 
 _cold static cluster::ActionResult ex_(cluster::Manager& manager, const std::string& session, const std::string& command)
 {
-    // a :command: its prompt, the conversation, the session, a setting, claude-cluster
+    // a :command: its prompt, the conversation, the session, a setting, xcluster
     cluster::ActionResult result;
     const std::size_t space = command.find(' ');
     const std::string name = command.substr(0, space);
@@ -247,7 +247,7 @@ _cold std::string cluster::prompt_refused(const cluster::Config& config, const s
     const std::string name = shell ? std::string() : words.substr(0, space);
     const std::string arg = space == std::string::npos ? std::string() : cluster::unescape_path(cluster::trim(words.substr(space + 1)));
     if (global && (shell || ex)) return "not allowed: the !commands and the :commands of a prompt are the user's (the global session: its tools, the /commands)";
-    if (name == "update") return "the update is chosen by the user, in a terminal or a window of claude-cluster"; // (:update: a /command of the same name)
+    if (name == "update") return "the update is chosen by the user, in a terminal or a window of xcluster"; // (:update: a /command of the same name)
     if (web && !config.web.shell) {
         if (shell || (ex && line.find('!') != std::string::npos) || (ex && (name == "r" || name == "read")))
             return "the shell from the page is off (settings of the computer: Web > Shell from the page)";

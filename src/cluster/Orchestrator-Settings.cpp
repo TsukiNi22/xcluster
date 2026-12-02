@@ -58,8 +58,8 @@ _cold cluster::SettingsPage cluster::orchestrator_settings_page(void)
     static const char* classes[5] = {"build", "tests", "container", "gpu", "custom"};
     cluster::SettingsPage page{"orchestrator", "Orchestrator", {}};
     std::vector<Setting>& s = page.settings;
-    s.push_back(flag_("enabled", "Orchestrator", "the heavy jobs of the sessions (builds, tests, containers / media / GPU) wait in a queue and take turns: cluster-run, heavy_run, jobs_add. "
-        "Off: cluster-run runs its command at once", &cluster::OrchConf::enabled));
+    s.push_back(flag_("enabled", "Orchestrator", "the heavy jobs of the sessions (builds, tests, containers / media / GPU) wait in a queue and take turns: xcluster-run, heavy_run, jobs_add. "
+        "Off: xcluster-run runs its command at once", &cluster::OrchConf::enabled));
     s.push_back({"orchestrator", "profile", "Profile", SettingKind::Choice, {"low", "normal", "max"}, "how much of the computer the jobs take\n"
         "• low: 1 thread per job, nice 19, ionice idle, half the usable cores at once\n• normal: 2-4 threads, nice 10, one job per usable core\n• max: the share of cores, nice 5, 1.5 jobs per core", false,
         [](const cluster::Config& cf) {return cf.orch.profile;},
@@ -99,13 +99,13 @@ _cold cluster::SettingsPage cluster::orchestrator_settings_page(void)
             [name](const cluster::Config& cf) {return std::to_string(name == "cpu" ? cf.orch.psiCpuReduce : name == "mem" ? cf.orch.psiMemReduce : cf.orch.psiIoReduce);}});
     }
     s.push_back(count_("resume_after", "Resume after (seconds)", "calm for so long before the stopped jobs resume (hysteresis)", &cluster::OrchConf::resumeAfter));
-    s.push_back(flag_("memory_guard", "Memory guard", "every second, under the memory kept free, the biggest of what claude-cluster runs is killed - a command of a session "
+    s.push_back(flag_("memory_guard", "Memory guard", "every second, under the memory kept free, the biggest of what xcluster runs is killed - a command of a session "
         "(its shells, background tasks, agents), a heavy job, at worst an agent grown abnormal; never the core - before the system kills anything itself; its session "
         "is told what and why (run it again with less memory), with a notice and a notification", &cluster::OrchConf::memoryGuard));
     s.push_back(count_("guard_free_mb", "Memory kept free (MB)", "the memory guard acts below it (0: 5 % of the RAM, at least 500 MB)", &cluster::OrchConf::guardFreeMb));
     s.push_back(count_("guard_min_mb", "Smallest command killed (MB)", "a command using less is never the one the memory guard kills", &cluster::OrchConf::guardMinMb));
     s.push_back(flag_("kill_on_oom", "Kill on out-of-memory", "under the out-of-memory threshold the newest job is killed (never by default: the jobs are only slowed)", &cluster::OrchConf::killOnOom));
-    s.push_back(flag_("sub_add", "Sub-sessions may add jobs (MCP)", "heavy_run, jobs_add for the sub-sessions: off by default, nothing asks the permission of their mode on this path (their shell cluster-run is not concerned)", &cluster::OrchConf::subAdd));
+    s.push_back(flag_("sub_add", "Sub-sessions may add jobs (MCP)", "heavy_run, jobs_add for the sub-sessions: off by default, nothing asks the permission of their mode on this path (their shell xcluster-run is not concerned)", &cluster::OrchConf::subAdd));
     s.push_back(flag_("sub_kill_own", "Sub-sessions may kill their jobs", "job_kill on their own jobs", &cluster::OrchConf::subKillOwn));
     s.push_back(flag_("sub_see_others", "Sub-sessions see the other jobs", "jobs_list / job_status of the jobs of the other sessions", &cluster::OrchConf::subSeeOthers));
     s.push_back(flag_("notify_killed", "Notify a killed job", "a notification (desktop, app) when a job is killed", &cluster::OrchConf::notifyKilled));

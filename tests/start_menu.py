@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Regression test: the start menu of the terminal (shown at each start, what it offers follows the state; an independent instance).
-# Usage: tests/start_menu.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/start_menu.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """The start menu of the terminal: shown at each start (without the isolated environment of the tests), what it offers follows the state."""
 import fcntl
 import os
@@ -17,10 +17,10 @@ import pyte
 import sys
 import tempfile
 
-T = tempfile.mkdtemp(prefix="cc-menu-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-menu-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/log", TERM="xterm-256color")
 
 
@@ -63,9 +63,9 @@ class Term:
             pass
 
 
-for folder in ("config/claude-cluster", "share", "run", "cache", "work"):
+for folder in ("config/xcluster", "share", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")
-open(f"{T}/config/claude-cluster/config.toml", "w").write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
+open(f"{T}/config/xcluster/config.toml", "w").write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                                                            f'[commands]\nclaude = "{FAKE}"\n')
 first = second = third = fourth = None
 try:
@@ -77,12 +77,12 @@ try:
     first.send(b"n")
     first.pump(5)
     shown = first.text()
-    check("n: the interface starts (its top bar)", "claude-cluster" in shown and "Ctrl+K" in shown, shown[-500:])
+    check("n: the interface starts (its top bar)", "xcluster" in shown and "Ctrl+K" in shown, shown[-500:])
     # a second terminal: a core runs now
     second = Term()
     second.pump(3)
     shown = second.text()
-    check("the menu offers to open the running one", "Connect to the running claude-cluster" in shown, shown[-700:])
+    check("the menu offers to open the running one", "Connect to the running xcluster" in shown, shown[-700:])
     check("... and no 'start new' while it runs", "Start new" not in shown)
     second.send(b"\x1b[B")
     second.pump(0.5)
@@ -112,18 +112,18 @@ try:
     second.pump(6)
     shown = second.text()
     check("the independent instance 'work' starts (its top bar)", "Ctrl+K" in shown, shown[-500:])
-    check("its folder exists", os.path.isdir(f"{T}/share/claude-cluster/instances/work"))
+    check("its folder exists", os.path.isdir(f"{T}/share/xcluster/instances/work"))
     # a stopped instance with sessions kept, and a stopped empty one (removed by the menu)
-    kept = f"{T}/share/claude-cluster/instances/old-one"
+    kept = f"{T}/share/xcluster/instances/old-one"
     os.makedirs(kept)
     with open(f"{kept}/state.json", "w") as file:
         file.write('{"version": 1, "sessions": [{"id": "s1", "name": "a", "cwd": "/tmp", "backend": "claude"}]}')
-    os.makedirs(f"{T}/share/claude-cluster/instances/empty-one")
+    os.makedirs(f"{T}/share/xcluster/instances/empty-one")
     third = Term()
     third.pump(3)
     shown = third.text()
     check("the main menu: connect, the instances counted, quit (no list of them)", "Connect to the running" in shown and "Independent instances (2)" in shown and "old-one" not in shown, shown[-700:])
-    check("the empty instance was removed", not os.path.isdir(f"{T}/share/claude-cluster/instances/empty-one"))
+    check("the empty instance was removed", not os.path.isdir(f"{T}/share/xcluster/instances/empty-one"))
     third.send(b"i")
     third.pump(1)
     shown = third.text()
@@ -140,7 +140,7 @@ try:
     third.pump(1)
     check("q: quits (the process ends)", True)
     # what only looks empty stays: a state.json that does not parse (a full disk, a save cut), sessions all in the trash (its days promised), a log with no state; never deleted by a look
-    instances = f"{T}/share/claude-cluster/instances"
+    instances = f"{T}/share/xcluster/instances"
     for name, state, log in (("broken-one", '{"sessions": [{"id": "s1", "na', True), ("trashed-one", '{"sessions": [], "trash": [{"id": "s2", "name": "kept 30 days"}, {"id": "s3", "name": "too"}]}', True),
                              ("logged-one", None, True), ("odd-one", '{"sessions": "x", "trash": 3}', False), ("odd-specs", '{"sessions": [1, {"global": "x", "claude_id": 2}]}', False),
                              ("empty-state", '{"sessions": [], "trash": []}', False), ("global-unused", '{"sessions": [{"id": "g", "global": true, "claude_id": ""}], "trash": []}', False)):

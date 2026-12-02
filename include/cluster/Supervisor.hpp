@@ -14,7 +14,7 @@ File Name:
 ##  @file Supervisor.hpp
 
 File Description:
-##  The supervisor: every claude-cluster of this computer (the main one and the independent instances) at a glance - running or not,
+##  The supervisor: every xcluster of this computer (the main one and the independent instances) at a glance - running or not,
 ##  its version, its sessions (working, idle, waiting for you, in the background), its update - and light actions on them (open, update
 ##  smooth or forced, one or all, stop, start); the terminal view (normal / details: F2), its web access for the page and the app
 \**************************************************************/
@@ -46,7 +46,7 @@ namespace cluster { // namespace start
 //----------------------------------------------------------------//
 /* STRUCT */
 
-struct SupInstance {                // a claude-cluster of this computer, as the supervisor sees it
+struct SupInstance {                // a xcluster of this computer, as the supervisor sees it
     std::string name;               // "main" or the name of the independent instance
     bool main = false;              // the main one (the global session of the user, its web access)
     std::filesystem::path data;     // its data folder
@@ -80,7 +80,7 @@ struct SupGpu {
     double tempC = -1;
 };
 
-// The performance of the computer (the P popup of the supervisor): what it has, what it does now, the memory of each claude-cluster core
+// The performance of the computer (the P popup of the supervisor): what it has, what it does now, the memory of each xcluster core
 struct SupPerf {
     std::int64_t at = 0;
     std::string cpu;
@@ -111,13 +111,13 @@ struct SupPerf {
     unsigned long long lastIdle = 0;
 };
 
-// An agent running on this computer outside claude-cluster (a terminal of its own): working | question | background | idle
+// An agent running on this computer outside xcluster (a terminal of its own): working | question | background | idle
 struct SupAgent {
     int pid = 0;
     std::string agent;              // claude | codex | opencode | qwen | gemini | aider | ollama
     std::string cwd;
     std::string title;              // its conversation (the newest of its folder)
-    std::string id;                 // its id (claude --resume <id>): opened in claude-cluster from it
+    std::string id;                 // its id (claude --resume <id>): opened in xcluster from it
     std::string state;
     std::string tty;                // pts/3
     double cpu = 0;                 // % of one core since the reading before
@@ -128,7 +128,7 @@ struct SupAgent {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-_cold _nodiscard std::vector<cluster::SupInstance> supervisor_scan(void);     // every claude-cluster of this computer, read now (a few ms each)
+_cold _nodiscard std::vector<cluster::SupInstance> supervisor_scan(void);     // every xcluster of this computer, read now (a few ms each)
 _cold _nodiscard cluster::Json supervisor_json(const std::vector<cluster::SupInstance>& all);   // the same for the page / the app
 _cold _nodiscard std::string supervisor_installed(void);                      // the version installed on disk (this binary)
 // an action on one of them (its name; "*": every running one): open | update | force | stop | start; what was done
@@ -142,8 +142,8 @@ _cold std::string supervisor_web_device(const std::string& what, const std::stri
 _cold std::string supervisor_web_service(const std::string& action);     // beyond the LAN: reopen | tailscale_up | tailscale_operator
 _cold bool supervisor_web_close_mine(void);                                 // the web access this supervisor opened, closed (its quit)
 _cold void supervisor_perf(cluster::SupPerf& meter, const std::vector<cluster::SupInstance>& all);
-_cold _nodiscard std::vector<cluster::SupAgent> supervisor_agents(void);    // the agents running outside claude-cluster
-_cold std::string supervisor_agent_open(const cluster::SupAgent& agent);    // its conversation in the main claude-cluster (a copy)
+_cold _nodiscard std::vector<cluster::SupAgent> supervisor_agents(void);    // the agents running outside xcluster
+_cold std::string supervisor_agent_open(const cluster::SupAgent& agent);    // its conversation in the main xcluster (a copy)
 
 } // namespace end
 

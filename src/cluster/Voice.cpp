@@ -647,7 +647,7 @@ _cold void cluster::Voice::say_(const std::string& text)
 
 _cold void cluster::Voice::mute(void)
 {
-    // the group of voice-say (its piper | pacat): the reading stops at once, claude-cluster closed too
+    // the group of voice-say (its piper | pacat): the reading stops at once, xcluster closed too
     if (this->_manager.replica() && !this->speaking()) return; // nothing read by the core: nothing asked (Escape, Ctrl+C)
     if (this->forward_("mute")) return;
     const pid_t pid = this->_sayPid;
@@ -681,7 +681,7 @@ _cold std::vector<std::string> cluster::voice_missing(const cluster::Config& con
     for (const auto &[kind, id]: chosen) {
         const cluster::VoiceEngine* engine = cluster::voice_engine(kind, id);
         if (engine == nullptr) {
-            if (!id.empty()) missing.push_back("[voice] " + std::string(kind == "listen" ? "listen_model" : "say_engine") + " = " + id + ": unknown engine (claude-cluster engines)");
+            if (!id.empty()) missing.push_back("[voice] " + std::string(kind == "listen" ? "listen_model" : "say_engine") + " = " + id + ": unknown engine (xcluster engines)");
             continue;
         }
         const std::string instead = kind == "listen" ? "the local model meanwhile" : "Piper meanwhile";
@@ -689,7 +689,7 @@ _cold std::vector<std::string> cluster::voice_missing(const cluster::Config& con
             missing.push_back(engine->id + " not installed: `" + engine->install + "` (" + instead + ")");
         const std::optional<cluster::Provider> provider = engine->provider.empty() ? std::nullopt : auth.find(engine->provider);
         if (provider && !auth.status(*provider).first)
-            missing.push_back("no " + engine->id + " API key: `claude-cluster auth login " + engine->id + "` (made on " + engine->keyLink + "; " + instead + ")");
+            missing.push_back("no " + engine->id + " API key: `xcluster auth login " + engine->id + "` (made on " + engine->keyLink + "; " + instead + ")");
     }
     if (cluster::trim(conf.sayEngine) != "piper" && !cluster::trim(conf.sayEngine).empty() && !std::filesystem::exists(home / "bin" / "voice-tts"))
         missing.push_back("voice-tts not found (" + (home / "bin").string() + "): the engine " + conf.sayEngine + " needs it (Piper meanwhile)");

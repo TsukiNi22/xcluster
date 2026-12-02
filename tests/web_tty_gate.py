@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# The terminal of the page (origin web on the socket, its keys in a real terminal run with CLAUDE_CLUSTER_WEB_TTY): the actions a device may run by key, the same as its JSON API, the rest
+# The terminal of the page (origin web on the socket, its keys in a real terminal run with XCLUSTER_WEB_TTY): the actions a device may run by key, the same as its JSON API, the rest
 # refused; the web access only read (the code blanked: a device never lets another one in); keep warm never writes [sessions] past [web] settings. Needs python3-pyte.
-# Usage: tests/web_tty_gate.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/web_tty_gate.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """What a device does by key on the terminal page, and what stays on the computer."""
 import fcntl
 import http.cookiejar
@@ -21,13 +21,13 @@ import urllib.request
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-ttygate-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-ttygate-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 PORT = 40500 + os.getpid() % 1500
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_SUPERVISOR="1", CLAUDE_CLUSTER_DISCOVERY_PORT=str(PORT + 3))
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+           HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1", XCLUSTER_DISCOVERY_PORT=str(PORT + 3))
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -212,7 +212,7 @@ try:
     ask({"cmd": "settings_set", "section": "sessions", "key": "keep_warm", "value": "off"})
 
     # --- the real terminal of the page: its keys, a stranger at the door
-    env = dict(ENV, CLAUDE_CLUSTER_WEB_TTY="1")
+    env = dict(ENV, XCLUSTER_WEB_TTY="1")
     term = Term(env)
     term.pump(4)
     screen = term.text()

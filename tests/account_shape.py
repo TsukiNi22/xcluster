@@ -2,7 +2,7 @@
 # ~/.claude/.credentials.json (a file of another tool) or the shared copy of the account of another shape: the thread reading the account ended holding its lock (the other cores
 # of the user waiting too) and its busy flag, the account never read again until a restart. A core per shape, its own cache folder, a fake usage endpoint: the lock free, no thread
 # ended, and the account read as soon as the file is right again.
-# Usage: tests/account_shape.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/account_shape.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The credentials and the copy of the account of another shape."""
 import fcntl
 import http.server
@@ -15,8 +15,8 @@ import tempfile
 import threading
 import time
 
-T = tempfile.mkdtemp(prefix="cc-account-shape-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-account-shape-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 GOOD = {"accessToken": "test-token", "expiresAt": int(time.time() + 3600) * 1000}
 # name -> what claudeAiOauth holds at first (a token of another kind: no token; a date of another kind: not known, like a date missing)
 SHAPES = {"date_text": {"accessToken": "abc", "expiresAt": "soon"}, "token_number": {"accessToken": 5, "expiresAt": 0}, "token_null": {"accessToken": None},
@@ -60,17 +60,17 @@ def ask(sock: str, request: dict) -> dict:
 
 def core(name: str, port: int, oauth: object, copy: object = None) -> subprocess.Popen:
     base = f"{T}/{name}"
-    for folder in ("cfg", "data", "run", "cache/claude-cluster", "home/.claude"):
+    for folder in ("cfg", "data", "run", "cache/xcluster", "home/.claude"):
         os.makedirs(f"{base}/{folder}")
     write_credentials(name, oauth)
     if copy is not None:
-        with open(f"{base}/cache/claude-cluster/account-usage-test.json", "w", encoding="utf-8") as out:
+        with open(f"{base}/cache/xcluster/account-usage-test.json", "w", encoding="utf-8") as out:
             json.dump(copy, out)
     with open(f"{base}/cfg/config.toml", "w", encoding="utf-8") as config:
         config.write('[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = true\naccount_refresh = 30\n')
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{base}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{base}/data", CLAUDE_CLUSTER_SOCKET=f"{base}/sock", XDG_RUNTIME_DIR=f"{base}/run",
-               XDG_CACHE_HOME=f"{base}/cache", HOME=f"{base}/home", CLAUDE_CLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage/{name}")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{base}/cfg", XCLUSTER_DATA_DIR=f"{base}/data", XCLUSTER_SOCKET=f"{base}/sock", XDG_RUNTIME_DIR=f"{base}/run",
+               XDG_CACHE_HOME=f"{base}/cache", HOME=f"{base}/home", XCLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage/{name}")
     with open(f"{base}/core.err", "w", encoding="utf-8") as err:
         process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=err, cwd="/")
     for _ in range(100):
@@ -95,13 +95,13 @@ def windows(name: str) -> dict:
 def tried(name: str) -> bool:
     # its try written in the shared copy (a thread that ended never wrote it)
     try:
-        with open(f"{T}/{name}/cache/claude-cluster/account-usage-test.json", encoding="utf-8") as copy:
+        with open(f"{T}/{name}/cache/xcluster/account-usage-test.json", encoding="utf-8") as copy:
             return isinstance(json.load(copy).get("tried"), int)
     except (OSError, ValueError):
         return False
 
 def lock_free(name: str) -> bool:
-    with open(f"{T}/{name}/cache/claude-cluster/account-usage-test.json.lock", "a", encoding="utf-8") as lock:
+    with open(f"{T}/{name}/cache/xcluster/account-usage-test.json.lock", "a", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:

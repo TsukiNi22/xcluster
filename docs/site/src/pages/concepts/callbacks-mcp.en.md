@@ -8,12 +8,12 @@ keywords = "callback reply mcp server questions askuserquestion permission revie
 
 ## Callbacks {#callbacks}
 
-Nothing in claude-cluster polls. When the global session sends a prompt (`session_send`, `session_spawn`, a task, a job) the result **comes back to it** as a message it can read:
+Nothing in xcluster polls. When the global session sends a prompt (`session_send`, `session_spawn`, a task, a job) the result **comes back to it** as a message it can read:
 
 | Message | When |
 |---|---|
 | `[reply from <name> (<id>)] ...` | a sub-session finished the turn started for the global session |
-| `[reply from ...]` with a note | a later turn the agent started by itself, when a background task completes - or claude-cluster woke it with the `<task-notification>` of its command done or killed, a `[job ...]` / `[tasks]` result: its real result after a "waiting for my build" answer (that answer noted "its background still runs"). A background task ending during another turn (the user's, a keep-warm wake-up) makes the end of that turn its result, told the same way |
+| `[reply from ...]` with a note | a later turn the agent started by itself, when a background task completes - or xcluster woke it with the `<task-notification>` of its command done or killed, a `[job ...]` / `[tasks]` result: its real result after a "waiting for my build" answer (that answer noted "its background still runs"). A background task ending during another turn (the user's, a keep-warm wake-up) makes the end of that turn its result, told the same way |
 | `[closed: ...]` / `[stopped: ...]` | the session was closed before it answered / its agent stopped: no answer will come. `[stopped: ...]` also comes after the answer when something ran in the background, and names what stopped with it |
 | `[status from <name> (<id>)] ...` | a sub-session telling something now, before the end of its turn (its tool `report_status`, one every 30 s) |
 | `[error from ...]` | an API error (a limit, the weekly limit...) |
@@ -42,11 +42,11 @@ The **safety check of Claude Code** (a removal it cannot resolve) can only be ap
 
 ## The MCP server {#mcp}
 
-The global session has the MCP server `claude-cluster mcp`, whose tools are listed in the [MCP tools reference](page:mcp-tools) (generated from the code). A sub-session of the claude driver gets a smaller one (`task_*`, `schedule_*`, job tools) scoped to what it created.
+The global session has the MCP server `xcluster mcp`, whose tools are listed in the [MCP tools reference](page:mcp-tools) (generated from the code). A sub-session of the claude driver gets a smaller one (`task_*`, `schedule_*`, job tools) scoped to what it created.
 
 **Settings > MCP** (`F9 > MCP`) lists every tool with what it does and an on / off switch (`[mcp_tools] <tool> = false`: refused at once with a message, left out of its tool list at its next start), and the **custom MCP servers** it gets too (`[mcp] servers`: `"name: command args"` for a local program or `"name: https://url"`), written in its MCP config at its next start. Adding a server is a protected setting, confirmed at save.
 
-The tools are allowed without a prompt (`--allowedTools mcp__claude-cluster`); what they may do is bounded: see [Security](page:security#global).
+The tools are allowed without a prompt (`--allowedTools mcp__xcluster`); what they may do is bounded: see [Security](page:security#global).
 
 ## The docs tool {#docs}
 

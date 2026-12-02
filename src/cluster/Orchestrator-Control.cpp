@@ -109,7 +109,7 @@ _cold std::string cluster::job_class(const std::string& command, const std::vect
         }
         if (!text.empty() && lower.find(cluster::lower(text)) != std::string::npos) return cls;
     }
-    static const std::set<std::string> prefix = {"sudo", "nice", "ionice", "time", "env", "exec", "command", "nohup", "setsid", "stdbuf", "ccache", "timeout", "chrt", "taskset", "cluster-run", "rtk", "xargs"};
+    static const std::set<std::string> prefix = {"sudo", "nice", "ionice", "time", "env", "exec", "command", "nohup", "setsid", "stdbuf", "ccache", "timeout", "chrt", "taskset", "xcluster-run", "rtk", "xargs"};
     static const std::set<std::string> build = {"make", "gmake", "ninja", "samu", "clang", "clang++", "gcc", "g++", "cc", "c++", "rustc", "ld", "lld", "tsc", "webpack", "gradle", "gradlew",
         "mvn", "mvnw", "ant", "bazel", "scons", "meson", "xcodebuild", "msbuild", "makepkg", "rpmbuild", "mock", "javac", "kotlinc", "swiftc", "zig", "nvcc", "esbuild", "rollup"};
     static const std::set<std::string> tests = {"ctest", "pytest", "py.test", "tox", "nox", "jest", "vitest", "mocha", "phpunit", "rspec", "unit_tests", "gtest", "karma", "playwright"};
@@ -181,7 +181,7 @@ _cold std::vector<cluster::Json> cluster::orchestrator_tools(void)
     };
     const cluster::Json id = str("job id (j3)");
     const cluster::Json common = {{"command", str("the shell command")}, {"class", str("build | tests | container | gpu | custom (default: guessed from the command)")},
-        {"prio", num("-10..10, higher first (default 0)")}, {"name", str("a short name shown in the queue")}, {"cwd", str("folder it runs in (default: the one of claude-cluster)")},
+        {"prio", num("-10..10, higher first (default 0)")}, {"name", str("a short name shown in the queue")}, {"cwd", str("folder it runs in (default: the one of xcluster)")},
         {"timeout_minutes", num("killed when it runs longer")}, {"ram_mb", num("memory it needs, when not the usual of its class")}};
     cluster::Json run = common;
     run["timeout"] = num("seconds to wait here (default 100, 110 max): then the job is told waiting / running and goes on, follow it with job_status / job_wait");
@@ -192,7 +192,7 @@ _cold std::vector<cluster::Json> cluster::orchestrator_tools(void)
         tool("heavy_run", "Run a HEAVY command (a build, the tests, a container / media job, a local model) through the resource orchestrator of this computer: it waits in the queue "
             "for a free slot, then runs in the low profile (nice, ionice, the parallelism lowered to the share granted), and its result comes back HERE: finished (exit code, duration, "
             "tail of its output), failed, killed (by whom), or - when it waits or runs longer than the timeout - waiting (position, ETA, what it waits for) / running: then go on with "
-            "something else and ask job_status (cheap) or job_wait, never poll in a loop. Use it instead of running heavy commands yourself, or `cluster-run -- <cmd>` in your own shell. "
+            "something else and ask job_status (cheap) or job_wait, never poll in a loop. Use it instead of running heavy commands yourself, or `xcluster-run -- <cmd>` in your own shell. "
             "Light commands (ls, grep, git status...) never go through it.", run, {"command"}),
         tool("jobs_add", "Queue a heavy command WITHOUT waiting for it: you get its id and position at once, and are woken up with a message [job jN finished|failed|killed] "
             "(exit code, duration, tail of the output; killed: by whom) when it ends, so end your turn instead of polling. Same queue and low profile as heavy_run.", add, {"command"}),
@@ -226,12 +226,12 @@ _cold std::string cluster::orchestrator_command(const std::string& tool)
 
 _cold std::filesystem::path cluster::orchestrator_bin_dir(void)
 {
-    // <runtime>/bin/cluster-run -> the wrapper installed next to claude-cluster: the sessions find it in their PATH
+    // <runtime>/bin/xcluster-run -> the wrapper installed next to xcluster: the sessions find it in their PATH
     const fs::path dir = cluster::socket_path().parent_path() / "bin";
     std::error_code error;
     fs::create_directories(dir, error);
-    const fs::path wrapper = cluster::self_exe().parent_path() / "cluster-run";
-    const fs::path link = dir / "cluster-run";
+    const fs::path wrapper = cluster::self_exe().parent_path() / "xcluster-run";
+    const fs::path link = dir / "xcluster-run";
     if (fs::exists(wrapper, error)) {
         if (!fs::is_symlink(link, error) || fs::read_symlink(link, error) != wrapper) {
             fs::remove(link, error);
@@ -462,7 +462,7 @@ _cold cluster::Json cluster::Orchestrator::config_(const cluster::Json& request,
     }
     if (action == "set") {
         if (key.empty() || key == "proc_dir" || key == "sys_dir") refuse_("give a key of [orchestrator] (orchestrator_config get lists them)");
-        if (caller.kind == "global" && cluster::setting_protected("orchestrator", key)) refuse_("not allowed: orchestrator." + key + " is changed by the user only, in the settings page of claude-cluster: ask them");
+        if (caller.kind == "global" && cluster::setting_protected("orchestrator", key)) refuse_("not allowed: orchestrator." + key + " is changed by the user only, in the settings page of xcluster: ask them");
         (void)cluster::settings_set(this->_config.current(), "orchestrator", key, value);
         (void)this->_config.current().reload();
         {
@@ -618,7 +618,7 @@ _cold void cluster::Orchestrator::sessionGone(const std::string& session, const 
     this->flush_();
 }
 
-/* a cluster-run wrapper */
+/* a xcluster-run wrapper */
 _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& request)
 {
     const std::function<bool(const cluster::Json&)> send = [fd](const cluster::Json& message) {
@@ -747,7 +747,7 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
         std::lock_guard<std::mutex> lock(this->_mutex);
         cluster::Job* job = this->find_(id);
         if (job != nullptr && !ended_(*job)) {
-            this->kill_(*job, "wrapper", job->state == "queued" ? "its cluster-run ended while it waited" : "its cluster-run ended: the command was terminated");
+            this->kill_(*job, "wrapper", job->state == "queued" ? "its xcluster-run ended while it waited" : "its xcluster-run ended: the command was terminated");
             this->schedule_();
         }
     }

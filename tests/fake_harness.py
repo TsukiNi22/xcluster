@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The harness of the tests of the sessions: one isolated core (every folder in a temporary one, a home of its own), never the files of the user.
-# A test imports it (not a test itself: fake_*): the binary is its first argument (default: /tmp/cc-build/claude-cluster)
+# A test imports it (not a test itself: fake_*): the binary is its first argument (default: /tmp/xcluster-build/xcluster)
 from collections.abc import Callable
 import json
 import os
@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 HERE = os.path.dirname(os.path.abspath(__file__))
 failed = False
 
@@ -26,14 +26,14 @@ def finish() -> None:
 
 class Core:
     def __init__(self, name: str, config: str, agent: str, env: dict | None = None, enabled: bool = False):
-        self.T = tempfile.mkdtemp(prefix=f"cc-{name}-")
+        self.T = tempfile.mkdtemp(prefix=f"xc-{name}-")
         T = self.T
         for folder in ("cfg", "data", "run", "cache", "home", "work"):
             os.makedirs(f"{T}/{folder}")
         open(f"{T}/fake.log", "w", encoding="utf-8").close()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_") and k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
-        self.env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
-                        XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_T=T, CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_") and k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+                        XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_T=T, XCLUSTER_NO_SUPERVISOR="1")
         self.env.update(env or {})
         agent_path = agent if os.path.isabs(agent) else os.path.join(HERE, agent)
         with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as out:

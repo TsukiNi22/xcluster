@@ -19,4 +19,4 @@ Le drapeau n'est respecté que si `[sessions] archive_one_shot` est activé (par
 - un autre prompt est en file pour elle ;
 - son tour a échoué ou a été interrompu.
 
-Il faut que `reply` soit activé, car l'archivage suit la réponse relayée. Restaurez-la depuis la corbeille comme toute session : `Ctrl+Shift+T`, `/restore`, `claude-cluster restore <s>`.
+Il faut que `reply` soit activé, car l'archivage suit la réponse relayée. Restaurez-la depuis la corbeille comme toute session : `Ctrl+Shift+T`, `/restore`, `xcluster restore <s>`.

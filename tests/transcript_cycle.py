@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A cycle of parentUuid in a transcript of Claude Code (a file of another tool, not trusted): each line of its chain read once, whatever the number of lines
 # around it (a small file was made into gigabytes of the same text: the memory of the core gone). An import, a context, its messages and an edit on it.
-# Usage: tests/transcript_cycle.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/transcript_cycle.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """A cycle of parents in a transcript: its text once, never a copy per step of the walk."""
 import json
 import os
@@ -11,11 +11,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-cycle-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-cycle-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 PROJECT = f"{T}/home/.claude/projects/-tmp-p"
 IMPORTED = "11111111-1111-4111-8111-111111111111"

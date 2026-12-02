@@ -37,7 +37,7 @@ struct ServiceLine {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-// The sub services of claude-cluster (the Services tab of the settings): service (systemd), web, core, voice, mcp,
+// The sub services of xcluster (the Services tab of the settings): service (systemd), web, core, voice, mcp,
 // outside - their state (the slow parts: systemd, its journal, tailscale, kept [services] delay seconds); an action on
 // one (its progress popup, its failure popup; an interface of the core: run by the core)
 _cold _nodiscard cluster::Json services(cluster::Manager& manager);

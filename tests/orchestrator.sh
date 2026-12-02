@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Regression test: the resource orchestrator - the queue (limits, order, priorities), cluster-run (exit code, output, queued line,
+# Regression test: the resource orchestrator - the queue (limits, order, priorities), xcluster-run (exit code, output, queued line,
 # loss of the wrapper, the low profile), heavy_run / jobs_add (results, callbacks), kill, stop / resume, the cleanup when a session is
 # archived, the pressure (a fake /proc: hold, reduce, resume), the scoping of a sub-session, the core restarted.
 # Isolated core + a fake `claude`; the heavy commands are `sleep` / `echo`.
-# Usage: tests/orchestrator.sh [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster; cluster-run next to it)
+# Usage: tests/orchestrator.sh [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; xcluster-run next to it)
 set -euo pipefail
 
-BIN="${1:-/tmp/cc-build/claude-cluster}"
-RUN="$(dirname "${BIN}")/cluster-run"
+BIN="${1:-/tmp/xcluster-build/xcluster}"
+RUN="$(dirname "${BIN}")/xcluster-run"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'kill "${SERVE:-0}" 2>/dev/null || true; kill "${BG1:-0}" "${BG2:-0}" 2>/dev/null || true; rm -rf "${WORK}"' EXIT
 
-export CLAUDE_CLUSTER_CONFIG_DIR="${WORK}/cfg" CLAUDE_CLUSTER_DATA_DIR="${WORK}/data" CLAUDE_CLUSTER_SOCKET="${WORK}/sock"
+export XCLUSTER_CONFIG_DIR="${WORK}/cfg" XCLUSTER_DATA_DIR="${WORK}/data" XCLUSTER_SOCKET="${WORK}/sock"
 source "$(dirname "${BASH_SOURCE[0]}")/isolate.sh"   # refuses the real config / data / socket of the user, a home of its own
 export FAKE_CLAUDE_LOG="${WORK}/log"
 command mkdir -p "${WORK}/cfg" "${WORK}/data" "${WORK}/proj" "${WORK}/proc/pressure"
@@ -48,14 +48,14 @@ call() {
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
         sleep 1
-    } | CLAUDE_CLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
+    } | XCLUSTER_SESSION="${SUB:-}" "${BIN}" mcp 2>/dev/null | grep '"id":2'
 }
 tools() { # the tool names a sub-session sees
     {
         printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' \
             '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
         sleep 1
-    } | CLAUDE_CLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
+    } | XCLUSTER_SESSION="$1" "${BIN}" mcp 2>/dev/null | grep '"id":3' | grep -o '"name":"[a-z_]*"' | tr '\n' ' '
 }
 
 fail=0
@@ -86,7 +86,7 @@ print(next((j["id"] for j in reversed(json.loads(text)["jobs"]) if j.get("name")
 }
 pid_of() { grep -o '\\"pid\\":[0-9]*' <<< "$1" | head -1 | grep -o '[0-9]*$' || true; }
 
-# (1) the hardware scan and the cluster-run wrapper's own explanation of the share it grants
+# (1) the hardware scan and the xcluster-run wrapper's own explanation of the share it grants
 SCAN="$(call hardware_scan '{}')"
 has "hardware scan: its version" "${SCAN}" 'scan_version'
 has "hardware scan: the fake cpu count" "${SCAN}" 'threads\":4'
@@ -164,31 +164,31 @@ STATE="$(ps -o stat= -p "${PID2}" | tr -d ' ')"
 call job_kill "{\"id\":\"${K2}\"}" > /dev/null
 call job_prio "{\"id\":\"${K2}\",\"prio\":3}" > /dev/null 2>&1 || true
 
-# (6) cluster-run: the exit code, the output, the queued line, the kill message, the loss of the wrapper
+# (6) xcluster-run: the exit code, the output, the queued line, the kill message, the loss of the wrapper
 "${RUN}" -- sh -c 'echo wrapped-out; echo wrapped-err >&2; exit 7' > "${WORK}/o1" 2> "${WORK}/e1" && CODE=0 || CODE=$?
-[[ "${CODE}" == 7 ]] && ok "cluster-run: the exit code is passed" || bad "cluster-run: exit ${CODE} instead of 7"
-has "cluster-run: stdout is passed" "$(cat "${WORK}/o1")" 'wrapped-out'
-has "cluster-run: stderr is passed" "$(cat "${WORK}/e1")" 'wrapped-err'
-has "cluster-run: the low profile in the environment" "$("${RUN}" -- sh -c 'echo "$MAKEFLAGS $CARGO_BUILD_JOBS $CLUSTER_RUN_THREADS"')" '-j1 1 1'
+[[ "${CODE}" == 7 ]] && ok "xcluster-run: the exit code is passed" || bad "xcluster-run: exit ${CODE} instead of 7"
+has "xcluster-run: stdout is passed" "$(cat "${WORK}/o1")" 'wrapped-out'
+has "xcluster-run: stderr is passed" "$(cat "${WORK}/e1")" 'wrapped-err'
+has "xcluster-run: the low profile in the environment" "$("${RUN}" -- sh -c 'echo "$MAKEFLAGS $CARGO_BUILD_JOBS $CLUSTER_RUN_THREADS"')" '-j1 1 1'
 NICE="$("${RUN}" -- sh -c 'ps -o ni= -p $$' | tr -d ' ')"
-[[ "${NICE}" == 19 ]] && ok "cluster-run: nice 19 in the low profile" || bad "cluster-run: nice ${NICE}"
+[[ "${NICE}" == 19 ]] && ok "xcluster-run: nice 19 in the low profile" || bad "xcluster-run: nice ${NICE}"
 S1="$(jid "$(call jobs_add '{"command":"sleep 8","name":"s1","callback":false}')")"
 S2="$(jid "$(call jobs_add '{"command":"sleep 8","name":"s2","callback":false}')")"
 "${RUN}" --name queued-one -- sh -c 'echo ran-after-the-queue' > "${WORK}/o2" 2> "${WORK}/e2" &
 BG1=$!
 sleep 2
-has "cluster-run: the queued line" "$(cat "${WORK}/e2")" 'queued: position 1'
-has "cluster-run: waiting for a slot" "$(cat "${WORK}/e2")" 'slot'
-wait "${BG1}" && ok "cluster-run: it ran when a slot freed" || bad "cluster-run: it failed"
-has "cluster-run: its output after the queue" "$(cat "${WORK}/o2")" 'ran-after-the-queue'
+has "xcluster-run: the queued line" "$(cat "${WORK}/e2")" 'queued: position 1'
+has "xcluster-run: waiting for a slot" "$(cat "${WORK}/e2")" 'slot'
+wait "${BG1}" && ok "xcluster-run: it ran when a slot freed" || bad "xcluster-run: it failed"
+has "xcluster-run: its output after the queue" "$(cat "${WORK}/o2")" 'ran-after-the-queue'
 "${RUN}" --name long -- sleep 60 > /dev/null 2> "${WORK}/e3" &
 BG2=$!
 sleep 1
 LONG="$(jid_named long)"
 call job_kill "{\"id\":\"${LONG}\",\"reason\":\"test kill\"}" > /dev/null || true
 wait "${BG2}" && CODE=0 || CODE=$?
-[[ "${CODE}" == 143 ]] && ok "cluster-run: killed by the core -> 143" || bad "cluster-run: exit ${CODE} after a kill (job '${LONG}')"
-has "cluster-run: the message says by whom" "$(cat "${WORK}/e3")" 'killed by global'
+[[ "${CODE}" == 143 ]] && ok "xcluster-run: killed by the core -> 143" || bad "xcluster-run: exit ${CODE} after a kill (job '${LONG}')"
+has "xcluster-run: the message says by whom" "$(cat "${WORK}/e3")" 'killed by global'
 # the wrapper killed (SIGKILL) while it waits and while it runs: the slot comes back
 call job_kill "{\"id\":\"${S1}\"}" > /dev/null; call job_kill "{\"id\":\"${S2}\"}" > /dev/null
 "${RUN}" --name lost -- sleep 60 > /dev/null 2>&1 &
@@ -197,8 +197,8 @@ sleep 2
 LOSTPID="$(pid_of "$(status "$(jid_named lost)")")"
 kill -9 "${BG1}" 2>/dev/null || true
 sleep 3
-if [[ -n "${LOSTPID}" ]] && ! kill -0 "${LOSTPID}" 2>/dev/null; then ok "cluster-run: its command is terminated when the wrapper dies"; else bad "cluster-run: the command of a dead wrapper still runs (${LOSTPID})"; fi
-has "cluster-run: the slot is free again" "$(call jobs_list '{}')" 'running\":0'
+if [[ -n "${LOSTPID}" ]] && ! kill -0 "${LOSTPID}" 2>/dev/null; then ok "xcluster-run: its command is terminated when the wrapper dies"; else bad "xcluster-run: the command of a dead wrapper still runs (${LOSTPID})"; fi
+has "xcluster-run: the slot is free again" "$(call jobs_list '{}')" 'running\":0'
 
 # (7) the callback: a sub-session added a job, it is woken up with its end
 SPAWNED="$(call session_spawn "{\"cwd\":\"${WORK}/proj\",\"name\":\"worker\",\"reply\":false}")"

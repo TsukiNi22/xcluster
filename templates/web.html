@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark light">
-<title>claude-cluster</title>
+<title>xcluster</title>
 <style>
 :root {
-    /* the styles html-light / html-dark of claude-cluster: the page before its state (the code page) already in its colours */
+    /* the styles html-light / html-dark of xcluster: the page before its state (the code page) already in its colours */
     --bg: #f7f7f5; --surface: #ffffff; --line: #dfe1e5; --text: #1d1f23; --muted: #5d636e; --accent: #2f5bd3;
     --ok: #1f7a4a; --warn: #a8540a; --error: #b42318; --user: #eaeffb; --code: #efefec; --pick: #d5def6; --busy: #8a3fb5;
 }
@@ -264,7 +264,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .complete div small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 .complete div.selected { background: var(--pick); }
 #toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; max-width: 90%; z-index: 40; }
-/* ---- views, panels, cards: one technical look, the colors of the style of claude-cluster ---- */
+/* ---- views, panels, cards: one technical look, the colors of the style of xcluster ---- */
 :root { --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace; --radius: 10px; }
 .face { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin-left: 10px; }
@@ -488,7 +488,7 @@ body:has(.picker-veil, .app-update, .link-lost, .failure-card) #transcript { ove
     .picker-row { display: flex; align-items: center; }
 }
 
-/* ===== the simple mode (claude-cluster --simple / --ipad-kid, [ui] mode = simple): soft cards, plain words, the same prompt ===== */
+/* ===== the simple mode (xcluster --simple / --ipad-kid, [ui] mode = simple): soft cards, plain words, the same prompt ===== */
 body.simple { --radius: 18px; --soft-ok: color-mix(in srgb, var(--ok) 16%, var(--surface)); --soft-warn: color-mix(in srgb, var(--warn) 18%, var(--surface));
     --soft-bad: color-mix(in srgb, var(--error) 16%, var(--surface)); --soft-idle: color-mix(in srgb, var(--muted) 14%, var(--surface));
     --soft-accent: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
@@ -620,8 +620,8 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 <body>
 <div id="login">
     <form id="loginForm" autocomplete="off">
-        <h1>claude-cluster</h1>
-        <p>The 6-digit code shown by claude-cluster on the computer</p>
+        <h1>xcluster</h1>
+        <p>The 6-digit code shown by xcluster on the computer</p>
         <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" autofocus>
         <input id="deviceName" maxlength="40" placeholder="Name of this device (optional)" spellcheck="false">
         <button class="primary" type="submit">Connect</button>
@@ -634,17 +634,17 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <h2>Trust this computer once</h2>
         <p>The browser warns because this computer made its own certificate (a local network has no public one). Install its authority once on this device: its pages open without warning, and stay encrypted.</p>
         <button type="button" class="primary button" id="caDownload">Download the certificate</button>
-        <details open><summary>Android</summary><ol><li>Download it (above).</li><li>Settings › Security › More security settings › Encryption &amp; credentials › Install a certificate › CA certificate.</li><li>Pick <code>claude-cluster-ca.crt</code>, then reload this page.</li></ol></details>
-        <details><summary>iPhone / iPad</summary><ol><li>Download it (above), then Settings › Profile downloaded › Install.</li><li>Settings › General › About › Certificate Trust Settings: turn on <i>claude-cluster</i>.</li></ol></details>
+        <details open><summary>Android</summary><ol><li>Download it (above).</li><li>Settings › Security › More security settings › Encryption &amp; credentials › Install a certificate › CA certificate.</li><li>Pick <code>xcluster-ca.crt</code>, then reload this page.</li></ol></details>
+        <details><summary>iPhone / iPad</summary><ol><li>Download it (above), then Settings › Profile downloaded › Install.</li><li>Settings › General › About › Certificate Trust Settings: turn on <i>xcluster</i>.</li></ol></details>
         <details><summary>Firefox (any system)</summary><ol><li>Download it, then Settings › Privacy &amp; Security › Certificates › View Certificates › Authorities › Import.</li><li>Tick <i>Trust this CA to identify websites</i>.</li></ol></details>
-        <details><summary>Windows / macOS / Linux (Chrome, Edge, Safari)</summary><ol><li>Windows: open the file › Install › Local machine › Trusted Root Certification Authorities.</li><li>macOS: open it in Keychain Access › System › Always trust.</li><li>Linux: <code>sudo trust anchor --store claude-cluster-ca.crt</code> (on the computer of claude-cluster itself: its palette, <i>Web access: trust its certificate</i>).</li></ol></details>
+        <details><summary>Windows / macOS / Linux (Chrome, Edge, Safari)</summary><ol><li>Windows: open the file › Install › Local machine › Trusted Root Certification Authorities.</li><li>macOS: open it in Keychain Access › System › Always trust.</li><li>Linux: <code>sudo trust anchor --store xcluster-ca.crt</code> (on the computer of xcluster itself: its palette, <i>Web access: trust its certificate</i>).</li></ol></details>
         <button type="button" id="caBack">Back</button>
     </div>
 </div>
 <div id="app" class="hidden">
     <header>
         <button id="picker" title="Sessions">☰</button>
-        <span class="title"><span id="brandFace" class="face">^_^</span> claude-cluster</span>
+        <span class="title"><span id="brandFace" class="face">^_^</span> xcluster</span>
         <nav id="views" class="segmented" aria-label="View">
             <button data-view="chat" title="The list of the sessions and the conversation of one">List</button>
             <button data-view="grid" title="Every session as a tile: ordered and sized as you want">Grid</button>
@@ -656,7 +656,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <span class="muted" id="who"></span>
         <span id="updateMark" class="update-mark hidden"></span>
         <button id="bell" title="Notifications" aria-label="Notifications">🔔<span id="bellCount" class="count hidden"></span></button>
-        <button id="ttyButton" class="hidden" title="The terminal interface of claude-cluster in this browser (its own port)">⌨</button>
+        <button id="ttyButton" class="hidden" title="The terminal interface of xcluster in this browser (its own port)">⌨</button>
         <button id="appDisconnect" class="hidden" title="Disconnect: another computer, address or port" aria-label="Disconnect">⏏</button>
         <button id="docsButton" title="Documentation (Ctrl+K)" aria-label="Documentation">?</button>
         <button id="settingsButton" title="Settings">⚙</button>
@@ -671,7 +671,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
             <label class="field">Answers read aloud
                 <select id="sayMode">
                     <option value="off">Off</option>
-                    <option value="server">Voice of claude-cluster</option>
+                    <option value="server">Voice of xcluster</option>
                     <option value="device">Voice of this device</option>
                 </select>
             </label>
@@ -759,7 +759,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 </aside>
 <aside id="agents" class="panel hidden" aria-label="Agents of the session">
     <div class="panel-head"><b id="agentsTitle">Agents</b><span class="grow"></span><button id="agentsClose" aria-label="Close">✕</button></div>
-    <div class="muted agents-note">What this session runs itself: its agents (its Agent tool, not the sessions of claude-cluster) and its shells in the background. Stop one: the session goes on.</div>
+    <div class="muted agents-note">What this session runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the background. Stop one: the session goes on.</div>
     <div id="agentsList"></div>
 </aside>
 <section id="agentWin" class="hidden" role="dialog" aria-label="An agent">
@@ -1015,7 +1015,7 @@ async function saveFile(path, name, button) {
     }
     if (button) button.textContent = label;
 }
-$("caDownload").addEventListener("click", (e) => saveFile("/ca.crt", "claude-cluster-ca.crt", e.target));
+$("caDownload").addEventListener("click", (e) => saveFile("/ca.crt", "xcluster-ca.crt", e.target));
 
 // Open, a file of a display in a tab: a blob has the origin of this page and none of the headers of /api/file (attachment, sandbox), so only what holds no page of an agent goes as it is
 // (a picture, a PDF, a sound, a video): the type of its blob; an HTML, an SVG, an XML opened that way would be a page of this origin, its forms posting as this device: its text; the rest: ""
@@ -1045,7 +1045,7 @@ if ("serviceWorker" in navigator && window.isSecureContext && !window.ClusterApp
 }
 
 function deviceName() {
-    try { return localStorage.getItem("cc-device-name") || ""; } catch (error) { return ""; }
+    try { return localStorage.getItem("xc-device-name") || ""; } catch (error) { return ""; }
 }
 try { $("deviceName").value = deviceName(); } catch (error) { /* no storage */ }
 
@@ -1068,7 +1068,7 @@ $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("loginError").textContent = "";
     const name = $("deviceName").value.trim();
-    try { localStorage.setItem("cc-device-name", name); } catch (error) { /* no storage */ }
+    try { localStorage.setItem("xc-device-name", name); } catch (error) { /* no storage */ }
     try {
         const answer = await api("/api/login", {pin: $("pin").value, name});
         $("pin").value = "";
@@ -1123,16 +1123,16 @@ document.addEventListener("click", async (e) => {
     const category = words.find((w) => !w.startsWith("#")) || "";
     try { await cmd({cmd: "describe", session: current, category, tags: words.filter((w) => w.startsWith("#")).map((w) => w.slice(1))}); refresh(); } catch (error) { alert(error.message); }
 });
-// its description edited (empty: written again by claude-cluster)
+// its description edited (empty: written again by xcluster)
 document.addEventListener("click", async (e) => {
     if (e.target.id !== "sessionDesc" || current === "g") return;
     const s = lastState && lastState.session;
-    const text = prompt("Its short description (empty: written again by claude-cluster)", s && s.summary ? s.summary : "");
+    const text = prompt("Its short description (empty: written again by xcluster)", s && s.summary ? s.summary : "");
     if (text === null) return;
     try { await cmd({cmd: "describe", session: current, text}); refresh(); } catch (error) { alert(error.message); }
 });
 
-// the supervisor (its own web access): every claude-cluster of this computer - its version, its sessions (working, idle, waiting for
+// the supervisor (its own web access): every xcluster of this computer - its version, its sessions (working, idle, waiting for
 // you, in the background), its update - in place of the sessions; F2 / Details: the sessions of each one
 let supDetails = false;
 let lastSup = null;
@@ -1142,7 +1142,7 @@ function renderSupervisor(sup) {
     if (!box) { box = el("div", "supervisor-view"); box.id = "supervisorView"; document.body.append(box); }
     box.textContent = "";
     const head = el("div", "sup-head");
-    head.append(el("b", "", "claude-cluster supervisor"), el("span", "muted", " " + sup.supervisor + (sup.installed !== sup.supervisor ? " (installed " + sup.installed + ")" : "")));
+    head.append(el("b", "", "xcluster supervisor"), el("span", "muted", " " + sup.supervisor + (sup.installed !== sup.supervisor ? " (installed " + sup.installed + ")" : "")));
     const toggle = el("button", "", supDetails ? "Normal (F2)" : "Details (F2)");
     toggle.addEventListener("click", () => { supDetails = !supDetails; renderSupervisor(sup); });
     const all = el("button", "", "Update all");
@@ -1188,7 +1188,7 @@ function renderSupervisor(sup) {
         card.append(acts);
         box.append(card);
     }
-    // the agents running on the computer outside claude-cluster (Claude Code, Codex, Ollama...): their state in colour
+    // the agents running on the computer outside xcluster (Claude Code, Codex, Ollama...): their state in colour
     const agents = sup.agents || [];
     const other = el("div", "sup-card");
     other.append(el("div", "sup-title", ""));
@@ -1206,7 +1206,7 @@ function renderSupervisor(sup) {
 }
 async function supAct(name, action) {
     if (action === "stop" && !confirm("Stop " + name + "? Its terminals / windows closed, its sessions kept.")) return;
-    if (action === "force" && !confirm("Force the switch of " + (name === "*" ? "every claude-cluster that is behind" : name) + "? Its turns and its background stopped now, then continued.")) return;
+    if (action === "force" && !confirm("Force the switch of " + (name === "*" ? "every xcluster that is behind" : name) + "? Its turns and its background stopped now, then continued.")) return;
     try { const done = await cmd({cmd: "supervisor_act", name, action}); if (done && done.message) alert(done.message); } catch (error) { alert(error.message); }
     refresh();
 }
@@ -1265,10 +1265,10 @@ function sessionUnder(s, node, below) {
     scope.add(node);
     return sessionLabels(s).some((label) => scope.has(label));
 }
-let labelFilter = store.get("cc-label-filter", "");   // a node chosen in the graph or on a group head: the list shows what is below it only
+let labelFilter = store.get("xc-label-filter", "");   // a node chosen in the graph or on a group head: the list shows what is below it only
 function setLabelFilter(node) {
     labelFilter = labelFilter === node ? "" : node;
-    store.set("cc-label-filter", labelFilter);
+    store.set("xc-label-filter", labelFilter);
     if (lastState) render(lastState);
 }
 // the category (a filled chip) and the tags (#words) of a session, each one in a color made from its text
@@ -1536,19 +1536,19 @@ async function checkAppUpdate(coreVersion) {
     veil.id = "appUpdate";
     veil.textContent = "";
     const card = el("div", "card");
-    card.append(el("h2", "", "Update the app"), el("p", "", "The computer has claude-cluster " + theirs + "; this app is " + mine + ". Install the new one to go on."));
+    card.append(el("h2", "", "Update the app"), el("p", "", "The computer has xcluster " + theirs + "; this app is " + mine + ". Install the new one to go on."));
     const button = el("button", "primary button", "Update now");
     button.addEventListener("click", () => {
         button.disabled = true;
         button.textContent = "Installing… (Android asks you)";
         try {
             if (window.ClusterApp.update) window.ClusterApp.update();
-            else window.ClusterApp.save("/app.apk", "claude-cluster.apk"); // an old app: saved in Downloads, open it there
+            else window.ClusterApp.save("/app.apk", "xcluster.apk"); // an old app: saved in Downloads, open it there
         } catch (e) { /* an old app */ }
         setTimeout(() => { button.disabled = false; button.textContent = "Update now"; }, 8000);
     });
     card.append(button);
-    if (!window.ClusterApp.update) card.append(el("p", "muted", "This app is too old to install it itself: open claude-cluster.apk from Downloads."));
+    if (!window.ClusterApp.update) card.append(el("p", "muted", "This app is too old to install it itself: open xcluster.apk from Downloads."));
     veil.append(card);
     if (!old) document.body.append(veil);
 }
@@ -1650,7 +1650,7 @@ async function renderTasks() {
                 view.append(row);
             }
             for (const d of (jobs.detected || [])) view.append(el("div", "reason", "! outside the queue: " + d.command.slice(0, 100) + " (" + d.cpu_seconds + " s CPU, " + nameOf(d.session) + ")"));
-            if (!(jobs.jobs || []).length) view.append(el("div", "muted", "none: heavy commands go through cluster-run / heavy_run and wait here for a slot"));
+            if (!(jobs.jobs || []).length) view.append(el("div", "muted", "none: heavy commands go through xcluster-run / heavy_run and wait here for a slot"));
         }
         // the schedules
         const planned = schedules.filter((w) => !w.archived);
@@ -1795,7 +1795,7 @@ function archiveMenu(tasks, schedules) {
 }
 
 function select(id) {
-    store.set("cc-last-chat", id); // the Chat tab of a phone: back to it
+    store.set("xc-last-chat", id); // the Chat tab of a phone: back to it
     if (id !== current) scrollMemo[current] = viewSpot($("transcript")); // each session keeps its own place (and whether it follows the end)
     current = id;
     $("newOutput").classList.add("hidden");
@@ -2309,7 +2309,7 @@ function renderDisplay(div, m) {
 
 let faceShown = "";
 function renderFace(face) {
-    // the tab: its icon and title follow the state of claude-cluster (>_< running, •_• waiting on you, o_o an error...)
+    // the tab: its icon and title follow the state of xcluster (>_< running, •_• waiting on you, o_o an error...)
     if (!face) return;
     const key = face.name + "|" + face.badge + "|" + face.text + "|" + (face.svg || "").length;
     if (key === faceShown) return;
@@ -2318,7 +2318,7 @@ function renderFace(face) {
     if (!link) { link = document.createElement("link"); link.rel = "icon"; document.head.append(link); }
     link.type = "image/svg+xml";
     link.href = "data:image/svg+xml," + encodeURIComponent(face.svg);
-    document.title = `(${face.text}) ${face.badge ? face.badge + " · " : ""}claude-cluster`;
+    document.title = `(${face.text}) ${face.badge ? face.badge + " · " : ""}xcluster`;
 }
 
 let turnOpen = false;    // the steps of the turn unfolded (kept from one refresh to the next)
@@ -3196,7 +3196,7 @@ function markOrigin(div, m) {
     if (label) div.append(el("div", "origin-tag", label));
 }
 function applyOrigin(style, colors) {
-    const mode = store.get("cc-theme", "cluster");
+    const mode = store.get("xc-theme", "cluster");
     const dark = mode === "dark" ? true : mode === "light" ? false : style ? !!style.dark : window.matchMedia("(prefers-color-scheme: dark)").matches;
     const root = document.documentElement.style;
     const own = colors || {};
@@ -3226,7 +3226,7 @@ function renderUser(div, text) {
     renderText(div, text.slice(last));
 }
 
-// the mode of the prompt: ! a command of the shell, : a command of claude-cluster (its indicator)
+// the mode of the prompt: ! a command of the shell, : a command of xcluster (its indicator)
 function promptMode() {
     const v = $("prompt").value;
     const mode = v.startsWith("!") ? "shell" : v.startsWith(":") ? "ex" : "";
@@ -3261,7 +3261,7 @@ $("composer").addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = $("prompt").value;
     $("prompt").value = "";
-    store.set("cc-draft", "");
+    store.set("xc-draft", "");
     autosize();
     closeComplete();
     await send(text);
@@ -3271,11 +3271,11 @@ $("composer").addEventListener("submit", async (e) => {
 // (a reload, a crash, the app closed)
 (function () {
     const p = $("prompt");
-    const saved = store.get("cc-draft", "");
+    const saved = store.get("xc-draft", "");
     if (saved && !p.value) { p.value = saved; autosize(); }
     let timer = 0;
-    p.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => store.set("cc-draft", p.value), 500); });
-    window.addEventListener("pagehide", () => store.set("cc-draft", p.value));
+    p.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => store.set("xc-draft", p.value), 500); });
+    window.addEventListener("pagehide", () => store.set("xc-draft", p.value));
     // a line kept above / below the cursor when the prompt scrolls (the browser stops at the edge line)
     const margin = () => {
         if (p.scrollHeight <= p.clientHeight) return;
@@ -3286,7 +3286,7 @@ $("composer").addEventListener("submit", async (e) => {
     };
     p.addEventListener("keyup", margin);
     p.addEventListener("click", margin);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) store.set("cc-draft", p.value); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) store.set("xc-draft", p.value); });
 })();
 
 function autosize() {
@@ -3370,7 +3370,7 @@ $("fork").addEventListener("click", async () => {
     if (data && data.id) select(data.id);
 });
 
-// the conversations of the agents opened outside claude-cluster (Claude Code, Codex, opencode, Qwen Code)
+// the conversations of the agents opened outside xcluster (Claude Code, Codex, opencode, Qwen Code)
 $("openExternal").addEventListener("click", async () => {
     const box = $("external");
     if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
@@ -3465,7 +3465,7 @@ function suggest(input) {
     }, 120);
 }
 
-// the colour of the badge of a source (the same as claude-cluster: Actions.cpp, source_color)
+// the colour of the badge of a source (the same as xcluster: Actions.cpp, source_color)
 function sourceColor(source) {
     if (source === "local") return "#4c9f70";
     if (source === "built-in") return "#7d8594";
@@ -3612,7 +3612,7 @@ async function takeBack(esc) {
     refresh();
 }
 
-// ---- voice: the microphone (each sentence to claude-cluster, recognized by its speech model) ----
+// ---- voice: the microphone (each sentence to xcluster, recognized by its speech model) ----
 const mic = {stream: null, context: null, node: null, on: false, chunks: [], rate: 48000, speaking: false, silent: 0,
     voiced: 0, noise: 0.005, before: [], queue: Promise.resolve()};
 const pending = {text: "", deadline: 0, paused: false, timer: 0};
@@ -3621,7 +3621,7 @@ function micState(text) { $("micState").textContent = text || ""; }
 
 async function startMic() {
     if (!window.isSecureContext) { toast("The microphone needs https (settings page > Web > HTTPS)"); return; }
-    if (!voiceInfo.available) { toast("No voice in this claude-cluster"); return; }
+    if (!voiceInfo.available) { toast("No voice in this xcluster"); return; }
     stopReading();
     try {
         mic.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, channelCount: 1}});
@@ -3798,7 +3798,7 @@ $("mic").addEventListener("click", () => {
     stopMic(store.get("micMode", "push") === "push");
 });
 
-// ---- the answers read aloud: by claude-cluster (its engine, its voices) or by this device ----
+// ---- the answers read aloud: by xcluster (its engine, its voices) or by this device ----
 const reading = {active: false, audio: null};
 const spoken = {session: "", key: ""};
 
@@ -3888,7 +3888,7 @@ const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
 
 function setView(next) {
     view = next;
-    store.set("cc-view", next);
+    store.set("xc-view", next);
     for (const b of document.querySelectorAll("#views button")) b.classList.toggle("on", b.dataset.view === next);
     for (const b of document.querySelectorAll("#tabbar button")) b.classList.toggle("on", b.dataset.tab === next);
     $("app").classList.toggle("wide", next !== "chat");
@@ -3901,7 +3901,7 @@ for (const b of document.querySelectorAll("#tabbar button"))
     b.addEventListener("click", () => {
         const tab = b.dataset.tab;
         if (tab === "sessions") { setView("chat"); $("side").classList.add("open"); }
-        else if (tab === "chat") { $("side").classList.remove("open"); setView("chat"); select(store.get("cc-last-chat", "g") || "g"); } // the last chat opened
+        else if (tab === "chat") { $("side").classList.remove("open"); setView("chat"); select(store.get("xc-last-chat", "g") || "g"); } // the last chat opened
         else if (tab === "alerts") openAlerts();
         else if (tab === "settings") openDrawer();
         else if (tab === "docs") openDocs("");
@@ -3977,13 +3977,13 @@ function renderView(state) {
 }
 
 function boardState() {
-    try { return JSON.parse(store.get("cc-board", "{}")); } catch (e) { return {}; }
+    try { return JSON.parse(store.get("xc-board", "{}")); } catch (e) { return {}; }
 }
 
 function renderBoard(pane, sessions) {
     // your tiles: their order, their size (S / M / L), the hidden ones; kept in this browser
     const board = Object.assign({order: [], size: {}, hidden: []}, boardState());
-    const save = () => { store.set("cc-board", JSON.stringify(board)); renderView(lastState); };
+    const save = () => { store.set("xc-board", JSON.stringify(board)); renderView(lastState); };
     const ids = sessions.map((s) => s.id);
     board.order = board.order.filter((id) => ids.includes(id)).concat(ids.filter((id) => !board.order.includes(id)));
     const grid = el("div", "board");
@@ -4043,14 +4043,14 @@ function renderBoard(pane, sessions) {
 }
 
 // ---- the hub: a graph moved (a drag, the arrows, a finger) and zoomed (the wheel, a / e, two fingers, + -), its view kept ----
-const hubView = Object.assign({x: 0, y: 0, k: 1}, (() => { try { return JSON.parse(store.get("cc-hub-view", "{}")); } catch (e) { return {}; } })());
+const hubView = Object.assign({x: 0, y: 0, k: 1}, (() => { try { return JSON.parse(store.get("xc-hub-view", "{}")); } catch (e) { return {}; } })());
 let hubBusy = false;            // a drag / a pinch going on: the page not redrawn under the fingers
 let hubWorld = null;            // the <g> moved and zoomed
 function hubApply() {
     if (hubWorld) hubWorld.setAttribute("transform", `translate(${hubView.x},${hubView.y}) scale(${hubView.k})`);
     if (hubWorld) hubWorld.setAttribute("data-lod", hubView.k < 0.35 ? "dot" : hubView.k < 0.7 ? "title" : "full");   // far: dots, then titles, close: titles and status
     clearTimeout(hubApply.save);
-    hubApply.save = setTimeout(() => store.set("cc-hub-view", JSON.stringify(hubView)), 300);
+    hubApply.save = setTimeout(() => store.set("xc-hub-view", JSON.stringify(hubView)), 300);
 }
 function hubZoom(factor, cx, cy) {
     // zoomed around a point of the svg (the cursor, the middle of two fingers, the middle of the view)
@@ -4100,13 +4100,13 @@ function renderHub(pane, sessions) {
     });
     if (global) {
         world.append(node(global, cx, cy, 46));
-    } else { // no global session: claude-cluster itself in the middle
+    } else { // no global session: xcluster itself in the middle
         const g = svgOf("g", {transform: `translate(${cx},${cy})`});
         g.append(svgOf("circle", {r: 40, fill: "var(--surface)", stroke: "var(--accent)", "stroke-width": 2, "stroke-dasharray": "3 4"}));
         const face = svgOf("text", {"text-anchor": "middle", y: 5, "font-family": "var(--mono)", "font-size": 15, fill: "var(--accent)"});
         face.textContent = lastState && lastState.face ? lastState.face.text : "^_^";
         const name = svgOf("text", {"text-anchor": "middle", y: 58, "font-size": 12, fill: "var(--muted)"});
-        name.textContent = "claude-cluster";
+        name.textContent = "xcluster";
         g.append(face, name);
         world.append(g);
     }
@@ -4301,13 +4301,13 @@ function hubBind(svg, drag) {
     svg.addEventListener("dblclick", (e) => { if (e.target === svg) hubReset(); });
 }
 function renderHubTree(pane, sessions, graph) {
-    const radial = !graph || store.get("cc-graph-radial", "1") === "1";
+    const radial = !graph || store.get("xc-graph-radial", "1") === "1";
     const state = lastState || {};
     const parents = taxParents();
-    const showArchived = store.get("cc-hub-archived", "") === "1";
-    const byTags = store.get("cc-hub-by", "primary") === "tags";
+    const showArchived = store.get("xc-hub-archived", "") === "1";
+    const byTags = store.get("xc-hub-by", "primary") === "tags";
     let collapsed = new Set();
-    try { collapsed = new Set(JSON.parse(store.get("cc-hub-collapsed", "[]"))); } catch (e) { /* none */ }
+    try { collapsed = new Set(JSON.parse(store.get("xc-hub-collapsed", "[]"))); } catch (e) { /* none */ }
     const global = sessions.find((s) => s.id === "g");
     const items = sessions.filter((s) => s.id !== "g").map((s) => ({s, archived: false}));
     if (showArchived) for (const a of state.archived || []) items.push({s: a, archived: true});
@@ -4328,7 +4328,7 @@ function renderHubTree(pane, sessions, graph) {
         walk(name, 0);
         return ids.size;
     };
-    let focus = store.get("cc-hub-focus", "");
+    let focus = store.get("xc-hub-focus", "");
     if (focus && !names.has(focus)) focus = "";
     // the tree: the root (global, or the node in focus), the label children, then the sessions
     const root = focus ? {kind: "label", name: focus, children: [], top: true} : {kind: "root", name: "", children: []};
@@ -4381,7 +4381,7 @@ function renderHubTree(pane, sessions, graph) {
     const toggle = (name) => {
         const next = new Set(collapsed);
         if (!next.delete(name)) next.add(name);
-        hubSet("cc-hub-collapsed", JSON.stringify([...next]));
+        hubSet("xc-hub-collapsed", JSON.stringify([...next]));
     };
     const draw = (node) => {
         for (const child of node.children) {
@@ -4402,7 +4402,7 @@ function renderHubTree(pane, sessions, graph) {
             face.textContent = global ? faceOf(global) : "^_^";
             const label = svgOf("text", {x: 22, y: 42, "text-anchor": "middle", "font-size": 12, fill: "var(--muted)"});
             label.textContent = "global · " + below("");
-            title.textContent = global ? "The global session (click: open it)" : "claude-cluster";
+            title.textContent = global ? "The global session (click: open it)" : "xcluster";
             g.append(face, label, title);
             if (global) g.addEventListener("click", () => { if (!drag.moved) openSession("g"); });
         } else if (node.kind === "label") {
@@ -4446,27 +4446,27 @@ function renderHubTree(pane, sessions, graph) {
     const bar = el("div", "hub-bar");
     const button = (label, title, run) => { const b = el("button", "", label); b.type = "button"; b.title = title; b.addEventListener("click", run); bar.append(b); return b; };
     bar.append(helpButton("graph"));
-    button("global", "the graph from the root again", () => hubSet("cc-hub-focus", ""));
-    for (const name of focus ? taxPath(focus) : []) { bar.append(el("span", "muted", "›")); button(name, "the graph from this node", () => hubSet("cc-hub-focus", name)); }
-    button(showArchived ? "Archived: shown" : "Archived: hidden", "the archived sessions (the trash), greyed", () => hubSet("cc-hub-archived", showArchived ? "0" : "1"));
-    button(byTags ? "By: every tag" : "By: category, else tag", "a session under each of its labels, or under one only (its category, else its first tag)", () => hubSet("cc-hub-by", byTags ? "primary" : "tags"));
+    button("global", "the graph from the root again", () => hubSet("xc-hub-focus", ""));
+    for (const name of focus ? taxPath(focus) : []) { bar.append(el("span", "muted", "›")); button(name, "the graph from this node", () => hubSet("xc-hub-focus", name)); }
+    button(showArchived ? "Archived: shown" : "Archived: hidden", "the archived sessions (the trash), greyed", () => hubSet("xc-hub-archived", showArchived ? "0" : "1"));
+    button(byTags ? "By: every tag" : "By: category, else tag", "a session under each of its labels, or under one only (its category, else its first tag)", () => hubSet("xc-hub-by", byTags ? "primary" : "tags"));
     const foldable = [...names].filter((n) => (kids.get(n) || []).length + (own.get(n) || []).length > 0);
-    button("Expand all", "unfold every node", () => hubSet("cc-hub-collapsed", "[]"));
-    button("Collapse all", "fold every node", () => hubSet("cc-hub-collapsed", JSON.stringify(foldable)));
+    button("Expand all", "unfold every node", () => hubSet("xc-hub-collapsed", "[]"));
+    button("Collapse all", "fold every node", () => hubSet("xc-hub-collapsed", JSON.stringify(foldable)));
     button("Add node…", "a category / tag node in the tree: its name, then its parent", async () => {
         const v = prompt("A node of the tree (a category / tag) and its parent: api backend", "");
         const words = (v || "").split(/[\s,]+/).filter(Boolean);
         if (words.length) await act({cmd: "taxonomy", action: "set_parent", node: words[0], parent: words[1] || ""});
     });
-    button(radial ? "Left to right" : "Radial", "the global session in the middle, or on the left", () => { hubReset(); hubSet("cc-graph-radial", radial ? "0" : "1"); });
+    button(radial ? "Left to right" : "Radial", "the global session in the middle, or on the left", () => { hubReset(); hubSet("xc-graph-radial", radial ? "0" : "1"); });
     button("Hub", "every session around the global session", () => { hubReset(); setView("hub"); });
     if (labelFilter && names.has(labelFilter)) {
         const node = labelFilter;
         const chip = el("span", "node-chip", node);
         chip.style.setProperty("--chip", chipColor(node));
         bar.append(chip);
-        const done = () => { labelFilter = ""; store.set("cc-label-filter", ""); };
-        button("Focus", "root the graph at this node: what is below it only", () => hubSet("cc-hub-focus", node));
+        const done = () => { labelFilter = ""; store.set("xc-label-filter", ""); };
+        button("Focus", "root the graph at this node: what is below it only", () => hubSet("xc-hub-focus", node));
         button("Set parent…", "the node it hangs under (empty: under global); a cycle is refused", async () => {
             const v = prompt("Parent of " + node + " (a category / tag; empty: under global)", parents[node] || "");
             if (v !== null) await act({cmd: "taxonomy", action: "set_parent", node, parent: v.trim()});
@@ -4550,11 +4550,11 @@ function renderTree(pane, sessions) {
     pane.append(tree);
 }
 
-// ---- the theme: the colors of the style of claude-cluster (this device may keep its own light / dark) ----
+// ---- the theme: the colors of the style of xcluster (this device may keep its own light / dark) ----
 let styleShown = "";
 function applyStyle(style) {
     applyOrigin(style, lastState && lastState.prompt_colors);
-    const mode = store.get("cc-theme", "cluster");
+    const mode = store.get("xc-theme", "cluster");
     const key = mode + JSON.stringify(style || {});
     if (key === styleShown) return;
     styleShown = key;
@@ -4567,7 +4567,7 @@ function applyStyle(style) {
         return;
     }
     for (const n of names) if (style[n]) root.setProperty("--" + n, style[n]);
-    store.set("cc-style-last", JSON.stringify(style)); // the next opening (its code page) in these colours at once
+    store.set("xc-style-last", JSON.stringify(style)); // the next opening (its code page) in these colours at once
     root.setProperty("--line", style.border || "");
     root.setProperty("--user", "color-mix(in srgb, " + style.accent + " 10%, " + style.surface + ")");
     root.setProperty("--code", "color-mix(in srgb, " + style.text + " 6%, " + style.bg + ")");
@@ -4605,13 +4605,13 @@ function browserNotify(title, body, id) {
     }
     if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
     if (worker) { // Chrome on Android: through the service worker only
-        worker.showNotification(title, {body: (body || "").slice(0, 180), tag: "cc-" + id, data: {session: id},
+        worker.showNotification(title, {body: (body || "").slice(0, 180), tag: "xc-" + id, data: {session: id},
             icon: lastState && lastState.face ? "data:image/svg+xml," + encodeURIComponent(lastState.face.svg) : undefined}).catch(() => {});
         if (navigator.vibrate) navigator.vibrate(120);
         return;
     }
     try {
-        const n = new Notification(title, {body: (body || "").slice(0, 180), tag: "cc-" + id, icon: lastState && lastState.face ? "data:image/svg+xml," + encodeURIComponent(lastState.face.svg) : undefined});
+        const n = new Notification(title, {body: (body || "").slice(0, 180), tag: "xc-" + id, icon: lastState && lastState.face ? "data:image/svg+xml," + encodeURIComponent(lastState.face.svg) : undefined});
         n.onclick = () => { window.focus(); openSession(id); n.close(); };
         if (navigator.vibrate) navigator.vibrate(120);
     } catch (e) { /* not allowed here */ }
@@ -4622,7 +4622,7 @@ async function loadAlerts(show) {
     alertsLoading = true;
     try {
         const notices = await cmd({cmd: "notices"});
-        const seen = Number(store.get("cc-alerts-seen", "0"));
+        const seen = Number(store.get("xc-alerts-seen", "0"));
         const unseen = notices.filter((n) => n.time > seen).length;
         $("bellCount").textContent = unseen > 99 ? "99+" : String(unseen);
         $("bellCount").classList.toggle("hidden", unseen === 0 || !$("alerts").classList.contains("hidden") && !show);
@@ -4643,26 +4643,26 @@ async function loadAlerts(show) {
 }
 // on Android in a browser: the app offered once (dismissed: kept)
 async function offerApp() {
-    if (window.ClusterApp || !/Android/i.test(navigator.userAgent) || store.get("cc-app-offer", "") === "no") return;
+    if (window.ClusterApp || !/Android/i.test(navigator.userAgent) || store.get("xc-app-offer", "") === "no") return;
     try {
         const info = await (await fetch("/api/version", {cache: "no-store"})).json();
         if (!info.app) return;
         const bar = el("div", "appbar");
-        const text = el("span", "", "claude-cluster has an app " + (info.app_version || "") + ": no warning, notifications");
+        const text = el("span", "", "xcluster has an app " + (info.app_version || "") + ": no warning, notifications");
         const get = el("a", "primary button", "Install");
         get.href = "#";
-        get.addEventListener("click", (e) => { e.preventDefault(); saveFile("/app.apk", "claude-cluster.apk", get); });
+        get.addEventListener("click", (e) => { e.preventDefault(); saveFile("/app.apk", "xcluster.apk", get); });
         const no = el("button", "", "No");
-        no.addEventListener("click", () => { store.set("cc-app-offer", "no"); bar.remove(); });
+        no.addEventListener("click", () => { store.set("xc-app-offer", "no"); bar.remove(); });
         bar.append(text, get, no);
         document.body.append(bar);
-    } catch (e) { /* an older claude-cluster */ }
+    } catch (e) { /* an older xcluster */ }
 }
 
 function openAlerts() {
     closePanels();
     $("alerts").classList.remove("hidden");
-    loadAlerts(true).then(() => store.set("cc-alerts-seen", String(Math.floor(Date.now() / 1000))));
+    loadAlerts(true).then(() => store.set("xc-alerts-seen", String(Math.floor(Date.now() / 1000))));
     $("bellCount").classList.add("hidden");
     $("browserNotify").textContent = !("Notification" in window) ? "This browser has no notifications"
         : Notification.permission === "granted" ? "Browser notifications: on" : "Notify me in this browser";
@@ -4682,7 +4682,7 @@ function closePanels() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePanels(); });
 
-// ---- the documentation: the pages of this computer (/docs, embedded in claude-cluster, no network needed) in a panel; a ? opens the page of its screen ----
+// ---- the documentation: the pages of this computer (/docs, embedded in xcluster, no network needed) in a panel; a ? opens the page of its screen ----
 let docsMap = null;
 async function docsPage(screen) {
     // docs-map.json: the screens of the app and their page ("settings", "question" -> "callbacks-mcp#questions")
@@ -4694,7 +4694,7 @@ async function docsPage(screen) {
     return hash < 0 ? target + ".html" : target.slice(0, hash) + ".html" + target.slice(hash);
 }
 function docsTheme() {
-    const mode = store.get("cc-theme", "cluster");
+    const mode = store.get("xc-theme", "cluster");
     return mode === "dark" ? "dark" : mode === "light" ? "light" : (lastState && lastState.style ? (lastState.style.dark ? "dark" : "light") : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
 }
 async function openDocs(screen, query) {
@@ -4729,9 +4729,9 @@ document.addEventListener("keydown", (e) => { // Ctrl+K: the documentation (the 
 });
 
 
-// ---- the settings: every page of claude-cluster, and this device ----
+// ---- the settings: every page of xcluster, and this device ----
 let settingsData = [];
-let settingsTab = store.get("cc-settings-tab", "This device");
+let settingsTab = store.get("xc-settings-tab", "This device");
 const settingsChanged = new Map();
 async function openDrawer() {
     closePanels();
@@ -4741,7 +4741,7 @@ async function openDrawer() {
     settingsChanged.clear();
     drawDrawer();
 }
-// the search: by the name far before the description (c2dmp-hsm of claude-cluster), each hit tells where it matched; a
+// the search: by the name far before the description (c2dmp-hsm of xcluster), each hit tells where it matched; a
 // hit clicked: its page, scrolled to it, lit a moment
 let settingsFind = "";
 let settingsLit = "";
@@ -4888,7 +4888,7 @@ function drawDrawer() {
         const b = el("button", p === settingsTab ? "on" : "", p);
         if (p === keysPage && clashes.size) { const mark = el("span", "twice-mark", " !"); mark.title = "a key is used twice"; b.append(mark); }
         b.type = "button";
-        b.addEventListener("click", () => { settingsTab = p; store.set("cc-settings-tab", p); drawDrawer(); });
+        b.addEventListener("click", () => { settingsTab = p; store.set("xc-settings-tab", p); drawDrawer(); });
         tabs.append(b);
     }
     const body = $("drawerBody");
@@ -4912,7 +4912,7 @@ function drawDrawer() {
             continue;
         }
         if (s.kind === "action" && s.key.startsWith("showcase_")) {
-            // the Debug page: everything claude-cluster can show, shown here (this page or the app)
+            // the Debug page: everything xcluster can show, shown here (this page or the app)
             const row = el("div", "setting");
             const go = el("button", "", "▶ " + s.label.trim());
             go.type = "button";
@@ -5027,13 +5027,13 @@ function drawDevice(body) {
         body.append(row);
     };
     const name = el("input"); name.value = deviceName(); name.maxLength = 40;
-    name.addEventListener("change", () => store.set("cc-device-name", name.value.trim()));
+    name.addEventListener("change", () => store.set("xc-device-name", name.value.trim()));
     field("Name of this device", "shown on the computer when it connects", name);
     const theme = el("select");
-    for (const [v, t] of [["cluster", "The style of claude-cluster"], ["light", "Light"], ["dark", "Dark"]]) { const o = el("option", "", t); o.value = v; theme.append(o); }
-    theme.value = store.get("cc-theme", "cluster");
-    theme.addEventListener("change", () => { store.set("cc-theme", theme.value); styleShown = ""; applyStyle(lastState && lastState.style); });
-    field("Theme", "its colors: the style chosen in claude-cluster (the same as the terminal and the window), or this page's own", theme);
+    for (const [v, t] of [["cluster", "The style of xcluster"], ["light", "Light"], ["dark", "Dark"]]) { const o = el("option", "", t); o.value = v; theme.append(o); }
+    theme.value = store.get("xc-theme", "cluster");
+    theme.addEventListener("change", () => { store.set("xc-theme", theme.value); styleShown = ""; applyStyle(lastState && lastState.style); });
+    field("Theme", "its colors: the style chosen in xcluster (the same as the terminal and the window), or this page's own", theme);
     const start = el("select");
     for (const [v, label] of [["chat", "list"], ["grid", "grid"], ["graph", "graph"], ["hub", "hub"], ["tree", "tree"]]) { const o = el("option", "", label); o.value = v; start.append(o); }
     start.value = view;
@@ -5043,7 +5043,7 @@ function drawDevice(body) {
     voice.classList.remove("hidden");
     voice.style.position = "static"; voice.style.boxShadow = "none"; voice.style.width = "auto"; voice.style.border = "none"; voice.style.padding = "10px 0";
     $("voiceNote").textContent = (window.isSecureContext ? "" : "Microphone: needs https. ") + "Speech recognition: " + (voiceInfo.listen || "the default model")
-        + "; voice: " + (voiceInfo.say || "piper") + " (settings of claude-cluster › Voice).";
+        + "; voice: " + (voiceInfo.say || "piper") + " (settings of xcluster › Voice).";
     body.append(el("div", "label", "Voice"), voice);
     // the Android app: offered on Android (no warning, notifications, updates), or its own actions inside it
     if (window.ClusterApp) {
@@ -5060,14 +5060,14 @@ function drawDevice(body) {
                 if (served.app && served.app_version && versionNewer(served.app_version, version)) {
                     check.textContent = "Installing " + served.app_version + "… (Android asks you)";
                     if (window.ClusterApp.update) window.ClusterApp.update();
-                    else window.ClusterApp.save("/app.apk", "claude-cluster.apk");
+                    else window.ClusterApp.save("/app.apk", "xcluster.apk");
                 } else {
                     toast(served.app ? "The app is up to date (" + version + ")" : "No app built on the computer (the Android SDK)");
                 }
             } catch (error) { toast("The computer did not answer: " + error.message); }
             setTimeout(() => { check.disabled = false; check.textContent = "Check for updates"; }, 6000);
         });
-        field("The app " + version, "build " + (info.code || "?") + (info.built ? " · built " + info.built : "") + " · " + (info.package || "com.claudecluster.app")
+        field("The app " + version, "build " + (info.code || "?") + (info.built ? " · built " + info.built : "") + " · " + (info.package || "com.xcluster.app")
             + " · its updates come from this computer (installed from here, nothing to download)", check);
         field("This phone", (info.model || "") + (info.android ? " · Android " + info.android : "") + (info.sdk ? " (API " + info.sdk + ")" : ""), el("span", "", ""));
         drawAppNotifications(field);
@@ -5080,7 +5080,7 @@ function drawDevice(body) {
     } else if (/Android/i.test(navigator.userAgent)) {
         const link = el("a", "primary button", "Install the app");
         link.href = "#";
-        link.addEventListener("click", (e) => { e.preventDefault(); saveFile("/app.apk", "claude-cluster.apk", link); });
+        link.addEventListener("click", (e) => { e.preventDefault(); saveFile("/app.apk", "xcluster.apk", link); });
         field("Android app", "the same page in an app: no browser warning, its notifications, updated from this computer", link);
     }
 }
@@ -5222,13 +5222,13 @@ if (location.hash.length > 1) { // opened by a notification: its session
 if (!window.isSecureContext) $("mic").title = "The microphone needs https (settings page > Web > HTTPS)";
 
 
-// ===================== the simple mode (claude-cluster --simple / --ipad-kid, [ui] mode = simple) =====================
+// ===================== the simple mode (xcluster --simple / --ipad-kid, [ui] mode = simple) =====================
 // the home: what needs you, a card per session, the same prompt (to the assistant); a card opens the session as a side panel; the
 // useful settings in 6 pages (reopened on the last one), a Stats window; its words in English / French from the core (simple_words)
 let simpleWords = {};
 let simpleLang = "";
 let simpleFilter = "";
-let simplePage = store.get("cc-simple-page", "general");
+let simplePage = store.get("xc-simple-page", "general");
 let simplePanel = "";           // the session shown in the side panel ("" : the home)
 let simpleLast = "";
 function sw(key, vars) {
@@ -5458,7 +5458,7 @@ function pluginsWindow(open) {
     const items = (action) => {
         const s = source();
         if (!s || !marked.size) return;
-        if (action === "remove" && !confirm("Remove the ticked plugins / skills (the ones installed by claude-cluster)?")) return;
+        if (action === "remove" && !confirm("Remove the ticked plugins / skills (the ones installed by xcluster)?")) return;
         const changes = [];
         if (action === "remove" && s.all) {
             changes.push({table: "select", key: s.slug + ":*", value: false});
@@ -5507,7 +5507,7 @@ function pluginsWindow(open) {
             button("Sync now", async () => { await cmd({cmd: "plugins_refresh", source: s.slug}).catch((e) => { status.textContent = e.message; }); status.textContent = "syncing " + s.slug + "…"; }),
             button("Install all", () => set({items: [{table: "select", key: s.slug + ":*", value: true}]}, "installing everything of " + s.slug + "…")),
             button("Remove all", () => {
-                if (!confirm("Remove every plugin / skill of " + s.slug + " installed by claude-cluster?")) return;
+                if (!confirm("Remove every plugin / skill of " + s.slug + " installed by xcluster?")) return;
                 set({items: [{table: "select", key: s.slug + ":*", value: false}, ...(s.items || []).map((i) => ({table: "select", key: i.id, value: false}))]}, "removing everything of " + s.slug + "…");
             }, "danger"),
             button("Drop source", () => {
@@ -5654,7 +5654,7 @@ async function simpleSettings() {
         for (const [p, word] of pages) {
             const b = el("button", p === simplePage ? "on" : "", sw(word));
             if (p === "keys" && clashes.size) b.append(el("span", "twice-mark", " !"));
-            b.addEventListener("click", () => { simplePage = p; store.set("cc-simple-page", p); draw(); });
+            b.addEventListener("click", () => { simplePage = p; store.set("xc-simple-page", p); draw(); });
             nav.append(b);
         }
         body.textContent = "";
@@ -5714,7 +5714,7 @@ async function simpleSettings() {
                 body.append(row);
             }
         } else {
-            body.append(simpleRow(sw("about_version"), "claude-cluster " + (lastState && lastState.version_app || ""), null));
+            body.append(simpleRow(sw("about_version"), "xcluster " + (lastState && lastState.version_app || ""), null));
             const docs = el("button", "", sw("open"));
             docs.addEventListener("click", () => { done(); openDocs(""); });
             body.append(simpleRow(sw("about_docs"), sw("about_docs_d"), docs));
@@ -5793,7 +5793,7 @@ async function simpleStats() {
     body.append(full);
 }
 
-// ---- the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude, not sessions of claude-cluster) ----
+// ---- the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude, not sessions of xcluster) ----
 let agentsOf = "";          // the session whose agents the panel lists
 let agentsData = [];
 let agentOpen = null;       // {session, task}: the agent shown in its window
@@ -5899,7 +5899,7 @@ const ENTRY_KINDS = ["user", "assistant", "thinking", "tool", "result", "system"
 async function openAgent(session, task) {
     agentOpen = {session, task};
     $("agentWin").classList.remove("hidden");
-    try { $("agentWin").classList.toggle("big", store.get("cc-agent-big", "0") === "1"); } catch (e) { /* no storage */ }
+    try { $("agentWin").classList.toggle("big", store.get("xc-agent-big", "0") === "1"); } catch (e) { /* no storage */ }
     await agentWinRefresh(true);
     clearInterval(agentTimer);
     agentTimer = setInterval(() => agentWinRefresh(false), 2000);
@@ -5929,11 +5929,11 @@ async function agentWinRefresh(first) {
 $("agentWinSize").addEventListener("click", () => {
     const big = !$("agentWin").classList.contains("big");
     $("agentWin").classList.toggle("big", big);
-    try { store.set("cc-agent-big", big ? "1" : "0"); } catch (e) { /* no storage */ }
+    try { store.set("xc-agent-big", big ? "1" : "0"); } catch (e) { /* no storage */ }
 });
 $("agentWinClose").addEventListener("click", () => { $("agentWin").classList.add("hidden"); agentOpen = null; clearInterval(agentTimer); });
 
-// ---- the update of claude-cluster: chosen on the computer (a terminal, a window); here its mark while it is not done, what it brings ----
+// ---- the update of xcluster: chosen on the computer (a terminal, a window); here its mark while it is not done, what it brings ----
 function renderUpdate(u) {
     const mark = $("updateMark");
     const waiting = u && (u.started || u.upgrading);
@@ -5946,8 +5946,8 @@ function renderUpdate(u) {
         + "\n(chosen in a terminal or a window of the computer)";
 }
 
-// the style last seen here, before anything (the code page in the colours of claude-cluster)
-try { applyStyle(JSON.parse(store.get("cc-style-last", "null"))); } catch (e) { /* none yet: the defaults */ }
+// the style last seen here, before anything (the code page in the colours of xcluster)
+try { applyStyle(JSON.parse(store.get("xc-style-last", "null"))); } catch (e) { /* none yet: the defaults */ }
 
 // already connected (the cookie of this browser): straight to the sessions; a trusted device: in at once (no code)
 fetch("/api/state?v=-1", {credentials: "same-origin", cache: "no-store"})

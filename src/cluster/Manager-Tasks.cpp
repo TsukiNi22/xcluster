@@ -75,16 +75,16 @@ _cold std::string event_command_(const cluster::Json& on)
 /* the MCP of a sub-session */
 _cold std::vector<std::string> cluster::Manager::subArgs_(const std::string& id) const
 {
-    // its own server (CLAUDE_CLUSTER_SESSION: the tools of the sub-sessions, its tasks / schedules only); the settings [agent] sub_* open it
+    // its own server (XCLUSTER_SESSION: the tools of the sub-sessions, its tasks / schedules only); the settings [agent] sub_* open it
     if (!this->config().subRead && !this->config().subTasks && !this->config().subSchedules && !this->config().orch.enabled) return {};
     const std::filesystem::path path = cluster::socket_path().parent_path() / ("mcp-" + id + ".json");
     try {
-        cluster::write_json(path, {{"mcpServers", {{"claude-cluster", {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
-            {"env", {{"CLAUDE_CLUSTER_SOCKET", cluster::socket_path().string()}, {"CLAUDE_CLUSTER_SESSION", id}}}}}}}});
+        cluster::write_json(path, {{"mcpServers", {{"xcluster", {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+            {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_SESSION", id}}}}}}}});
     } catch (const utils::exception::IException&) {
         return {};
     }
-    return {"--mcp-config", path.string(), "--allowedTools", "mcp__claude-cluster"};
+    return {"--mcp-config", path.string(), "--allowedTools", "mcp__xcluster"};
 }
 
 /* tasks */

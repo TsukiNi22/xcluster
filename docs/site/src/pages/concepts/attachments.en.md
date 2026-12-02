@@ -22,7 +22,7 @@ An image reaches the agent as the picture itself (`[Image #N]`); any other file 
 
 ## The global session {#global}
 
-It sees attachments in `session_messages` (path, type, size) and may attach local files with `session_send` (`attachments: [paths]`), only from the project folder of the session and your home (no hidden folder, nothing of claude-cluster itself), at most `global_max` files. `[attachments] global = false` forbids it.
+It sees attachments in `session_messages` (path, type, size) and may attach local files with `session_send` (`attachments: [paths]`), only from the project folder of the session and your home (no hidden folder, nothing of xcluster itself), at most `global_max` files. `[attachments] global = false` forbids it.
 
 ## Settings {#settings}
 

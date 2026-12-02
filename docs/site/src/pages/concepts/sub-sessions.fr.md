@@ -6,7 +6,7 @@ order = 10
 keywords = "sous-session session fork sous-agent subagent tâche agent processus globale"
 +++
 
-Tout, dans claude-cluster, est une **session** : un agent en cours (Claude Code par défaut) dans un dossier de projet, avec sa conversation, son mode, son modèle et ses permissions. Les sessions auxquelles vous parlez à travers la [session globale](page:global-session) sont ses **sous-sessions**.
+Tout, dans xcluster, est une **session** : un agent en cours (Claude Code par défaut) dans un dossier de projet, avec sa conversation, son mode, son modèle et ses permissions. Les sessions auxquelles vous parlez à travers la [session globale](page:global-session) sont ses **sous-sessions**.
 
 ## Ce qu'est une sous-session {#what}
 
@@ -14,18 +14,18 @@ Une sous-session est un vrai processus d'agent à part :
 
 - un **dossier** (un projet de la carte de votre ordinateur), une conversation qui survit aux redémarrages (`--resume`), un **mode** (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`), un **modèle** et un effort de réflexion ;
 - elle apparaît dans toutes les interfaces (terminal, fenêtre, page web, téléphone) comme une ligne avec son état, sa courte description, sa catégorie et ses tags ;
-- elle est créée par vous (`/new`, Ctrl+T, `claude-cluster spawn`) ou par la session globale (`session_spawn`), et fermée vers la corbeille (restaurable pendant `trash_days`) ou supprimée pour de bon ;
+- elle est créée par vous (`/new`, Ctrl+T, `xcluster spawn`) ou par la session globale (`session_spawn`), et fermée vers la corbeille (restaurable pendant `trash_days`) ou supprimée pour de bon ;
 - le pilote claude garde **un processus par session** avec des permissions en direct et son propre petit serveur MCP ; les autres pilotes (Codex, opencode, Qwen Code) lancent un processus par tour et reprennent la conversation par son identifiant.
 
 La session globale reste un niveau au-dessus : elle répartit vos demandes, lit les réponses (elles lui reviennent en `[reply from <nom> (<id>)]`, sans interrogation) et les fusionne.
 
 ## Comparée à un fork {#fork}
 
-Un **fork** (`claude-cluster fork <s>`, palette *Fork the session*) n'est qu'une façon de *démarrer* une session : une copie d'une conversation Claude Code à ce jour, puis chaque copie suit son chemin. Le résultat, ce sont deux sous-sessions ordinaires. Utilisez-le pour donner à une nouvelle session le contexte d'une autre. La session globale ne peut forker que si vous l'avez autorisé (*Global session can fork*, désactivé par défaut).
+Un **fork** (`xcluster fork <s>`, palette *Fork the session*) n'est qu'une façon de *démarrer* une session : une copie d'une conversation Claude Code à ce jour, puis chaque copie suit son chemin. Le résultat, ce sont deux sous-sessions ordinaires. Utilisez-le pour donner à une nouvelle session le contexte d'une autre. La session globale ne peut forker que si vous l'avez autorisé (*Global session can fork*, désactivé par défaut).
 
 ## Comparée à un sous-agent de Claude Code {#subagent}
 
-Un **sous-agent** est une fonction *à l'intérieur* d'une session Claude Code : l'agent confie un travail à un assistant avec sa propre fenêtre de contexte et reçoit un résumé. claude-cluster ne le voit pas.
+Un **sous-agent** est une fonction *à l'intérieur* d'une session Claude Code : l'agent confie un travail à un assistant avec sa propre fenêtre de contexte et reçoit un résumé. xcluster ne le voit pas.
 
 | | Sous-session | Fork | Sous-agent Claude Code |
 |---|---|---|---|

@@ -32,7 +32,7 @@ namespace cluster { // namespace start
 /* STRUCT */
 
 struct DocEntry {
-    const char* path;               // "index.html", "downloads/claude-cluster-audit-report.pdf"
+    const char* path;               // "index.html", "downloads/xcluster-audit-report.pdf"
     const char* mime;
     const unsigned char* data;
     std::size_t size;

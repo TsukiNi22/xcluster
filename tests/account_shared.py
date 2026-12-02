@@ -2,7 +2,7 @@
 # The account usage read once for every core of the user: two cores (two instances, their own data) share the cache folder; a fake
 # usage endpoint counts the requests. The first core asks it, the second reads the shared copy (no request of its own) and both show
 # the same windows; past [usage] account_refresh the account is asked again (once).
-# Usage: tests/account_shared.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/account_shared.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The account usage shared by every core (one request, one copy)."""
 import http.server
 import json
@@ -14,8 +14,8 @@ import tempfile
 import threading
 import time
 
-T = tempfile.mkdtemp(prefix="cc-account-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-account-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 hits = []
 failed = False
 
@@ -62,9 +62,9 @@ def core(name: str, port: int) -> subprocess.Popen:
         os.makedirs(f"{base}/{folder}")
     with open(f"{base}/cfg/config.toml", "w", encoding="utf-8") as config:
         config.write('[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = true\naccount_refresh = 30\n')
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{base}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{base}/data", CLAUDE_CLUSTER_SOCKET=f"{base}/sock",
-               XDG_RUNTIME_DIR=f"{base}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", CLAUDE_CLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{base}/cfg", XCLUSTER_DATA_DIR=f"{base}/data", XCLUSTER_SOCKET=f"{base}/sock",
+               XDG_RUNTIME_DIR=f"{base}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", XCLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage")
     process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         if os.path.exists(f"{base}/sock"):

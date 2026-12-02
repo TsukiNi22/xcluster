@@ -2,8 +2,8 @@
 # Settings synced and settings profiles: two cores (the main one, an independent instance) share config.toml - a setting changed through
 # one is read by the other; a profile saved (any name), applied (both follow it), undone, renamed, noted, archived / unarchived, deleted to
 # the trash (purge in 7 days), restored, purged when its 7 days are over; the cards of Settings > Profiles (an ask: button for the name).
-# Usage: tests/profiles.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
-"""Settings synced between the claude-clusters of a computer, and the settings profiles."""
+# Usage: tests/profiles.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
+"""Settings synced between the xclusters of a computer, and the settings profiles."""
 import json
 import os
 import socket
@@ -12,13 +12,13 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-prof-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-prof-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
-OTHER = dict(ENV, CLAUDE_CLUSTER_DATA_DIR=f"{T}/data/instances/b", CLAUDE_CLUSTER_SOCKET=f"{T}/data/instances/b/sock", CLAUDE_CLUSTER_INSTANCE="b")
+OTHER = dict(ENV, XCLUSTER_DATA_DIR=f"{T}/data/instances/b", XCLUSTER_SOCKET=f"{T}/data/instances/b/sock", XCLUSTER_INSTANCE="b")
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -76,7 +76,7 @@ try:
                 break
             time.sleep(0.1)
     time.sleep(0.8)
-    # sync: a setting changed through one claude-cluster, read by the other
+    # sync: a setting changed through one xcluster, read by the other
     ask(A, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_ttl", "value": "7"})
     check("a setting changed through the main one: the instance reads it", until(B, "7"), ttl(B))
     ask(B, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_ttl", "value": "8"})
@@ -92,7 +92,7 @@ try:
     until(B, "11")
     got = profile("apply", "work SETUP")  # the name matched without its case
     check("apply: told", "applied" in json.dumps(got), json.dumps(got)[:300])
-    check("... both claude-clusters follow it", until(A, "8") and until(B, "8"), f"{ttl(A)} {ttl(B)}")
+    check("... both xclusters follow it", until(A, "8") and until(B, "8"), f"{ttl(A)} {ttl(B)}")
     got = profile("undo")
     check("undo: the settings before it back on both", "back" in json.dumps(got) and until(A, "11") and until(B, "11"), f"{json.dumps(got)[:200]} {ttl(A)} {ttl(B)}")
     got = profile("rename", "Work setup", "Travail 🌙 du soir")

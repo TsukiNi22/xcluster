@@ -2,7 +2,7 @@
 # The update told and kept visible: a newer binary installed is offered with what it brings (its notes, the size of the step); Update while
 # a turn runs: a mark on the top bar (what it waits for); a newer one again meanwhile: offered again, Update moves the waiting one to it
 # (never two updates, no crash). The newer binaries are fakes (python: --version, --notes, serve opens its socket): nothing is switched.
-# Usage: tests/update_notes.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/update_notes.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """Update popup with notes, a mark while it waits, a newer version during the wait."""
 import fcntl
 import json
@@ -21,23 +21,23 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-notes-")
-BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-BIN = f"{T}/bin/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-notes-")
+BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = f"{T}/bin/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="60", TERM="xterm-256color")
 FAKE_BINARY = '''#!/usr/bin/env python3
 import os, socket, sys, time
 if "--version" in sys.argv:
-    print("claude-cluster VERSION")
+    print("xcluster VERSION")
 elif any(a.startswith("--notes") for a in sys.argv):
     print("feat VERSION NOTE-NEW-FEATURE agents seen and managed")
     print("fix VERSION NOTE-A-FIX the update no longer loops")
 elif "serve" in sys.argv:
     s = socket.socket(socket.AF_UNIX)
-    s.bind(os.environ["CLAUDE_CLUSTER_SOCKET"])
+    s.bind(os.environ["XCLUSTER_SOCKET"])
     s.listen(4)
     time.sleep(30)
 '''
@@ -127,7 +127,7 @@ try:
     ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "worker", "prompt": "slow work"})
     term.pump(2)
     install(first)
-    check("a newer binary installed: offered with what it brings", term.wait_for("A newer claude-cluster is installed", 15) and "NOTE-NEW-FEATURE" in term.text()
+    check("a newer binary installed: offered with what it brings", term.wait_for("A newer xcluster is installed", 15) and "NOTE-NEW-FEATURE" in term.text()
           and "NOTE-A-FIX" in term.text() and "patch" in term.text() and f"{current}  →  {first}" in term.text(), term.text()[-1500:])
     term.send(b"u", 2)  # Update: its self-test (the fake opens its socket), then it waits for the turn of worker
     check("Update: a mark on the top bar while it waits (what for)", term.wait_for(f"update → {first}", 10) and "waiting for" in term.text(), term.text()[:600])

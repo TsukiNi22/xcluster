@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The window (Qt, offscreen): a heatmap or a timeline of a few KB draws a bounded picture: its size follows what can be shown, never the numbers of its JSON (17 KB asked 800 MB); the
 # window keeps running, a normal heatmap still drawn.
-# Usage: tests/gui_bounds.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster; built without its window: nothing run, ok)
+# Usage: tests/gui_bounds.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster; built without its window: nothing run, ok)
 """The pictures of the displays in the window stay bounded."""
 import json
 import os
@@ -13,8 +13,8 @@ import sys
 import tempfile
 import time
 
-ROOT = tempfile.mkdtemp(prefix="cc-guibounds-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+ROOT = tempfile.mkdtemp(prefix="xc-guibounds-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 GROWTH_MB = 400     # the peak of the window over what it held before (the sanitizers of a test build included)
 N = 1800
@@ -40,9 +40,9 @@ def peak_mb(pid: int) -> int:
 
 def run(name: str, display: dict, index: int) -> bool:
     T = f"{ROOT}/{index}"
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",
-               FAKE_CLAUDE_LOG=f"{T}/fake.log", QT_QPA_PLATFORM="offscreen", CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home",
+               FAKE_CLAUDE_LOG=f"{T}/fake.log", QT_QPA_PLATFORM="offscreen", XCLUSTER_NO_SUPERVISOR="1")
     for folder in ("cfg", "data", "run", "cache", "home", "work"):
         os.makedirs(f"{T}/{folder}", mode=0o700)
     open(f"{T}/fake.log", "w", encoding="utf-8").close()

@@ -34,7 +34,7 @@ Les réponses de la session globale sont lues en résumé court, dans leur langu
 
 ## Moteurs {#engines}
 
-`listen_model` choisit le reconnaisseur : `parakeet` local (français, anglais, mélangé), `whisper` (99 langues, plus lent), `kroko-fr` (français seul, en direct, le plus rapide), ou les API gratuites `groq` et `deepgram` (clé stockée par `claude-cluster auth login groq`). `claude-cluster engines` liste chaque moteur avec ses limites, son usage gratuit et s'il est prêt.
+`listen_model` choisit le reconnaisseur : `parakeet` local (français, anglais, mélangé), `whisper` (99 langues, plus lent), `kroko-fr` (français seul, en direct, le plus rapide), ou les API gratuites `groq` et `deepgram` (clé stockée par `xcluster auth login groq`). `xcluster engines` liste chaque moteur avec ses limites, son usage gratuit et s'il est prêt.
 
 ## La page web et le téléphone {#web}
 
@@ -42,4 +42,4 @@ La page web utilise le micro du navigateur (https obligatoire) : *tap to talk* o
 
 ## Phrase de réveil fenêtre fermée {#service}
 
-`claude-cluster service enable` installe une unité systemd utilisateur dont le détecteur léger entend la phrase de réveil et ouvre claude-cluster avec la voix active. Rien de ce qui est entendu n'est gardé : l'audio passe par un anneau de 0,5 s écrasé sur place. Voir [Réglages](page:settings#service).
+`xcluster service enable` installe une unité systemd utilisateur dont le détecteur léger entend la phrase de réveil et ouvre xcluster avec la voix active. Rien de ce qui est entendu n'est gardé : l'audio passe par un anneau de 0,5 s écrasé sur place. Voir [Réglages](page:settings#service).

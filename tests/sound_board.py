@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The soundboard of the Debug page: each sound of the notifications played on the computer, whatever [ui] notify_sound says, all of them in a
 # row, an unknown name refused, nothing to play it with told; the rows of the page.
-# Usage: tests/sound_board.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/sound_board.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The soundboard: what it plays, what it refuses."""
 from collections.abc import Callable
 import json
@@ -13,8 +13,8 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-sound-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-sound-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 PLAYED = f"{T}/played.log"
 SOUNDS = ["message", "complete", "message-new-instant", "dialog-warning", "service-login"]
 failed = False
@@ -54,8 +54,8 @@ def wait_for(test: Callable[[], bool], seconds: float) -> bool:
     return test()
 
 def serve(path: str) -> subprocess.Popen:
-    env = {key: value for key, value in os.environ.items() if not key.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+    env = {key: value for key, value in os.environ.items() if not key.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
                XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", PATH=path)
     process = subprocess.Popen([BIN, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     end = time.time() + 30

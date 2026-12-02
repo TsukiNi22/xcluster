@@ -34,18 +34,18 @@ What is missing for a setting is told in red on its right (`✗ ...`): a program
 
 One card per sub service, with its state and buttons:
 
-- **Service (systemd)**: the wake phrase while claude-cluster is closed (`claude-cluster service setup | enable | disable | start | stop | restart | status | logs | remove`). The unit `~/.config/systemd/user/claude-cluster.service` is started with the graphical session; what it opens is *Interface > Front-end* (a window, else a terminal).
+- **Service (systemd)**: the wake phrase while xcluster is closed (`xcluster service setup | enable | disable | start | stop | restart | status | logs | remove`). The unit `~/.config/systemd/user/xcluster.service` is started with the graphical session; what it opens is *Interface > Front-end* (a window, else a terminal).
 - **Web access**: state, address, code, whether the outside is reached; open / close, new code.
 - **Core**: pid, version and build, who started it, its interfaces by kind, sessions working, how long it will stay in the background; restart, stop all.
 - **Voice**, **MCP servers**, **Outside (router / tailscale)**.
 
 ## Profiles {#profiles}
 
-Every claude-cluster of the computer shares `config.toml` and reads it again when it changes: a setting changed anywhere is changed everywhere. **Settings > Profiles** keeps named copies of every setting: *Save the settings of now as…* (any name), then on each profile **Apply** (the settings before kept: *Undo the last apply*), **Save the settings of now into it**, **Rename…**, **Note…**, **Archive** / **Unarchive**, **Delete** (the trash for 7 days: *Restore* or *Delete for good*, then gone). The same cards in the terminal, the window, the page and the app.
+Every xcluster of the computer shares `config.toml` and reads it again when it changes: a setting changed anywhere is changed everywhere. **Settings > Profiles** keeps named copies of every setting: *Save the settings of now as…* (any name), then on each profile **Apply** (the settings before kept: *Undo the last apply*), **Save the settings of now into it**, **Rename…**, **Note…**, **Archive** / **Unarchive**, **Delete** (the trash for 7 days: *Restore* or *Delete for good*, then gone). The same cards in the terminal, the window, the page and the app.
 
 ## Accounts and limits {#accounts}
 
-*Accounts & limits* lists every provider with its state (a key stored, a login done, or what is missing). `claude-cluster auth login <provider>` asks a key without echo and stores it in the keyring (`secret-tool`) or `credentials.json` (`0600`), never in `config.toml`. The **limits** cap what sessions may spend together per day, week and month (`[limits]`), counted for API keys only (`scope = keys`) or everything, with *Block at the limit* and *Warn at* a share.
+*Accounts & limits* lists every provider with its state (a key stored, a login done, or what is missing). `xcluster auth login <provider>` asks a key without echo and stores it in the keyring (`secret-tool`) or `credentials.json` (`0600`), never in `config.toml`. The **limits** cap what sessions may spend together per day, week and month (`[limits]`), counted for API keys only (`scope = keys`) or everything, with *Block at the limit* and *Warn at* a share.
 
 ## Plugins and skills {#plugins}
 
@@ -59,6 +59,6 @@ The **Plugins** page (`/plugins`, the palette *Plugins*, in every interface) lis
 
 ## Debug and the showcase {#debug}
 
-*Debug* has a **showcase** that shows for real everything claude-cluster can draw (display blocks, question and permission popups, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.
+*Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.
 
 Below it, a **soundboard**: each sound of the notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) and all of them in a row, played on the computer of the core whatever *With a sound* says. The settings stay open, from any interface.

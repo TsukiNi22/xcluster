@@ -212,7 +212,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
     cluster::Launch launch;
     launch.backend = this->_auth.resolve(spec.backend);
     launch.env = this->_auth.env(launch.backend);
-    for (const auto &[name, value]: this->jobEnv_(spec.id)) // cluster-run: its session, the socket, its folder first in the PATH
+    for (const auto &[name, value]: this->jobEnv_(spec.id)) // xcluster-run: its session, the socket, its folder first in the PATH
         launch.env.push_back({name, value});
     launch.command = config.command(launch.backend.provider.driver);
     launch.allowBypass = config.allowBypass;
@@ -342,7 +342,7 @@ _cold void cluster::Manager::send(const std::string& id, const std::string& tagg
         (void)this->call({{"cmd", "send"}, {"session", id}, {"text", text}, {"force", force}, {"images", images}, {"prompt_origin", origin}, {"raw", true}});
         return;
     }
-    if (this->_closing) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "claude-cluster is quitting"); // a session stopped would start again: an agent left behind
+    if (this->_closing) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "xcluster is quitting"); // a session stopped would start again: an agent left behind
     const std::shared_ptr<cluster::Session> session = this->get_(id);
     if (this->hold_(session->id(), text, images, origin)) return; // an update switching: sent by the new version, never a new turn now
     {
@@ -528,7 +528,7 @@ _cold void cluster::Manager::relaunch_(const std::string& id, const cluster::Ses
 
 _cold void cluster::Manager::close(const std::string& id)
 {
-    if (id == GLOBAL_ID) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the global session can't be closed (quit claude-cluster)");
+    if (id == GLOBAL_ID) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the global session can't be closed (quit xcluster)");
     // out of the lists at once, its agent stopped after (3 s at most, more when its background still holds its output): never a
     // closed session still shown by the interfaces meanwhile
     const std::shared_ptr<cluster::Session> session = this->get_(id);
@@ -820,7 +820,7 @@ _cold void cluster::Manager::wake_(const std::string& id)
     // Given to the session directly (Session::wake), never by send: known as a wake-up by this path only, whatever anyone writes as a prompt; never held by an
     // update, a tiny turn that must not wait (the update waits for it, as for any turn running: the sessions would cool for as long as it waits on the agents of another);
     // the device of the last real prompt stays the one told of the next turn
-    if (this->_closing) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "claude-cluster is quitting");
+    if (this->_closing) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "xcluster is quitting");
     const std::shared_ptr<cluster::Session> session = this->get_(id);
     try {
         if (session->takeBackWake()) {
@@ -925,7 +925,7 @@ _cold void cluster::Manager::cd(const std::string& id, const std::string& cwd)
 /* global session */
 _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const
 {
-    std::vector<std::string> args = {"--mcp-config", cluster::mcp_config_path().string(), "--allowedTools", "mcp__claude-cluster"};
+    std::vector<std::string> args = {"--mcp-config", cluster::mcp_config_path().string(), "--allowedTools", "mcp__xcluster"};
     const std::vector<std::string> prompt = prompt_args_(this->config().globalPrompt, true, cluster::method_text(this->config(), true), this->config().orchestration, this->config().workflow);
     args.insert(args.end(), prompt.begin(), prompt.end());
     return args;
@@ -934,9 +934,9 @@ _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const
 _cold void cluster::Manager::writeMcpConfig_(void) const
 {
     cluster::Json config = {{"mcpServers", cluster::mcp_servers(this->config().mcpServers)}}; // the custom ones ([mcp] servers)
-    config["mcpServers"]["claude-cluster"] = {
+    config["mcpServers"]["xcluster"] = {
         {"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
-        {"env", {{"CLAUDE_CLUSTER_SOCKET", cluster::socket_path().string()}}},
+        {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}}},
     };
     cluster::write_json(cluster::mcp_config_path(), config);
 }
@@ -1087,7 +1087,7 @@ namespace {
 
 _cold void trust_folder_(const std::filesystem::path& folder)
 {
-    // claude --bg needs a trusted folder (the trust prompt of an interactive claude): claude-cluster accepts it for its
+    // claude --bg needs a trusted folder (the trust prompt of an interactive claude): xcluster accepts it for its
     // own folder in ~/.claude.json (written to a temporary file then renamed: never a half-written file)
     const std::filesystem::path file = cluster::expand_home("~/.claude.json");
     std::ifstream in(file);
@@ -1126,12 +1126,12 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
     if (this->_closing && event.kind == cluster::Event::Kind::Exited) return;
     switch (event.kind) {
         case cluster::Event::Kind::Init:
-            // claude-cluster ready: its global session started (the first time of this run), and how long it took
+            // xcluster ready: its global session started (the first time of this run), and how long it took
             if (event.session == GLOBAL_ID && !this->_readyTold.exchange(true)) {
                 const std::string took = std::to_string(cluster::now() - this->_startedAt) + " s";
-                this->notice_(GLOBAL_ID, "claude-cluster ready (" + took + ")");
+                this->notice_(GLOBAL_ID, "xcluster ready (" + took + ")");
                 cluster::guarded([this, took]() {
-                    (void)this->notify({"ready", "claude-cluster is ready", "its global session started (" + took + ")", cluster::Face::Happy, false, "service-login"}, "ready");
+                    (void)this->notify({"ready", "xcluster is ready", "its global session started (" + took + ")", cluster::Face::Happy, false, "service-login"}, "ready");
                 }).detach();
             }
             break;
@@ -1964,9 +1964,9 @@ bool cluster::Manager::notify(const cluster::Notification& n, const std::string&
         for (const auto &[action, label]: n.actions)
             actions += ", " + quoted(action) + ", " + quoted(label);
         actions += "]";
-        const std::string hints = "{'desktop-entry': <'claude-cluster'>, 'urgency': <byte " + std::string(n.urgent ? "2" : "1") + ">}";
+        const std::string hints = "{'desktop-entry': <'xcluster'>, 'urgency': <byte " + std::string(n.urgent ? "2" : "1") + ">}";
         const cluster::Captured got = cluster::capture({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-            "--method", "org.freedesktop.Notifications.Notify", "--", "claude-cluster", replaces, cluster::face_file(n.face).string(), n.title, markup_(cluster::one_line(n.body, 400)),
+            "--method", "org.freedesktop.Notifications.Notify", "--", "xcluster", replaces, cluster::face_file(n.face).string(), n.title, markup_(cluster::one_line(n.body, 400)),
             actions, hints, n.urgent ? "0" : "-1"}, "", 10); // "--": the -1 (the default timeout) is an argument, never read as an option
         std::string id;
         for (const char ch: got.out)
@@ -1985,7 +1985,7 @@ bool cluster::Manager::notify(const cluster::Notification& n, const std::string&
         }
         return true;
     }
-    std::vector<std::string> args = {"notify-send", "-a", "claude-cluster", "-i", cluster::face_file(n.face).string(), "-h", "string:desktop-entry:claude-cluster",
+    std::vector<std::string> args = {"notify-send", "-a", "xcluster", "-i", cluster::face_file(n.face).string(), "-h", "string:desktop-entry:xcluster",
         "-u", n.urgent ? "critical" : "normal", "-p"};
     {
         std::lock_guard<std::mutex> lock(this->_mutex);

@@ -20,7 +20,7 @@ def slug(name: str) -> str:
 
 def render(lang: str) -> str:
     en = lang == "en"
-    out = ["The words of claude-cluster, in alphabetical order.\n" if en else "Les mots de claude-cluster, par ordre alphabétique.\n"]
+    out = ["The words of xcluster, in alphabetical order.\n" if en else "Les mots de xcluster, par ordre alphabétique.\n"]
     letters: dict[str, list[dict]] = {}
     for t in terms():
         letters.setdefault(t["name"][0].upper(), []).append(t)
@@ -35,8 +35,8 @@ def render(lang: str) -> str:
 
 def pages(ctx) -> list[dict]:
     return [{"slug": "glossary", "section": "resources", "order": 40,
-             "en": {"title": "Glossary", "summary": "The vocabulary of claude-cluster: sessions, taxonomy, orchestrator, web access...", "keywords": "glossary vocabulary terms definitions", "md": render("en")},
-             "fr": {"title": "Glossaire", "summary": "Le vocabulaire de claude-cluster : sessions, taxonomie, orchestrateur, accès web...", "keywords": "glossaire vocabulaire termes définitions", "md": render("fr")}}]
+             "en": {"title": "Glossary", "summary": "The vocabulary of xcluster: sessions, taxonomy, orchestrator, web access...", "keywords": "glossary vocabulary terms definitions", "md": render("en")},
+             "fr": {"title": "Glossaire", "summary": "Le vocabulaire de xcluster : sessions, taxonomie, orchestrateur, accès web...", "keywords": "glossaire vocabulaire termes définitions", "md": render("fr")}}]
 
 
 def search_entries(ctx) -> list[dict]:

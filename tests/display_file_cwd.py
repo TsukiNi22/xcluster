@@ -2,7 +2,7 @@
 # A file display with a relative path: judged where it lands, joined to its folder. The gate of the global session and of the page reads the path alone: a cwd in ~/.ssh, a
 # .. out of the folder, a link in it, the session in a hidden folder gave a preview of a hidden picture. What is not hidden keeps its card and its preview, and the user of the
 # computer (no origin) still shows a hidden file by its whole path.
-# Usage: tests/display_file_cwd.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/display_file_cwd.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """The folder of a file display against the hidden files."""
 import base64
 import json
@@ -13,11 +13,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-filecwd-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-filecwd-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 HOME = f"{T}/home"
 HIDDEN = b"\x89PNG\r\n\x1a\nHIDDEN-PICTURE"

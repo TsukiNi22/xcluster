@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The list of the conversations of the agents against the output of `opencode session list` (a program of another tool, a fake one in the PATH): a field of another kind in one
 # session failed the list of every agent. Its sessions kept with what they say, the ones without an id left out, the conversations of the others listed.
-# Usage: tests/external_opencode.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/external_opencode.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """A session of opencode of another shape, against the list of every agent."""
 import json
 import os
@@ -11,11 +11,11 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-opencode-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-opencode-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
            HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", PATH=f"{T}/bin:{os.environ['PATH']}")
 SESSIONS = [{"id": "ses_null", "title": None, "directory": "/tmp", "updated": 5000},
             {"id": "ses_kinds", "title": 7, "directory": ["x"], "updated": "soon"},

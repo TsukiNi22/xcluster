@@ -7,7 +7,7 @@ keywords = "audit report pdf security findings web authentication control socket
 +++
 
 > [!OK]
-> **Download the report**: [claude-cluster-audit-report.pdf](downloads/claude-cluster-audit-report.pdf), 6 pages, written from reading the code of version 1.4.62 (commit `2139c37`).
+> **Download the report**: [xcluster-audit-report.pdf](downloads/xcluster-audit-report.pdf), 6 pages, written from reading the code of version 1.4.62 (commit `2139c37`).
 
 ## What it covers {#scope}
 
@@ -29,7 +29,7 @@ Method: each entry point was followed from where a request enters to the guard a
 | F1 | **High** | a sub-session runs arbitrary shell commands through `heavy_run` with no permission prompt |
 | F2 | Medium | `sessions.global_fork`, `global_edit`, `global_answers` are meant to be protected but are not (a naming mismatch) |
 | F3 | Medium | the hidden-file guard of displays checks `files`, not `path` / `paths` |
-| F4 | Medium | the `/tmp/claude-cluster-<uid>` fallback of the runtime folder is predictable and unchecked |
+| F4 | Medium | the `/tmp/xcluster-<uid>` fallback of the runtime folder is predictable and unchecked |
 | F5 | Medium | the local certificate authority is valid 20 years with no name constraint |
 | F6 | Medium | a describe / chat one-shot run puts an API key on a command line |
 | F7 | Low | `[web] settings = all` amounts to code execution |
@@ -46,7 +46,7 @@ The web login (a code compared in constant time, 5 wrong codes blocking an addre
 
 ## Privacy and the GDPR {#gdpr}
 
-The data of claude-cluster stays on your computer and the project has no server, so **the GDPR does not apply to claude-cluster itself**. It applies to what you send to the providers you connect.
+The data of xcluster stays on your computer and the project has no server, so **the GDPR does not apply to xcluster itself**. It applies to what you send to the providers you connect.
 
 ## What is not in it {#next}
 
@@ -57,7 +57,7 @@ Not covered either: the agents themselves, the Android code beyond its trust mod
 
 ## The second audit, version 1.10.0 {#second}
 
-The whole of claude-cluster read again in passes, each one with AddressSanitizer + UBSan and ThreadSanitizer on the test suite, fuzzing of the web access (`tests/web_fuzz.py`) and of the displays (`tests/display_shapes.py`), with every finding reproduced or followed to its exact code path, then fixed with its regression test.
+The whole of xcluster read again in passes, each one with AddressSanitizer + UBSan and ThreadSanitizer on the test suite, fuzzing of the web access (`tests/web_fuzz.py`) and of the displays (`tests/display_shapes.py`), with every finding reproduced or followed to its exact code path, then fixed with its regression test.
 
 | Id of the first audit | Now |
 |---|---|

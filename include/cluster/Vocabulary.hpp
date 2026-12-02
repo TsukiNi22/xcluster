@@ -39,7 +39,7 @@ struct VoiceWords {
 };
 
 struct Term {
-    std::string text;               // as it is written (libutils, claude-cluster)
+    std::string text;               // as it is written (libutils, xcluster)
     std::vector<std::string> keys;  // its key and the keys of the ways it is heard (vocabulary_key)
 };
 

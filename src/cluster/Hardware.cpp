@@ -189,7 +189,7 @@ _cold cluster::Json cluster::hardware_json(const cluster::Hardware& hw)
     cluster::Json gpus = cluster::Json::array();
     for (const cluster::Gpu& gpu: hw.gpus)
         gpus.push_back({{"vendor", gpu.vendor}, {"name", gpu.name}, {"vram_mb", gpu.vramMb}, {"driver", gpu.driver}});
-    return {{"scan_version", hw.version}, {"claude_cluster", CLUSTER_VERSION}, {"at", hw.at}, {"cpu", hw.cpu}, {"threads", hw.cores}, {"cores", hw.physical},
+    return {{"scan_version", hw.version}, {"xcluster", CLUSTER_VERSION}, {"at", hw.at}, {"cpu", hw.cpu}, {"threads", hw.cores}, {"cores", hw.physical},
         {"mem_mb", hw.memMb}, {"swap_mb", hw.swapMb}, {"disk_total_gb", hw.diskTotalGb}, {"disk_free_gb", hw.diskFreeGb}, {"gpus", gpus},
         {"power", hw.power}, {"battery_percent", hw.batteryPercent}, {"max_temp_c", hw.maxTempC}};
 }

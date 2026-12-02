@@ -6,7 +6,7 @@ order = 10
 keywords = "rpm deb dnf apt fedora debian ubuntu setup.sh cmake compilation apk android complétion"
 +++
 
-claude-cluster est un programme C++20 (`claude-cluster`) avec un petit wrapper pour les commandes lourdes (`cluster-run`). Claude Code est l'agent par défaut : installez `claude` et connectez-vous d'abord, claude-cluster le pilote.
+xcluster est un programme C++20 (`xcluster`) avec un petit wrapper pour les commandes lourdes (`xcluster-run`). Claude Code est l'agent par défaut : installez `claude` et connectez-vous d'abord, xcluster le pilote.
 
 ## Prérequis {#requirements}
 
@@ -31,7 +31,7 @@ FTXUI (l'interface terminal) est téléchargé par CMake dans une version fixe :
 La méthode en une ligne compile et installe pour votre utilisateur (sans root) :
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TsukiNi22/ai-utils/main/setup.sh | bash -s -- install claude-cluster
+curl -fsSL https://raw.githubusercontent.com/TsukiNi22/ai-utils/main/setup.sh | bash -s -- install xcluster
 ```
 
 Depuis un clone du dépôt :
@@ -39,8 +39,8 @@ Depuis un clone du dépôt :
 ```bash
 git clone https://github.com/TsukiNi22/ai-utils.git
 cd ai-utils
-./setup.sh install claude-cluster
-./setup.sh remove claude-cluster
+./setup.sh install xcluster
+./setup.sh remove xcluster
 ```
 
 Le binaire va dans `~/.local/bin`, avec la complétion bash, zsh et fish. Quand le SDK Android est présent, la même commande compile aussi l'application téléphone (voir plus bas).
@@ -51,7 +51,7 @@ Le binaire va dans `~/.local/bin`, avec la complétion bash, zsh et fish. Quand 
 ## Depuis les sources {#source}
 
 ```bash
-cmake -S tools/claude-cluster -B build -DCMAKE_BUILD_TYPE=Optimized
+cmake -S tools/xcluster -B build -DCMAKE_BUILD_TYPE=Optimized
 cmake --build build --parallel
 cmake --install build --prefix ~/.local
 ```
@@ -60,16 +60,16 @@ Les modes de compilation sont `Debug`, `Asan` et `Optimized` (défaut). Options 
 
 ## L'application Android {#apk}
 
-L'application est une coque autour de la page web de votre propre ordinateur. Elle est compilée par `android/build.sh` avec le seul SDK Android (sans Gradle) et signée avec une clé créée une fois dans `~/.config/claude-cluster/android/release.jks` : les mises à jour exigent la même clé, gardez-en une copie.
+L'application est une coque autour de la page web de votre propre ordinateur. Elle est compilée par `android/build.sh` avec le seul SDK Android (sans Gradle) et signée avec une clé créée une fois dans `~/.config/xcluster/android/release.jks` : les mises à jour exigent la même clé, gardez-en une copie.
 
 Dès que l'accès web est ouvert, la page propose l'APK à un navigateur Android sur `/app.apk`. Voir [Notifications et application téléphone](page:notifications-apk) pour ce qu'elle fait et [Téléchargements](page:downloads) pour le fichier.
 
 ## Vérifier que ça marche {#check}
 
 ```bash
-claude-cluster --version
-claude-cluster            # interface terminal dans un terminal, sinon la fenêtre
-claude-cluster serve      # sans interface : piloté par les commandes et le serveur MCP
+xcluster --version
+xcluster            # interface terminal dans un terminal, sinon la fenêtre
+xcluster serve      # sans interface : piloté par les commandes et le serveur MCP
 ```
 
 Ensuite : [votre première session](page:first-session). En cas de problème, voir [Dépannage](page:troubleshooting).

@@ -92,7 +92,7 @@ def accessibility(name: str, p: Page) -> list[str]:
     return found
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Check a built claude-cluster documentation site")
+    ap = argparse.ArgumentParser(description="Check a built xcluster documentation site")
     ap.add_argument("site")
     ap.add_argument("--no-style", action="store_true")
     ap.add_argument("--render", action="store_true", help="also draw the pages in a browser (check_render.py, needs firefox)")

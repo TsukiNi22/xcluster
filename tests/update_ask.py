@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# The update asked for again: a newer claude-cluster installed (a stand-in binary renamed over the running one) is offered, ignored,
+# The update asked for again: a newer xcluster installed (a stand-in binary renamed over the running one) is offered, ignored,
 # then the Update card of Settings > Services shows it ignored, 'Offer it again' (and /update check) bring it back; up to date: told so.
-# Usage: tests/update_ask.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster)
+# Usage: tests/update_ask.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster)
 """/update and the Update card: an ignored version offered again."""
 import json
 import os
@@ -13,13 +13,13 @@ import sys
 import tempfile
 import time
 
-T = tempfile.mkdtemp(prefix="cc-upask-")
-BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
-BIN = f"{T}/bin/claude-cluster"
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+T = tempfile.mkdtemp(prefix="xc-upask-")
+BUILT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
+BIN = f"{T}/bin/xcluster"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home")
-FAKE = '#!/bin/sh\n[ "$1" = "--version" ] && echo "claude-cluster 9.9.9"\nexit 0\n'
+FAKE = '#!/bin/sh\n[ "$1" = "--version" ] && echo "xcluster 9.9.9"\nexit 0\n'
 failed = False
 
 

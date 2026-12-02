@@ -52,30 +52,30 @@ _cold std::filesystem::path cluster::expand_home(const std::string& path)
 
 _cold std::filesystem::path cluster::config_dir(void)
 {
-    const char* own = std::getenv("CLAUDE_CLUSTER_CONFIG_DIR");
+    const char* own = std::getenv("XCLUSTER_CONFIG_DIR");
     if (own && *own) return own;
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
-    return (xdg && *xdg ? std::filesystem::path(xdg) : cluster::expand_home("~/.config")) / "claude-cluster";
+    return (xdg && *xdg ? std::filesystem::path(xdg) : cluster::expand_home("~/.config")) / "xcluster";
 }
 
 _cold std::filesystem::path cluster::data_dir(void)
 {
-    const char* own = std::getenv("CLAUDE_CLUSTER_DATA_DIR");
+    const char* own = std::getenv("XCLUSTER_DATA_DIR");
     if (own && *own) return own;
     const char* xdg = std::getenv("XDG_DATA_HOME");
-    return (xdg && *xdg ? std::filesystem::path(xdg) : cluster::expand_home("~/.local/share")) / "claude-cluster";
+    return (xdg && *xdg ? std::filesystem::path(xdg) : cluster::expand_home("~/.local/share")) / "xcluster";
 }
 
 _cold std::filesystem::path cluster::runtime_dir(void)
 {
     const char* xdg = std::getenv("XDG_RUNTIME_DIR");
-    if (xdg && *xdg) return std::filesystem::path(xdg) / "claude-cluster";
-    return std::filesystem::temp_directory_path() / ("claude-cluster-" + std::to_string(::getuid()));
+    if (xdg && *xdg) return std::filesystem::path(xdg) / "xcluster";
+    return std::filesystem::temp_directory_path() / ("xcluster-" + std::to_string(::getuid()));
 }
 
 _cold std::filesystem::path cluster::socket_path(void)
 {
-    const char* env = std::getenv("CLAUDE_CLUSTER_SOCKET");
+    const char* env = std::getenv("XCLUSTER_SOCKET");
     if (env && *env) return env;
     return cluster::runtime_dir() / "control.sock";
 }
@@ -86,7 +86,7 @@ _cold std::filesystem::path cluster::self_exe(void)
     std::string exe = std::filesystem::read_symlink("/proc/self/exe", error).string();
     // replaced while running (reinstalled): "<path> (deleted)", the new binary is at <path>
     if (exe.ends_with(" (deleted)")) exe.erase(exe.size() - 10);
-    return error ? std::filesystem::path("claude-cluster") : std::filesystem::path(exe);
+    return error ? std::filesystem::path("xcluster") : std::filesystem::path(exe);
 }
 
 _cold std::string cluster::short_path(const std::string& path)
@@ -610,7 +610,7 @@ _cold void cluster::keep_awake(const bool want)
     if (!want || cluster::now() - last < 100) return;
     last = cluster::now();
     cluster::guarded([]() {
-        (void)std::system("systemd-inhibit --what=idle --who=claude-cluster --why='sessions working' --mode=block sleep 120 >/dev/null 2>&1");
+        (void)std::system("systemd-inhibit --what=idle --who=xcluster --why='sessions working' --mode=block sleep 120 >/dev/null 2>&1");
     }).detach();
 }
 
@@ -716,7 +716,7 @@ _cold void cluster::detach(const std::vector<std::string>& args)
 _cold static bool detach_fed_(const std::vector<std::string>& args, const std::string& text)
 {
     // the same, the text on its input: never on its command line (read by anyone in ps, and past 128 KB refused by exec without a word)
-    const int fd = ::memfd_create("claude-cluster-copy", MFD_CLOEXEC);
+    const int fd = ::memfd_create("xcluster-copy", MFD_CLOEXEC);
     if (fd < 0) return false;
     bool written = true;
     for (std::size_t at = 0; written && at < text.size();) {
@@ -773,13 +773,13 @@ _cold void cluster::upgrade_exec(void)
     std::vector<std::string> args = program_args_;
     args[0] = cluster::self_exe().string();
     if (upgrade_restore_ && std::find(args.begin(), args.end(), "--restore") == args.end()) args.push_back("--restore");
-    ::setenv("CLAUDE_CLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
+    ::setenv("XCLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
     std::vector<char*> argv;
     for (std::string& arg: args)
         argv.push_back(arg.data());
     argv.push_back(nullptr);
     ::execv(args[0].c_str(), argv.data());
-    std::cerr << "claude-cluster: the update failed (" << std::strerror(errno) << "): start it again" << std::endl;
+    std::cerr << "xcluster: the update failed (" << std::strerror(errno) << "): start it again" << std::endl;
 }
 
 _cold void cluster::restart_exec(const std::string& crashes)
@@ -791,15 +791,15 @@ _cold void cluster::restart_exec(const std::string& crashes)
     std::vector<std::string> args = program_args_;
     args[0] = cluster::self_exe().string();
     if (std::find(args.begin(), args.end(), "--restore") == args.end()) args.push_back("--restore");
-    ::setenv("CLAUDE_CLUSTER_CRASHES", crashes.c_str(), 1);
+    ::setenv("XCLUSTER_CRASHES", crashes.c_str(), 1);
     const std::string version = cluster::binary_version(args[0]);
-    if (!version.empty() && version != CLUSTER_VERSION) ::setenv("CLAUDE_CLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
+    if (!version.empty() && version != CLUSTER_VERSION) ::setenv("XCLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
     std::vector<char*> argv;
     for (std::string& arg: args)
         argv.push_back(arg.data());
     argv.push_back(nullptr);
     ::execv(args[0].c_str(), argv.data());
-    ::unsetenv("CLAUDE_CLUSTER_UPGRADED_FROM");
+    ::unsetenv("XCLUSTER_UPGRADED_FROM");
 }
 
 _cold int cluster::version_compare(const std::string& a, const std::string& b)
@@ -835,10 +835,10 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
             ::dup2(null, 1); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
             ::dup2(null, 2); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
         }
-        ::setenv("CLAUDE_CLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
-        ::setenv("CLAUDE_CLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
-        ::setenv("CLAUDE_CLUSTER_SOCKET", socket.c_str(), 1);
-        ::unsetenv("CLAUDE_CLUSTER_UPGRADED_FROM");
+        ::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
+        ::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
+        ::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
+        ::unsetenv("XCLUSTER_UPGRADED_FROM");
         ::execl(binary.c_str(), binary.c_str(), "serve", static_cast<char*>(nullptr));
         ::_exit(127);
     }
@@ -878,7 +878,7 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
 _cold std::string cluster::binary_version(const std::filesystem::path& binary)
 {
     const cluster::Captured got = cluster::capture({binary.string(), "--version"}, "", 10);
-    const std::size_t at = got.out.find("claude-cluster ");
+    const std::size_t at = got.out.find("xcluster ");
     if (got.code != 0 || at == std::string::npos) return "";
     const std::string version = cluster::trim(got.out.substr(at + 15, got.out.find('\n', at) == std::string::npos ? std::string::npos : got.out.find('\n', at) - at - 15));
     return version.find_first_not_of("0123456789.") == std::string::npos && !version.empty() ? version : "";
@@ -922,7 +922,7 @@ _cold std::filesystem::path cluster::private_temp(const std::string& name)
 
 _cold bool cluster::hidden_path(const std::string& path)
 {
-    // a component starting with a dot (the keys, the configs, the credentials of everything), the folders of claude-cluster; as it is
+    // a component starting with a dot (the keys, the configs, the credentials of everything), the folders of xcluster; as it is
     // written and where it really is (a link to ~/.ssh is ~/.ssh)
     if (path.empty()) return false;
     if (path.find('\0') != std::string::npos) return true; // never a real path: the kernel stops at it, the normal form reads past it (~/.bashrc\0/../../x.md is /x.md)
@@ -968,7 +968,7 @@ _cold static void replace_file_(const std::filesystem::path& path, const std::st
 
 _cold void cluster::write_json(const std::filesystem::path& path, const cluster::Json& data)
 {
-    replace_file_(path, data.dump(2, ' ', false, cluster::JSON_LENIENT) + "\n", S_IRUSR | S_IWUSR); // what claude-cluster keeps: this user only
+    replace_file_(path, data.dump(2, ' ', false, cluster::JSON_LENIENT) + "\n", S_IRUSR | S_IWUSR); // what xcluster keeps: this user only
 }
 
 _cold void cluster::write_text(const std::filesystem::path& path, const std::string& text)
@@ -1117,7 +1117,7 @@ _cold void cluster::debug(const std::string& topic, const std::string& text)
     (void)std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
     if (!debugHeader) { // the first line of this process: what it runs on
         debugHeader = true;
-        out << stamp << " [" << debugRole << " " << ::getpid() << "] platform: " << cluster::platform_summary() << " · claude-cluster " CLUSTER_VERSION "\n";
+        out << stamp << " [" << debugRole << " " << ::getpid() << "] platform: " << cluster::platform_summary() << " · xcluster " CLUSTER_VERSION "\n";
     }
     out << stamp << "." << std::setw(3) << std::setfill('0') << ms % 1000 << " [" << debugRole << " " << ::getpid() << "] " << topic << ": " << text << "\n";
 }
@@ -1252,7 +1252,7 @@ cluster::Json cluster::json_parse(std::istream& in, const std::nullptr_t callbac
 
 _cold void cluster::thread_failed(const char* why)
 {
-    std::cerr << "claude-cluster: a thread ended on: " << why << std::endl; // the log of the core (core.log), debug or not
+    std::cerr << "xcluster: a thread ended on: " << why << std::endl; // the log of the core (core.log), debug or not
     cluster::debug("thread", std::string("ended on: ") + why);
 }
 

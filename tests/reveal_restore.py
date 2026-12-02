@@ -2,7 +2,7 @@
 # Regression test: a restored conversation is drawn at once (the typewriter only types what arrives live) - the global session of the
 # previous run, drawn empty while the restore is asked, then restored with a long answer of yesterday: its last words are on the
 # screen as soon as its first ones are.
-# Usage: tests/reveal_restore.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/reveal_restore.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """The known answers of a restored session shown whole, never typed again."""
 import fcntl
 import json
@@ -19,11 +19,11 @@ import time
 
 import pyte
 
-T = tempfile.mkdtemp(prefix="cc-reveal-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+T = tempfile.mkdtemp(prefix="xc-reveal-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-ENV.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 failed = False
 

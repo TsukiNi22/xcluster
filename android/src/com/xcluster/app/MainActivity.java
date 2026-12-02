@@ -1,12 +1,12 @@
 /*
- * claude-cluster for Android: the web page of claude-cluster in an app.
+ * xcluster for Android: the web page of xcluster in an app.
  * - the computer trusted once: its authority (/ca.crt) pinned after its fingerprint is shown, no warning after
  * - updates: a newer app served by the computer is offered (never an older one); one too old for it: told so
  * - the notifications of the page (a session finished, waiting for you) while the app is not in front
  * - the microphone of the page (its voice)
  */
 
-package com.claudecluster.app;
+package com.xcluster.app;
 
 import android.Manifest;
 import android.app.Activity;
@@ -55,7 +55,7 @@ import java.security.cert.X509Certificate;
 
 
 public class MainActivity extends Activity {
-    // the protocol of the app: claude-cluster refuses an app older than its app_min (it says so)
+    // the protocol of the app: xcluster refuses an app older than its app_min (it says so)
     static final int PROTOCOL = 1;
 
     private SharedPreferences prefs;
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("claude-cluster", MODE_PRIVATE);
+        prefs = getSharedPreferences("xcluster", MODE_PRIVATE);
         Alerts.channels(this);
         // Android 13+: asked at the first start; refused for good, the settings of Android (This device page: Allow notifications)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("notify_asked", false)) {
@@ -83,7 +83,7 @@ public class MainActivity extends Activity {
         else choose(url);
     }
 
-    // the LAN when it answers, else the address from outside (tailscale / the router) told by claude-cluster
+    // the LAN when it answers, else the address from outside (tailscale / the router) told by xcluster
     private void choose(final String lan) {
         final String remote = prefs.getString("remote", "");
         if (remote.isEmpty() || remote.equals(lan)) {
@@ -161,19 +161,19 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
-    // ---- the address of the computer: asked once (the one shown at the top of claude-cluster) ----
+    // ---- the address of the computer: asked once (the one shown at the top of xcluster) ----
     private void showSetup(String error) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(56, 120, 56, 56);
         box.setBackgroundColor(Color.parseColor("#15171b"));
         TextView title = new TextView(this);
-        title.setText("^_^  claude-cluster");
+        title.setText("^_^  xcluster");
         title.setTextSize(26);
         title.setTextColor(Color.parseColor("#e6e7ea"));
         TextView help = new TextView(this);
         help.setText("The computers of this network with their web access open are listed below (Search this network); else the address shown "
-            + "at the top of claude-cluster on the computer (web https://…:8787). Its code is asked next, and the computer approves this phone.");
+            + "at the top of xcluster on the computer (web https://…:8787). Its code is asked next, and the computer approves this phone.");
         help.setTextColor(Color.parseColor("#9aa0ab"));
         help.setPadding(0, 24, 0, 24);
         EditText address = new EditText(this);
@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
         address.setTextColor(Color.parseColor("#e6e7ea"));
         address.setHintTextColor(Color.parseColor("#9aa0ab"));
         address.setHint("https://192.168.1.12:8787");
-        // the colours of claude-cluster (html-dark), never the accent of the phone (orange on some)
+        // the colours of xcluster (html-dark), never the accent of the phone (orange on some)
         address.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#7d9cf0")));
         if (Build.VERSION.SDK_INT >= 29) address.setTextCursorDrawable(null);
         Button connect = new Button(this);
@@ -318,7 +318,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " claude-cluster-app/" + BuildConfig.VERSION);
+        settings.setUserAgentString(settings.getUserAgentString() + " xcluster-app/" + BuildConfig.VERSION);
         web.addJavascriptInterface(new Bridge(), "ClusterApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
                 final String remote = prefs.getString("remote", "");
                 final String why = String.valueOf(error.getDescription());
                 if (!url.equals(lan)) {
-                    showSetup("Not reached: " + why + " (the same network, or [web] remote? claude-cluster web on?)");
+                    showSetup("Not reached: " + why + " (the same network, or [web] remote? xcluster web on?)");
                     return;
                 }
                 new Thread(() -> {
@@ -361,7 +361,7 @@ public class MainActivity extends Activity {
                             carry(lan, remote);
                             open(remote);
                         } else {
-                            showSetup("Not reached: " + why + " (the same network, or [web] remote? claude-cluster web on?)");
+                            showSetup("Not reached: " + why + " (the same network, or [web] remote? xcluster web on?)");
                         }
                     });
                 }).start();
@@ -391,7 +391,7 @@ public class MainActivity extends Activity {
                     // asked once, with its reason: refused, the picker alone (files and photos of the gallery need no permission)
                     prefs.edit().putBoolean("camera_asked", true).apply();
                     new AlertDialog.Builder(MainActivity.this).setTitle("Camera")
-                        .setMessage("To attach a photo or a video you take now, claude-cluster needs the camera. Files and photos already on the phone are picked with the Android picker, which needs no permission.")
+                        .setMessage("To attach a photo or a video you take now, xcluster needs the camera. Files and photos already on the phone are picked with the Android picker, which needs no permission.")
                         .setPositiveButton("Allow the camera", (d, w) -> requestPermissions(new String[] {Manifest.permission.CAMERA}, 3))
                         .setNegativeButton("Not now", (d, w) -> launchChooser(false))
                         .setOnCancelListener(d -> launchChooser(false)).show();
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 if (found == null || leaf == null || !signedBy(leaf, found)) {
                     handler.cancel();
-                    showSetup("This address does not answer as claude-cluster (its certificate): check it");
+                    showSetup("This address does not answer as xcluster (its certificate): check it");
                     return;
                 }
                 new AlertDialog.Builder(this)
@@ -523,7 +523,7 @@ public class MainActivity extends Activity {
     private void askAgain(String url) {
         new AlertDialog.Builder(this)
             .setTitle("The computer changed")
-            .setMessage("Its certificate is not signed by the one trusted before (another computer, or claude-cluster set up again). Trust it again?")
+            .setMessage("Its certificate is not signed by the one trusted before (another computer, or xcluster set up again). Trust it again?")
             .setPositiveButton("Trust again", (d, w) -> {
                 prefs.edit().remove("ca").apply();
                 open(url);
@@ -536,7 +536,7 @@ public class MainActivity extends Activity {
         return Net.fetch(address, ca, null, 60000);
     }
 
-    // ---- updates: only a newer app; one too old for this claude-cluster: told so ----
+    // ---- updates: only a newer app; one too old for this xcluster: told so ----
     static int[] parse(String version) {
         String[] parts = version.split("[^0-9]+");
         int[] out = new int[3];
@@ -561,15 +561,15 @@ public class MainActivity extends Activity {
                 String app = info.optString("app_version", "");
                 ui.post(() -> {
                     if (min > PROTOCOL) {
-                        askUpdate(url, "This app is too old", "claude-cluster " + info.optString("version") + " no longer supports this app ("
+                        askUpdate(url, "This app is too old", "xcluster " + info.optString("version") + " no longer supports this app ("
                             + BuildConfig.VERSION + "): install the new one to go on.");
                     } else if (!app.isEmpty() && newer(app, BuildConfig.VERSION)) {
-                        askUpdate(url, "Update the app", "The computer has claude-cluster " + app + "; this app is " + BuildConfig.VERSION
+                        askUpdate(url, "Update the app", "The computer has xcluster " + app + "; this app is " + BuildConfig.VERSION
                             + ". Install the new one to go on.");
                     }
                 });
             } catch (Exception e) {
-                // an older claude-cluster, offline: nothing said
+                // an older xcluster, offline: nothing said
             }
         }).start();
     }
@@ -593,7 +593,7 @@ public class MainActivity extends Activity {
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 int id = installer.createSession(params);
                 try (PackageInstaller.Session session = installer.openSession(id)) {
-                    try (OutputStream out = session.openWrite("claude-cluster.apk", 0, apk.length)) {
+                    try (OutputStream out = session.openWrite("xcluster.apk", 0, apk.length)) {
                         out.write(apk);
                         session.fsync(out);
                     }
@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
             // the clipboard of the phone (the page's own is not always given to a WebView)
             ui.post(() -> {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("claude-cluster", text));
+                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("xcluster", text));
             });
         }
 
@@ -688,7 +688,7 @@ public class MainActivity extends Activity {
             // a notification of this phone, to see what it looks like (and that Android shows it)
             try {
                 Alerts.post(MainActivity.this, new org.json.JSONObject().put("seq", System.currentTimeMillis() % Integer.MAX_VALUE).put("time", System.currentTimeMillis() / 1000)
-                    .put("kind", "message").put("session", "").put("title", "claude-cluster").put("body", "a test notification: a tap opens the app"));
+                    .put("kind", "message").put("session", "").put("title", "xcluster").put("body", "a test notification: a tap opens the app"));
             } catch (Exception e) {
                 // not shown
             }
@@ -696,7 +696,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void save(String path, String name) {
-            // a file of the computer (the app, a file display): Download/claude-cluster; a path of the page only (never another host)
+            // a file of the computer (the app, a file display): Download/xcluster; a path of the page only (never another host)
             final String url = base;
             if (path == null || !path.startsWith("/") || path.startsWith("//") || path.contains("@") || path.contains("\\") || path.contains("..")) {
                 ui.post(() -> android.widget.Toast.makeText(MainActivity.this, "refused: not a file of the computer", android.widget.Toast.LENGTH_LONG).show());
@@ -708,13 +708,13 @@ public class MainActivity extends Activity {
                     byte[] bytes = Net.fetch(url + path, pinned(), android.webkit.CookieManager.getInstance().getCookie(url), 120000);
                     android.content.ContentValues values = new android.content.ContentValues();
                     values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-                    values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/claude-cluster");
+                    values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/xcluster");
                     android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) throw new IllegalStateException("Downloads refused it");
                     try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
                         out.write(bytes);
                     }
-                    done = name + " saved in Download/claude-cluster";
+                    done = name + " saved in Download/xcluster";
                 } catch (Exception e) {
                     done = name + ": " + e.getMessage();
                 }
@@ -777,7 +777,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void remote(String url) {
-            // the address from outside, told by claude-cluster: kept for when the LAN is not reached
+            // the address from outside, told by xcluster: kept for when the LAN is not reached
             if (url != null && url.startsWith("https://")) prefs.edit().putString("remote", url).apply();
         }
     }

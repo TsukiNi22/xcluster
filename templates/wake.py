@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wake word of the claude-cluster service: {"wake": true} on stdout when the wake phrase is heard.
+"""Wake word of the xcluster service: {"wake": true} on stdout when the wake phrase is heard.
 
 The microphone is read all the time (parecord) but the speech recognition (the model of voice-listen, one thread)
 only runs on the sounds louder than the background: silent, it costs almost nothing.
@@ -9,7 +9,7 @@ both written over in place and zeroed when done; the recognition sees at most 3 
 the ring, the last characters of its text carried: a phrase cut there is still found); of its text only the last
 characters that can hold the phrase are compared (its length + 10), nothing is written
 out but the wake event (--verbose, for the tests only, shows these characters on stderr; --debug, set by
-`claude-cluster service setup --debug` for the tests only, writes the whole text of every sound on stderr: the journal
+`xcluster service setup --debug` for the tests only, writes the whole text of every sound on stderr: the journal
 of the service).
   --listen P   voice-listen (its model is used)
   --phrase P   a wake phrase (repeat: variants), compared without accents, case, punctuation and spaces
@@ -82,7 +82,7 @@ def read_into(args: argparse.Namespace, buffer: bytearray) -> collections.abc.It
         buffer[:] = bytes(len(buffer))
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="wake word of the claude-cluster service")
+    parser = argparse.ArgumentParser(description="wake word of the xcluster service")
     parser.add_argument("--listen", required=True)
     parser.add_argument("--phrase", action="append", default=[])
     parser.add_argument("--source", default="")

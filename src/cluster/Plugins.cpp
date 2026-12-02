@@ -17,7 +17,7 @@ File Description:
 ##  Plugins and skills from sources (a repository link, a folder of this computer, a .zip): a repository cloned and a
 ##  .zip unpacked in <data>/plugins, a folder used in place; listed (a Claude Code marketplace: its plugins, else its
 ##  SKILL.md folders); the ones ticked installed (claude plugin install / a link in ~/.claude/skills), turned off /
-##  on, the ones unticked that claude-cluster installed removed
+##  on, the ones unticked that xcluster installed removed
 \**************************************************************/
 
 #include "cluster/Plugins.hpp"
@@ -45,7 +45,7 @@ _cold static std::filesystem::path skills_dir_(void)
 
 _cold static std::filesystem::path ours_(void)
 {
-    return root_() / "installed.json";   // what claude-cluster installed (only these are removed when unticked)
+    return root_() / "installed.json";   // what xcluster installed (only these are removed when unticked)
 }
 
 _cold static std::pair<std::string, std::string> front_matter_(const std::filesystem::path& file)
@@ -116,7 +116,7 @@ _cold static std::filesystem::path place_(cluster::PluginRepo& repo, const bool 
             repo.error = "no such .zip";
             return dir;
         }
-        const std::filesystem::path mark = dir / ".claude-cluster-unpacked";
+        const std::filesystem::path mark = dir / ".xcluster-unpacked";
         if (!std::filesystem::exists(mark) || std::filesystem::last_write_time(mark, error) < std::filesystem::last_write_time(zip, error)) {
             std::filesystem::remove_all(dir, error);
             std::filesystem::create_directories(dir, error);
@@ -133,7 +133,7 @@ _cold static std::filesystem::path place_(cluster::PluginRepo& repo, const bool 
         // a .zip of one folder: that folder
         std::vector<std::filesystem::path> inside;
         for (const std::filesystem::directory_entry& e: std::filesystem::directory_iterator(dir, error))
-            if (e.path().filename() != ".claude-cluster-unpacked" && e.path().filename() != "__MACOSX") inside.push_back(e.path());
+            if (e.path().filename() != ".xcluster-unpacked" && e.path().filename() != "__MACOSX") inside.push_back(e.path());
         return inside.size() == 1 && std::filesystem::is_directory(inside[0]) ? inside[0] : dir;
     }
     const bool there = std::filesystem::exists(dir / ".git");
@@ -313,7 +313,7 @@ _cold bool cluster::plugin_auto(const std::map<std::string, bool>& autos, const 
 
 _cold std::string cluster::plugins_apply(const cluster::PluginSetup& setup)
 {
-    // the index against the ticks: installed what is ticked, turned off / on, removed what claude-cluster installed and is unticked
+    // the index against the ticks: installed what is ticked, turned off / on, removed what xcluster installed and is unticked
     const std::vector<cluster::PluginRepo> repos = cluster::plugins_index();
     const std::string& claude = setup.claude;
     std::set<std::string> ours = ours_read_();

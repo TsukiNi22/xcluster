@@ -2,7 +2,7 @@
 # A fault of the drawing thread ends the terminal: FTXUI takes SIGSEGV & co when its loop starts and its handler only records them (the faulting instruction runs again for ever: no
 # exit, the terminal left in raw and mouse mode, a core of the computer busy). Once the screen runs a fatal signal gives the terminal back and kills the process by that signal; again
 # after a program in the foreground (FTXUI takes them again).
-# Usage: tests/tty_fatal.py [path/to/claude-cluster]   (default: /tmp/cc-build/claude-cluster); needs python3-pyte
+# Usage: tests/tty_fatal.py [path/to/xcluster]   (default: /tmp/xcluster-build/xcluster); needs python3-pyte
 """A fatal signal in the terminal: the terminal given back, the process gone by it."""
 import fcntl
 import os
@@ -16,8 +16,8 @@ import tempfile
 import termios
 import time
 
-ROOT = tempfile.mkdtemp(prefix="cc-ttyfatal-")
-BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/cc-build/claude-cluster"
+ROOT = tempfile.mkdtemp(prefix="xc-ttyfatal-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else "/tmp/xcluster-build/xcluster"
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 RESET = b"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l"
 failed = False
@@ -29,9 +29,9 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def run(index: int, name: str, number: int, editor_first: bool) -> None:
     T = f"{ROOT}/{index}"
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_CLUSTER_")}
-    env.update(CLAUDE_CLUSTER_CONFIG_DIR=f"{T}/cfg", CLAUDE_CLUSTER_DATA_DIR=f"{T}/data", CLAUDE_CLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
-               HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", CLAUDE_CLUSTER_NO_SUPERVISOR="1")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+    env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+               HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1")
     for folder in ("cfg", "data", "run", "cache", "home", "work", "bin"):
         os.makedirs(f"{T}/{folder}", mode=0o700)
     open(f"{T}/fake.log", "w", encoding="utf-8").close()
@@ -70,7 +70,7 @@ def run(index: int, name: str, number: int, editor_first: bool) -> None:
             return got
 
         raw += pump(4)
-        check(f"{name}: the screen runs", b"claude-cluster" in raw, raw[-200:].decode("latin-1"))
+        check(f"{name}: the screen runs", b"xcluster" in raw, raw[-200:].decode("latin-1"))
         os.write(fd, b"n")  # the map of this computer asked at its start
         raw += pump(1.5)
         if editor_first:

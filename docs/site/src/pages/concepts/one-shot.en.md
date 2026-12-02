@@ -19,4 +19,4 @@ The flag is honoured only while `[sessions] archive_one_shot` is on (default). T
 - another prompt is queued for it;
 - its turn failed or was interrupted.
 
-It needs `reply` to be on, since the archive follows the relayed answer. Restore it from the trash like any session: `Ctrl+Shift+T`, `/restore`, `claude-cluster restore <s>`.
+It needs `reply` to be on, since the archive follows the relayed answer. Restore it from the trash like any session: `Ctrl+Shift+T`, `/restore`, `xcluster restore <s>`.

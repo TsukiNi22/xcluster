@@ -8,12 +8,12 @@ keywords = "rappel réponse mcp serveur questions askuserquestion permission rev
 
 ## Rappels {#callbacks}
 
-Rien dans claude-cluster n'interroge en boucle. Quand la session globale envoie un prompt (`session_send`, `session_spawn`, une tâche, un travail), le résultat **lui revient** sous forme d'un message qu'elle peut lire :
+Rien dans xcluster n'interroge en boucle. Quand la session globale envoie un prompt (`session_send`, `session_spawn`, une tâche, un travail), le résultat **lui revient** sous forme d'un message qu'elle peut lire :
 
 | Message | Quand |
 |---|---|
 | `[reply from <nom> (<id>)] ...` | une sous-session a fini le tour lancé pour la session globale |
-| `[reply from ...]` avec une note | un tour ultérieur que l'agent a lancé lui-même, quand une tâche d'arrière-plan se termine - ou que claude-cluster l'a réveillé avec la `<task-notification>` de sa commande finie, un résultat `[job ...]` / `[tasks]` : son vrai résultat après une réponse « j'attends mon build » (cette réponse notée « its background still runs ») |
+| `[reply from ...]` avec une note | un tour ultérieur que l'agent a lancé lui-même, quand une tâche d'arrière-plan se termine - ou que xcluster l'a réveillé avec la `<task-notification>` de sa commande finie, un résultat `[job ...]` / `[tasks]` : son vrai résultat après une réponse « j'attends mon build » (cette réponse notée « its background still runs ») |
 | `[closed: ...]` / `[stopped: ...]` | la session a été fermée avant de répondre / son agent s'est arrêté : aucune réponse ne viendra |
 | `[error from ...]` | une erreur d'API (une limite, la limite hebdomadaire...) |
 | `[interrupted: ...]` | un tour interrompu ou un agent qui s'est arrêté |
@@ -41,11 +41,11 @@ Le **contrôle de sécurité de Claude Code** (une suppression qu'il ne sait pas
 
 ## Le serveur MCP {#mcp}
 
-La session globale dispose du serveur MCP `claude-cluster mcp`, dont les outils sont listés dans la [référence des outils MCP](page:mcp-tools) (générée depuis le code). Une sous-session du pilote claude en reçoit un plus petit (`task_*`, `schedule_*`, outils de travaux) limité à ce qu'elle a créé.
+La session globale dispose du serveur MCP `xcluster mcp`, dont les outils sont listés dans la [référence des outils MCP](page:mcp-tools) (générée depuis le code). Une sous-session du pilote claude en reçoit un plus petit (`task_*`, `schedule_*`, outils de travaux) limité à ce qu'elle a créé.
 
 **Réglages > MCP** (`F9 > MCP`) liste chaque outil avec ce qu'il fait et un interrupteur (`[mcp_tools] <outil> = false` : refusé aussitôt avec un message, absent de sa liste d'outils à son prochain démarrage), et les **serveurs MCP personnalisés** qu'elle reçoit aussi (`[mcp] servers` : `"nom: commande args"` pour un programme local ou `"nom: https://url"`), écrits dans sa config MCP à son prochain démarrage. Ajouter un serveur est un réglage protégé, confirmé à la sauvegarde.
 
-Les outils sont autorisés sans demande (`--allowedTools mcp__claude-cluster`) ; ce qu'ils peuvent faire est borné : voir [Sécurité](page:security#global).
+Les outils sont autorisés sans demande (`--allowedTools mcp__xcluster`) ; ce qu'ils peuvent faire est borné : voir [Sécurité](page:security#global).
 
 ## L'outil docs {#docs}
 

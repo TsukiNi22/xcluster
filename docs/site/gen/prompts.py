@@ -25,17 +25,17 @@ def md(ctx, lang: str) -> str:
     en = lang == "en"
     t = blocks(ctx, lang)
     if en:
-        return """The model of a session only knows what its prompt tells it. claude-cluster gives two default **system prompts**, and appends a third text to both: they carry the rules that keep the cluster safe and cheap, and the vocabulary of its tools.
+        return """The model of a session only knows what its prompt tells it. xcluster gives two default **system prompts**, and appends a third text to both: they carry the rules that keep the cluster safe and cheap, and the vocabulary of its tools.
 
 | Prompt | Source in the repository | Live file | Given to |
 |---|---|---|---|
-| global session | `templates/global.md` | `~/.config/claude-cluster/global.md` | the global session, added to your global `CLAUDE.md` |
-| sub-sessions | `templates/sessions.md` | `~/.config/claude-cluster/sessions.md` | every sub-session of the claude driver |
+| global session | `templates/global.md` | `~/.config/xcluster/global.md` | the global session, added to your global `CLAUDE.md` |
+| sub-sessions | `templates/sessions.md` | `~/.config/xcluster/sessions.md` | every sub-session of the claude driver |
 | rendering notes | `templates/rendering.md` | none: always taken from the binary | both, appended after the prompt |
 
 ## The global session prompt {#global}
 
-It tells the model what it is (a dispatcher whose only levers are the `claude-cluster` MCP tools) and why it must behave as one:
+It tells the model what it is (a dispatcher whose only levers are the `xcluster` MCP tools) and why it must behave as one:
 
 - **Toolbox**: every MCP tool by family and *when* to use it (sessions, callbacks, tasks and schedules, orchestrator jobs, displays and pins, settings), so it picks the cheap, right tool. See the [MCP tools](page:mcp-tools).
 - **Dispatch first**: a request that needs research, code or several commands goes to the sub-session of that topic: faster for you and it keeps the global context small. A doubt on the routing is a question to you (a popup), not a guess.
@@ -48,8 +48,8 @@ It tells the model what it is (a dispatcher whose only levers are the `claude-cl
 
 - **Answer format**: a prompt that starts with `[from the global session]` is read by a model, so the answer must be compact `key: value` lines (facts, `file:line`, counts, no prose or Markdown for the eye); a prompt without the mark comes from you and gets a normal, readable answer. Group tasks and `[questions from ...]` are answered the same compact way.
 - **Dangerous shell aliases**: a shell alias may replace a common command with something harmful (`git` or `vim` aliased to a screen lock), so it checks `alias` / `type` and calls `command <cmd>` or `\\<cmd>`.
-- **Never kill claude-cluster**: no kill, restart or signal of its core, interfaces, service or the `claude` processes of other sessions unless you asked in this conversation; otherwise it asks first with a choice popup. To test it starts a separate instance and signals only its exact PID.
-- **Heavy load**: builds, whole test suites, containers and local models go through the orchestrator (`cluster-run -- <command>`, or `heavy_run` / `jobs_add` when allowed), in the low profile, never several parallel builds by hand. See the [orchestrator](page:orchestrator).
+- **Never kill xcluster**: no kill, restart or signal of its core, interfaces, service or the `claude` processes of other sessions unless you asked in this conversation; otherwise it asks first with a choice popup. To test it starts a separate instance and signals only its exact PID.
+- **Heavy load**: builds, whole test suites, containers and local models go through the orchestrator (`xcluster-run -- <command>`, or `heavy_run` / `jobs_add` when allowed), in the low profile, never several parallel builds by hand. See the [orchestrator](page:orchestrator).
 - **`rtk`** for compact command output when installed, else it offers to set it up.
 - **A missing permission is asked by popup** (`AskUserQuestion`), never by a guess or a workaround.
 - **How its answers are shown** and how to call back the global session.
@@ -64,14 +64,14 @@ Two protection settings, both in `[sessions]`: `rewrite_global_prompt` (off by d
 
 ## Where the live files are {#files}
 
-`~/.config/claude-cluster/global.md` and `sessions.md` are written once at the first setup and are yours to edit (settings *Global session > System prompt*, or the palette: the session restarts on the same conversation). The binary never refreshes them behind your back; `config_files` shows them and `cluster_info` the details.
+`~/.config/xcluster/global.md` and `sessions.md` are written once at the first setup and are yours to edit (settings *Global session > System prompt*, or the palette: the session restarts on the same conversation). The binary never refreshes them behind your back; `config_files` shows them and `cluster_info` the details.
 
 ## Updating the defaults {#updates}
 
 > [!PLANNED]
 > The update flow below is being written (the session `prompt-defaults`) and is not in the current version yet; names may change.
 
-The first setup writes the defaults. When a new version changes them, you are asked what to do with your copy: **Replace**, **Keep**, **Show the differences** or **Merge**. The setting `[prompts] update` chooses the default behaviour: `ask`, `replace_unedited` (replace the files you never edited, ask for the others) or `never`. The commands `claude-cluster prompts status`, `diff`, `reset`, `merge` and `accept` do the same from a shell.
+The first setup writes the defaults. When a new version changes them, you are asked what to do with your copy: **Replace**, **Keep**, **Show the differences** or **Merge**. The setting `[prompts] update` chooses the default behaviour: `ask`, `replace_unedited` (replace the files you never edited, ask for the others) or `never`. The commands `xcluster prompts status`, `diff`, `reset`, `merge` and `accept` do the same from a shell.
 
 ## Full texts {#texts}
 
@@ -83,17 +83,17 @@ Generated from the templates of this build (version %s, commit `%s`): they are a
 
 - [global.md](downloads/global.md), [sessions.md](downloads/sessions.md), [rendering.md](downloads/rendering.md): the exact files of this build, with their size in [Downloads](page:downloads#prompts).
 """ % (ctx.version, ctx.commit, t)
-    return """Le modèle d'une session ne sait que ce que son prompt lui dit. claude-cluster fournit deux **prompts système** par défaut et ajoute un troisième texte aux deux : ils portent les règles qui gardent le cluster sûr et économe, et le vocabulaire de ses outils.
+    return """Le modèle d'une session ne sait que ce que son prompt lui dit. xcluster fournit deux **prompts système** par défaut et ajoute un troisième texte aux deux : ils portent les règles qui gardent le cluster sûr et économe, et le vocabulaire de ses outils.
 
 | Prompt | Source dans le dépôt | Fichier actif | Donné à |
 |---|---|---|---|
-| session globale | `templates/global.md` | `~/.config/claude-cluster/global.md` | la session globale, ajouté à votre `CLAUDE.md` global |
-| sous-sessions | `templates/sessions.md` | `~/.config/claude-cluster/sessions.md` | chaque sous-session du pilote claude |
+| session globale | `templates/global.md` | `~/.config/xcluster/global.md` | la session globale, ajouté à votre `CLAUDE.md` global |
+| sous-sessions | `templates/sessions.md` | `~/.config/xcluster/sessions.md` | chaque sous-session du pilote claude |
 | notes de rendu | `templates/rendering.md` | aucun : toujours pris dans le binaire | les deux, ajouté après le prompt |
 
 ## Le prompt de la session globale {#global}
 
-Il dit au modèle ce qu'il est (un répartiteur dont les seuls leviers sont les outils MCP `claude-cluster`) et pourquoi il doit se comporter ainsi :
+Il dit au modèle ce qu'il est (un répartiteur dont les seuls leviers sont les outils MCP `xcluster`) et pourquoi il doit se comporter ainsi :
 
 - **Boîte à outils** : chaque outil MCP par famille et *quand* l'utiliser (sessions, rappels, tâches et planifications, travaux de l'orchestrateur, affichages et épingles, réglages), pour qu'il choisisse le bon outil, le moins cher. Voir les [outils MCP](page:mcp-tools).
 - **Répartir d'abord** : une demande qui exige recherche, code ou plusieurs commandes va à la sous-session du sujet : plus rapide pour vous et le contexte global reste petit. Un doute sur le routage est une question posée à vous (une fenêtre), pas un pari.
@@ -106,8 +106,8 @@ Il dit au modèle ce qu'il est (un répartiteur dont les seuls leviers sont les 
 
 - **Format des réponses** : un prompt qui commence par `[from the global session]` est lu par un modèle, donc la réponse doit être des lignes `clé: valeur` compactes (faits, `file:line`, comptes, ni prose ni Markdown pour l'œil) ; un prompt sans la marque vient de vous et reçoit une réponse normale, lisible. Les tâches de groupe et les `[questions from ...]` reçoivent la même réponse compacte.
 - **Alias de shell dangereux** : un alias peut remplacer une commande courante par quelque chose de nuisible (`git` ou `vim` alias d'un verrouillage d'écran), donc il vérifie `alias` / `type` et appelle `command <cmd>` ou `\\<cmd>`.
-- **Ne jamais tuer claude-cluster** : aucun kill, redémarrage ou signal de son cœur, ses interfaces, son service ou des processus `claude` d'autres sessions sauf si vous l'avez demandé dans cette conversation ; sinon il demande d'abord par une fenêtre de choix. Pour tester il lance une instance séparée et ne signale que son PID exact.
-- **Charge lourde** : compilations, suites de tests entières, conteneurs et modèles locaux passent par l'orchestrateur (`cluster-run -- <commande>`, ou `heavy_run` / `jobs_add` si permis), en profil bas, jamais plusieurs compilations parallèles à la main. Voir l'[orchestrateur](page:orchestrator).
+- **Ne jamais tuer xcluster** : aucun kill, redémarrage ou signal de son cœur, ses interfaces, son service ou des processus `claude` d'autres sessions sauf si vous l'avez demandé dans cette conversation ; sinon il demande d'abord par une fenêtre de choix. Pour tester il lance une instance séparée et ne signale que son PID exact.
+- **Charge lourde** : compilations, suites de tests entières, conteneurs et modèles locaux passent par l'orchestrateur (`xcluster-run -- <commande>`, ou `heavy_run` / `jobs_add` si permis), en profil bas, jamais plusieurs compilations parallèles à la main. Voir l'[orchestrateur](page:orchestrator).
 - **`rtk`** pour une sortie de commande compacte s'il est installé, sinon il propose de l'installer.
 - **Une permission manquante se demande par fenêtre** (`AskUserQuestion`), jamais par un pari ou un contournement.
 - **Comment ses réponses sont affichées** et comment rappeler la session globale.
@@ -122,14 +122,14 @@ Deux réglages de protection, dans `[sessions]` : `rewrite_global_prompt` (désa
 
 ## Où sont les fichiers actifs {#files}
 
-`~/.config/claude-cluster/global.md` et `sessions.md` sont écrits une fois au premier réglage et sont à vous (réglages *Global session > System prompt*, ou la palette : la session redémarre sur la même conversation). Le binaire ne les rafraîchit jamais dans votre dos ; `config_files` les montre et `cluster_info` les détails.
+`~/.config/xcluster/global.md` et `sessions.md` sont écrits une fois au premier réglage et sont à vous (réglages *Global session > System prompt*, ou la palette : la session redémarre sur la même conversation). Le binaire ne les rafraîchit jamais dans votre dos ; `config_files` les montre et `cluster_info` les détails.
 
 ## Mettre à jour les défauts {#updates}
 
 > [!PLANNED]
 > Le flux de mise à jour ci-dessous est en cours d'écriture (la session `prompt-defaults`) et n'est pas encore dans la version actuelle ; les noms peuvent changer.
 
-Le premier réglage écrit les défauts. Quand une nouvelle version les change, on vous demande quoi faire de votre copie : **Replace**, **Keep**, **Show the differences** ou **Merge**. Le réglage `[prompts] update` choisit le comportement par défaut : `ask`, `replace_unedited` (remplacer les fichiers jamais édités, demander pour les autres) ou `never`. Les commandes `claude-cluster prompts status`, `diff`, `reset`, `merge` et `accept` font pareil depuis un shell.
+Le premier réglage écrit les défauts. Quand une nouvelle version les change, on vous demande quoi faire de votre copie : **Replace**, **Keep**, **Show the differences** ou **Merge**. Le réglage `[prompts] update` choisit le comportement par défaut : `ask`, `replace_unedited` (remplacer les fichiers jamais édités, demander pour les autres) ou `never`. Les commandes `xcluster prompts status`, `diff`, `reset`, `merge` et `accept` font pareil depuis un shell.
 
 ## Textes complets {#texts}
 
