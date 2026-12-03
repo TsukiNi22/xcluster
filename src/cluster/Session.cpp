@@ -609,6 +609,8 @@ _cold void cluster::Session::finished_(int code)
                 if (agent.background || agent.kind == "shell") lost += (lost.empty() ? "" : ", ") + cluster::one_line(agent.description, 60);
             }
         if (!lost.empty()) this->entry_(cluster::EntryKind::System, "stopped with its agent: " + lost);
+        if (this->_data.metrics.estimated) this->_data.metrics.contextUsed = this->_contextReal; // what was guessed never told: back to what the API told
+        this->real_();
         if (this->persistent()) {
             this->_data.state = this->_stopping ? cluster::State::Stopped : cluster::State::Error;
             if (!this->_stopping) {
@@ -731,6 +733,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         // the thinking estimated while its text is not sent
         this->step_("thinking");
         this->_data.stepDetail = "~" + cluster::human_tokens(event.value("estimated_tokens", static_cast<std::int64_t>(0))) + " tokens of thinking (its text not sent by the model)";
+        this->_liveThinking = std::max(this->_liveThinking, event.value("estimated_tokens", static_cast<std::int64_t>(0)));
+        this->estimate_();
     } else if (type == "system" && subtype == "api_retry") {
         // an error of the API: tried again after a delay
         const std::string error = event.value("error", cluster::Json("")).is_string() ? event.value("error", std::string()) : event["error"].dump(-1, ' ', false, cluster::JSON_LENIENT);
@@ -754,6 +758,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_live = usage_of_(e["message"].value("usage", cluster::Json::object()));
             metrics.contextUsed = this->_live.context();
             fit_window_(metrics);
+            this->real_(); // the request read: what it was given counted
             // the model has the request: it reads it (and thinks, its text maybe not sent) before its first words
             const std::int64_t context = this->_live.context();
             this->step_("reading");
@@ -770,6 +775,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             }
             metrics.contextUsed = this->_live.context();
             fit_window_(metrics);
+            this->real_(); // its output counted
         } else if (kind == "message_stop") {
             add_(this->_turn, this->_live);
             this->_live = {};
@@ -795,6 +801,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_data.thinkingTokens += e["usage"]["output_tokens_details"].value("thinking_tokens", static_cast<std::int64_t>(0));
         metrics.current = this->_turn;
         add_(metrics.current, this->_live);
+        this->estimate_();
     } else if (type == "assistant" && event.contains("message")) {
         if (!event.value("parent_tool_use_id", cluster::Json()).is_null()) return; // inside a sub-agent
         this->_data.spec.cachedAt = cluster::now(); // a request of the agent: its cache written / read now
@@ -881,6 +888,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                         if (part.is_object() && part.value("type", std::string()) == "image") ++pictures;
                 const std::string tool = this->_inputs.contains(id) ? this->_inputs[id].value("name", std::string("?")) : std::string("?");
                 this->_data.turnTools[tool] += static_cast<std::int64_t>(text.size() + 3) / 4 + pictures * 1600;
+                this->_addedChars += static_cast<std::int64_t>(text.size()) + pictures * 1600 * 4; // in the context of the next request: guessed until it is read
+                this->estimate_();
             }
             if (error && text.find("auto mode classifier gave no verdict") != std::string::npos) {
                 this->noVerdict_(this->_inputs.contains(id) ? this->_inputs[id].value("name", std::string("a tool")) : std::string("a tool"));
@@ -1019,6 +1028,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         metrics.current = {};
         this->_turn = this->persistent() ? cluster::Usage{} : this->_turn;
         this->_live = {};
+        if (metrics.estimated) metrics.contextUsed = this->_contextReal; // a turn stopped while it streamed: back to what the API told
+        this->real_();
         metrics.turns += this->persistent() ? 1 : 0;
         this->step_("");
         this->_noVerdict = 0;
@@ -1099,6 +1110,7 @@ _cold void cluster::Session::opencode_(const cluster::Json& event)
         this->_data.metrics.current = this->_turn;
         this->_data.metrics.contextUsed = usage.context();
         fit_window_(this->_data.metrics);
+        this->real_();
         const double cost = part.value("cost", 0.0);
         if (cost > 0) this->_data.metrics.costKnown = true; // a paid provider of opencode gives its real cost
         if (std::isfinite(this->_data.metrics.cost + cost)) this->_data.metrics.cost += cost; // never infinite: written as null, state.json no longer read
@@ -1522,9 +1534,38 @@ void cluster::Session::turnStart_(void)
 {
     this->_data.steps.clear();
     this->_data.streamed = 0;
+    this->_liveFrom = 0;
     this->_data.thinkingTokens = 0;
     this->_data.step = "model";
     this->_data.stepSince = this->_data.turnSince = ms_();
+}
+
+void cluster::Session::estimate_(void)
+{
+    // the context and the tokens of the turn while it streams: the last ones the API told, plus a guess of what it has not counted yet (the
+    // output streamed since, what was put in the context since: ~4 characters a token), replaced as soon as it tells them
+    cluster::Metrics& metrics = this->_data.metrics;
+    if (!metrics.estimated) this->_contextReal = metrics.contextUsed;
+    const std::int64_t streamed = static_cast<std::int64_t>(this->_data.streamed - std::min(this->_data.streamed, this->_liveFrom));
+    const std::int64_t output = std::max<std::int64_t>(0, (streamed + 3) / 4 + this->_liveThinking - this->_live.output);
+    const std::int64_t added = (this->_addedChars + 3) / 4;
+    if (output + added <= 0) return;
+    metrics.estimated = true;
+    metrics.current = this->_turn;
+    add_(metrics.current, this->_live);
+    metrics.current.output += output;
+    metrics.contextUsed = this->_contextReal + output + added;
+    fit_window_(metrics);
+}
+
+void cluster::Session::real_(void)
+{
+    // the API told the tokens: the guess dropped, the next one starts from them
+    this->_data.metrics.estimated = false;
+    this->_contextReal = this->_data.metrics.contextUsed;
+    this->_liveFrom = this->_data.streamed;
+    this->_liveThinking = 0;
+    this->_addedChars = 0;
 }
 
 _cold void cluster::Session::updateDisplay(const std::string& displayId, const std::string& text)
@@ -1750,6 +1791,8 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_data.state = cluster::State::Working;
     this->_turn = {};
     this->turnStart_();
+    this->_addedChars += static_cast<std::int64_t>(prepared.prompt.size() + prompt.images.size() * 1600 * 4); // the prompt in the context: guessed until it is read
+    this->estimate_();
 }
 
 _cold void cluster::Session::dispatchNext_(void)

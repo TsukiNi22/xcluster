@@ -137,6 +137,10 @@ class Session {
         int _noVerdict = 0;                 // the auto mode classifier without a verdict, in a row
         cluster::Usage _turn;               // finished messages of the running turn
         cluster::Usage _live;               // message being streamed
+        std::size_t _liveFrom = 0;          // characters streamed in the turn when the API told its tokens last: the output after them guessed
+        std::int64_t _liveThinking = 0;     // tokens of its thinking guessed by claude (its text not sent)
+        std::int64_t _addedChars = 0;       // characters put in the context since the last request (the prompt, the results of the tools)
+        std::int64_t _contextReal = 0;      // the context the API told last (the base of the guess)
         double _costBase = 0.0;             // cost before the current process (claude resets its total)
         double _processCost = 0.0;          // last total_cost_usd of the current process
         std::ofstream _log;
@@ -217,6 +221,8 @@ class Session {
         _cold void updateDisplay(const std::string& displayId, const std::string& text);
         void step_(const std::string& name);    // the turn goes to this step (under the lock)
         void turnStart_(void);                  // its steps from zero
+        void estimate_(void);                   // the context and the tokens of the turn guessed while it streams (under the lock)
+        void real_(void);                       // the API told the real ones: the guess dropped
         void noVerdict_(const std::string& tool);   // the auto mode classifier answered nothing for this tool (under the lock)  // a display replaced (its log written again)
         _cold void remoteControl(const bool on, const std::string& name); // claude: Remote Control of this session (claude.ai)
         _cold void togglePanel(const std::string& panel);

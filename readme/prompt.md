@@ -234,7 +234,10 @@ Panels of a session (each one enabled per session from the palette): **tokens** 
 **context** (used / window; with Claude Code, like its `/context`, asked after each turn without a word in the
 conversation: the real window (settings, `[sessions] context`), the auto-compact threshold, a bar coloured by part -
 system prompt, tools, MCP, memory files, skills, messages -, the free room and the room kept for the compaction, the
-parts with their tokens, deferred ones apart), **cost** (session, last turn, budget, 5 h / 7 d limits), **usage** (the vendor of the
+parts with their tokens, deferred ones apart; while a turn streams the context and the current tokens grow in real time:
+the prompt, the output and the results of the tools guessed at ~4 characters a token, marked `~`, replaced by the real
+ones as soon as the API tells them), **cost** (session, the turn running guessed from its tokens, last turn, budget, 5 h /
+7 d limits), **usage** (the vendor of the
 session: tokens and cost today, the last 7 days, lifetime, with the breakdown the API gives - input, cache written (5
 min / 1 h), cache read, output, thinking; the windows of the account; the budget left), **skills** (loaded,
 available), **git** (branch, graph of the commits), **diff** (`git diff --stat` + diff), **tools** (timeline),

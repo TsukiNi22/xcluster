@@ -7443,7 +7443,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         };
         p += title("Tokens") + "<table width=\"100%\">" + line("last turn", split(m.last))
             + (m.last.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.last).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.last).second)) + "</td></tr>" : QString())
-            + line("current", split(m.current)) + line("total", split(m.total))
+            + line("current", (m.estimated ? "~" : "") + split(m.current)) + line("total", split(m.total)) // ~: guessed while it streams
             + (m.total.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.total).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.total).second)) + "</td></tr>" : QString())
             + line("turns", std::to_string(m.turns)) + "</table>";
     }
@@ -7453,7 +7453,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;
         const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
         const int percent = static_cast<int>(std::min<std::int64_t>(100, 100 * used / window));
-        p += title("Context") + "<table width=\"100%\">" + line(cluster::human_tokens(used) + " / " + cluster::human_tokens(window), std::to_string(percent) + "%")
+        const std::string guess = m.estimated && used == m.contextUsed ? "~" : ""; // guessed while the turn streams
+        p += title("Context") + "<table width=\"100%\">" + line(guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + std::to_string(percent) + "%")
             + "</table><table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr>";
         if (!parts) {
             p += (percent > 0 ? "<td width=\"" + QString::number(percent) + "%\" bgcolor=\"" + q_(percent > 80 ? st.warn : st.accent) + "\">&nbsp;</td>" : QString())
@@ -7485,7 +7486,12 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         }
     }
     if (s.spec.panels.contains("cost")) {
-        p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? cluster::human_cost(m.cost) : "local / unknown")
+        // the turn running: its cost guessed from its tokens so far (claude tells its own at its end, added to the session then)
+        const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
+            ? cluster::cost_of(manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
+        const bool later = turn && s.spec.backend == "claude";
+        p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown")
+            + (turn ? line("this turn", "~" + cluster::human_cost(*turn)) : QString())
             + line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-")
             + line(cluster::keep_warm_on(manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(manager.config(), s)); // before it unloads
         if (manager.config().budget > 0) p += line("budget", cluster::human_cost(manager.config().budget));

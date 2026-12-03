@@ -258,6 +258,7 @@ _cold static cluster::Json context_json_(const cluster::Snapshot& snap)
 {
     // its context: used / window, and once claude told it, the auto-compact threshold and what fills it by part (as /context)
     cluster::Json json = {{"used", snap.metrics.contextUsed}, {"window", snap.metrics.contextWindow}};
+    if (snap.metrics.estimated) json["estimated"] = true; // guessed while its turn streams (with tokens.current): the real ones once the API tells them
     if (snap.context.at == 0) return json;
     json["auto_compact_at"] = snap.context.threshold > 0 ? cluster::Json(snap.context.threshold) : cluster::Json();
     json["parts"] = cluster::Json::object();

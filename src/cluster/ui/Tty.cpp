@@ -6732,7 +6732,7 @@ class TtyUi {
                     tokens.push_back(ftxui::text(" " + two.second) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 };
                 if (m.last.total() > 0) detail(m.last);
-                tokens.push_back(line("current", split(m.current)));
+                tokens.push_back(line("current", (m.estimated ? "~" : "") + split(m.current))); // ~: guessed while it streams, the real ones once the API tells them
                 tokens.push_back(line("total", split(m.total)));
                 if (m.total.total() > 0) detail(m.total);
                 tokens.push_back(line("turns", std::to_string(m.turns)));
@@ -6743,7 +6743,8 @@ class TtyUi {
                 const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;
                 const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
                 const float ratio = static_cast<float>(used) / static_cast<float>(window);
-                ftxui::Elements body = {line(cluster::human_tokens(used) + " / " + cluster::human_tokens(window), std::to_string(static_cast<int>(ratio * 100)) + "%")};
+                const std::string guess = m.estimated && used == m.contextUsed ? "~" : ""; // guessed while the turn streams
+                ftxui::Elements body = {line(guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + std::to_string(static_cast<int>(ratio * 100)) + "%")};
                 if (!parts) {
                     body.push_back(ftxui::gauge(ratio) | ftxui::color(ratio > 0.8f ? this->_theme.warn : this->_theme.accent));
                 } else {
@@ -6790,9 +6791,14 @@ class TtyUi {
                 section("Context", std::move(body));
             }
             if (s.spec.panels.contains("cost")) {
-                ftxui::Elements body = {line("session", m.costKnown ? cluster::human_cost(m.cost) : "local / unknown"),
+                // the turn running: its cost guessed from its tokens so far (claude tells its own at its end, added to the session then)
+                const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
+                    ? cluster::cost_of(this->_manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
+                const bool later = turn && s.spec.backend == "claude";
+                ftxui::Elements body = {line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown"),
                     line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-"),
                     line(cluster::keep_warm_on(this->_manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(this->_manager.config(), s))}; // before it unloads
+                if (turn) body.insert(body.begin() + 1, line("this turn", "~" + cluster::human_cost(*turn)));
                 if (this->_manager.config().budget > 0) body.push_back(line("budget", cluster::human_cost(this->_manager.config().budget)));
                 // its reset: how long before it (redrawn every second)
                 const std::function<std::string(const char*, std::int64_t)> limit = [](const char* name, const std::int64_t reset) {

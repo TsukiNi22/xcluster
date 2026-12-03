@@ -19,9 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [pre-release]
-### Changed
-- The screen behind the question popup of the terminal answers the mouse as without the popup: what is under the mouse lit, the wheel scrolls the transcript, the list of sessions, the grid or a pinned item under it (no longer the options of the question), a right click opens its menu; the popup keeps its own keys, wheel and clicks
 ### Added
+- The context and the tokens of a session grow in real time while its turn streams: the prompt, the output and the results of the tools guessed at ~4 characters a token (`~` before them in the panels of the terminal and the window, `estimated` in its status), replaced by the real ones as soon as the API tells them (each request read, each answer done); the cost panel shows the turn running guessed from its tokens (`this turn ~$0.04`, added to the session until Claude Code tells its own)
 - A preview of an option taller than its pane scrolls in the question popup of the terminal: `Ctrl+↑` / `Ctrl+↓` or the wheel over it, `▲ N line(s) above` and `… N more line(s)` around it, back to its top on another option (the chat about it keeps `PgUp` / `PgDn` and its wheel)
 - A note on an option of a question: `n` in the popup of the terminal (a `✎` button in the window and the web page) writes a note on the option under the cursor, shown under it and sent with its answer (`Red (note: ...)`), on a multi choice too; only the options chosen send theirs. Kept over a restart and moved with their option when the session rewrites the questions
 - Tell the session about its questions: `Alt+R` in the question popup (a **Tell the session** button and field in the window and the web page) writes to the session asking, in its own conversation (no fork): its call of the tool `ask` returns the message and the popup stays open; the session rewrites, adds or removes questions, options and recommendations in place (`ask` with `update`, per question `was` and `answer`: `keep`, `adapt`, `reset`, and a `reply` shown in the popup). An answer on an unchanged question is kept silently, one on a reworded question kept and marked with a yellow `⚠` until you check it, one on a question of another meaning cleared; answers given while no call waits for them go to the session as a prompt (`[agent] questions = "xcluster"`)
@@ -30,9 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The chat about a question shows its line while the answer comes, like a session: `✻ thinking… 8s · ↓ 120 tokens`, its time and its tokens told as they stream (Claude Code: `stream-json`; the other drivers: its time), in the terminal, the window and the web page
 - A whole session about a question: `Alt+S` in the question popup (a **Session** button in the window and the web page) opens a new session with the model of the session asking, its questions, its last messages and the chat about them in its first prompt, told to help you choose and never to answer them itself nor to change files, with the room the chat has not (markdown tables, code, diagrams, pictures, no length); never a fork, the question waits for your answer (its popup back on its session, a chip in the bar)
 ### Changed
+- The screen behind the question popup of the terminal answers the mouse as without the popup: what is under the mouse lit, the wheel scrolls the transcript, the list of sessions, the grid or a pinned item under it (no longer the options of the question), a right click opens its menu; the popup keeps its own keys, wheel and clicks
 - The chat about a question (`Alt+C`) answers short (6 lines at most, no table nor code) with a system prompt of its own, and points to `Alt+S` when more room would help
 - The one-shot calls of xcluster (the chat about a question, descriptions, summaries) send Claude Code a system prompt of a few lines in place of its own: about 3000 tokens fewer a call (5 times cheaper)
-
 
 ## v2.3.0 - 2026-12-03
 ### Added

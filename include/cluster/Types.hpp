@@ -81,6 +81,7 @@ struct Metrics {
     cluster::Usage current;         // running turn, live
     cluster::Usage total;           // since the start of the session
     std::int64_t contextUsed = 0;   // tokens of the last request (input + cache + output)
+    bool estimated = false;         // contextUsed and current hold a guess (what streams and what is added, ~4 characters a token) until the API tells
     std::int64_t contextWindow = 200000;
     double cost = 0.0;              // USD since the start
     double lastCost = 0.0;          // USD of the last turn
