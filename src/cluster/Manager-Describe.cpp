@@ -98,6 +98,17 @@ static const std::string CHAT_SYSTEM = "You are the chat about a question in xcl
     "multiple choice, show the question to open or \"review\" (the page of every answer) and left out to stay where the user is. It only fills "
     "the popup: the user checks the answers and sends them, never say they are sent.";
 
+_cold static std::string model_spec_(const cluster::Auth& auth, const std::string& chosen, const std::string& sessionBackend)
+{
+    // the backend of a one-shot from its setting ([sessions] chat_model / describe_model): empty or "session" the one of the session,
+    // <provider>[/<model>] as it is, a model alone: Anthropic's for a Claude name (sonnet, claude-sonnet-5-5...), else the provider of the session
+    if (chosen.empty() || chosen == "session") return sessionBackend;
+    if (chosen.find('/') != std::string::npos || auth.find(chosen)) return chosen;
+    static const std::regex claude("^(claude-.*|opus|sonnet|haiku|fable)(\\[1m\\])?$", std::regex::icase);
+    if (std::regex_match(chosen, claude)) return "anthropic/" + chosen;
+    return sessionBackend.substr(0, sessionBackend.find('/')) + "/" + chosen;
+}
+
 _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Auth& auth, const std::string& backendSpec,
     const std::string& prompt, const std::filesystem::path& answer, const bool small = true, const std::string& system = ONE_SHOT_SYSTEM)
 {
@@ -368,7 +379,7 @@ _cold void cluster::Manager::describeAuto_(const std::string& id)
                 // the provider set for it ([sessions] describe_model), else the one of the session
                 if (mode == "model" && !source.first.empty())
                     try {
-                        command = one_shot_(this->config(), this->_auth, this->config().describeModel.empty() ? backend : this->config().describeModel,
+                        command = one_shot_(this->config(), this->_auth, model_spec_(this->_auth, this->config().describeModel, backend),
                             "Write a short description, 12 words at most, of what this conversation with a coding agent works on or holds, to find "
                             "it again in a list of sessions. Write it in the language of the user's messages. Answer with the description only: "
                             "no quotes, no final period.\n\n" + source.text, cluster::data_dir() / ("describe-" + id + ".txt"), this->config().describeModel.empty());
@@ -479,7 +490,7 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
     const std::string& chosen = this->config().chatModel;
-    OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty(),
+    OneShot command = one_shot_(this->config(), this->_auth, model_spec_(this->_auth, chosen, snap->spec.backend), prompt, file, chosen.empty(),
         CHAT_SYSTEM);
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
     // claude: its events as they come, its tokens told in the popup (the thinking line of a session); the others: their answer at the end

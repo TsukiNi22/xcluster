@@ -348,8 +348,8 @@ class Config {
         /* sessions */
         int trashDays = 14;
         std::string describe = "model";         // the short description of a session: model (a small model) | prompt (its first one) | off
-        std::string describeModel;              // the <provider>/<model> writing them (empty: the provider of the session, haiku for Anthropic)
-        std::string chatModel;                  // the chat about a question (Alt+C): empty a small model (haiku for Anthropic), "session" its model, else <provider>/<model>
+        std::string describeModel;              // the <provider>/<model> or the model alone writing them (empty: the provider of the session, haiku for Anthropic)
+        std::string chatModel;                  // the chat about a question (Alt+C): empty a small model (haiku for Anthropic), "session" its model, else <provider>/<model> or a model alone
         int maxParallel = 4;                    // the parallel sessions: sub-sessions working at the same time (the tasks wait past it)
         int taskQueue = 100;                    // the task queue: tasks waiting for a free place, at most
         int taskResultChars = 6000;             // the answer kept in a task (its result), at most this many characters

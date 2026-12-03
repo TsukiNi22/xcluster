@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.4.1 - 2026-12-03
+### Fixed
+- `[sessions] chat_model` and `describe_model` take a model alone: `sonnet`, `opus`, `haiku` or `claude-sonnet-5-5` is Anthropic's, another the model of the provider of the session; it was taken for the name of a provider (`no answer: unknown provider 'sonnet'` in the chat about a question). `describe_model = "session"` is the model of the session, like `chat_model`
+
 ## v2.4.0 - 2026-12-03
 ### Added
 - `/context` in a popup like `/usage`: a gauge of the context coloured by its level (green, orange past 60%, red past 85%), the auto-compact and the free room, what fills it part by part as Claude Code tells it (a share bar each, the room kept for the auto-compact, the deferred parts apart), its messages by kind, the tokens and cost of the last turn, the running one and since its start; `/context all` (Tab in the terminal, a button in the window and the web page): every session of this instance, the global one first and its sub-sessions, with its state, context gauge, tokens, cost and turns, their sum and the fullest one; `/context <id>`: another session. The gauges of `/usage` take the same colours in every interface

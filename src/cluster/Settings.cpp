@@ -372,12 +372,13 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "3rd, 9th... turn; prompt: its first prompt; off: none written (the ones given kept)", false,
                 [](const cluster::Config& cf) {return cf.describe;}},
             {"sessions", "describe_model", "Model of the descriptions", SettingKind::Text, {}, "<provider>/<model> writing them, any provider (claude, "
-                "codex / OpenAI, opencode, qwen, a local one: ollama/llama3.2...); empty: the provider of each session (haiku for Anthropic)", false,
+                "codex / OpenAI, opencode, qwen, a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-5: Anthropic; another: the "
+                "provider of the session); empty: the provider of each session (haiku for Anthropic); session: the model of the session", false,
                 [](const cluster::Config& cf) {return cf.describeModel;}},
             {"sessions", "chat_model", "Model of the chat about a question", SettingKind::Text, {}, "the chat about a question (Alt+C, Chat about this): one call "
                 "per message with the questions, the last messages of the session and the chat, never the whole conversation (no fork, no resume); empty: a "
-                "small model (haiku for Anthropic, else the model of the provider of the session); session: the model of the session; else <provider>/<model>, "
-                "any provider (a local one: ollama/llama3.2...)", false,
+                "small model (haiku for Anthropic, else the model of the session); session: the model of the session; else <provider>/<model>, any provider "
+                "(a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-5: Anthropic; another: the provider of the session)", false,
                 [](const cluster::Config& cf) {return cf.chatModel;}},
             {"sessions", "trash_days", "Trash kept (days)", SettingKind::Int, {}, "a closed session stays restorable this long", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.trashDays);}},

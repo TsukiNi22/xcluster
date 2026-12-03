@@ -168,6 +168,16 @@ try:
     check("     again: filled at once, without asking", state.get("fill_pending") == "" and "(filled: Q1 blue)" in state.get("chat", [{}])[-1].get("text", "")
           and state.get("answers", {}).get("Which colour for the logo?") == "blue" and state.get("session"), json.dumps(state)[:400])
 
+    # [sessions] chat_model: a model alone of Anthropic (sonnet, claude-sonnet-5-5) is its model, never taken for the name of a provider
+    for chosen in ("sonnet", "claude-sonnet-5-5"):
+        ask({"cmd": "settings_set", "section": "sessions", "key": "chat_model", "value": chosen, "confirmed": True})
+        state = chat_answer("and with " + chosen + "?")
+        made = [call.get("args", []) for call in calls() if "and with " + chosen in call.get("stdin", "")]
+        args = made[-1] if made else []
+        check(f"chat_model = {chosen}: that model, not a provider", "--model" in args and args[args.index("--model") + 1] == chosen
+              and "unknown provider" not in json.dumps(state.get("chat")), json.dumps(args)[:300] + " " + json.dumps(state.get("chat"))[-300:])
+    ask({"cmd": "settings_set", "section": "sessions", "key": "chat_model", "value": "", "confirmed": True})
+
     # Alt+S: a whole session about the question - the questions, the last messages and the chat in its first prompt, the question still waiting
     opened = ask({"cmd": "ask", "action": "session"})
     about = (opened.get("data") or {}).get("session", "")

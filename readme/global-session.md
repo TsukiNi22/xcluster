@@ -136,7 +136,7 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   is left. The answer gets the pasted texts whole and the pictures by their path.
   **Chat about this** (Alt+C in the terminal, a button in the window, a field in the web page): a chat about the
   questions inside the popup, with a small model (`[sessions] chat_model`: empty haiku for Anthropic, `session` the model of
-  the session, or `<provider>/<model>`), one call per message with the questions, the last messages of the session and of the
+  the session, `<provider>/<model>`, or a model alone: `sonnet`, `claude-sonnet-5-5` of Anthropic, another of the provider of the session), one call per message with the questions, the last messages of the session and of the
   chat as context, never the whole conversation: the conversation of the agent is never touched (no fork, no resume), the question stays
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame
   (*chat about this*), wrapped, within a height that keeps the popup inside the screen: the newest lines at the bottom,
