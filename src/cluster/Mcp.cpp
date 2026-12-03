@@ -232,10 +232,19 @@ _cold cluster::Json cluster::mcp_tools(void)
             "No limit of 4: give as many questions / options as the choice really needs (the popup scrolls), within the sizes of the user. Each option may carry a preview "
             "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or ![](path), a display "
             "block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - give one to EVERY option when they are compared, not only the first "
-            "ones. Put the recommended option first with \" (Recommended)\" at the end of its label. The user may also type their own answer (Other) on any question.",
-            {{"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", {{"type", "object"}, {"properties", {
+            "ones. Put the recommended option first with \" (Recommended)\" at the end of its label. The user may also type their own answer (Other) on any question. "
+            "The user may write to you from the popup while it waits (\"tell the session\"): the call then returns their message with the id of the popup, which stays "
+            "open; call ask again with update: <that id> and the questions as they should be now (rewritten, added, removed: the popup changes in place, never "
+            "re-opened) - an answer already given is kept on a question whose text is the same, \"was\" names the question (from 1) a rewritten one replaces, "
+            "\"answer\" says what to do with its answer: keep, adapt (kept, marked for the user to check) or reset (another meaning: asked anew); reply: one short "
+            "line shown in the popup. Nothing to change: answer in reply alone with the same questions.",
+            {{"update", str_("the id of the popup open to rewrite in place (given when the user wrote to you), instead of a new popup")},
+             {"reply", str_("with update: a short line to the user, shown in the popup")},
+             {"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", {{"type", "object"}, {"properties", {
                 {"question", str_("the full question, ending with ?")}, {"header", str_("a very short label shown as a chip (12 characters at most)")},
                 {"multiSelect", bool_("several options may be chosen")},
+                {"was", int_("with update: the number (from 1) of the question this one replaces (its answer carried)")},
+                {"answer", str_("with update: keep | adapt | reset - its answer kept as it is, kept and marked to check, or cleared")},
                 {"options", {{"type", "array"}, {"description", "the choices (the user may always type another answer)"}, {"items", {{"type", "object"}, {"properties", {
                     {"label", str_("1-5 words")}, {"description", str_("what it means, its trade-offs")}, {"preview", str_("optional: what to compare (see above)")}}},
                     {"required", {"label"}}}}}}}}, {"required", {"question", "options"}}}}}}}, {"questions"}),
@@ -387,6 +396,8 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
     const std::function<cluster::Json(const std::string&)> text = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", false}};};
     const std::function<cluster::Json(const std::string&)> error = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", true}};};
     cluster::Json request = {{"cmd", "question_ask"}, {"origin", "mcp"}, {"tool", "ask"}, {"questions", arguments.value("questions", cluster::Json())}};
+    for (const char* key: {"update", "reply"}) // its popup open rewritten in place (after the user wrote to the session)
+        if (arguments.contains(key) && arguments[key].is_string()) request[key] = arguments[key];
     const char* sub = std::getenv("XCLUSTER_SESSION");
     if (sub != nullptr && *sub != '\0') {
         request["origin"] = "sub";
@@ -402,6 +413,8 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
     }
     cluster::Json wait = request;
     wait.erase("questions");
+    wait.erase("update");
+    wait.erase("reply");
     wait["cmd"] = "question_wait";
     wait["id"] = id;
     wait["seconds"] = 2;
@@ -421,6 +434,12 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
             continue;
         }
         if (!state.value("done", false)) continue;
+        if (state.contains("told")) // the user wrote to the session: the popup stays open, rewritten by a call with update
+            return text("The user wrote to you about these questions, still open in their popup (id " + id + "; the answers given so far: "
+                + state.value("answers", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) + "): "
+                + cluster::Json(state.value("told", std::string())).dump(-1, ' ', false, cluster::JSON_LENIENT) + ". Do what it asks, then call ask with update: \"" + id
+                + "\" and the questions as they should be now (rewritten, added, removed; per question \"was\" and \"answer\": keep | adapt | reset) and a short reply - "
+                "the popup changes in place and waits for the answers. Nothing to change: the same questions and a reply.");
         if (state.value("gone", false)) return error("the question was closed without an answer (the session moved on or xcluster restarted): ask again if you still need it");
         if (state.value("declined", false)) return error("The user declined to answer the questions (closed the popup). Do not ask the same thing again right away: go on with what you know, or ask in text.");
         std::string said;

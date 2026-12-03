@@ -311,6 +311,8 @@ _cold bool cluster::Asking::check(void)
                     ask.answers = k.value("answers", cluster::Json::object());
                     ask.review = k.value("review", false) && ask.questions.size() > 1;
                     ask.fillAllowed = k.value("fill_allowed", false);
+                    for (const std::size_t i: k.value("adapted", std::set<std::size_t>()))
+                        if (i <= last) ask.adapted.insert(i);
                     for (const cluster::Json& m: k.value("chat", cluster::Json::array()))
                         if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
                     for (const cluster::Json& g: k.value("given", cluster::Json::array()))
@@ -354,6 +356,8 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.chatTokens = j.value("chat_tokens", std::int64_t{0});
         ask.fillSaid = j.value("fill_pending", std::string());
         ask.fillAllowed = j.value("fill_allowed", false);
+        ask.telling = j.value("telling", false);
+        ask.adapted = j.value("adapted", std::set<std::size_t>());
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
@@ -625,6 +629,7 @@ _cold std::string cluster::Asking::next_(void)
     if (value.empty()) return "type the answer (other), or choose an option";
     a.answers[q.value("question", std::string())] = value;
     a.given[a.index] = {a.cursor, a.picked, a.other}; // kept: back shows it, Enter goes on with it
+    a.adapted.erase(a.index); // validated by the user: no longer only adapted
     ++this->_version;
     if (a.fix) { // taken from the review to this one: back to the review (it flags the next one left, if any)
         a.fix = false;
@@ -838,6 +843,161 @@ _cold std::string cluster::Asking::chat(const std::string& text)
     return "";
 }
 
+_cold std::string cluster::Asking::tell(const std::string& text)
+{
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            return this->_manager.call({{"cmd", "ask"}, {"action", "tell"}, {"text", text}}).value("done", std::string());
+        } catch (const utils::exception::IException& e) {
+            return e.info();
+        }
+    }
+    // the session asking told something in its own conversation (no fork): its call of ask returns it, the popup stays open; it rewrites the questions in place
+    const std::string message = cluster::trim(text);
+    if (message.empty()) return "nothing to tell";
+    std::string requestId;
+    cluster::Json answers;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_ask) return "no question";
+        if (!this->_ask->requestId.starts_with("core-ask-")) return "only the questions of the tool ask of xcluster ([agent] questions = xcluster): use the chat";
+        if (this->_ask->telling) return "the session is still on what you told it";
+        this->_ask->chat.emplace_back("told", message);
+        this->_ask->telling = true;
+        requestId = this->_ask->requestId;
+        answers = this->_ask->answers;
+        ++this->_version;
+    }
+    const std::string why = this->_manager.askToolTell(requestId, message, answers);
+    if (why.empty()) return "";
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_ask && this->_ask->requestId == requestId) {
+        this->_ask->telling = false;
+        this->_ask->chat.emplace_back("session", "(not told: " + why + ")");
+        ++this->_version;
+    }
+    return why;
+}
+
+_cold void cluster::Asking::rewrite(const std::string& requestId, const cluster::Json& questions, const cluster::Json& carry, const std::string& reply)
+{
+    // the questions rewritten by the session: each answer given carried to its question (the same text, or the one it says it replaces): kept as it
+    // is when nothing of it changed, adapted (a yellow ⚠: the options it chose mapped by label) when its question or options did, dropped when the
+    // session says so (a question of another meaning) or when nothing of it is left; the popup stays where the user was
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask || this->_ask->requestId != requestId) return; // not open: it opens with the new questions
+    cluster::Ask& a = *this->_ask;
+    const cluster::Json before = a.questions;
+    const std::function<std::string(std::string)> lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));});
+        return cluster::trim(s);
+    };
+    const std::function<std::vector<std::string>(const cluster::Json&)> labels = [](const cluster::Json& q) {
+        std::vector<std::string> out;
+        for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+            out.push_back(o.value("label", std::string()));
+        return out;
+    };
+    cluster::Json now = cluster::Json::array();
+    for (const cluster::Json& q: questions)
+        now.push_back(question_shaped_(q));
+    cluster::Json answers = cluster::Json::object();
+    std::map<std::size_t, cluster::Ask::Given> given;
+    std::map<std::size_t, std::string> typed;
+    std::set<std::size_t> adapted;
+    std::map<std::size_t, std::size_t> moved; // old index -> new one
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        const cluster::Json& q = now[i];
+        const cluster::Json how = carry.is_array() && i < carry.size() && carry[i].is_object() ? carry[i] : cluster::Json::object();
+        const std::string mode = lower(how.value("answer", std::string()));
+        std::size_t from = before.size();
+        if (how.contains("was") && how["was"].is_number_integer() && how["was"].get<int>() >= 1 && static_cast<std::size_t>(how["was"].get<int>()) <= before.size())
+            from = static_cast<std::size_t>(how["was"].get<int>() - 1);
+        for (std::size_t j = 0; j < before.size() && from == before.size(); ++j)
+            if (lower(before[j].value("question", std::string())) == lower(q.value("question", std::string()))) from = j;
+        if (from == before.size()) continue; // a new question
+        if (!moved.contains(from)) moved[from] = i;
+        if (mode == "reset") continue; // another meaning: asked anew
+        const cluster::Json& old = before[from];
+        const std::string oldValue = a.answers.value(old.value("question", std::string()), std::string());
+        const auto typedOld = a.typed.find(from);
+        if (typedOld != a.typed.end()) typed[i] = typedOld->second;
+        const auto kept = a.given.find(from);
+        if (oldValue.empty() && kept == a.given.end()) continue; // nothing answered on it
+        const std::vector<std::string> oldLabels = labels(old);
+        const std::vector<std::string> newLabels = labels(q);
+        const int oldCount = static_cast<int>(oldLabels.size());
+        const int newCount = static_cast<int>(newLabels.size());
+        const std::function<int(int)> map = [&](const int k) {
+            if (k >= oldCount) return newCount; // Other
+            for (int n = 0; n < newCount; ++n)
+                if (lower(newLabels[static_cast<std::size_t>(n)]) == lower(oldLabels[static_cast<std::size_t>(k)])) return n;
+            return -1;
+        };
+        cluster::Ask::Given g;
+        if (kept != a.given.end()) {
+            g.other = kept->second.other;
+            for (const int k: kept->second.picked)
+                if (const int n = map(k); n >= 0) g.picked.insert(n);
+            g.cursor = map(kept->second.cursor);
+            if (g.cursor < 0) g.cursor = g.picked.empty() ? -1 : *g.picked.begin();
+        } else { // answered by another way (the voice, the page): from its text
+            g.cursor = -1;
+            for (int n = 0; n < newCount; ++n)
+                if (oldValue == newLabels[static_cast<std::size_t>(n)] || oldValue.find(newLabels[static_cast<std::size_t>(n)] + ", ") != std::string::npos
+                    || oldValue.ends_with(", " + newLabels[static_cast<std::size_t>(n)])) {
+                    if (g.cursor < 0) g.cursor = n;
+                    g.picked.insert(n);
+                }
+            if (g.cursor < 0) {
+                g.cursor = newCount;
+                g.other = oldValue;
+            }
+        }
+        if (!q.value("multiSelect", false)) g.picked.clear();
+        if (g.cursor < 0) continue; // the option it chose is gone: nothing left of it
+        const std::string value = oldValue == "(none)" && q.value("multiSelect", false) ? oldValue : answer_of_(q, g.cursor, g.picked, g.other);
+        if (value.empty()) continue;
+        if (!oldValue.empty()) answers[q.value("question", std::string())] = value;
+        if (kept != a.given.end()) given[i] = g;
+        const bool same = old.value("question", std::string()) == q.value("question", std::string()) && oldLabels == newLabels
+            && old.value("multiSelect", false) == q.value("multiSelect", false) && value == oldValue;
+        if (mode == "adapt" || (!same && mode != "keep") || value != oldValue) adapted.insert(i);
+        else if (a.adapted.contains(from)) adapted.insert(i); // not checked yet since its last rewrite
+    }
+    a.questions = now;
+    a.answers = answers;
+    a.given = given;
+    a.typed = typed;
+    a.adapted = adapted;
+    a.fix = false;
+    const std::size_t was = a.index;
+    a.index = moved.contains(was) ? moved[was] : std::min(was, now.size() - 1);
+    if (a.review && now.size() < 2) a.review = false;
+    if (a.review) a.index = now.size() - 1;
+    for (std::size_t i = 0; a.review && i < now.size(); ++i)
+        if (!answers.contains(now[i].value("question", std::string()))) { // a new question or one asked anew: shown, not the review
+            a.review = false;
+            a.index = i;
+        }
+    restore_(a);
+    a.telling = false;
+    a.fillPending = nullptr;
+    a.fillSaid.clear();
+    a.chat.emplace_back("session", reply.empty() ? std::string("(the questions rewritten)") : reply);
+    ++this->_version;
+}
+
+_cold void cluster::Asking::turnOver(const std::string& session)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask || this->_ask->session != session || !this->_ask->telling) return;
+    this->_ask->telling = false;
+    this->_ask->chat.emplace_back("session", "(it answered in its conversation, the questions as they were)");
+    ++this->_version;
+}
+
 _cold cluster::Json cluster::Asking::keep(void) const
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
@@ -853,7 +1013,7 @@ _cold cluster::Json cluster::Asking::keep(void) const
     for (const auto &[index, text]: a.typed)
         typed.push_back({{"index", index}, {"text", text}});
     return {{"request_id", a.requestId}, {"session", a.session}, {"index", a.index}, {"cursor", a.cursor}, {"picked", a.picked}, {"other", a.other},
-        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}};
+        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}, {"adapted", a.adapted}};
 }
 
 _cold void cluster::Asking::restore(const cluster::Json& state)
@@ -994,7 +1154,7 @@ _cold cluster::Json cluster::Asking::json(void) const
     return {{"session", ask->session}, {"name", ask->name}, {"request_id", ask->requestId}, {"questions", ask->questions}, {"index", ask->index},
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
-        {"fill_allowed", ask->fillAllowed}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"adapted", ask->adapted}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)

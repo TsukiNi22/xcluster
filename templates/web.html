@@ -162,6 +162,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; border-top: 1px solid var(--border, #444); padding-top: 8px; }
 .ask-fill { color: var(--warn); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ask-chat-user { color: var(--text); } .ask-chat-assistant { color: var(--accent); white-space: pre-wrap; }
+.ask-chat-told { color: var(--text); } .ask-chat-session { color: var(--ok); white-space: pre-wrap; } .ask-adapted { color: var(--warn); }
 .picker-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .picker { background: var(--surface, var(--bg)); border: 1px solid var(--border, #444); border-radius: 12px; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
 .picker-title { padding: 12px 16px; font-weight: 600; border-bottom: 1px solid var(--border, #444); }
@@ -2768,11 +2769,13 @@ function renderQuestion(a) {
     if (a.review) {
         // like Claude Code: every answer, then Submit / Cancel (Back: the last question to edit)
         box.append(el("div", "what", a.name + " asks · review your answers" + (a.session !== current ? " - it waits for your answer" : "")));
-        for (const each of a.questions) {
+        a.questions.forEach((each, n) => {
             box.append(el("div", "review-question", (each.header ? each.header + " · " : "") + each.question));
             const answer = (a.answers || {})[each.question] || "";
-            box.append(el("div", "review-answer" + (answer ? "" : " none"), "→ " + (answer || "(no answer)")));
-        }
+            const adapted = (a.adapted || []).includes(n); // carried over a rewrite of the session: to check
+            box.append(el("div", "review-answer" + (answer ? "" : " none") + (adapted ? " ask-adapted" : ""),
+                (adapted ? "⚠ → " : "→ ") + (answer || "(no answer)") + (adapted ? "  (adapted by the session: check it)" : "")));
+        });
         box.append(el("div", "review-ready", "Ready to submit your answers?"));
         const actions = el("div", "row");
         const make = (text, cls, request) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", request); return b; };
@@ -2792,6 +2795,8 @@ function renderQuestion(a) {
     question.textContent = q.question;
     question.style.fontWeight = "600";
     box.append(what, question);
+    if ((a.adapted || []).includes(a.index)) // its answer carried over a rewrite of the session: the user checks it
+        box.append(el("div", "ask-adapted", "⚠ its answer was adapted to the rewritten question: check it (Validate keeps it)"));
     // an option with a preview (Claude Desktop): the options on the left, the preview of the one pointed at / chosen on the right (under the list on a phone)
     const withPreview = options.some((o) => o.preview);
     const list = withPreview ? el("div", "ask-options") : box;
@@ -2896,7 +2901,9 @@ function renderQuestion(a) {
     row.append(about);
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
-    for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (m.role === "user" ? "you › " : "✻ ") + m.text));
+    const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › "};
+    for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (said[m.role] || "✻ ") + m.text));
+    if (a.telling) chat.append(el("div", "ask-chat-session", "⟲ " + a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)"));
     if (a.chatting) { // its line: its time (going on here), its tokens as they come
         const thinking = el("div", "ask-chat-assistant ask-thinking");
         thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
@@ -2931,12 +2938,31 @@ function renderQuestion(a) {
         chat.append(fill);
     }
     chat.append(chatInput);
+    let tellInput = null;
+    if (a.request_id.startsWith("core-ask-")) { // told to the session asking, in its own conversation: it rewrites the questions here
+        tellInput = document.createElement("input");
+        tellInput.placeholder = "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)";
+        const tellKey = a.request_id + ":tell";
+        tellInput.value = askTyped[tellKey] || "";
+        tellInput.dataset.askField = "tell";
+        tellInput.disabled = !!a.telling;
+        tellInput.addEventListener("input", () => { askTyped[tellKey] = tellInput.value; });
+        tellInput.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" || !tellInput.value.trim()) return;
+            e.preventDefault();
+            const text = tellInput.value;
+            tellInput.value = "";
+            askTyped[tellKey] = "";
+            act({cmd: "ask", action: "tell", text}).then((d) => { if (d && d.done) toast(d.done); });
+        });
+        chat.append(tellInput);
+    }
     const hint = document.createElement("small");
     hint.textContent = (multi ? "tick the options, then Next · " : "a click or Validate records the answer, Next keeps it as it is · ") + "voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule";
     hint.style.color = "var(--muted)";
     box.append(row, chat, hint);
     // the field being written still has its keyboard, its cursor where it was
-    const back = focusKind === "other" ? other : focusKind === "chat" ? chatInput : null;
+    const back = focusKind === "other" ? other : focusKind === "chat" ? chatInput : focusKind === "tell" ? tellInput : null;
     if (back) {
         back.focus();
         if (back.setSelectionRange && caret[0] !== null) back.setSelectionRange(caret[0], caret[1]);

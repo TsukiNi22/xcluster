@@ -2,7 +2,8 @@
 # The question popup of the terminal never locks it: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N another session...), the
 # question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
 # Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Other and the chat are the editor of the prompt right in the popup (completion, long pastes as
-# blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is.
+# blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is; Alt+R tells the session asking
+# (the tool ask), which rewrites the questions in place (⚠ on an answer adapted).
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
@@ -276,6 +277,68 @@ try:
         time.sleep(0.3)
     check("     allowed once: filled again without asking", "(filled: Q1 Window" in json.dumps(shown().get("chat", [])[-1:]) and "the chat would fill" not in term.text()
           and waiting(), json.dumps(shown().get("chat", [])[-2:])[:400])
+    box.close()
+
+    # Alt+R: told to the session asking (the tool ask of xcluster), in its own conversation: its call returns the message, the popup stays; the
+    # session rewrites the questions in place, the answer of a reworded question marked ⚠
+    box = Box('[sessions]\nquestions_to_global = false\n[agent]\nquestions = "xcluster"\n')
+    boxes.append(box)
+    sid = box.ask({"cmd": "spawn", "cwd": f"{box.T}/work", "name": "asker"})["data"]["id"]
+    mcp = subprocess.Popen([BIN, "mcp"], env=dict(box.env, XCLUSTER_SESSION=sid), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=box.T)
+    assert mcp.stdin is not None and mcp.stdout is not None
+    os.set_blocking(mcp.stdout.fileno(), False)
+    rpc = {"n": 0, "buffer": b""}
+
+    def call(method: str, params: dict) -> int:
+        rpc["n"] += 1
+        mcp.stdin.write((json.dumps({"jsonrpc": "2.0", "id": rpc["n"], "method": method, "params": params}) + "\n").encode())
+        mcp.stdin.flush()
+        return rpc["n"]
+
+    def answer(rid: int, sec: float) -> dict:
+        end = time.time() + sec
+        while time.time() < end:
+            while b"\n" in rpc["buffer"]:
+                line, rpc["buffer"] = rpc["buffer"].split(b"\n", 1)
+                message = json.loads(line)
+                if message.get("id") == rid:
+                    return message
+            if select.select([mcp.stdout], [], [], 0.1)[0]:
+                rpc["buffer"] += os.read(mcp.stdout.fileno(), 65536)
+            if box.term is not None:
+                box.term.pump(0.05)
+        return {}
+
+    answer(call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}), 10)
+    questions = [{"question": f"Pick {n}?", "header": f"P{n}", "options": [{"label": "Red", "description": "r"}, {"label": "Blue", "description": "b"}]} for n in (1, 2)]
+    rid = call("tools/call", {"name": "ask", "arguments": {"questions": questions}})
+    term = box.terminal(4)
+    term.wait_for("Pick 1?", 8)
+    check("a question of the tool ask: Alt+R offered", "Alt+R: tell asker" in term.text(), term.text()[-900:])
+    box.ask({"cmd": "ask", "action": "choose", "option": 1})
+    box.ask({"cmd": "ask", "action": "next"})
+    term.pump(1.0)
+    term.send(b"\x1br", 1.0)
+    check("     Alt+R: the field to the session", "to asker ›" in term.text(), term.text()[-900:])
+    term.send(b"reword the first", 0.4)
+    term.send(b"\r", 0.2)
+    told = answer(rid, 8)
+    term.pump(0.8)
+    check("     Enter: its call returns the message, the popup stays", "reword the first" in json.dumps(told) and "Pick 2?" in term.text()
+          and "you → asker › reword the first" in term.text() and "rewrites the questions…" in term.text(), term.text()[-900:])
+    update = (box.ask({"cmd": "ask"}).get("data") or {}).get("request_id", "")
+    rewritten = [dict(questions[0], question="Pick one colour?", was=1, answer="adapt"), questions[1]]
+    rid = call("tools/call", {"name": "ask", "arguments": {"update": update, "questions": rewritten, "reply": "reworded it"}})
+    term.wait_for("reworded it", 8)
+    term.pump(0.8)
+    check("     rewritten in place: its reply, the reworded one marked ⚠", "⟲ asker › reworded it" in term.text() and "⚠ ◉" in term.text()
+          and (box.ask({"cmd": "ask"}).get("data") or {}).get("answers", {}).get("Pick one colour?") == "Blue", term.text()[-900:])
+    box.ask({"cmd": "ask", "action": "back"})
+    term.pump(1.0)
+    check("     its question: checked by the user", "its answer was adapted to the rewritten question" in term.text(), term.text()[-900:])
+    box.ask({"cmd": "ask", "action": "decline"})
+    answer(rid, 5)
+    mcp.kill()
     box.close()
 finally:
     for box in boxes:

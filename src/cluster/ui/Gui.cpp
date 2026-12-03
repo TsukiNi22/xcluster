@@ -5291,11 +5291,14 @@ class Window: public QMainWindow {
             bool syncing = false;
             std::size_t lastIndex = ask.index; // the cursor of the model followed only when it moves (the voice), never as a default answer
             int lastCursor = ask.cursor;
-            for (const cluster::Json& q: ask.questions) {
+            for (std::size_t n = 0; n < ask.questions.size(); ++n) {
+                const cluster::Json& q = ask.questions[n];
                 const bool multi = q.value("multiSelect", false);
-                QLabel* title = new QLabel(q_((q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ") + q.value("question", std::string())), &dialog);
+                const bool adapted = ask.adapted.contains(n); // its answer carried over a rewrite of the session: to check
+                QLabel* title = new QLabel(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")
+                    + q.value("question", std::string()) + (adapted ? "  (its answer adapted by the session: check it)" : "")), &dialog);
                 title->setWordWrap(true);
-                title->setStyleSheet("font-weight: bold; margin-top: 8px;");
+                title->setStyleSheet(adapted ? "font-weight: bold; margin-top: 8px; color: #b7791f;" : "font-weight: bold; margin-top: 8px;");
                 askList->addWidget(title);
                 QButtonGroup* group = new QButtonGroup(&dialog);
                 group->setExclusive(!multi);
@@ -5416,6 +5419,22 @@ class Window: public QMainWindow {
             QObject::connect(fillIgnoreKey, &QShortcut::activated, &dialog, [fillDone]() {fillDone(false);});
             chatLayout->addWidget(fillBox);
             chatLayout->addWidget(chatInput);
+            // Alt+R: told to the session asking, in its own conversation (the tool ask of xcluster): it rewrites the questions, this window follows
+            QLineEdit* tellInput = new QLineEdit(chatBox);
+            tellInput->setPlaceholderText(q_("Tell " + ask.name + ": it rewrites the questions here, your answers kept (Enter)"));
+            tellInput->setVisible(ask.requestId.starts_with("core-ask-"));
+            chatLayout->addWidget(tellInput);
+            QObject::connect(tellInput, &QLineEdit::returnPressed, &dialog, [this, tellInput]() {
+                const std::string done = this->manager.asking().tell(tellInput->text().toStdString());
+                if (done.empty()) tellInput->clear();
+                else this->message(done, true);
+            });
+            QShortcut* tellKey = new QShortcut(QKeySequence("Alt+R"), &dialog);
+            QObject::connect(tellKey, &QShortcut::activated, &dialog, [chatBox, tellInput]() {
+                if (!tellInput->isVisible() && chatBox->isVisible()) return; // AskUserQuestion: nothing to tell it through
+                chatBox->show();
+                tellInput->setFocus();
+            });
             chatBox->hide();
             layout->insertWidget(layout->count() - 1, chatBox);
             QObject::connect(chatInput, &QLineEdit::returnPressed, &dialog, [this, chatInput]() {
@@ -5431,6 +5450,14 @@ class Window: public QMainWindow {
                 if (chatBox->isVisible()) chatInput->setFocus();
             });
             chatButton->setToolTip("A small model, short answers; the session untouched (Alt+C)");
+            if (ask.requestId.starts_with("core-ask-")) {
+                QPushButton* tellButton = buttons->addButton("Tell the session", QDialogButtonBox::ActionRole);
+                tellButton->setToolTip(q_("Write to " + ask.name + " in its own conversation: it rewrites, adds or removes questions here; your answers kept, ⚠ adapted (Alt+R)"));
+                QObject::connect(tellButton, &QPushButton::clicked, &dialog, [chatBox, tellInput]() {
+                    chatBox->show();
+                    tellInput->setFocus();
+                });
+            }
             QPushButton* sessionButton = buttons->addButton("Session", QDialogButtonBox::ActionRole);
             sessionButton->setToolTip("A whole session about these questions: the model of its session, tables, pictures, no length; the question waits (Alt+S)");
             QObject::connect(sessionButton, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(5);});
@@ -5455,12 +5482,19 @@ class Window: public QMainWindow {
                     dialog.done(2);
                     return;
                 }
+                if (now->questions != ask.questions) { // rewritten by the session (Alt+R): opened again with them, the answers carried
+                    dialog.done(6);
+                    return;
+                }
                 if (model.version() == seen && !now->chatting) return; // its answer coming: its time goes on
                 seen = model.version();
                 QString log; // its chat
                 for (const auto &[role, said]: now->chat)
-                    log += "<p><b>" + QString(role == "user" ? "you" : "✻") + "</b> " + q_(said).toHtmlEscaped() + "</p>";
+                    log += "<p><b>" + q_(role == "user" ? "you" : role == "told" ? "you → " + now->name : role == "session" ? "⟲ " + now->name : "✻") + "</b> "
+                        + q_(said).toHtmlEscaped() + "</p>";
                 if (now->chatting) log += "<p>✻ " + q_(cluster::chat_thinking(*now)).toHtmlEscaped() + "</p>";
+                if (now->telling) log += "<p>⟲ " + q_(now->name + " reads it and rewrites the questions… (your answers kept)").toHtmlEscaped() + "</p>";
+                if (!now->chat.empty() || now->telling) chatBox->show();
                 if (chatLog->toHtml() != log) {
                     chatLog->setHtml(log);
                     chatLog->moveCursor(QTextCursor::End);
@@ -5553,6 +5587,11 @@ class Window: public QMainWindow {
             }
             if (result == 2) {
                 this->message("question answered", false);
+                return;
+            }
+            if (result == 6) { // rewritten by the session: opened again with its new questions at the next look
+                this->asked.erase(ask.requestId);
+                this->message(ask.name + " rewrote its questions", false);
                 return;
             }
             if (result == 5) { // a whole session about it, shown; the question waits like Later (back once that session is left)

@@ -140,7 +140,11 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). Its
   answers are short (6 lines at most, a system prompt of its own), a line `✻ thinking… 8s · ↓ 120 tokens` while one comes; asked to, it fills the answers (ticks, Other, the question or the review shown), never sends them, after an `Alt+Y` given once for these questions; for more room, **Alt+S** (a **Session** button in the
   window and the page) opens a whole session about the questions: the model of the session asking, the questions, its last
-  messages and the chat in its first prompt, tables, code and pictures, no length; never a fork, the question waits. `[sessions] global_answers` (off): the global session is told those
+  messages and the chat in its first prompt, tables, code and pictures, no length; never a fork, the question waits.
+  **Tell the session** (Alt+R, a button and a field in the window and the page; the tool `ask` of xcluster): your message
+  goes to the session asking, in its own conversation; its call of `ask` returns it, the popup stays open, and the session
+  rewrites, adds or removes questions in place (`ask` with `update`, `was`, `answer`: keep / adapt / reset, `reply`): an
+  unchanged answer kept, a reworded one kept with a yellow `⚠` until checked, one of another meaning cleared. `[sessions] global_answers` (off): the global session is told those
   questions and may choose their answer when it knows what you want;
 - **the safety check of Claude Code** (a removal it cannot resolve, `rm -f $O/*.png`...): only a person may approve it.
   A sub-session in `bypassPermissions` asks for it: the global session decides (`[sessions] bypass_to_global`, on; it

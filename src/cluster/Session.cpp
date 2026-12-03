@@ -1941,6 +1941,17 @@ _cold void cluster::Session::toolQuestion(const cluster::Permission& permission)
     this->tell_(events);
 }
 
+_cold void cluster::Session::updateQuestion(const cluster::Permission& permission)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    for (cluster::Permission& p: this->_data.permissions)
+        if (p.requestId == permission.requestId) {
+            p.input = permission.input;
+            p.description = permission.description;
+        }
+    this->touch_();
+}
+
 _cold void cluster::Session::dropQuestion(const std::string& requestId)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

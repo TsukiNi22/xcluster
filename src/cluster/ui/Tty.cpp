@@ -982,6 +982,7 @@ class TtyUi {
         std::deque<Click> _clicks;                  // what the mouse clicks, made again by each drawing
         std::string _title;                         // the title of the terminal set (its face)
         bool _askChat = false;                      // a question: its chat being typed ("Chat about this")
+        bool _askTell = false;                      // that field writes to the session asking instead (Alt+R): it rewrites the questions
         std::string _askLater;                      // the question put aside (the question key): its popup back on that key, or once its session is left and shown again
         std::string _askLaterOn;                    // the session shown when it was put aside
         std::string _askEdit;                       // the editor of the prompt holds the answer on Other ("other") or the chat ("chat") of the question, drawn in its popup
@@ -7930,15 +7931,17 @@ class TtyUi {
                     const std::size_t width = static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
                     ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text("  · review your answers") | ftxui::color(this->_theme.accent),
                         ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn)}), ftxui::text("")};
-                    for (const cluster::Json& each: a.questions) {
+                    for (std::size_t n = 0; n < a.questions.size(); ++n) {
+                        const cluster::Json& each = a.questions[n];
                         const std::string header = each.value("header", std::string());
                         for (const std::string& line: wrap_((header.empty() ? "" : header + " · ") + each.value("question", std::string()), width - 2))
                             lines.push_back(ftxui::text(" " + line + " ") | ftxui::color(this->_theme.muted));
                         const std::string answer = a.answers.value(each.value("question", std::string()), std::string());
                         const std::vector<std::string> said = wrap_(answer.empty() ? std::string("(no answer)") : answer, width - 7);
+                        const bool adapted = a.adapted.contains(n); // carried over a rewrite of the session: to check
                         for (std::size_t l = 0; l < said.size(); ++l)
-                            lines.push_back(ftxui::text(std::string(l == 0 ? "   → " : "     ") + said[l] + " ") | ftxui::bold
-                                | ftxui::color(answer.empty() ? this->_theme.warn : this->_theme.ok));
+                            lines.push_back(ftxui::text(std::string(l == 0 ? (adapted ? " ⚠ → " : "   → ") : "     ") + said[l] + (adapted && l + 1 == said.size() ? "  (adapted by the session: check it)" : "") + " ")
+                                | ftxui::bold | ftxui::color(answer.empty() || adapted ? this->_theme.warn : this->_theme.ok));
                         lines.push_back(ftxui::text(""));
                     }
                     lines.push_back(ftxui::text(" Ready to submit your answers?") | ftxui::bold);
@@ -7955,15 +7958,21 @@ class TtyUi {
                 }
                 ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold,
                     ftxui::text(a.questions.size() > 1 ? "  (" + std::to_string(a.index + 1) + "/" + std::to_string(a.questions.size()) + ")" : "") | ftxui::color(this->_theme.muted),
-                    ftxui::text([&a]() { // the questions: ✔ answered, ◉ this one, ○ not answered
-                        std::string marks = a.questions.size() > 1 ? "  " : "";
+                    [&a, this]() { // the questions: ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite of the session
+                        ftxui::Elements marks = {ftxui::text(a.questions.size() > 1 ? "  " : "")};
                         for (std::size_t i = 0; a.questions.size() > 1 && i < a.questions.size(); ++i)
-                            marks += i == a.index ? "◉ " : a.answers.contains(a.questions[i].value("question", std::string())) ? "✔ " : "○ ";
-                        return marks;
-                    }()) | ftxui::color(this->_theme.accent),
+                            marks.push_back(i != a.index && a.adapted.contains(i) ? ftxui::text("⚠ ") | ftxui::color(this->_theme.warn)
+                                : ftxui::text(i == a.index ? "◉ " : a.answers.contains(a.questions[i].value("question", std::string())) ? "✔ " : "○ ") | ftxui::color(this->_theme.accent));
+                        return ftxui::hbox(std::move(marks));
+                    }(),
                     ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn),
                     ftxui::filler(), ftxui::text(q.value("header", std::string()) + " ") | ftxui::color(this->_theme.accent)}), ftxui::text(""),
                     ftxui::paragraph(" " + q.value("question", std::string())) | ftxui::color(this->_theme.text), ftxui::text("")};
+                if (a.adapted.contains(a.index)) { // its answer carried over a rewrite of the session: the user checks it (Enter validates it as it is)
+                    lines.pop_back();
+                    lines.push_back(ftxui::paragraph(" ⚠ its answer was adapted to the rewritten question: check it (Enter keeps it)") | ftxui::color(this->_theme.warn));
+                    lines.push_back(ftxui::text(""));
+                }
                 // the options: the label, then its description, each wrapped on the width of the popup (never cut); Other: what
                 // is typed, wrapped too, the cursor at its end
                 const bool anyPreview = std::any_of(options.begin(), options.end(), [](const cluster::Json& o) {return o.is_object() && !o.value("preview", std::string()).empty();});
@@ -8100,7 +8109,7 @@ class TtyUi {
                     press(ftxui::text("Esc decline"), ftxui::Event::Escape)}) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 // "Chat about this": a side chat about the questions (the session untouched), in its own area: wrapped, within a
                 // height that keeps the popup inside the screen, scrolled (the newest at the bottom)
-                if (!a.chat.empty() || a.chatting) {
+                if (!a.chat.empty() || a.chatting || a.telling) {
                     if (a.chat.size() != this->_askChatSeen) {
                         this->_askChatSeen = a.chat.size();
                         this->_askChatScroll = 0;
@@ -8109,22 +8118,24 @@ class TtyUi {
                         std::string head;
                         std::string text;
                         bool user;
+                        bool session = false;           // what the session said back (Alt+R)
                     };
                     std::vector<ChatLine> chat;
                     for (const auto &[role, said]: a.chat) {
-                        const bool user = role == "user";
+                        const bool user = role == "user" || role == "told";
+                        const bool session = role == "session";
                         if (!chat.empty()) chat.push_back({"", "", user});
                         std::string clean = said;
                         for (std::size_t at = clean.find("**"); at != std::string::npos; at = clean.find("**", at))
                             clean.erase(at, 2); // the markdown stars: the text alone
-                        const std::string head = user ? " you › " : " ✻ ";
+                        const std::string head = role == "told" ? " you → " + a.name + " › " : session ? " ⟲ " + a.name + " › " : user ? " you › " : " ✻ ";
                         const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
                         bool first = true;
                         for (const std::string& paragraph: cluster::split(clean, '\n')) {
                             std::vector<std::string> wrapped = wrap_(paragraph, inner - static_cast<std::size_t>(width_(head)) - 2);
                             if (wrapped.empty()) wrapped.push_back("");
                             for (const std::string& line: wrapped) {
-                                chat.push_back({first ? head : indent, line, user});
+                                chat.push_back({first ? head : indent, line, user, session});
                                 first = false;
                             }
                         }
@@ -8133,6 +8144,8 @@ class TtyUi {
                         chat.push_back({" ✻ ", cluster::chat_thinking(a), false});
                         this->_spinning = true;
                     }
+                    if (a.telling) // told to the session: it rewrites the questions in its turn (the popup stays)
+                        chat.push_back({" ⟲ ", a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)", false, true});
                     // the room left: the screen minus the rest of the popup (its frame, the question, the options, the hints)
                     int used = 6;
                     for (const ftxui::Element& line: lines) {
@@ -8151,8 +8164,8 @@ class TtyUi {
                         area.push_back(ftxui::text(" ▲ " + std::to_string(first) + " line(s) above (PgUp, the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
                     for (int k = first; k < last; ++k) {
                         const ChatLine& c = chat[static_cast<std::size_t>(k)];
-                        area.push_back(ftxui::hbox({ftxui::text(c.head) | ftxui::color(c.user ? this->_theme.text : this->_theme.accent) | ftxui::bold,
-                            ftxui::text(c.text) | ftxui::color(c.user ? this->_theme.text : this->_theme.accent)}));
+                        const ftxui::Color ink = c.session ? this->_theme.ok : c.user ? this->_theme.text : this->_theme.accent;
+                        area.push_back(ftxui::hbox({ftxui::text(c.head) | ftxui::color(ink) | ftxui::bold, ftxui::text(c.text) | ftxui::color(ink)}));
                     }
                     if (this->_askChatScroll > 0)
                         area.push_back(ftxui::text(" ▼ " + std::to_string(this->_askChatScroll) + " newer line(s) (PgDn)") | ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -8169,15 +8182,25 @@ class TtyUi {
                         this->tap_(ftxui::text(" " + deny + " ignore (asked again next time) ") | ftxui::color(this->_theme.muted), 1,
                             [this]() {this->status_(this->_manager.asking().fill(false));})}));
                 }
-                if (this->_askChat && this->_askEdit == "chat") {
+                if (this->_askChat && (this->_askEdit == "chat" || this->_askEdit == "tell")) {
                     // the editor of the prompt: several lines (Alt+Enter / Shift+Enter), completion, blocks, pictures, colours; its list under it
-                    lines.push_back(ftxui::hbox({ftxui::text(" chat › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
+                    const bool tell = this->_askEdit == "tell";
+                    lines.push_back(ftxui::hbox({ftxui::text(tell ? " to " + a.name + " › " : " chat › ") | ftxui::color(tell ? this->_theme.ok : this->_theme.accent) | ftxui::bold,
                         this->prompt_(std::max(10, static_cast<int>(inner) - 32), true) | ftxui::flex,
                         ftxui::text(" Enter send · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
                     lines.push_back(this->completion_(true));
                 } else if (!this->_askChat)
                     lines.push_back(this->tap_(ftxui::text(" Alt+C: chat about this (a small model, short answers; the session untouched)") | ftxui::color(this->_theme.accent), 1,
-                        [this]() {this->_askChat = true;}));
+                        [this]() {
+                            this->_askChat = true;
+                            this->_askTell = false;
+                        }));
+                if (a.requestId.starts_with("core-ask-") && !(this->_askChat && this->_askTell))
+                    lines.push_back(this->tap_(ftxui::text(" Alt+R: tell " + a.name + " (its own conversation: it rewrites the questions here, your answers kept, ⚠ adapted)")
+                        | ftxui::color(this->_theme.accent), 1, [this]() {
+                            this->_askChat = true;
+                            this->_askTell = true;
+                        }));
                 lines.push_back(this->tap_(ftxui::text(" Alt+S: a whole session about it (its model, tables, pictures, no length; the question waits)")
                     | ftxui::color(this->_theme.accent), 1, [this]() {this->askSession_();}));
                 lines.push_back(this->tap_(ftxui::text(" " + this->firstKey_("question") + ": later (it waits, a chip in the bar)") | ftxui::color(this->_theme.accent), 1,
@@ -8395,6 +8418,18 @@ class TtyUi {
             return text;
         }
 
+        void askTell_(const bool tell, const cluster::Ask& ask)
+        {
+            // Alt+C: the chat about the question (a small model); Alt+R: told to the session asking (the tool ask of xcluster only)
+            if (tell && !ask.requestId.starts_with("core-ask-")) {
+                this->status_("Alt+R tells the session through the tool ask of xcluster ([agent] questions = xcluster): this question came from AskUserQuestion", true);
+                return;
+            }
+            this->_askChat = true;
+            this->_askTell = tell;
+            this->askFieldSync_();
+        }
+
         void askFieldSync_(void)
         {
             // the answer on Other / the chat of the question shown: the editor of the prompt edits it right in the popup (completion of @files, /skills,
@@ -8407,8 +8442,8 @@ class TtyUi {
             if (ask && !ask->review && ask->index < ask->questions.size()) {
                 const int count = static_cast<int>(ask->questions[ask->index].value("options", cluster::Json::array()).size());
                 if (this->_askChat) {
-                    want = "chat";
-                    key = ask->requestId + ":chat";
+                    want = this->_askTell && ask->requestId.starts_with("core-ask-") ? "tell" : "chat";
+                    key = ask->requestId + ":" + want;
                 } else if (ask->cursor == count) {
                     want = "other";
                     key = ask->requestId + ":" + std::to_string(ask->index);
@@ -8456,7 +8491,7 @@ class TtyUi {
             // before / after. false: not a key of the field (the popup takes it)
             if (this->_askEdit.empty() || event.is_mouse() || event == ftxui::Event::Custom) return false;
             cluster::Asking& asking = this->_manager.asking();
-            const bool chat = this->_askEdit == "chat";
+            const bool chat = this->_askEdit == "chat" || this->_askEdit == "tell"; // the chat, or what is told to the session (Alt+R)
             if (this->_editor.completing()) {
                 if (event == ftxui::Event::Tab) {
                     this->_editor.tab();
@@ -8491,8 +8526,8 @@ class TtyUi {
                 this->paste_();
                 return true;
             }
-            if (key == "Alt+C") {
-                this->_askChat = true;
+            if (key == "Alt+C" || key == "Alt+R") {
+                this->askTell_(key == "Alt+R", ask);
                 return true;
             }
             if (key == "Alt+S") {
@@ -8507,7 +8542,8 @@ class TtyUi {
             if (key == this->_manager.config().keys.at("global") || (!chat && (event == ftxui::Event::Tab || event == ftxui::Event::TabReverse))) return false;
             if (event == ftxui::Event::Return) {
                 if (chat) {
-                    if (const std::string done = asking.chat(this->askFieldText_()); !done.empty()) {
+                    const bool tell = this->_askEdit == "tell";
+                    if (const std::string done = tell ? asking.tell(this->askFieldText_()) : asking.chat(this->askFieldText_()); !done.empty()) {
                         this->status_(done, true);
                     } else {
                         this->_editor.clear();
@@ -9389,8 +9425,8 @@ class TtyUi {
                     }
                     if (this->askFieldKey_(event, key, *ask, count, multi)) return true; // the answer on Other / the chat: the editor of the prompt
                     if (this->_askChat) return true; // the chat typed: never the keys of the options
-                    if (key == "Alt+C") {
-                        this->_askChat = true;
+                    if (key == "Alt+C" || key == "Alt+R") {
+                        this->askTell_(key == "Alt+R", *ask);
                         return true;
                     }
                     if (key == "Alt+S") {

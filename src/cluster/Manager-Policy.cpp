@@ -57,7 +57,38 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
     }).detach();
 }
 
-_cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& questions)
+_cold std::string cluster::Manager::askToolTell(const std::string& requestId, const std::string& text, const cluster::Json& answers)
+{
+    // Alt+R: what the user writes to the session asking about its questions, in its own conversation (no fork): its call of ask returns it, the
+    // popup stays open (the session rewrites the questions in place: ask with update); no call waits (it died, its turn over): given as a prompt
+    std::string session;
+    bool waiting = false;
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        const auto it = this->_toolAsks.find(requestId);
+        if (it == this->_toolAsks.end() || it->second.done) return "this question is no longer open";
+        session = it->second.session;
+        waiting = cluster::now_ms() - it->second.polled <= 8000;
+        if (waiting) {
+            it->second.told = text;
+            it->second.toldAnswers = answers.is_object() ? answers : cluster::Json::object();
+        }
+    }
+    if (waiting) {
+        this->_toolAskDone.notify_all();
+        return "";
+    }
+    try {
+        this->send(session, "[the user writes to you about your questions still open in their popup (id " + requestId + ", the answers given so far: "
+            + answers.dump(-1, ' ', false, cluster::JSON_LENIENT) + "): " + cluster::Json(text).dump(-1, ' ', false, cluster::JSON_LENIENT) + "]\nDo what it asks; to change "
+            "the questions call the tool ask with update: \"" + requestId + "\" and the questions as they should be now (see its description: was, answer, reply).", true, {}, "wake");
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return "";
+}
+
+_cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& wanted, const std::string& update, const std::string& reply)
 {
     // the MCP tool ask of xcluster (AskUserQuestion holds an agent to 4 questions of 2 to 4 options): any number, held to the
     // sizes the user chose for the popup; shown like a question of the agent, its answer waited for by the call (askToolWait)
@@ -65,6 +96,20 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
     const std::function<void(const std::string&)> refuse = [](const std::string& why) {
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
     };
+    // how each answer is carried over a rewrite (was: the question it replaces, answer: keep | adapt | reset): out of the questions shown
+    cluster::Json questions = wanted;
+    cluster::Json carry = cluster::Json::array();
+    if (questions.is_array())
+        for (cluster::Json& q: questions) {
+            cluster::Json how = cluster::Json::object();
+            if (q.is_object())
+                for (const char* key: {"was", "answer"})
+                    if (q.contains(key)) {
+                        how[key] = q[key];
+                        q.erase(key);
+                    }
+            carry.push_back(how);
+        }
     if (!questions.is_array() || questions.empty()) refuse("questions: [{question, header, options: [{label, description, preview}], multiSelect}], one at least");
     if (config.questionCount > 0 && static_cast<int>(questions.size()) > config.questionCount)
         refuse(std::to_string(questions.size()) + " questions: " + std::to_string(config.questionCount) + " at most in one call (the user's choice for the popup, [agent] question_count): "
@@ -84,6 +129,28 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
                 refuse("each option: an object with its \"label\" (and a \"description\", a \"preview\")");
     }
     const std::shared_ptr<cluster::Session> target = this->get_(session);
+    if (!update.empty()) { // its popup open rewritten in place (after the user told it something, Alt+R): the same request, the answers carried
+        {
+            std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+            const auto it = this->_toolAsks.find(update);
+            if (it == this->_toolAsks.end() || it->second.session != session || it->second.done)
+                refuse("question " + update + " is no longer open (answered or declined: its answers came to you, or the user closed it): do not ask it again unless the user asks for it");
+            it->second.questions = questions;
+            it->second.told.clear();
+            it->second.polled = cluster::now_ms();
+        }
+        cluster::Permission permission;
+        permission.requestId = update;
+        permission.tool = "AskUserQuestion";
+        permission.time = cluster::now();
+        permission.input = {{"questions", questions}};
+        for (const cluster::Json& q: questions)
+            permission.description += (permission.description.empty() ? "" : " / ") + q["question"].get<std::string>();
+        target->updateQuestion(permission);
+        this->asking().rewrite(update, questions, carry, reply);
+        ++this->_version;
+        return update;
+    }
     // the same questions asked again by the same session while their popup still waits: the earlier call is dead (its client dropped it - Claude
     // Code after 30 min without a response or a progress - and the agent asked again), so the popup carries on under the new call, what the user
     // already chose and typed kept: never answered into a dead call, never asked twice
@@ -108,7 +175,11 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
         permission.description += (permission.description.empty() ? "" : " / ") + q["question"].get<std::string>();
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
-        this->_toolAsks[permission.requestId] = ToolAsk{session, questions};
+        ToolAsk fresh;
+        fresh.session = session;
+        fresh.questions = questions;
+        fresh.polled = cluster::now_ms(); // its call waits for it from now
+        this->_toolAsks[permission.requestId] = fresh;
     }
     target->toolQuestion(permission);
     for (const std::string& old: stale) {
@@ -132,11 +203,16 @@ _cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, 
     const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(seconds, 0, 100));
     this->_toolAskDone.wait_until(lock, end, [&]() {
         const auto it = this->_toolAsks.find(requestId);
-        return it == this->_toolAsks.end() || it->second.done;
+        return it == this->_toolAsks.end() || it->second.done || !it->second.told.empty();
     });
     const auto it = this->_toolAsks.find(requestId);
     if (it == this->_toolAsks.end()) return {{"done", true}, {"declined", true}, {"gone", true}};
     it->second.polled = cluster::now_ms(); // a call waits for it: its answer goes to that call
+    if (!it->second.told.empty()) { // the user wrote to the session (Alt+R): the call returns it, the question stays open
+        const cluster::Json out = {{"done", true}, {"told", it->second.told}, {"answers", it->second.toldAnswers}, {"id", requestId}};
+        it->second.told.clear();
+        return out;
+    }
     if (!it->second.done) return {{"done", false}};
     const cluster::Json out = {{"done", true}, {"declined", it->second.declined}, {"answers", it->second.answers}};
     this->_toolAsks.erase(it);
@@ -164,7 +240,8 @@ _cold void cluster::Manager::askToolCancel(const std::string& requestId, const s
 
 _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers)
 {
-    std::string orphan; // a question of the last run no call waits for (it died with the agent): its answers given to the session as a prompt
+    std::string orphan; // a question no call waits for (it died with the agent at a restart, it returned what the user told it): its answers given as a prompt
+    bool restored = false;
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
         const auto it = this->_toolAsks.find(requestId);
@@ -172,8 +249,9 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
         it->second.done = true;
         it->second.declined = declined;
         it->second.answers = answers.is_object() ? answers : cluster::Json::object();
-        if (it->second.restored && cluster::now_ms() - it->second.polled > 8000) {
+        if (cluster::now_ms() - it->second.polled > 8000) { // a call waiting asks every 2 s
             orphan = declined ? std::string() : it->second.session; // declined: nothing to go on with, no turn spent
+            restored = it->second.restored;
             this->_toolAsks.erase(it);
         }
     }
@@ -183,8 +261,9 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
     for (const auto &[question, answer]: answers.items())
         said += (said.empty() ? "" : " ") + cluster::Json(question).dump(-1, ' ', false, cluster::JSON_LENIENT) + " = "
             + (answer.is_string() ? cluster::Json(answer).dump(-1, ' ', false, cluster::JSON_LENIENT) : answer.dump(-1, ' ', false, cluster::JSON_LENIENT)) + ".";
-    const std::string text = "[xcluster restarted while you were asking the user (your call to the tool ask ended with it); your questions stayed open in "
-        "their popup and the user answered them now: " + said + " Go on with these answers in mind - do not ask them again.]";
+    const std::string text = std::string(restored ? "[xcluster restarted while you were asking the user (your call to the tool ask ended with it)"
+        : "[your call to the tool ask ended before the user answered (it returned what the user wrote to you, or it was dropped)") + "; your questions stayed open "
+        "in their popup and the user answered them now: " + said + " Go on with these answers in mind - do not ask them again.]";
     cluster::guarded([this, orphan, text]() { // never under the lock of the popup that answered
         try {
             this->send(orphan, text, true, {}, "wake");
@@ -282,7 +361,9 @@ _cold void cluster::Manager::restoreAsks_(void)
         }
         {
             std::lock_guard<std::mutex> lock(this->_toolAskMutex);
-            ToolAsk restored{session, ask["questions"]};
+            ToolAsk restored;
+            restored.session = session;
+            restored.questions = ask["questions"];
             restored.restored = true;
             this->_toolAsks[permission.requestId] = restored;
         }

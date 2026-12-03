@@ -809,7 +809,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // a question of an agent through the tool ask (the session of its MCP: a sub-session, else the global one)
             if (manager.config().questions != "xcluster")
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool ask is off ([agent] questions = claude): use AskUserQuestion");
-            data = {{"id", manager.askTool(from_sub ? owner : std::string(GLOBAL_ID), request.value("questions", cluster::Json()))}};
+            data = {{"id", manager.askTool(from_sub ? owner : std::string(GLOBAL_ID), request.value("questions", cluster::Json()), request.value("update", std::string()),
+                request.value("reply", std::string()))}};
         } else if (cmd == "question_wait") {
             data = manager.askToolWait(arg_(request, "id"), static_cast<int>(request.value("seconds", 50)), from_sub ? owner : std::string(GLOBAL_ID));
         } else if (cmd == "question_cancel") {
@@ -1487,15 +1488,16 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 std::string id;
                 const std::string done = asking.sessionAbout(id);
                 data = {{"done", done}, {"session", id}};
-            } else if (action == "fill") data = {{"done", asking.fill(request.value("allow", false))}}; // what the chat would fill: allowed or ignored
+            } else if (action == "tell") data = {{"done", asking.tell(arg_(request, "text"))}}; // Alt+R: told to the session asking (its own conversation)
+            else if (action == "fill") data = {{"done", asking.fill(request.value("allow", false))}}; // what the chat would fill: allowed or ignored
             else if (action == "say") data = {{"done", asking.spoken(arg_(request, "text"))}}; // as said to the voice
             else if (action == "next") {
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill | tell");
             }
-            if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "forward") data = asking.json();
+            if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
         } else if (cmd == "external") {
             // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();

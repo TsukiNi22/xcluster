@@ -2,7 +2,8 @@
 # The tool ask of the MCP of xcluster (its questions without the limit of 4 of AskUserQuestion): offered with the sizes of the user, the popup
 # opened in the session (a permission core-ask-*), the answers of the user given back to the call, a decline / a cancelled call / a question
 # too big refused or closed, the other calls of the MCP answered while a question waits, its "chat about this" answered by the model, a progress
-# while it waits (never dropped as silent), the same questions asked again going on in the popup already open.
+# while it waits (never dropped as silent), the same questions asked again going on in the popup already open, the user telling the session
+# something (the call returns it) and the session rewriting its questions in place (update: answers kept, adapted, reset).
 # Usage: tests/ask_tool.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The tool ask of the MCP of xcluster."""
 import json
@@ -197,6 +198,42 @@ try:
     result = mcp.wait(second)
     check("the answers go to the live call", "Option 2" in text(result) and "half written" in text(result) and not result.get("result", {}).get("isError"),
           json.dumps(result)[:300])
+    until(lambda: not pending(sid))
+
+    # --- told to the session (Alt+R): the call returns what the user wrote, the popup stays; the session rewrites the questions in place (update):
+    # an answer on the same question kept as it is, one on a reworded question adapted (⚠), one on a question of another meaning reset
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3), question(2, 3), question(3, 2)]}})
+    until(lambda: len(pending(sid)) == 1)
+    until(lambda: bool((ask({"cmd": "ask"}).get("data") or {}).get("request_id")))
+    for option in (2, 1, 0):  # from 0: Option 2, Option 1, Option 0
+        ask({"cmd": "ask", "action": "choose", "option": option})
+        ask({"cmd": "ask", "action": "next"})
+    told = ask({"cmd": "ask", "action": "tell", "text": "reword the first one and change the third"})
+    result = mcp.wait(rid)
+    shown = ask({"cmd": "ask"}).get("data") or {}
+    asked_id = shown.get("request_id", "")
+    check("told to the session: its call returns the message and the id", told.get("ok") is True and "reword the first one" in text(result)
+          and asked_id in text(result) and "update" in text(result) and not result.get("result", {}).get("isError"), json.dumps(result)[:400])
+    check("the popup stays, the session telling", len(pending(sid)) == 1 and shown.get("telling") is True and shown.get("review") is True, json.dumps({k: v for k, v in shown.items() if k not in ("questions", "chat")}))
+    wrong = mcp.wait(mcp.call("tools/call", {"name": "ask", "arguments": {"update": "core-ask-999", "questions": [question(1, 2)]}}))
+    check("an update of a question not open refused", wrong.get("result", {}).get("isError") is True and "no longer open" in text(wrong), json.dumps(wrong)[:300])
+    rewritten = [dict(question(1, 3), question="Question 1 reworded?", was=1, answer="adapt"), question(2, 3),
+                 dict(question(3, 2), question="Question 3 reworded?", was=3, answer="reset")]
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"update": asked_id, "questions": rewritten, "reply": "reworded the first, the third asked anew"}})
+    until(lambda: "Question 1 reworded?" in json.dumps((ask({"cmd": "ask"}).get("data") or {}).get("questions", [])))
+    shown = ask({"cmd": "ask"}).get("data") or {}
+    answers = shown.get("answers", {})
+    check("rewritten in place: the same popup", shown.get("request_id") == asked_id and len(pending(sid)) == 1 and shown.get("telling") is False, json.dumps(shown)[:300])
+    check("the answer of the same question kept, the reworded one adapted (⚠), the reset one cleared", answers.get("Question 2?") == "Option 1"
+          and answers.get("Question 1 reworded?") == "Option 2" and "Question 3 reworded?" not in answers and shown.get("adapted") == [0], json.dumps(shown)[:500])
+    check("its reply in the popup, the question asked anew shown", "the third asked anew" in json.dumps(shown.get("chat", [])) and shown.get("review") is False
+          and shown.get("index") == 2, json.dumps(shown)[:400])
+    ask({"cmd": "ask", "action": "choose", "option": 1})
+    ask({"cmd": "ask", "action": "next"})
+    ask({"cmd": "ask", "action": "next"})
+    result = mcp.wait(rid)
+    check("the answers go to the call of the update", "Question 1 reworded?" in text(result) and "Option 2" in text(result) and "Question 3 reworded?" in text(result)
+          and not result.get("result", {}).get("isError"), json.dumps(result)[:400])
     until(lambda: not pending(sid))
 
     # --- declined by the user: an error the agent reads

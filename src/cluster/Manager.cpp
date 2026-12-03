@@ -1349,6 +1349,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
             break;
         case cluster::Event::Kind::TurnDone:
             this->recordUsage_(event.session);
+            this->asking().turnOver(event.session); // told something (Alt+R) and answered in its conversation: the popup says so
             if (event.session == GLOBAL_ID) this->_codeMode.close(); // its MCP calls of the turn: one batch of the profile
             if (event.warm) {
                 // a keep-warm wake-up over (its "ok"): nothing to tell - no notification (desktop, app, page), sound, face, notice,

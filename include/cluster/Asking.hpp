@@ -56,6 +56,8 @@ struct Ask {
     bool fillAllowed = false;       // the chat may fill the answers (allowed once for these questions, Alt+Y): never sends them
     cluster::Json fillPending;      // what the chat would fill, waiting for that permission (null: nothing)
     std::string fillSaid;           // the same in words: "Q1 Blue · Q2 Other: a note · shown: the review"
+    bool telling = false;           // told to its session (Alt+R): it rewrites the questions, the popup open meanwhile
+    std::set<std::size_t> adapted;  // the questions whose answer was carried over a rewrite and adapted to it (a yellow ⚠): checked by the user
     bool fix = false;               // taken from the review to a question not answered: once answered, back to the review
     bool review = false;            // several questions, all answered: the review (Submit sends, Cancel declines, back edits the last one)
     struct Given {                  // what was chosen on a question (back shows it again, Enter goes on with it)
@@ -125,6 +127,9 @@ class Asking {
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
         _cold void chatProgress(const std::string& requestId, const std::int64_t tokens); // the answer of the chat coming: its tokens so far
         _cold _nodiscard std::string fill(const bool allow);   // what the chat would fill: allowed (done, and remembered for these questions) or ignored
+        _cold _nodiscard std::string tell(const std::string& text);    // Alt+R: a message to the session asking (its own conversation): it may rewrite the questions ("" sent)
+        _cold void rewrite(const std::string& requestId, const cluster::Json& questions, const cluster::Json& carry, const std::string& reply); // the session rewrote them: the answers carried
+        _cold void turnOver(const std::string& session); // a turn of that session ended: what was told to it answered in its conversation
         _cold void chatAnswer(const std::string& requestId, const std::string& text); // its answer (the question still shown)
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands
