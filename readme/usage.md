@@ -63,6 +63,7 @@ Keys of the interfaces (every one set in `[keys]` / the settings page, alternati
 | Shift+Enter (terminal, grid layout; `grid_open`, also Alt+O) | **opens** the focused session in the list layout (nothing sent, no new line); Alt+Enter still inserts a new line, Enter sends. Needs a terminal that reports Shift+Enter (kitty, foot, wezterm, ghostty...), else Alt+O |
 | Ctrl+G | the global session |
 | Ctrl+T | new session |
+| Alt+Q | the question waiting: its popup put aside (it waits, a chip in the bar) / back to it, from any session |
 | Ctrl+W | close the session (to the trash) |
 | Ctrl+Shift+T, Ctrl+Shift+R (terminal: Alt+T) | reopen a closed session (list of the trash) |
 | Alt+Y / Alt+A / Alt+D | allow / always allow / deny the permission |

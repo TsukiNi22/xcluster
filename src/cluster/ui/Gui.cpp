@@ -63,6 +63,7 @@ File Description:
 #include <QPainterPath>
 #include <QApplication>
 #include <QTextBrowser>
+#include <QEventLoop>
 #include <QKeySequence>
 #include <QInputDialog>
 #include <QProgressBar>
@@ -1522,6 +1523,7 @@ class Window: public QMainWindow {
                     this->manager.requestBackground();
                 }
             }
+            if (this->askDialog != nullptr) this->askDialog->done(4); // a question open (its dialog not modal): it waits, never declined by the quit
             this->quitDecided = true;
             this->worker.stop(); // the running job ends first
             if (this->input) this->manager.draftSave("gui", this->input->draft()); // what is typed and not sent: kept for the next start (after it: its last word)
@@ -2413,7 +2415,11 @@ class Window: public QMainWindow {
 
         void webLink(const QString& link)
         {
-            // the voice bar: the sentence waiting sent now, dropped, corrected
+            // the voice bar: the sentence waiting sent now, dropped, corrected; the question waiting shown again
+            if (link == "ask-open") {
+                this->askBack();
+                return;
+            }
             if (link == "voice-send") {
                 this->run({"voice_confirm", "", "", "", false}, "");
                 return;
@@ -3459,6 +3465,7 @@ class Window: public QMainWindow {
             else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
             else if (action == "resume") this->run({"resume", "", "", "", false}, "");
             else if (action == "send_next") this->run({"send_next", "", "", "", false}, "");
+            else if (action == "question") this->askBack();
             else if (action == "layout") {
                 const std::string layout = this->manager.ui("layout", this->manager.config().layout);
                 this->manager.setUi("layout", layout == "list" ? "grid" : layout == "grid" ? "graph" : layout == "graph" ? "hub" : layout == "hub" ? "tree" : "list");
@@ -4882,6 +4889,9 @@ class Window: public QMainWindow {
                     "<a href=\"voice-drop\" style=\"text-decoration:none\">" + span_(st.error, "✗ Drop", true) + "</a>&nbsp;&nbsp;"
                     "<a href=\"voice-edit\" style=\"text-decoration:none\">" + span_(st.accent, "✎ Correct", true) + "</a>&nbsp;&nbsp;" + span_(st.muted, "Escape: drop");
             if (voice.speaking()) voiceText += "  " + span_(st.muted, "speaking (" + q_(conf.wakeWord.empty() ? "" : "") + q_(this->manager.config().keys.at("mute")) + " mute)");
+            if (const std::optional<cluster::Ask> question = this->manager.asking().current(); question && this->askDialog == nullptr) // put aside, or on another session
+                voiceText += QString(voiceText.isEmpty() ? "" : "&nbsp;&nbsp;") + "<a href=\"ask-open\" style=\"text-decoration:none\">"
+                    + span_(st.warn, esc_("? " + question->name + " asks (" + this->questionKey() + ")"), true) + "</a>";
             // the web access: its address and code shown while it is open
             const std::optional<cluster::WebStatus> webState = cluster::web_status(this->manager);
             const std::string web = webState ? cluster::web_line(*webState) : "";
@@ -5053,6 +5063,64 @@ class Window: public QMainWindow {
         std::string styleSeen;
         std::set<std::string> asked;        // the questions of the agents opened once (declined: not again)
         bool asking = false;                // a question dialog is open
+        QDialog* askDialog = nullptr;       // that dialog (not modal: the window behind stays usable)
+        std::string askLater;               // the question put aside (Later, the question key): shown again once its session is left and shown again
+        std::string askLaterOn;             // the session shown when it was put aside
+
+        _nodiscard bool askShownHere(const cluster::Ask& ask) const
+        {
+            // the question waiting (any session): on the global session ([sessions] questions_to_global), else on its own; never over the Tasks session
+            return this->active != TASKS_ID && (this->manager.config().questionsToGlobal ? this->active == GLOBAL_ID || ask.session == GLOBAL_ID
+                : this->active == ask.session);
+        }
+
+        _nodiscard std::string questionKey(void) const
+        {
+            // the question key (the first of its keys), to tell it
+            const std::string keys = this->manager.config().keys.contains("question") ? this->manager.config().keys.at("question") : std::string("Alt+Q");
+            return keys.substr(0, keys.find('|'));
+        }
+
+        void askBack(void)
+        {
+            // the question key: its dialog open brought to the front, else the question put aside shown again, on the session where it is answered
+            if (this->askDialog != nullptr) {
+                this->askDialog->raise();
+                this->askDialog->activateWindow();
+                return;
+            }
+            const std::optional<cluster::Ask> ask = this->manager.asking().current();
+            if (!ask) {
+                this->message("no question waits", false);
+                return;
+            }
+            this->askLater.clear();
+            this->asked.erase(ask->requestId);
+            if (!this->askShownHere(*ask)) {
+                this->active = this->manager.config().questionsToGlobal || ask->session == GLOBAL_ID ? GLOBAL_ID : ask->session;
+                this->refresh(true);
+            }
+        }
+
+        static int askRun(QDialog& dialog, bool& quitting)
+        {
+            // the dialog shown until it ends, not modal (its own event loop: the window behind still answers); the application quitting: left as it is
+            QEventLoop loop;
+            bool ended = false;
+            QObject::connect(&dialog, &QDialog::finished, &loop, [&ended, &loop]() {
+                ended = true;
+                loop.quit();
+            });
+            dialog.setResult(0);
+            dialog.setModal(false);
+            dialog.show();
+            dialog.raise();
+            dialog.activateWindow();
+            loop.exec();
+            quitting = !ended;
+            if (!ended) dialog.hide();
+            return ended ? dialog.result() : 4;
+        }
         std::uint64_t machineSeen = 0;      // the map of this computer asked by the global session (its question shown)
 
         void askCheck(void)
@@ -5073,9 +5141,8 @@ class Window: public QMainWindow {
             (void)questions.check();
             const std::optional<cluster::Ask> ask = questions.current();
             if (!ask || this->asked.contains(ask->requestId)) return;
-            const bool show = this->active != TASKS_ID && (this->manager.config().questionsToGlobal ? this->active == GLOBAL_ID || ask->session == GLOBAL_ID
-                : this->active == ask->session); // never over the Tasks session
-            if (!show) return;
+            if (!this->askLater.empty() && (ask->requestId != this->askLater || this->active != this->askLaterOn)) this->askLater.clear(); // left: back next time
+            if (!this->askLater.empty() || !this->askShownHere(*ask)) return;
             this->asked.insert(ask->requestId);
             this->asking = true;
             QTimer::singleShot(0, this, [this, question = *ask]() {
@@ -5197,6 +5264,12 @@ class Window: public QMainWindow {
             QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
             buttons->button(QDialogButtonBox::Ok)->setText("Answer");
             buttons->button(QDialogButtonBox::Cancel)->setText("Decline");
+            // Later: put aside, the question waiting (the window stays usable anyway: this dialog is not modal)
+            QPushButton* later = buttons->addButton("Later", QDialogButtonBox::ActionRole);
+            later->setToolTip(q_("It waits: shown again when you come back to its session, or " + this->questionKey() + " / the bar"));
+            QObject::connect(later, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(4);});
+            QShortcut* laterKey = new QShortcut(QKeySequence(q_(this->questionKey())), &dialog);
+            QObject::connect(laterKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(4);});
             // "Chat about this": a side chat about the questions, under them (the session untouched)
             QWidget* chatBox = new QWidget(&dialog);
             QVBoxLayout* chatLayout = new QVBoxLayout(chatBox);
@@ -5279,8 +5352,10 @@ class Window: public QMainWindow {
             timer.start(200);
             int result = 0;
             cluster::Json answers = cluster::Json::object();
+            bool quitting = false;
+            this->askDialog = &dialog;
             for (;;) {
-                result = dialog.exec();
+                result = askRun(dialog, quitting);
                 if (result != QDialog::Accepted) break;
                 answers = cluster::Json::object();
                 for (const Row& row: rows) {
@@ -5313,6 +5388,15 @@ class Window: public QMainWindow {
                 break;
             }
             timer.stop();
+            this->askDialog = nullptr;
+            if (quitting) return; // the application quits: the question waits (asked again at the next start)
+            if (result == 4) { // Later: it waits, shown again once its session is left and shown again (or the question key, the bar)
+                this->askLater = ask.requestId;
+                this->askLaterOn = this->active;
+                this->asked.erase(ask.requestId);
+                this->message("the question of " + ask.name + " waits: " + this->questionKey() + " or the bar to answer it", false);
+                return;
+            }
             if (result == 2) {
                 this->message("question answered", false);
                 return;

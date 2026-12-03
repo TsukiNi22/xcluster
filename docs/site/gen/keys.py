@@ -71,6 +71,8 @@ DESC = {
     "graph_map": ("show / hide the minimap", "afficher / masquer la mini-carte"),
     "graph_close": ("leave the graph view (Alt+G again too)", "quitter la vue graphe (Alt+G aussi)"),
     "restore": ("reopen a closed session (the trash)", "rouvrir une session fermée (la corbeille)"),
+    "question": ("the question waiting: its popup put aside (it waits, a chip in the bar; back once its session is shown again) / back to it, from any session",
+                 "la question en attente : sa fenêtre mise de côté (elle attend, une pastille dans la barre ; de retour quand sa session est remontrée) / y revenir, de toute session"),
     "prefix": ("prefix, then an arrow: the session on the left / right / above / below (like tmux)", "préfixe, puis une flèche : la session à gauche / à droite / au-dessus / en dessous (comme tmux)"),
     "quit": ("quit (from anywhere; a session still working: asked)", "quitter (de partout ; une session qui travaille encore : demandé)"),
 }

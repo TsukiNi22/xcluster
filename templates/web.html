@@ -1412,8 +1412,11 @@ function render(state) {
     renderPin(s);
     renderFace(s.face);
     renderTurn(s.turn);
-    if (state.ask && (current === "g" || state.ask.session === current)) renderQuestion(state.ask);
-    else renderAsk(s);
+    if (state.ask && (current === "g" || state.ask.session === current)) {
+        if (askLater && (askLater !== state.ask.request_id || askLaterOn !== current)) askLater = ""; // left: back next time
+        if (askLater) renderQuestionLater(state.ask);
+        else renderQuestion(state.ask);
+    } else renderAsk(s);
     readAnswer(s);
 }
 
@@ -2613,6 +2616,31 @@ function leftOf(at) {
 const askTyped = {};    // what is written in a question, by question, validated or not: never lost by the page drawn again
 let askOtherTimer = 0;
 let askDrawn = "";      // the question as it was last drawn
+let askLater = "";      // the question put aside (Later): one line until its session is left and shown again, or Answer
+let askLaterOn = "";    // the session shown when it was put aside
+function askAside(a) {
+    askLater = a.request_id;
+    askLaterOn = current;
+    askDrawn = "";
+    renderQuestionLater(a);
+}
+function renderQuestionLater(a) {
+    // the question put aside: one line, it waits; Answer shows it again
+    const box = $("ask");
+    shownAsk = "";
+    const drawn = "later|" + a.request_id + "|" + current;
+    if (drawn === askDrawn && box.firstChild && !box.classList.contains("hidden")) return;
+    askDrawn = drawn;
+    box.textContent = "";
+    box.classList.remove("hidden");
+    const row = el("div", "row");
+    row.append(el("div", "what", a.name + " asks - it waits for your answer"));
+    const answer = el("button", "primary", "Answer");
+    answer.type = "button";
+    answer.addEventListener("click", () => { askLater = ""; askDrawn = ""; renderQuestion(a); });
+    row.append(answer);
+    box.append(row);
+}
 function renderQuestion(a) {
     // the question of an agent (one at a time, shared with the computer and its voice): choose, Other, next / answer, back, decline
     const box = $("ask");
@@ -2638,7 +2666,7 @@ function renderQuestion(a) {
         const actions = el("div", "row");
         const make = (text, cls, request) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", request); return b; };
         actions.append(make("Submit", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
-            make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})));
+            make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)));
         box.append(actions);
         return;
     }
@@ -2715,7 +2743,7 @@ function renderQuestion(a) {
     row.append(...(a.questions.length > 1 || multi ? [button(last ? (a.questions.length > 1 ? "Review" : "Answer") : "Next", multi ? "primary" : "", async () => {
         if (multi && other.value && other.value !== (a.other || "")) await cmd({cmd: "ask", action: "other", text: other.value});
         act({cmd: "ask", action: "forward"});
-    })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})));
+    })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})), button("Later", "", () => askAside(a)));
     if (a.session !== "g") row.append(button("Global answers", "", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");

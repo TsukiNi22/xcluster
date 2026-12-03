@@ -983,6 +983,8 @@ class TtyUi {
         std::deque<Click> _clicks;                  // what the mouse clicks, made again by each drawing
         std::string _title;                         // the title of the terminal set (its face)
         bool _askChat = false;                      // a question: its chat being typed ("Chat about this")
+        std::string _askLater;                      // the question put aside (the question key): its popup back on that key, or once its session is left and shown again
+        std::string _askLaterOn;                    // the session shown when it was put aside
         // a line typed in a popup, edited like the prompt (cursor, selection, words, kill ring, undo, mouse): the answer on Other, the chat draft
         using Line = cluster::LineEditor;
         // the text fields that are plain strings (filters, names, settings, forms...): one editor follows the field being typed in
@@ -2788,6 +2790,11 @@ class TtyUi {
             }
             for (const Click& c: this->_clicks)
                 if (c.layer == layer && !c.act && c.box.Contain(mouse.x, mouse.y)) return true; // in the dialog: nothing there
+            if (this->_mode == Mode::Question) { // outside the question: its popup out of the way (back while its session is shown), the click where it fell
+                this->_askChat = false;
+                this->_mode = Mode::Normal;
+                return this->clickAt_(mouse);
+            }
             if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash) this->event_(ftxui::Event::Escape); // outside: closed
             return true;
         }
@@ -3771,6 +3778,8 @@ class TtyUi {
                 this->move_(-1);
             } else if (action == "global") {
                 this->_active = GLOBAL_ID;
+            } else if (action == "question") {
+                this->askToggle_();
             } else if (action == "new_session") {
                 this->_pending = {"new_session", "New session", "folder [backend]", ".", false};
                 this->_prompt = ".";
@@ -7804,14 +7813,14 @@ class TtyUi {
                     }
                     lines.push_back(ftxui::text(" Ready to submit your answers?") | ftxui::bold);
                     lines.push_back(ftxui::text(""));
-                    lines.push_back(ftxui::hbox({this->tap_(ftxui::text(" 1. Submit (Enter) ") | ftxui::color(this->_theme.ok), 0,
+                    lines.push_back(ftxui::hbox({this->tap_(ftxui::text(" 1. Submit (Enter) ") | ftxui::color(this->_theme.ok), 1,
                             [this]() {this->askNext_();}), ftxui::text("   "),
-                        this->tap_(ftxui::text(" 2. Cancel (Esc) ") | ftxui::color(this->_theme.error), 0, [this]() {
+                        this->tap_(ftxui::text(" 2. Cancel (Esc) ") | ftxui::color(this->_theme.error), 1, [this]() {
                             this->_manager.asking().decline();
                             this->status_("question declined");
                             this->_mode = Mode::Normal;
                         }), ftxui::text("   "),
-                        this->tap_(ftxui::text(" ← back to edit ") | ftxui::color(this->_theme.muted), 0, [this]() {this->_manager.asking().back();})}));
+                        this->tap_(ftxui::text(" ← back to edit ") | ftxui::color(this->_theme.muted), 1, [this]() {this->_manager.asking().back();})}));
                     return box(ftxui::vbox(std::move(lines)), 96);
                 }
                 ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold,
@@ -8021,11 +8030,16 @@ class TtyUi {
                         this->lineView_(this->_askDraft, std::max(10, static_cast<int>(inner) - 32), 6),
                         ftxui::text("Enter send · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
                 } else
-                    lines.push_back(this->tap_(ftxui::text(" Ctrl+T: chat about this (the session untouched)") | ftxui::color(this->_theme.accent), 0,
+                    lines.push_back(this->tap_(ftxui::text(" Alt+C: chat about this (the session untouched)") | ftxui::color(this->_theme.accent), 1,
                         [this]() {this->_askChat = true;}));
+                lines.push_back(this->tap_(ftxui::text(" " + this->firstKey_("question") + ": later (it waits, a chip in the bar)") | ftxui::color(this->_theme.accent), 1,
+                    [this]() {this->askToggle_();}));
+                lines.push_back(ftxui::paragraph(" the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, "
+                    + this->firstKey_("new_session") + " a new session, " + this->firstKey_("next_session") + " the next one, " + this->firstKey_("graph") + " the graph, "
+                    + this->firstKey_("palette") + " the palette, a click outside...)") | ftxui::color(this->_theme.muted) | ftxui::dim);
                 if (a.session != GLOBAL_ID)
                     lines.push_back(this->tap_(ftxui::text(" " + this->_manager.config().keys.at("global") + ": the global session answers them all for you")
-                        | ftxui::color(this->_theme.accent), 0, [this]() {
+                        | ftxui::color(this->_theme.accent), 1, [this]() {
                             const std::string done = this->_manager.asking().toGlobal();
                             this->status_(done, done != "the global session answers it");
                             this->_mode = Mode::Normal;
@@ -8156,10 +8170,58 @@ class TtyUi {
 
         _nodiscard bool askShown_(const cluster::Ask& ask) const
         {
-            // the question of a sub-session: on the global session ([sessions] questions_to_global), else on its own one; never over the Tasks session
+            // the question of a sub-session: on the global session ([sessions] questions_to_global), else on its own one; one of the global session on it
+            // only (another session shown: the popup out of the way, the question waiting); never over the Tasks session
             if (this->_active == TASKS_ID) return false;
-            if (this->_manager.config().questionsToGlobal) return this->_active == GLOBAL_ID || ask.session == GLOBAL_ID;
+            if (ask.session != GLOBAL_ID && this->_manager.config().questionsToGlobal) return this->_active == GLOBAL_ID;
             return this->_active == ask.session;
+        }
+
+        _nodiscard static bool askAside_(const std::string& action, const std::string& key, const bool typing)
+        {
+            // the keys of xcluster itself in the question popup (settings, a new session, another session, the graph, the palette...): done, the question
+            // left waiting on its session (its popup back when its session is shown); the keys of a field typed stay its own (Ctrl+K: cut to the end)
+            static const std::set<std::string> actions = {"palette", "next_session", "prev_session", "new_session", "restore", "settings", "stats", "agents", "graph",
+                "layout", "help", "search", "mute", "session_up", "session_down", "session_left", "session_right", "session_page_up", "session_page_down",
+                "session_first", "session_last"};
+            static const std::set<std::string> field = {"Ctrl+A", "Ctrl+E", "Ctrl+U", "Ctrl+K", "Ctrl+W"};
+            return actions.contains(action) && !(typing && field.contains(key));
+        }
+
+        _nodiscard std::string firstKey_(const std::string& action) const
+        {
+            // the first of the keys of an action ("Ctrl+N|Alt+N": Ctrl+N), to tell it
+            const std::string& keys = this->_manager.config().keys.at(action);
+            return keys.substr(0, keys.find('|'));
+        }
+
+        void askToggle_(void)
+        {
+            // the question key: its popup put aside (the question waits, a chip in the bar), back on it, or taken to the session where it is answered
+            const std::optional<cluster::Ask> ask = this->_manager.asking().current();
+            if (!ask) {
+                this->status_("no question waits");
+                return;
+            }
+            if (this->_mode == Mode::Question) {
+                this->_askLater = ask->requestId;
+                this->_askLaterOn = this->_active;
+                this->_askChat = false;
+                this->_mode = Mode::Normal;
+                this->status_("the question of " + ask->name + " waits: " + this->firstKey_("question") + " or the chip in the bar to answer it");
+                return;
+            }
+            this->_askLater.clear(); // its popup at the next drawing, on the session where it is answered
+            if (!this->askShown_(*ask)) this->_active = ask->session == GLOBAL_ID || this->_manager.config().questionsToGlobal ? GLOBAL_ID : ask->session;
+        }
+
+        _nodiscard ftxui::Element askChip_(void)
+        {
+            // a question waiting, its popup not shown (put aside, another session shown, a dialog open): a chip in the bar, a click (or the question key) to answer it
+            const std::optional<cluster::Ask> ask = this->_manager.asking().current();
+            if (!ask || this->_mode == Mode::Question) return ftxui::emptyElement();
+            return this->tap_(ftxui::text(" ? " + ask->name + " asks (" + this->firstKey_("question") + ") ") | ftxui::bold | ftxui::color(this->_theme.bg)
+                | ftxui::bgcolor(this->_theme.warn), 0, [this]() {this->askToggle_();});
         }
 
         void askCheck_(void)
@@ -8168,7 +8230,8 @@ class TtyUi {
             cluster::Asking& asking = this->_manager.asking();
             (void)asking.check();
             const std::optional<cluster::Ask> ask = asking.current();
-            const bool show = ask && this->askShown_(*ask);
+            if (!this->_askLater.empty() && (!ask || ask->requestId != this->_askLater || this->_active != this->_askLaterOn)) this->_askLater.clear(); // left: back next time
+            const bool show = ask && this->askShown_(*ask) && this->_askLater.empty();
             if (this->_mode == Mode::Question && !show) this->_mode = Mode::Normal;
             if (this->_mode != Mode::Normal) return;
             if (this->_manager.machineRequest() != this->_machineSeen) { // the global session asked to map this computer again (the interfaces on the computer)
@@ -8311,6 +8374,7 @@ class TtyUi {
                     [this]() {(void)this->shortcut_("settings");}),
                 cluster::demo_enabled() ? ftxui::text(" DEMO ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn) : ftxui::emptyElement(),
                 this->updateMark_(),
+                this->askChip_(),
                 simple ? ftxui::emptyElement() : key(" " + (this->_mode == Mode::Graph ? std::string(this->_graphHub ? "hub" : "graph") : this->_mode == Mode::Tree ? std::string("tree")
                     : layout == "grid" ? std::string("grid") : std::string("list")), "layout"),
                 ftxui::text(" · " + this->_manager.ui("style", c.style) + (this->_manager.remote() ? " · remote" : "")) | ftxui::color(this->_theme.muted),
@@ -8950,6 +9014,15 @@ class TtyUi {
                     const cluster::Json& q = ask->questions[ask->index];
                     const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
                     const bool multi = q.value("multiSelect", false);
+                    if (cluster::key_action(this->_manager.config(), key) == "question") { // put aside: it waits, a chip in the bar
+                        this->askToggle_();
+                        return true;
+                    }
+                    if (this->askAside_(cluster::key_action(this->_manager.config(), key), key, this->_askChat || (!ask->review && ask->cursor == count))) {
+                        this->_askChat = false;
+                        this->_mode = Mode::Normal; // the question waits (its popup back on its session), the key does what it does everywhere
+                        return this->event_(event);
+                    }
                     if (event == ftxui::Event::PageUp || event == ftxui::Event::ArrowUpCtrl) { // the chat about it: older lines
                         this->_askChatScroll += event == ftxui::Event::PageUp ? 8 : 2; // clamped at the drawing
                         return true;
@@ -8983,7 +9056,7 @@ class TtyUi {
                         }
                         return true;
                     }
-                    if (key == "Ctrl+T") {
+                    if (key == "Alt+C") {
                         this->_askChat = true;
                         return true;
                     }

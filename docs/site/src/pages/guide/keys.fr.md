@@ -24,6 +24,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | <kbd>Ctrl+C</kbd> | arrêter le tour en cours ; aucun : vider le prompt ; deux fois sur un prompt vide : quitter |
 | <kbd>Ctrl+Q</kbd> | quitter |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | disposition / vue graphe |
+| <kbd>Alt+Q</kbd> | la question en attente : sa fenêtre mise de côté / y revenir (les touches ci-dessus marchent aussi dans la fenêtre : elle attend) |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | appuyer pour parler / arrêter la lecture |
 
 ## Prompt {#prompt}

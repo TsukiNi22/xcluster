@@ -19,7 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [pre-release]
+### Added
+- The question popup never locks xcluster: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N / Alt+P / Alt+arrows another session, Alt+G the graph, F2 the layout, Ctrl+K the palette, F10, F7, F1...; in the terminal a click outside it too), the question waiting and its popup back while its session is shown; a question of the global session no longer follows every session shown. **Later** (the new key `question`, Alt+Q, a button in the window and the web page) puts it aside: a chip `? <name> asks` in the bar of the terminal and of the window, Alt+Q or a click brings it back from any session (taken to the session where it is answered), and it comes back by itself once its session is left and shown again. The dialog of the window is no longer modal: the window behind stays usable while it is open (the application quitting leaves the question waiting, never declined).
+### Changed
+- "Chat about this" in the terminal moves from Ctrl+T to Alt+C: Ctrl+T is a new session there too, like everywhere.
 ### Fixed
+- The clicks on Submit / Cancel / back of the review of the questions, on "Chat about this" and on "the global session answers" in the question popup of the terminal (they were never taken).
 - "Chat about this" of a question of the tool `ask` (an agent through xcluster's MCP) answered by the model of its session instead of the fixed text of a question of xcluster itself; a question of xcluster itself (a costly model or effort, a change of the work method) has a real chat too, its model told where the question comes from
 - The agents no longer try `AskUserQuestion` first (refused: taken away by `[agent] questions = "xcluster"`) before the tool `ask`: every session told by its system prompt which tool asks the user (a section "Questions to the user" built by xcluster from the setting and the sizes, also when a skill, CLAUDE.md or a memory names `AskUserQuestion`); the templates `global.md` / `sessions.md` name the question popup instead
 

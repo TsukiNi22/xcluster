@@ -123,7 +123,11 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   **Review** (several questions, like Claude Code): after the last one, every answer on one page - *Submit* (Enter, 1)
   sends them, *Cancel* (Esc, 2) declines, ← goes back to edit the last one (the window: Answer opens the review, Back
   returns to the questions; the voice: *valide* submits).
-  **Chat about this** (Ctrl+T in the terminal, a button in the window, a field in the web page): a chat about the
+  **Never locked**: the keys of xcluster pass through the popup (F9, Ctrl+T, Ctrl+N, Alt+G, Ctrl+K...; a click outside it
+  in the terminal), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the
+  window and the web page) puts it aside: a chip `? <name> asks` in the bar, Alt+Q or a click brings it back from any
+  session. The dialog of the window is not modal.
+  **Chat about this** (Alt+C in the terminal, a button in the window, a field in the web page): a chat about the
   questions inside the popup, with the model of the session (the questions and its last messages as context, a
   one-shot run per message): the conversation of the agent is never touched (no fork, no resume), the question stays
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame

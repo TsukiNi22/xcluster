@@ -24,6 +24,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+C</kbd> | stop the running turn; none: clear the prompt; twice on an empty prompt: quit |
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
+| <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | push-to-talk / stop speaking |
 
 ## Prompt {#prompt}

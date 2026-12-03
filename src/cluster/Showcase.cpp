@@ -256,7 +256,7 @@ namespace {
             {{"question", "What should the showcase show next? (several: Space ticks, Enter validates the ticked ones - none too)"}, {"header", "Next"}, {"multiSelect", true},
                 {"options", {{{"label", "Charts"}, {"description", "bar, line, pie"}}, {{"label", "Popups"}, {"description", "progress, failure, permission"}},
                     {{"label", "Notifications"}, {"description", "desktop, phone"}}}}},
-            {{"question", "Anything to add? (type on Other: a cursor, ←→, Home / End; Ctrl+T: the chat about these questions)"}, {"header", "Free"}, {"multiSelect", false},
+            {{"question", "Anything to add? (type on Other: a cursor, ←→, Home / End; Alt+C: the chat about these questions)"}, {"header", "Free"}, {"multiSelect", false},
                 {"options", {{{"label", "Nothing"}, {"description", "close the showcase question"}}}}}}}};
         manager.showcasePermission(id, ask);
     }

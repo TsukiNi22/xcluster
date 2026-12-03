@@ -249,7 +249,7 @@ try:
         term.send(b"\x1bn", 1.5)  # Alt+N: the session asking
     check("the question popup", "Other" in term.text() or "Type something" in term.text(), term.text()[-800:])
     other = (box.ask({"cmd": "ask"}).get("data") or {}).get("other", "")
-    term.send(b"\x14", 0.8)  # Ctrl+T: its chat
+    term.send(b"\x1bc", 0.8)  # Alt+C: its chat
     term.paste("pasted-for-the-chat\nsecond-line")
     data = box.ask({"cmd": "ask"}).get("data") or {}
     check("a paste in the chat: not the answer", data.get("other", "") == other, json.dumps(data)[:300])

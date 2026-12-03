@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+# The question popup of the terminal never locks it: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N another session...), the
+# question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
+# Alt+C opens its chat (Ctrl+T is the new session, like everywhere).
+# Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
+"""The question popup: the rest of xcluster usable, put aside, back."""
+import fcntl
+import json
+import os
+import pty
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+import pyte
+
+ROOT = tempfile.mkdtemp(prefix="xc-questionaside-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
+FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
+failed = False
+used = 0
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    global failed
+    failed = failed or not ok
+    print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
+
+class Term:
+    def __init__(self, env: dict) -> None:
+        self.ended = False
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.execve(BIN, [BIN, "--tty"], env)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
+        self.screen = pyte.Screen(160, 50)
+        self.stream = pyte.ByteStream(self.screen)
+
+    def pump(self, sec: float) -> None:
+        end = time.time() + sec
+        while time.time() < end:
+            if select.select([self.fd], [], [], 0.05)[0]:
+                try:
+                    chunk = os.read(self.fd, 1 << 16)
+                except OSError:
+                    return
+                try:
+                    self.stream.feed(chunk)
+                except TypeError:
+                    pass
+
+    def first_frame(self) -> None:
+        # the interface drawn (a build with sanitizers on a busy machine: seconds), the map of this computer asked at its start answered
+        end = time.time() + 40
+        while time.time() < end and "xcluster" not in self.text():
+            self.pump(0.2)
+        self.pump(1.5)
+        if "asked again at the next start" in self.text():
+            self.send(b"n", 1.5)
+
+    def text(self) -> str:
+        return "\n".join(line.rstrip() for line in self.screen.display)
+
+    def send(self, data: bytes, wait: float = 0.6) -> None:
+        os.write(self.fd, data)
+        self.pump(wait)
+
+    def paste(self, text: str, wait: float = 1.0) -> None:
+        self.send(b"\x1b[200~" + text.encode() + b"\x1b[201~", wait)
+
+    def alive(self) -> bool:
+        if self.ended:
+            return False
+        self.ended = os.waitpid(self.pid, os.WNOHANG)[0] != 0
+        return not self.ended
+
+    def wait_for(self, word: str, sec: float) -> float:
+        began = time.time()
+        while time.time() - began < sec:
+            self.pump(0.1)
+            if word in self.text():
+                return time.time() - began
+        return -1.0
+
+    def kill(self) -> None:
+        if self.alive():
+            os.kill(self.pid, signal.SIGKILL)
+            os.waitpid(self.pid, 0)
+            self.ended = True
+
+class Box:
+    def __init__(self, extra: str = "") -> None:
+        global used
+        used += 1
+        self.T = f"{ROOT}/{used}"
+        T = self.T
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+        self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
+                        HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", XCLUSTER_NO_SUPERVISOR="1")
+        for folder in ("cfg", "data", "run", "cache", "home", "work"):
+            os.makedirs(f"{T}/{folder}", mode=0o700)
+        open(f"{T}/fake.log", "w", encoding="utf-8").close()
+        with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
+            config.write('[global]\nenabled = false\n[ui]\nnotify = false\nstart_menu = false\nmachine_days = 0\n[user]\nnickname = "t"\nemail = "t@t.t"\nnotes = "t"\neditor = "vi"\nlanguage = "en"\n'
+                         f'[usage]\naccount = false\n[commands]\nclaude = "{FAKE}"\n' + extra)
+        self.core = subprocess.Popen([BIN, "serve", "--no-global"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            if os.path.exists(f"{T}/sock"):
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        self.term = None
+
+    def ask(self, request: dict) -> dict:
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(60)
+        s.connect(f"{self.T}/sock")
+        s.sendall((json.dumps(request) + "\n").encode())
+        data = b""
+        while not data.endswith(b"\n"):
+            chunk = s.recv(1 << 20)
+            if not chunk:
+                break
+            data += chunk
+        s.close()
+        return json.loads(data or b"{}")
+
+    def terminal(self, wait: float = 4) -> Term:
+        self.term = Term(self.env)
+        self.term.pump(wait)
+        self.term.first_frame()
+        return self.term
+
+    def close(self) -> None:
+        if self.term is not None:
+            self.term.kill()
+        if self.core.poll() is None:
+            self.core.terminate()
+            try:
+                self.core.wait(15)
+            except subprocess.TimeoutExpired:
+                self.core.kill()
+        os.system(f"pkill -f {self.T} > /dev/null 2>&1")
+
+boxes = []
+try:
+    box = Box("[sessions]\nquestions_to_global = false\n")
+    boxes.append(box)
+    term = box.terminal(4)
+    box.ask({"cmd": "showcase", "what": "questions", "platform": "tty"})
+    term.pump(3)
+    popup = lambda: "Other" in term.text() or "Type something" in term.text()
+    waiting = lambda: bool((box.ask({"cmd": "ask"}).get("data") or {}).get("session"))
+    for _ in range(4):
+        if popup():
+            break
+        term.send(b"\x1bn", 1.5)  # Alt+N: the session asking
+    check("the question popup", popup(), term.text()[-800:])
+    check("     tells its keys: Alt+Q later, Alt+C its chat, the keys of xcluster still work", "Alt+Q: later" in term.text() and "Alt+C: chat about this" in term.text()
+          and "the keys of xcluster still work" in term.text(), term.text()[-900:])
+
+    # F9 in the popup: the settings, the question waiting; closed: the popup back
+    term.send(b"\x1b[20~", 1.5)
+    check("F9 in the popup: the settings", "Keys" in term.text() and not popup(), term.text()[-600:])
+    check("     the question still waits", waiting())
+    term.send(b"\x11", 1.2)  # the quit key in the settings: closed
+    check("     closed: the popup back on its session", popup(), term.text()[-600:])
+
+    # Alt+Q: put aside, a chip in the bar; Alt+Q again: back
+    term.send(b"\x1bq", 1.2)
+    check("Alt+Q: the popup put aside", not popup() and waiting(), term.text()[-600:])
+    check("     a chip in the bar", "asks (Alt+Q)" in term.text(), term.text()[:400])
+    term.pump(1.5)
+    check("     not back by itself", not popup(), term.text()[-600:])
+    term.send(b"\x1bq", 1.2)
+    check("Alt+Q again: back", popup(), term.text()[-600:])
+
+    # Ctrl+N: another session, the popup out of the way; Alt+Q from there: back on the session asking
+    term.send(b"\x0e", 1.5)
+    check("Ctrl+N in the popup: another session, the question waiting", not popup() and waiting() and "asks (Alt+Q)" in term.text(), term.text()[-600:])
+    term.send(b"\x1bq", 1.5)
+    check("     Alt+Q there: back on the session asking, its popup", popup(), term.text()[-600:])
+
+    # Ctrl+T: a new session (not the chat any more); Alt+C: the chat
+    term.send(b"\x14", 1.2)
+    check("Ctrl+T in the popup: the new session asked", "New session" in term.text() and not popup(), term.text()[-600:])
+    term.send(b"\x1b", 1.2)
+    check("     Esc: the popup back", popup(), term.text()[-600:])
+    term.send(b"\x1bc", 1.0)
+    check("Alt+C: its chat", "chat ›" in term.text(), term.text()[-600:])
+    term.send(b"\x1b", 0.8)
+    check("the question answered by nobody yet", waiting())
+    box.close()
+finally:
+    for box in boxes:
+        box.close()
+    os.system(f"pkill -f {ROOT} > /dev/null 2>&1")
+sys.exit(1 if failed else 0)
