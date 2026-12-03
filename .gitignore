@@ -36,3 +36,4 @@ __pycache__
 *.pkg.tar.zst
 _CPack_Packages/
 ## End of project outputs
+/Testing/
