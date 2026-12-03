@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The question popup of the terminal never locks it: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N another session...), the
 # question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
-# Alt+C opens its chat (Ctrl+T is the new session, like everywhere).
+# Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Ctrl+E on Other or in the chat edits it in the prompt itself (blocks, completion), Enter puts it back.
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
@@ -209,6 +209,42 @@ try:
     check("     Enter again: ticked", shown().get("index") == 1 and 3 in shown().get("picked", []), json.dumps(shown())[:300])
     term.send(b"\x1b[C", 1.0)
     check("     → at the end of its text: the next question", shown().get("index") == 2, json.dumps(shown())[:300])
+
+    # Ctrl+E on Other: the answer in the prompt itself (blocks, completion, colours), Enter puts it back; the prompt typed before kept aside
+    question = lambda: "Anything to add?" in term.text()
+    term.send(b"\x1bq", 1.0)  # aside: a draft typed in the prompt
+    term.send(b"my draft", 0.8)
+    term.send(b"\x1bq", 1.2)
+    check("Ctrl+E: the third question, its popup back", question(), term.text()[-800:])
+    term.send(b"\x1b[B", 0.6)  # the cursor on Other
+    term.send(b"hello", 0.8)
+    term.send(b"\x05", 1.2)
+    check("Ctrl+E on Other: the popup out of the way, the prompt holds the answer", not question() and "✎ the answer on Other of the question" in term.text()
+          and "answer on Other" in term.text() and "hello" in term.text().split("\n")[-2], term.text()[-800:])
+    check("     the draft of the prompt not in it", "my draft" not in term.text(), term.text()[-600:])
+    term.send(b" world", 0.6)
+    term.paste("\n".join(f"line {k}" for k in range(1, 7)), 1.2)
+    if os.environ.get("SHOW"):
+        print(term.text())
+    check("     a long paste: a block like in any prompt", "[Pasted text" in term.text(), term.text()[-600:])
+    term.send(b"\r", 1.5)
+    other = shown().get("other", "")
+    check("     Enter: put back (its pasted text whole), the popup back", question() and other.startswith("hello world") and "line 6" in other, json.dumps(shown())[:300])
+    term.send(b"\x05", 1.2)
+    term.send(b"XXX", 0.6)
+    term.send(b"\x1b", 1.2)
+    check("     Esc in the prompt: the answer as it was, the popup back", question() and "XXX" not in shown().get("other", ""), json.dumps(shown())[:300])
+    term.send(b"\x1bq", 1.2)
+    check("     the draft of the prompt back", "my draft" in term.text().split("\n")[-2], term.text()[-400:])
+    term.send(b"\x1bq", 1.2)
+
+    # the chat about it: Ctrl+E in its field, Enter sends it
+    term.send(b"\x1bc", 1.0)
+    term.send(b"\x05", 1.2)
+    check("Ctrl+E in the chat: the prompt holds it", "✎ the chat about the question" in term.text() and "chat of the question" in term.text(), term.text()[-600:])
+    term.send(b"why this one?", 0.6)
+    term.send(b"\r", 2.0)
+    check("     Enter: sent in the chat of the popup", question() and "why this one?" in term.text(), term.text()[-900:])
     box.close()
 finally:
     for box in boxes:

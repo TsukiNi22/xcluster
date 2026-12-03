@@ -127,6 +127,10 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   in the terminal), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the
   window and the web page) puts it aside: a chip `? <name> asks` in the bar, Alt+Q or a click brings it back from any
   session. The dialog of the window is not modal.
+  **In the prompt** (terminal): Ctrl+E (the `edit` key) on **Other** or in the chat moves its text to the prompt itself
+  (a bar `✎` above it): pictures of the clipboard, long texts as blocks, `@files`, `/skills`, completion and colours like
+  any prompt, Ctrl+E again for `$EDITOR`; Enter puts it back (the chat: sent), Esc leaves it as it was, the prompt typed
+  before comes back after. A paste of a block, several lines on Other or a picture of the clipboard go there by themselves.
   **Chat about this** (Alt+C in the terminal, a button in the window, a field in the web page): a chat about the
   questions inside the popup, with the model of the session (the questions and its last messages as context, a
   one-shot run per message): the conversation of the agent is never touched (no fork, no resume), the question stays
