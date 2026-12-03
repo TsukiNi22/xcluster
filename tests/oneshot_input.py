@@ -143,8 +143,9 @@ try:
     check("     its tokens told while it comes", any(n > 0 for n in coming), str(coming))
     check("     its answer in the question: the text of its result", answered != [] and answered[-1].get("text") == "the answer of the model",
           json.dumps(ask({"cmd": "ask"}).get("data"))[:300])
-    check("     told what is answered and where the user is, how to fill", "Answered so far: {}" in chat.get("stdin", "") and "the user is on question 1" in chat.get("stdin", "")
-          and "<fill>" in json.dumps(model), chat.get("stdin", "")[-300:])
+    check("     told where the user is and what each question holds, how to fill", "The popup now:" in chat.get("stdin", "")
+          and "The user is on question 1 of 1; 0 of 1 answered so far" in chat.get("stdin", "")
+          and "Which colour for the logo?  <- the user is here: not answered yet; the cursor on" in chat.get("stdin", "") and "<fill>" in json.dumps(model), chat.get("stdin", "")[-600:])
 
     # asked to fill: what it fills waits for the permission (once for these questions), then filled without asking; never sent
     def chat_answer(text: str) -> dict:
@@ -177,6 +178,37 @@ try:
         check(f"chat_model = {chosen}: that model, not a provider", "--model" in args and args[args.index("--model") + 1] == chosen
               and "unknown provider" not in json.dumps(state.get("chat")), json.dumps(args)[:300] + " " + json.dumps(state.get("chat"))[-300:])
     ask({"cmd": "settings_set", "section": "sessions", "key": "chat_model", "value": "", "confirmed": True})
+    made = [call.get("stdin", "") for call in calls() if "and with sonnet" in call.get("stdin", "")]
+    check("     the popup told to it: its answer given", made != [] and "<- the user is here: answered: blue" in made[-1], (made or [""])[-1][-600:])
+
+    # its own commands (/clear, /model, /help): this chat only, never sent to its model nor to the session
+    sent = len(calls())
+    now = lambda: ask({"cmd": "ask"}).get("data") or {}
+    said = ask({"cmd": "ask", "action": "chat", "text": "/help"})
+    last = (now().get("chat") or [{}])[-1]
+    check("/help in the chat: its commands, a line of xcluster", said.get("ok") is True and last.get("role") == "xcluster" and "/clear" in last.get("text", "")
+          and "/model" in last.get("text", ""), json.dumps(said)[:200] + " " + json.dumps(last)[:300])
+    ask({"cmd": "ask", "action": "chat", "text": "/compact"})
+    last = (now().get("chat") or [{}])[-1]
+    check("     /compact: not one of its commands, nothing sent", last.get("role") == "xcluster" and "not a command of this chat" in last.get("text", ""), json.dumps(last)[:300])
+    ask({"cmd": "ask", "action": "chat", "text": "/model opus"})
+    last = (now().get("chat") or [{}])[-1]
+    check("     /model opus: this chat only", last.get("role") == "xcluster" and "opus now (this chat only" in last.get("text", ""), json.dumps(last)[:300])
+    check("     none sent to a model", len(calls()) == sent, str(len(calls()) - sent))
+    state = chat_answer("which model now?")
+    made = [call for call in calls() if "which model now?" in call.get("stdin", "")]
+    args = made[-1].get("args", []) if made else []
+    stdin = made[-1].get("stdin", "") if made else ""
+    check("     its next message: with opus", "--model" in args and args[args.index("--model") + 1] == "opus", json.dumps(args)[:300])
+    check("     the lines of xcluster never given to the model", "/compact" not in stdin and "not a command of this chat" not in stdin and "user: and with sonnet?" in stdin, stdin[-600:])
+    ask({"cmd": "ask", "action": "chat", "text": "/clear"})
+    state = now()
+    check("     /clear: the chat empty, the question and its answer still there", state.get("chat") == [] and state.get("session") == sid
+          and state.get("answers", {}).get("Which colour for the logo?") == "blue", json.dumps(state)[:400])
+    told = open(f"{T}/fake.log", encoding="utf-8").read() if os.path.exists(f"{T}/fake.log") else ""
+    check("     the session never told any of them", "/clear" not in told and "/compact" not in told and "/model opus" not in told, told[-300:])
+    state = chat_answer("after it, another-secret?")
+    check("     the chat goes on after it", [m.get("role") for m in state.get("chat", [])] == ["user", "assistant"], json.dumps(state.get("chat"))[:300])
 
     # Alt+S: a whole session about the question - the questions, the last messages and the chat in its first prompt, the question still waiting
     opened = ask({"cmd": "ask", "action": "session"})

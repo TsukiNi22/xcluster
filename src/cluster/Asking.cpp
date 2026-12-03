@@ -21,6 +21,7 @@ File Description:
 #include <functional>
 #include <chrono>
 #include <thread>
+#include <regex>
 #include <map>
 
 static constexpr std::size_t OTHER_MAX = 256 * 1024; // the answer typed on Other: a long paste kept whole (never megabytes)
@@ -333,6 +334,7 @@ _cold bool cluster::Asking::check(void)
                     ask.answers = k.value("answers", cluster::Json::object());
                     ask.review = k.value("review", false) && ask.questions.size() > 1;
                     ask.fillAllowed = k.value("fill_allowed", false);
+                    ask.chatModel = k.value("chat_model", std::string());
                     for (const std::size_t i: k.value("adapted", std::set<std::size_t>()))
                         if (i <= last) ask.adapted.insert(i);
                     notes_read_(ask, k.value("notes", cluster::Json::array()));
@@ -844,9 +846,12 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         }
     }
 
-    // a side chat about the questions with a small model ([sessions] chat_model): its answer comes back here, the agent sees none of it
+    // a side chat about the questions with a small model ([sessions] chat_model): its answer comes back here, the agent sees none of it.
+    // A /command of its own (/clear, /model, /help) done here: this chat only, never sent to its model nor to the session
     const std::string message = cluster::trim(text);
     if (message.empty()) return "nothing to send";
+    static const std::regex command("^/([A-Za-z][A-Za-z0-9_-]*)(\\s+[\\s\\S]*)?$");
+    if (std::smatch found; std::regex_match(message, found, command)) return this->chatCommand_(found[1].str(), cluster::trim(found[2].str()));
     cluster::Ask ask;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -856,14 +861,55 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         this->_ask->chatting = true;
         this->_ask->chatSince = cluster::now_ms();
         this->_ask->chatTokens = 0;
+        ++this->_ask->chatTurn;
         ++this->_version;
         ask = *this->_ask;
     }
     try {
         this->_manager.chatAbout(ask);
     } catch (const utils::exception::IException& e) {
-        this->chatAnswer(ask.requestId, std::string("(no answer: ") + e.info() + ")");
+        this->chatAnswer(ask.requestId, ask.chatTurn, std::string("(no answer: ") + e.info() + ")");
     }
+    return "";
+}
+
+_cold std::string cluster::Asking::chatCommand_(const std::string& name, const std::string& argument)
+{
+    // a command of the chat: its effect on this chat only (the questions, the answers, the session and the settings untouched), told in it by a
+    // line of xcluster (role "xcluster": shown, never given to its model)
+    std::string lowered = name;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));});
+    const std::string setting = this->_manager.config().chatModel;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return "no question";
+    cluster::Ask& a = *this->_ask;
+    const std::string current = !a.chatModel.empty() ? a.chatModel + " (this chat)"
+        : setting.empty() ? std::string("a small model: haiku for Anthropic, else the model of the session ([sessions] chat_model empty)")
+        : setting + " ([sessions] chat_model)";
+    std::string said;
+    if (lowered == "clear") {
+        a.chat.clear(); // its answer coming, if any: dropped when it comes
+        a.chatting = false;
+        a.chatTokens = 0;
+        a.fillPending = nullptr;
+        a.fillSaid.clear();
+        ++a.chatTurn;
+    } else if (lowered == "model" && argument.empty()) {
+        said = "/model: this chat answers with " + current;
+    } else if (lowered == "model") {
+        const bool reset = argument == "default" || argument == "reset" || argument == "-";
+        a.chatModel = reset ? std::string() : argument;
+        said = "/model " + argument + ": this chat answers with " + (reset ? (setting.empty() ? std::string("the small model ([sessions] chat_model)") : setting + " ([sessions] chat_model)")
+            : argument + " now (this chat only: [sessions] chat_model and the session unchanged)");
+    } else {
+        said = lowered == "help" ? std::string("the commands of this chat (never sent to its model nor to the session):") : "/" + name + " is not a command of this chat: "
+            "nothing sent (its model nor the session); its commands:";
+        for (const auto &[command, what]: cluster::CHAT_COMMANDS)
+            said += "\n/" + command + ": " + what;
+        said += "\nits model now: " + current;
+    }
+    if (!said.empty()) a.chat.emplace_back("xcluster", said);
+    ++this->_version;
     return "";
 }
 
@@ -1069,7 +1115,8 @@ _cold cluster::Json cluster::Asking::keep(void) const
     for (const auto &[index, text]: a.typed)
         typed.push_back({{"index", index}, {"text", text}});
     return {{"request_id", a.requestId}, {"session", a.session}, {"index", a.index}, {"cursor", a.cursor}, {"picked", a.picked}, {"other", a.other},
-        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}, {"adapted", a.adapted}, {"notes", notes_json_(a)}};
+        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"chat_model", a.chatModel}, {"given", given}, {"typed", typed},
+        {"adapted", a.adapted}, {"notes", notes_json_(a)}};
 }
 
 _cold void cluster::Asking::restore(const cluster::Json& state)
@@ -1077,6 +1124,55 @@ _cold void cluster::Asking::restore(const cluster::Json& state)
     if (!state.is_object() || state.value("request_id", std::string()).empty()) return;
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_kept[state.value("request_id", std::string())] = state;
+}
+
+_cold std::string cluster::ask_state(const cluster::Ask& ask)
+{
+    // what the chat is told of the popup: where the user is, then each question - its answer (⚠ carried over a rewrite), on the one shown what is
+    // ticked, typed or under the cursor and not given yet, on the others a text typed on Other; the notes on its options
+    const std::size_t total = ask.questions.size();
+    std::size_t done = 0;
+    for (const cluster::Json& q: ask.questions)
+        if (ask.answers.contains(q.value("question", std::string()))) ++done;
+    std::string out = ask.review ? std::string("The user is on the review of every answer (all answered: Submit sends them)")
+        : "The user is on question " + std::to_string(ask.index + 1) + " of " + std::to_string(total);
+    out += "; " + std::to_string(done) + " of " + std::to_string(total) + " answered so far, nothing sent to the agent yet.\n";
+    for (std::size_t i = 0; i < total; ++i) {
+        const cluster::Json& q = ask.questions[i];
+        const cluster::Json options = q.value("options", cluster::Json::array());
+        const int count = static_cast<int>(options.size());
+        const bool multi = q.value("multiSelect", false);
+        const std::string key = q.value("question", std::string());
+        const bool here = !ask.review && i == ask.index;
+        const std::function<std::string(int)> label = [&options, count](const int k) {
+            return k >= 0 && k < count ? "\"" + options[static_cast<std::size_t>(k)].value("label", std::string()) + "\"" : std::string("Other");
+        };
+        std::string line = "Q" + std::to_string(i + 1) + " (" + (multi ? "several choices" : "one choice") + ") " + cluster::one_line(key, 160)
+            + (here ? "  <- the user is here: " : ": ");
+        if (ask.answers.contains(key) && ask.answers[key].is_string()) {
+            line += "answered: " + ask.answers[key].get<std::string>();
+            if (ask.adapted.contains(i)) line += " (carried over a rewrite of the question: to check by the user)";
+        } else {
+            line += "not answered yet";
+        }
+        if (here) {
+            if (multi) {
+                std::string ticked;
+                for (const int k: ask.picked)
+                    ticked += (ticked.empty() ? "" : ", ") + label(k);
+                line += ticked.empty() ? std::string("; nothing ticked now") : "; ticked now: " + ticked;
+            }
+            line += "; the cursor on " + label(ask.cursor);
+            if (!cluster::trim(ask.other).empty()) line += "; typed on Other: \"" + cluster::one_line(ask.other, 300) + "\"";
+        } else if (const auto typed = ask.typed.find(i); typed != ask.typed.end() && !cluster::trim(typed->second).empty() && !ask.answers.contains(key)) {
+            line += "; typed on Other, not given: \"" + cluster::one_line(typed->second, 300) + "\"";
+        }
+        if (const auto noted = ask.notes.find(i); noted != ask.notes.end())
+            for (const auto &[option, note]: noted->second)
+                line += "; a note on " + label(option) + ": \"" + cluster::one_line(note, 200) + "\"";
+        out += line + "\n";
+    }
+    return out;
 }
 
 _cold cluster::Json cluster::answers_noted(const cluster::Ask& ask, const cluster::Json& answers)
@@ -1120,18 +1216,19 @@ _cold std::string cluster::chat_thinking(const cluster::Ask& ask)
     return "thinking… " + std::to_string(seconds) + "s" + (ask.chatTokens > 0 ? " · ↓ " + cluster::human_tokens(ask.chatTokens) + " tokens" : std::string());
 }
 
-_cold void cluster::Asking::chatProgress(const std::string& requestId, const std::int64_t tokens)
+_cold void cluster::Asking::chatProgress(const std::string& requestId, const std::uint64_t turn, const std::int64_t tokens)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask || this->_ask->requestId != requestId || !this->_ask->chatting || this->_ask->chatTokens == tokens) return;
+    if (!this->_ask || this->_ask->requestId != requestId || this->_ask->chatTurn != turn || !this->_ask->chatting || this->_ask->chatTokens == tokens) return;
     this->_ask->chatTokens = tokens;
     ++this->_version;
 }
 
-_cold void cluster::Asking::chatAnswer(const std::string& requestId, const std::string& text)
+_cold void cluster::Asking::chatAnswer(const std::string& requestId, const std::uint64_t turn, const std::string& text)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask || this->_ask->requestId != requestId) return; // answered meanwhile: its chat goes with it
+    if (this->_ask->chatTurn != turn) return; // the chat cleared meanwhile (/clear): an answer to nothing
     cluster::Ask& a = *this->_ask;
     std::string said = text;
     const std::size_t open = said.find("<fill>");

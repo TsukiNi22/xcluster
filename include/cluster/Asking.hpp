@@ -53,6 +53,8 @@ struct Ask {
     bool chatting = false;          // an answer of the chat awaited
     std::int64_t chatSince = 0;     // since when (ms): its line "thinking… 8s · ↓ 120 tokens" while it comes
     std::int64_t chatTokens = 0;    // its tokens so far (counted from its text while it streams, exact once done)
+    std::uint64_t chatTurn = 0;     // its message being answered: an answer of an earlier one (before a /clear) dropped
+    std::string chatModel;          // /model in the chat: the model of this chat only (empty: [sessions] chat_model)
     bool fillAllowed = false;       // the chat may fill the answers (allowed once for these questions, Alt+Y): never sends them
     cluster::Json fillPending;      // what the chat would fill, waiting for that permission (null: nothing)
     std::string fillSaid;           // the same in words: "Q1 Blue · Q2 Other: a note · shown: the review"
@@ -75,6 +77,13 @@ struct Ask {
 
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
+_cold _nodiscard std::string ask_state(const cluster::Ask& ask); // where the user is and what each question holds (answered, ticked, typed, empty): told to the chat
+
+// the commands of the chat about a question (/clear...): this chat only, never sent to its model nor to the session
+inline const std::vector<std::pair<std::string, std::string>> CHAT_COMMANDS = {
+    {"clear", "empty this chat (its model starts again; the questions, your answers and the session untouched)"},
+    {"model", "the model of this chat: shown, or set for this chat only (/model sonnet, /model ollama/llama3.2; /model default: [sessions] chat_model)"},
+    {"help", "the commands of this chat"}};
 
 //----------------------------------------------------------------//
 /* CLASS */
@@ -108,6 +117,7 @@ class Asking {
         _cold void flush_(void);                     // an interface: the commands sent in the background are done
         _cold void post_(cluster::Json request);     // an interface: sent to the core by a worker, in order
         _cold void local_(const std::function<void(cluster::Ask&)>& change); // an interface: the selection changed here at once
+        _cold _nodiscard std::string chatCommand_(const std::string& name, const std::string& argument); // /clear, /model, /help in the chat ("" done)
 
     public:
         // ---------- Pre-Function -------- //
@@ -127,13 +137,13 @@ class Asking {
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
-        _cold void chatProgress(const std::string& requestId, const std::int64_t tokens); // the answer of the chat coming: its tokens so far
+        _cold void chatProgress(const std::string& requestId, const std::uint64_t turn, const std::int64_t tokens); // the answer of the chat coming: its tokens so far
         _cold _nodiscard std::string fill(const bool allow);   // what the chat would fill: allowed (done, and remembered for these questions) or ignored
         _cold void note(const int question, const int option, const std::string& text); // a note on an option (n; -1: the question shown), "" removes it
         _cold _nodiscard std::string tell(const std::string& text);    // Alt+R: a message to the session asking (its own conversation): it may rewrite the questions ("" sent)
         _cold void rewrite(const std::string& requestId, const cluster::Json& questions, const cluster::Json& carry, const std::string& reply); // the session rewrote them: the answers carried
         _cold void turnOver(const std::string& session); // a turn of that session ended: what was told to it answered in its conversation
-        _cold void chatAnswer(const std::string& requestId, const std::string& text); // its answer (the question still shown)
+        _cold void chatAnswer(const std::string& requestId, const std::uint64_t turn, const std::string& text); // its answer to that message (the question still shown)
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands
         _nodiscard std::uint64_t version(void) const;      // a replica: the version of its core

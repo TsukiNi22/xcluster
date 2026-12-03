@@ -87,7 +87,8 @@ static const std::string ONE_SHOT_SYSTEM = "You are a small helper of xcluster, 
 // the chat about a question (Alt+C): in a small box of the popup, so short; a whole session about it (Alt+S) has the room for the rest
 static const std::string CHAT_SYSTEM = "You are the chat about a question in xcluster, a manager of coding agent sessions: an agent asks the user "
     "questions, and the user talks with you before answering them. You do not answer the agent: you help the user choose (explain the options, "
-    "their consequences and costs, what you would pick and why), and you answer their other questions too. Your answer is shown in a small box "
+    "their consequences and costs, what you would pick and why), and you answer their other questions too. You are told where the user is in the "
+    "popup and what each question holds (answered, ticked, typed, empty): \"this one\" is the question the user is on. Your answer is shown in a small box "
     "inside the question popup (a terminal, a window or a web page): 6 lines at most (about 80 words), plain sentences or a short list, no heading, "
     "no table, no code block, no preamble, in the language of the user. When a good answer needs more room (a table, code, a picture, a long "
     "comparison), give its gist and say in one line that Alt+S (the Session button in the window or the page) opens a whole session about these "
@@ -451,17 +452,17 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         std::string lowered = said;
         std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));});
         const bool filling = !label.empty() && (lowered.find("fill") != std::string::npos || lowered.find("rempli") != std::string::npos);
-        cluster::guarded([this, describer = this->_describer, requestId = ask.requestId, said, filling, label]() {
+        cluster::guarded([this, describer = this->_describer, requestId = ask.requestId, turn = ask.chatTurn, said, filling, label]() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1200));
             std::lock_guard<std::mutex> hold(describer->mutex);
             if (!describer->alive) return;
             if (filling) {
-                this->asking().chatAnswer(requestId, "Showcase: question 1 filled with \"" + label + "\" (a real chat chooses from what you ask). <fill>"
+                this->asking().chatAnswer(requestId, turn, "Showcase: question 1 filled with \"" + label + "\" (a real chat chooses from what you ask). <fill>"
                     + cluster::Json({{"answers", cluster::Json::array({{{"question", 1}, {"pick", cluster::Json::array({label})}}})}, {"show", 1}}).dump() + "</fill>");
                 ++this->_version;
                 return;
             }
-            this->asking().chatAnswer(requestId, "This is the chat about the questions (showcase: answered by xcluster, not a model). With a real "
+            this->asking().chatAnswer(requestId, turn, "This is the chat about the questions (showcase: answered by xcluster, not a model). With a real "
                 "question, a small model answers here ([sessions] chat_model) - it sees the questions and the last messages of the session, the agent sees "
                 "none of this chat. You wrote: \"" + cluster::one_line(said, 120) + "\". It scrolls when it grows (PgUp / PgDn, the wheel), Esc goes back to the options.");
             ++this->_version;
@@ -480,30 +481,32 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         context = std::string(it->kind == cluster::EntryKind::User ? "user: " : "agent: ") + cluster::one_line(it->text, 900) + "\n" + context;
         ++kept;
     }
-    std::string chat; // its last 12 messages: the last one whole (8000 characters at most), the ones before cut
+    std::string chat; // its last 12 messages: the last one whole (8000 characters at most), the ones before cut; the lines of xcluster (/model...) left out
     std::size_t told = 0;
-    for (auto it = ask.chat.rbegin(); it != ask.chat.rend() && told < 12; ++it, ++told)
-        chat = (it->first == "user" ? "user: " : "you: ") + (told == 0 ? cluster::head_utf8(it->second, 8000) : cluster::one_line(it->second, 1500)) + "\n" + chat;
-    const std::string shown = ask.review ? std::string("the review of every answer") : "question " + std::to_string(ask.index + 1);
-    const std::string prompt = asker_(ask, *snap) + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nAnswered so far: "
-        + ask.answers.dump(-1, ' ', false, cluster::JSON_LENIENT) + " (the user is on " + shown + ")\n\nThe last messages of that session:\n"
-        + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
+    for (auto it = ask.chat.rbegin(); it != ask.chat.rend() && told < 12; ++it) {
+        if (it->first == "xcluster") continue;
+        const std::string who = it->first == "user" ? "user: " : it->first == "told" ? "user, to the agent (Alt+R): " : it->first == "session" ? "the agent: " : "you: ";
+        chat = who + (told == 0 ? cluster::head_utf8(it->second, 8000) : cluster::one_line(it->second, 1500)) + "\n" + chat;
+        ++told;
+    }
+    const std::string prompt = asker_(ask, *snap) + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe popup now:\n"
+        + cluster::ask_state(ask) + "\nThe last messages of that session:\n" + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
-    const std::string& chosen = this->config().chatModel;
+    const std::string chosen = ask.chatModel.empty() ? this->config().chatModel : ask.chatModel; // /model in the chat: this chat only
     OneShot command = one_shot_(this->config(), this->_auth, model_spec_(this->_auth, chosen, snap->spec.backend), prompt, file, chosen.empty(),
         CHAT_SYSTEM);
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
     // claude: its events as they come, its tokens told in the popup (the thinking line of a session); the others: their answer at the end
     const bool streamed = std::find(command.args.begin(), command.args.end(), "--system-prompt") != command.args.end();
     if (streamed) command.args.insert(command.args.end(), {"--output-format", "stream-json", "--verbose", "--include-partial-messages"});
-    cluster::guarded([this, describer = this->_describer, command, file, streamed, requestId = ask.requestId]() {
-        const std::string text = streamed ? streamed_(command, [this, describer, &requestId](const std::int64_t tokens) {
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, requestId = ask.requestId, turn = ask.chatTurn]() {
+        const std::string text = streamed ? streamed_(command, [this, describer, &requestId, turn](const std::int64_t tokens) {
             std::lock_guard<std::mutex> hold(describer->mutex);
-            if (describer->alive) this->asking().chatProgress(requestId, tokens);
+            if (describer->alive) this->asking().chatProgress(requestId, turn, tokens);
         }) : answer_(command, file);
         std::lock_guard<std::mutex> hold(describer->mutex);
         if (!describer->alive) return; // xcluster quits
-        this->asking().chatAnswer(requestId, text.empty() ? "(no answer: the model failed, try again)" : text);
+        this->asking().chatAnswer(requestId, turn, text.empty() ? "(no answer: the model failed, try again)" : text);
         ++this->_version;
     }).detach();
 }
@@ -524,7 +527,8 @@ _cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
     }
     std::string chat; // the chat about the questions so far (Alt+C), 4000 characters a message at most
     for (const auto &[role, said]: ask.chat)
-        chat += (role == "user" ? "user: " : "small model: ") + cluster::head_utf8(said, 4000) + "\n";
+        if (role != "xcluster") // its own commands (/model...) left out
+            chat += (role == "user" ? "user: " : role == "told" ? "user, to the agent: " : role == "session" ? "the agent: " : "small model: ") + cluster::head_utf8(said, 4000) + "\n";
     const std::string prompt = "I opened this session to talk about questions another session asks me, before I answer them there. You are not "
         "its agent: never answer its questions yourself (I answer them in its popup), and change no file (read the code when it helps). Help me "
         "choose: explain each option, its consequences and costs, compare them, say what you would pick and why, and answer my other questions. "

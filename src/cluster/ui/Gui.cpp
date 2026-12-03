@@ -5563,8 +5563,8 @@ class Window: public QMainWindow {
                 seen = model.version();
                 QString log; // its chat
                 for (const auto &[role, said]: now->chat)
-                    log += "<p><b>" + q_(role == "user" ? "you" : role == "told" ? "you → " + now->name : role == "session" ? "⟲ " + now->name : "✻") + "</b> "
-                        + q_(said).toHtmlEscaped() + "</p>";
+                    log += "<p><b>" + q_(role == "user" ? "you" : role == "told" ? "you → " + now->name : role == "session" ? "⟲ " + now->name : role == "xcluster" ? "·" : "✻") + "</b> "
+                        + q_(said).toHtmlEscaped().replace("\n", "<br>") + "</p>";
                 if (now->chatting) log += "<p>✻ " + q_(cluster::chat_thinking(*now)).toHtmlEscaped() + "</p>";
                 if (now->telling) log += "<p>⟲ " + q_(now->name + " reads it and rewrites the questions… (your answers kept)").toHtmlEscaped() + "</p>";
                 if (!now->chat.empty() || now->telling) chatBox->show();

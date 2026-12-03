@@ -8283,23 +8283,25 @@ class TtyUi {
                         std::string text;
                         bool user;
                         bool session = false;           // what the session said back (Alt+R)
+                        bool local = false;             // a line of xcluster: a command of the chat (/model, /help)
                     };
                     std::vector<ChatLine> chat;
                     for (const auto &[role, said]: a.chat) {
                         const bool user = role == "user" || role == "told";
                         const bool session = role == "session";
+                        const bool local = role == "xcluster";
                         if (!chat.empty()) chat.push_back({"", "", user});
                         std::string clean = said;
                         for (std::size_t at = clean.find("**"); at != std::string::npos; at = clean.find("**", at))
                             clean.erase(at, 2); // the markdown stars: the text alone
-                        const std::string head = role == "told" ? " you → " + a.name + " › " : session ? " ⟲ " + a.name + " › " : user ? " you › " : " ✻ ";
+                        const std::string head = role == "told" ? " you → " + a.name + " › " : session ? " ⟲ " + a.name + " › " : user ? " you › " : local ? " · " : " ✻ ";
                         const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
                         bool first = true;
                         for (const std::string& paragraph: cluster::split(clean, '\n')) {
                             std::vector<std::string> wrapped = wrap_(paragraph, inner - static_cast<std::size_t>(width_(head)) - 2);
                             if (wrapped.empty()) wrapped.push_back("");
                             for (const std::string& line: wrapped) {
-                                chat.push_back({first ? head : indent, line, user, session});
+                                chat.push_back({first ? head : indent, line, user, session, local});
                                 first = false;
                             }
                         }
@@ -8328,7 +8330,7 @@ class TtyUi {
                         area.push_back(ftxui::text(" ▲ " + std::to_string(first) + " line(s) above (PgUp, the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
                     for (int k = first; k < last; ++k) {
                         const ChatLine& c = chat[static_cast<std::size_t>(k)];
-                        const ftxui::Color ink = c.session ? this->_theme.ok : c.user ? this->_theme.text : this->_theme.accent;
+                        const ftxui::Color ink = c.local ? this->_theme.muted : c.session ? this->_theme.ok : c.user ? this->_theme.text : this->_theme.accent;
                         area.push_back(ftxui::hbox({ftxui::text(c.head) | ftxui::color(ink) | ftxui::bold, ftxui::text(c.text) | ftxui::color(ink)}));
                     }
                     if (this->_askChatScroll > 0)
@@ -10020,7 +10022,17 @@ class TtyUi {
             this->_restoreAsked = this->_app.askRestore;
             if (this->_app.askRestore) this->_mode = Mode::Restore;
             else if (this->_machineStartup) this->_mode = Mode::Machine;
-            this->_editor.setProvider(cluster::completion_provider(this->_manager, [this]() {return this->_active;}));
+            this->_editor.setProvider([this, prompt = cluster::completion_provider(this->_manager, [this]() {return this->_active;})](const cluster::CompletionKind kind,
+                const std::string& query) {
+                // the chat of a question, a message to its session (Alt+R), a note: never the commands of the session; the chat its own (/clear, /model, /help)
+                const bool field = this->_askEdit == "chat" || this->_askEdit == "tell" || this->_askEdit == "note";
+                if (!field || (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill)) return prompt(kind, query);
+                std::vector<cluster::Candidate> items;
+                if (this->_askEdit == "chat" && kind == cluster::CompletionKind::Command)
+                    for (const auto &[name, what]: cluster::CHAT_COMMANDS)
+                        if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
+                return items;
+            });
             termios original{};
             const bool tty = ::tcgetattr(STDIN_FILENO, &original) == 0;
             if (tty) {

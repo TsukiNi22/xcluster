@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.5.0 - 2026-12-03
+### Added
+- The chat about a question (`Alt+C`) has commands of its own, never sent to its model nor to the session: `/clear` empties it (an answer still coming dropped; the questions, the answers and the session untouched), `/model [name]` shows its model or sets it for this chat only (`/model default`: back to `[sessions] chat_model`; kept over a restart), `/help`; another `/command` is told it is none, nothing sent. Their lines (`·`, muted) are never given to its model. In the terminal `/` in the chat completes these only, never the commands of the session (nor in a message to the session, `Alt+R`, or a note)
+### Changed
+- Each message of the chat about a question tells its model where you are in the popup and what each question holds: answered (and with what, `⚠` carried over a rewrite), on the one shown what is ticked, typed on Other and under the cursor, a text typed on Other not given, the notes on the options, the ones still empty; what you and the session said through `Alt+R` is told as such
+
 ## v2.4.1 - 2026-12-03
 ### Fixed
 - `[sessions] chat_model` and `describe_model` take a model alone: `sonnet`, `opus`, `haiku` or `claude-sonnet-5-5` is Anthropic's, another the model of the provider of the session; it was taken for the name of a provider (`no answer: unknown provider 'sonnet'` in the chat about a question). `describe_model = "session"` is the model of the session, like `chat_model`

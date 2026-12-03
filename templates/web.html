@@ -164,7 +164,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-chat-user { color: var(--text); } .ask-chat-assistant { color: var(--accent); white-space: pre-wrap; }
 .ask-note { color: var(--accent); font-style: italic; margin-left: 24px; white-space: pre-wrap; }
 .ask-note-button { padding: 0 6px; margin-left: 4px; }
-.ask-chat-told { color: var(--text); } .ask-chat-session { color: var(--ok); white-space: pre-wrap; } .ask-adapted { color: var(--warn); }
+.ask-chat-told { color: var(--text); } .ask-chat-session { color: var(--ok); white-space: pre-wrap; } .ask-chat-xcluster { color: var(--muted); white-space: pre-wrap; } .ask-adapted { color: var(--warn); }
 .picker-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .picker { background: var(--surface, var(--bg)); border: 1px solid var(--border, #444); border-radius: 12px; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
 .picker-title { padding: 12px 16px; font-weight: 600; border-bottom: 1px solid var(--border, #444); }
@@ -2953,7 +2953,7 @@ function renderQuestion(a) {
     row.append(about);
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
-    const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › "};
+    const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › ", xcluster: "· "};
     for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (said[m.role] || "✻ ") + m.text));
     if (a.telling) chat.append(el("div", "ask-chat-session", "⟲ " + a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)"));
     if (a.chatting) { // its line: its time (going on here), its tokens as they come
