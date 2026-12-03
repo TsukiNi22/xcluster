@@ -44,7 +44,7 @@ Le prompt et chaque fenêtre qui prend du texte (la réponse *Other*, le chat d'
 | `Ctrl+Shift+C` / `Ctrl+X` / `Ctrl+Shift+V` (`Ctrl+V`) | copier / couper / coller (collage bracketed aussi) |
 | souris | un clic place le curseur, glisser sélectionne, double clic prend un mot |
 
-Les mots et le kill ring fonctionnent dans le prompt là où aucune action de `[keys]` n'utilise la touche ; un mot de passe se tape à l'aveugle. `Ctrl+E` édite tout le prompt dans votre éditeur (`[ui] editor`, sinon nvim, vim, vi, `$VISUAL`, `$EDITOR`, emacs -nw, nano). Sur **Other** ou dans le chat d'une question, `Ctrl+E` déplace ce texte dans le prompt lui-même, avec tout ce qui précède (images, blocs, complétion, couleurs) ; Entrée le remet en place, Échap le laisse tel qu'il était.
+Les mots et le kill ring fonctionnent dans le prompt là où aucune action de `[keys]` n'utilise la touche ; un mot de passe se tape à l'aveugle. `Ctrl+E` édite tout le prompt dans votre éditeur (`[ui] editor`, sinon nvim, vim, vi, `$VISUAL`, `$EDITOR`, emacs -nw, nano). **Other** et le chat d'une question sont ce même éditeur, directement dans leur fenêtre : tout ce qui précède (images, blocs, complétion, couleurs, `Ctrl+E`).
 
 ## Mode vim {#vim}
 

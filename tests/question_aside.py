@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # The question popup of the terminal never locks it: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N another session...), the
 # question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
-# Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Ctrl+E on Other or in the chat edits it in the prompt itself (blocks, completion), Enter puts it back.
+# Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Other and the chat are the editor of the prompt right in the popup (completion, long pastes as
+# blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is.
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
@@ -205,46 +206,48 @@ try:
     term.send(b"\r", 1.0)
     check("     Enter on it: unticked, the question stays", shown().get("index") == 1 and 3 not in shown().get("picked", []) and shown().get("other") == "my idea",
           json.dumps(shown())[:300])
+    check("     its box drawn unticked, its text kept", "[ ] 4. Other: my idea" in term.text(), term.text()[-900:])
     term.send(b"\r", 1.0)
     check("     Enter again: ticked", shown().get("index") == 1 and 3 in shown().get("picked", []), json.dumps(shown())[:300])
+    check("     its box drawn ticked", "[x] 4. Other: my idea" in term.text(), term.text()[-900:])
     term.send(b"\x1b[C", 1.0)
     check("     → at the end of its text: the next question", shown().get("index") == 2, json.dumps(shown())[:300])
 
-    # Ctrl+E on Other: the answer in the prompt itself (blocks, completion, colours), Enter puts it back; the prompt typed before kept aside
+    # Other: the editor of the prompt right in the popup (completion, long pastes as blocks), the prompt typed before kept aside and back after
     question = lambda: "Anything to add?" in term.text()
     term.send(b"\x1bq", 1.0)  # aside: a draft typed in the prompt
     term.send(b"my draft", 0.8)
     term.send(b"\x1bq", 1.2)
-    check("Ctrl+E: the third question, its popup back", question(), term.text()[-800:])
-    term.send(b"\x1b[B", 0.6)  # the cursor on Other
-    term.send(b"hello", 0.8)
-    term.send(b"\x05", 1.2)
-    check("Ctrl+E on Other: the popup out of the way, the prompt holds the answer", not question() and "✎ the answer on Other of the question" in term.text()
-          and "answer on Other" in term.text() and "hello" in term.text().split("\n")[-2], term.text()[-800:])
-    check("     the draft of the prompt not in it", "my draft" not in term.text(), term.text()[-600:])
-    term.send(b" world", 0.6)
-    term.paste("\n".join(f"line {k}" for k in range(1, 7)), 1.2)
+    check("the third question, its popup back", question(), term.text()[-800:])
+    term.send(b"\x1b[B", 0.8)  # the cursor on Other
+    check("     on Other: its field tells its completion, the prompt typed waits aside", "@ file · / skill" in term.text() and "your prompt waits aside" in term.text()
+          and "my draft" not in term.text(), term.text()[-900:])
+    term.send(b"/hel", 1.2)
     if os.environ.get("SHOW"):
         print(term.text())
-    check("     a long paste: a block like in any prompt", "[Pasted text" in term.text(), term.text()[-600:])
-    term.send(b"\r", 1.5)
+    check("     /: the completion of the commands in the popup", question() and "Tab complete" in term.text() and "/help" in term.text(), term.text()[-900:])
+    term.send(b"\x1b", 0.8)
+    check("     Esc: the list closed, the question still there", question() and "Tab complete" not in term.text() and waiting(), term.text()[-900:])
+    term.send(b"\x7f\x7f\x7f\x7fhello world", 0.8)
+    term.paste("\n".join(f"line {k}" for k in range(1, 7)), 1.5)
+    if os.environ.get("SHOW"):
+        print(term.text())
     other = shown().get("other", "")
-    check("     Enter: put back (its pasted text whole), the popup back", question() and other.startswith("hello world") and "line 6" in other, json.dumps(shown())[:300])
-    term.send(b"\x05", 1.2)
-    term.send(b"XXX", 0.6)
-    term.send(b"\x1b", 1.2)
-    check("     Esc in the prompt: the answer as it was, the popup back", question() and "XXX" not in shown().get("other", ""), json.dumps(shown())[:300])
-    term.send(b"\x1bq", 1.2)
-    check("     the draft of the prompt back", "my draft" in term.text().split("\n")[-2], term.text()[-400:])
-    term.send(b"\x1bq", 1.2)
+    check("     a long paste: a block in the popup, the popup stays", question() and "Other: hello world[Pasted text #1 +6 lines]" in term.text(), term.text()[-900:])
+    check("     the answer: the pasted text whole", other.startswith("hello world") and "line 6" in other, json.dumps(shown())[:300])
+    term.send(b"\x1b[A", 1.0)
+    check("     ↑: off Other, the prompt typed back", question() and "my draft" in term.text(), term.text()[-600:])
+    term.send(b"\x1b[B", 1.0)
+    check("     ↓: on Other again, its block back", "[Pasted text #1 +6 lines]" in term.text() and "my draft" not in term.text(), term.text()[-900:])
 
-    # the chat about it: Ctrl+E in its field, Enter sends it
+    # the chat about it: the editor of the prompt too, Enter sends it
     term.send(b"\x1bc", 1.0)
-    term.send(b"\x05", 1.2)
-    check("Ctrl+E in the chat: the prompt holds it", "✎ the chat about the question" in term.text() and "chat of the question" in term.text(), term.text()[-600:])
+    check("Alt+C: the chat field", "chat ›" in term.text() and "Enter send · Esc back" in term.text(), term.text()[-600:])
     term.send(b"why this one?", 0.6)
     term.send(b"\r", 2.0)
     check("     Enter: sent in the chat of the popup", question() and "why this one?" in term.text(), term.text()[-900:])
+    term.send(b"\x1b", 1.0)
+    check("     Esc: back to the options, the answer on Other kept", question() and "line 6" in shown().get("other", ""), json.dumps(shown())[:300])
     box.close()
 finally:
     for box in boxes:

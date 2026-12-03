@@ -18,7 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release] (empty)
+## [pre-release]
+### Added
+- `[sessions] chat_model`: the model of the chat about a question (Alt+C, *Chat about this*) - empty (the default) a small model (haiku for Anthropic, else the model of the provider of the session), `session` the model of the session, else `<provider>/<model>` (a local one too); its context stays small: the questions, the last 8 messages of the session (900 characters each), the last 12 messages of the chat (the last one whole up to 8000 characters, the ones before cut), never the whole conversation (no fork, no resume)
+### Changed
+- The answer on **Other** and the chat of a question are the editor of the prompt right in the popup (terminal), no longer moved to the prompt: the completion of `@files`, `/skills` and `::sessions` with its list under the field, the colours, long pastes and pictures of the clipboard (`Ctrl+V`) as blocks, `Alt+Enter` new lines, `Ctrl+E` the field in `$EDITOR`; the prompt typed before waits aside (a line tells it) and comes back once the field is left, a field left keeps its blocks when coming back to it; Enter on Other ticks / unticks it (several choices) or gives the answer, Enter in the chat sends it, ↑↓ past the first / last line go to the options
+- The answer on Other keeps a long paste whole (256 KB, was 8000 characters)
+- The small models of xcluster (descriptions, summaries, the chat about a question): haiku for Anthropic whatever `describe_model` holds (a summary took the model of the session when it was set)
+### Fixed
+- Enter on Other of a multiple choice in the terminal: its box drawn as its tick (`[x]` stayed as long as something was typed, so unticking it looked like nothing happened)
+
 
 ## v2.2.0 - 2026-12-03
 ### Added

@@ -452,7 +452,6 @@ static constexpr std::size_t PASTE_MAX = 64 * 1024 * 1024;  // a pasted text pas
 static constexpr std::size_t PASTE_TOLD = 64 * 1024;        // its popup told its size at each of these
 static constexpr std::int64_t PASTE_LOST_MS = 10000;        // its end never came (nothing of it for so long): it ends here, the keys are keys again
 static constexpr std::size_t PASTE_FIELD_MAX = 2000;        // a paste in a field of one line, in the chat of a question: what is kept of it
-static constexpr std::size_t PASTE_CHAT_MAX = 8000;
 static constexpr std::size_t OSC_COPY_MAX = 256 * 1024;     // a text given to the clipboard of the terminal (OSC 52): what terminals take
 static constexpr std::size_t DISPLAY_ROWS = 400;            // what a frame draws of a display, rebuilt at each of them whatever its JSON holds (Ctrl+O: DISPLAY_ROWS_FULL): a few KB must never cost rows x columns
 static constexpr std::size_t DISPLAY_ROWS_FULL = 4000;
@@ -985,20 +984,17 @@ class TtyUi {
         bool _askChat = false;                      // a question: its chat being typed ("Chat about this")
         std::string _askLater;                      // the question put aside (the question key): its popup back on that key, or once its session is left and shown again
         std::string _askLaterOn;                    // the session shown when it was put aside
-        std::string _askEdit;                       // the prompt holds the answer on Other ("other") or the chat ("chat") of the question (the edit key, a big paste, an image)
-        std::string _askEditId;                     // its question (answered elsewhere, another one: the text put back, the prompt as it was)
-        std::string _askEditOn;                     // the session shown then (another one shown: the same)
-        cluster::Draft _askEditSaved;               // the prompt typed before, back after
-        // a line typed in a popup, edited like the prompt (cursor, selection, words, kill ring, undo, mouse): the answer on Other, the chat draft
+        std::string _askEdit;                       // the editor of the prompt holds the answer on Other ("other") or the chat ("chat") of the question, drawn in its popup
+        std::string _askEditKey;                    // that field (request:index, request:chat)
+        cluster::Draft _askEditSaved;               // the prompt typed before, back once the field is left
+        std::map<std::string, std::pair<cluster::Draft, std::string>> _askFields;  // a field left: its draft (its blocks) and the text it gave, back with it
+        // a line typed in a popup, edited like the prompt (cursor, selection, words, kill ring, undo, mouse)
         using Line = cluster::LineEditor;
         // the text fields that are plain strings (filters, names, settings, forms...): one editor follows the field being typed in
         mutable cluster::LineEditor _field;
         mutable const void* _fieldOf = nullptr;
         mutable std::vector<cluster::LineEditor*> _fieldsDrawn;     // the fields drawn focused by this frame (the mouse)
-        Line _askDraft{true};           // the chat about the questions: several lines (Alt+Enter)
-        Line _askOther;                 // the answer on Other, edited here, pushed to the question at each change
         Line _plugInput;                // the source typed in the plugins browser
-        std::string _askOtherKey;       // the question it belongs to (request:index)
         std::string _host = cluster::host_name();   // where the sessions run
         std::map<std::string, std::string> _branches;   // their git branch, read again every 5 s
         std::map<std::string, std::int64_t> _branchAt;
@@ -1454,11 +1450,7 @@ class TtyUi {
         {
             // Esc. A queued prompt: back in the editor. A turn running: interrupted, its prompt back in the editor. Nothing running and
             // the editor empty: the chooser of the point of the conversation to go back to. Nothing running and a prompt being
-            // written: Esc Esc clears it (the first one tells so). The prompt holding the text of a question: back to it as it was
-            if (!this->_askEdit.empty()) {
-                this->askEditEnd_(AskEditEnd::Cancel);
-                return;
-            }
+            // written: Esc Esc clears it (the first one tells so)
             const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
             const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active);
             const std::optional<cluster::Queued> queued = snap ? this->_manager.unqueue(this->_active) : std::nullopt;
@@ -1985,6 +1977,7 @@ class TtyUi {
                             busy.end(true, "imported (" + cluster::size_text(item.size) + ")");
                             this->_screen.Post([this, item]() {
                                 if (!this->_editor.addImage(item.path)) this->status_("the same image: one more reference to it (sent once)");
+                                this->askFieldPush_(); // the answer on Other being typed: its path in it
                             });
                         } catch (const utils::exception::IException& e) {
                             const std::string why = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
@@ -2006,7 +1999,10 @@ class TtyUi {
                     cluster::busy_step("Checking it (" + cluster::size_text(text.out.size()) + ")");
                     const std::string clean = cluster::clean_utf8(text.out);
                     busy.end(true, "imported (" + cluster::size_text(clean.size()) + ")");
-                    this->_screen.Post([this, clean]() {this->_editor.paste(clean);});
+                    this->_screen.Post([this, clean]() {
+                        this->_editor.paste(clean);
+                        this->askFieldPush_();
+                    });
                 }
             });
         }
@@ -2022,11 +2018,7 @@ class TtyUi {
         void submit_(void)
         {
             // the prompt leaves at once (feedback), the send / the local command runs in the worker (it may start or stop
-            // a claude: seconds), its result comes back here; an error: the prompt back, nothing lost. Holding the text of a question: put back there
-            if (!this->_askEdit.empty()) {
-                this->askEditEnd_(AskEditEnd::Enter);
-                return;
-            }
+            // a claude: seconds), its result comes back here; an error: the prompt back, nothing lost
             const std::string text = cluster::trim(this->_editor.plain());
             if (text.empty()) { // an empty prompt: the voice prompt waiting sent now
                 const std::vector<cluster::Pending> voiced = this->_app.voice->pending();
@@ -2116,17 +2108,18 @@ class TtyUi {
             return this->_known;
         }
 
-        _nodiscard ftxui::Element prompt_(const int width)
+        _nodiscard ftxui::Element prompt_(const int width, const bool field = false)
         {
-            // the prompt (several lines: Alt+Enter / Shift+Enter): selection inverted, cursor, 8 lines around the cursor
+            // the prompt (several lines: Alt+Enter / Shift+Enter): selection inverted, cursor, 8 lines around the cursor. field: the answer on Other / the
+            // chat of a question in its popup (no mode, no target, 6 lines)
             this->_promptRows.clear();
             this->_visualRows.clear();
-            if (this->_mode == Mode::Search) {
+            if (this->_mode == Mode::Search && !field) {
                 return ftxui::hbox({ftxui::text(" find › ") | ftxui::color(this->_theme.warn) | ftxui::bold, this->fieldView_(this->_search, std::max(10, width - 60)),
                     ftxui::text("  " + (this->_matches.empty() ? std::string("no match") : std::to_string(this->_hit + 1) + "/" + std::to_string(this->_matches.size()))
                     + "  Enter / ↑ older · ↓ newer · Esc close") | ftxui::color(this->_theme.muted), ftxui::filler()});
             }
-            if (this->_active == TASKS_ID) // the Tasks session: no prompt, what to do instead
+            if (this->_active == TASKS_ID && !field) // the Tasks session: no prompt, what to do instead
                 return ftxui::hbox({ftxui::text(" ☰ ") | ftxui::color(this->_theme.accent) | ftxui::bold,
                     ftxui::text("Tasks: no prompt here · a click on a row: its actions · " + this->_manager.config().keys.at("next_session") + " / "
                         + this->_manager.config().keys.at("prev_session") + ", Ctrl+B + an arrow: another session") | ftxui::color(this->_theme.muted), ftxui::filler()});
@@ -2134,7 +2127,7 @@ class TtyUi {
             const std::pair<std::size_t, std::size_t> sel = this->_editor.selection();
             const std::size_t cursor = this->_editor.cursor();
             // its mode: ! a command of the shell (in the folder of the session), : a command of xcluster (like vim)
-            const char mode = text.starts_with("!") ? '!' : text.starts_with(":") && !text.starts_with("::") ? ':' : '\0';
+            const char mode = field ? '\0' : text.starts_with("!") ? '!' : text.starts_with(":") && !text.starts_with("::") ? ':' : '\0';
             std::string target = this->_active == GLOBAL_ID ? "to the global session " : this->_active == TASKS_ID ? "a new task · +30m <text>: a reminder "
                 : "to " + this->_active + " ";
             if (mode == '!') {
@@ -2143,10 +2136,12 @@ class TtyUi {
             } else if (mode == ':') {
                 target = "command (:help) ";
             }
-            if (!this->_askEdit.empty()) target = this->_askEdit == "chat" ? "chat of the question " : "answer on Other "; // never sent to the session
+            if (field) target.clear();
+            const bool cursorShown = this->_mode == Mode::Normal || field;
+            const std::size_t shownRows = field ? 6 : 8;
             // its rows: a line longer than the room wrapped (at a space when one is near, never an atom or a character cut),
             // never scrolled sideways: the text stays where it is while typing
-            const std::size_t room = static_cast<std::size_t>(std::max(10, width - 4 - static_cast<int>(target.size()) - (this->_editor.vim() != cluster::VimMode::Off ? 16 : 0)));
+            const std::size_t room = static_cast<std::size_t>(std::max(10, width - (field ? 1 : 4) - static_cast<int>(target.size()) - (this->_editor.vim() != cluster::VimMode::Off && !field ? 16 : 0)));
             struct Row {
                 std::size_t start;
                 std::size_t end;
@@ -2187,15 +2182,15 @@ class TtyUi {
             std::size_t current = 0;
             for (std::size_t i = 0; i < lines.size(); ++i)
                 if (cursor >= lines[i].start && (cursor < lines[i].end || (cursor == lines[i].end && lines[i].last))) current = i;
-            const std::size_t first = current >= 7 ? current - 7 : 0;
+            const std::size_t first = current >= shownRows - 1 ? current - (shownRows - 1) : 0;
             const std::vector<cluster::PromptMark> marks = cluster::prompt_marks(text, this->slashKnown_(text));
             ftxui::Elements rows;
-            for (std::size_t i = first; i < lines.size() && i < first + 8; ++i) {
+            for (std::size_t i = first; i < lines.size() && i < first + shownRows; ++i) {
                 const std::size_t ls = lines[i].start;
                 const std::size_t le = lines[i].end;
-                ftxui::Elements parts = {ftxui::text(i != 0 ? "   " : mode == '!' ? " $ " : mode == ':' ? " : " : " › ")
+                ftxui::Elements parts = {ftxui::text(field ? "" : i != 0 ? "   " : mode == '!' ? " $ " : mode == ':' ? " : " : " › ")
                     | ftxui::color(mode == '!' ? this->_theme.warn : this->_theme.accent) | ftxui::bold};
-                this->_promptRows.push_back({ls, le, 3});
+                this->_promptRows.push_back({ls, le, field ? 0 : 3});
                 const std::function<void(std::size_t, std::size_t, bool)> piece = [&](std::size_t x, std::size_t y, bool selected) {
                     x = std::max(x, ls);
                     y = std::min(y, le);
@@ -2234,13 +2229,13 @@ class TtyUi {
                 } else if (i == current) {
                     piece(ls, cursor, false);
                     const cluster::VimMode vim = this->_editor.vim();
-                    if (this->_mode == Mode::Normal && vim != cluster::VimMode::Off && vim != cluster::VimMode::Insert) {
+                    if (this->_mode == Mode::Normal && !field && vim != cluster::VimMode::Off && vim != cluster::VimMode::Insert) {
                         // vim Normal: block cursor on the character
                         std::size_t next = cursor < le ? cursor + 1 : cursor;
                         while (next < le && (static_cast<unsigned char>(text[next]) & 0xC0) == 0x80) ++next;
                         parts.push_back(ftxui::text(cursor < le ? this->_editor.shown(text.substr(cursor, next - cursor)) : " ") | ftxui::color(this->_theme.accent) | ftxui::inverted);
                         piece(next, le, false);
-                    } else if (this->_mode == Mode::Normal) {
+                    } else if (cursorShown) {
                         // the cursor of the terminal (a bar) on the character: no cell added in the text (its end: one cell)
                         std::size_t next = cursor;
                         if (next < le) next = this->_editor.atomAt(text, next) ? next + 4 : next + 1;
@@ -2264,14 +2259,16 @@ class TtyUi {
                 } else {
                     piece(ls, le, false);
                 }
-                if (text.empty() && this->_mode == Mode::Normal && cluster::simple_on(this->_manager))
+                if (text.empty() && field)
+                    parts.push_back(ftxui::text(" @ file · / skill · ::session · Ctrl+V picture · Alt+Enter new line") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                else if (text.empty() && this->_mode == Mode::Normal && cluster::simple_on(this->_manager))
                     parts.push_back(ftxui::text(" " + this->sw_(this->_simplePanel ? "tell_it" : "prompt_hint") + "   (" + this->sw_("prompt_modes") + ")")
                         | ftxui::color(this->_theme.muted) | ftxui::dim);
                 else if (text.empty() && this->_mode == Mode::Normal)
                     parts.push_back(ftxui::text(" @ file · / command · ! shell · : command · " + this->_manager.config().keys.at("history") + " history · Esc back · " + this->_manager.config().keys.at("stashes") + " stash · " + this->_manager.config().keys.at("help") + " keys")
                         | ftxui::color(this->_theme.muted) | ftxui::dim);
                 parts.push_back(ftxui::filler());
-                if (i == first && this->_editor.vim() != cluster::VimMode::Off) {
+                if (i == first && this->_editor.vim() != cluster::VimMode::Off && !field) {
                     static const std::map<cluster::VimMode, std::string> names = {{cluster::VimMode::Insert, "INSERT"}, {cluster::VimMode::Normal, "NORMAL"},
                         {cluster::VimMode::Visual, "VISUAL"}, {cluster::VimMode::VisualLine, "V-LINE"}};
                     const bool insert = this->_editor.vim() == cluster::VimMode::Insert;
@@ -2282,8 +2279,8 @@ class TtyUi {
                     : ftxui::text(target) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 rows.push_back(ftxui::hbox(std::move(parts)));
             }
-            if (lines.size() > 8)
-                rows.push_back(ftxui::text("   " + std::to_string(count) + " lines, " + std::to_string(lines.size()) + " rows (row " + std::to_string(current + 1) + ")")
+            if (lines.size() > shownRows)
+                rows.push_back(ftxui::text(std::string(field ? "" : "   ") + std::to_string(count) + " lines, " + std::to_string(lines.size()) + " rows (row " + std::to_string(current + 1) + ")")
                     | ftxui::color(this->_theme.muted) | ftxui::dim);
             return ftxui::vbox(std::move(rows)) | ftxui::reflect(this->_promptBox);
         }
@@ -2883,9 +2880,10 @@ class TtyUi {
             }
         }
 
-        _nodiscard ftxui::Element completion_(void) const
+        _nodiscard ftxui::Element completion_(const bool field = false) const
         {
-            if (!this->_editor.completing() || this->_mode != Mode::Normal) return ftxui::emptyElement();
+            // the list of the completion under the prompt, or under the answer on Other / the chat of a question (field)
+            if (!this->_editor.completing() || (field ? this->_askEdit.empty() : this->_mode != Mode::Normal || !this->_askEdit.empty())) return ftxui::emptyElement();
             const std::vector<cluster::Candidate>& items = this->_editor.items();
             const int selected = this->_editor.selectedItem();
             const int start = std::max(0, std::min(selected - 4, static_cast<int>(items.size()) - 8));
@@ -7927,11 +7925,6 @@ class TtyUi {
                 const cluster::Json& q = a.questions[a.index];
                 const cluster::Json options = q.value("options", cluster::Json::array());
                 const bool multi = q.value("multiSelect", false);
-                const std::string askKey = a.requestId + ":" + std::to_string(a.index);
-                if (askKey != this->_askOtherKey || (a.other != this->_askOther.text() && a.cursor != static_cast<int>(options.size()))) { // another question, or typed elsewhere
-                    this->_askOther.set(a.other);
-                    this->_askOtherKey = askKey;
-                }
                 if (a.review) {
                     // like Claude Code: every answer, then Submit / Cancel (back: the last question to edit)
                     const std::size_t width = static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
@@ -7982,7 +7975,7 @@ class TtyUi {
                 for (int i = 0; i <= static_cast<int>(options.size()); ++i) {
                     const bool other = i == static_cast<int>(options.size());
                     const bool recorded = !multi && !other && a.answers.value(q.value("question", std::string()), std::string()) == options[static_cast<std::size_t>(i)].value("label", std::string());
-                    const std::string mark = multi ? (a.picked.contains(i) || (other && !a.other.empty()) ? "[x] " : "[ ] ") : (i == a.cursor ? "› " : "  ");
+                    const std::string mark = multi ? (a.picked.contains(i) ? "[x] " : "[ ] ") : (i == a.cursor ? "› " : "  "); // Other too: its tick, typed or not
                     const std::string head = " " + mark + std::to_string(i + 1) + ". ";
                     const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
                     const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
@@ -7991,10 +7984,10 @@ class TtyUi {
                     std::vector<std::string> labelLines = wrap_(label, inner - static_cast<std::size_t>(width_(head)));
                     if (labelLines.empty()) labelLines.push_back("");
                     ftxui::Elements rows;
-                    if (typing) { // its field, and the key that edits it in the prompt (pictures, long texts, completion) when there is room
-                        const std::string hint = inner > 60 ? "  " + this->firstKey_("edit") + ": in the prompt" : "";
-                        rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->lineView_(this->_askOther, std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head))
-                            - 8 - static_cast<int>(width_(hint))), 1), ftxui::text(hint) | ftxui::dim}));
+                    if (typing && this->_askEdit == "other") { // its field: the editor of the prompt (completion, blocks, pictures, colours), its list under it
+                        rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head)) - 7), true)
+                            | ftxui::flex}));
+                        rows.push_back(this->completion_(true));
                     } else for (std::size_t l = 0; l < labelLines.size(); ++l)
                         rows.push_back(ftxui::text((l == 0 ? head : indent) + labelLines[l]));
                     const std::vector<std::string> descriptionLines = description.empty() ? std::vector<std::string>() : wrap_(description, inner - static_cast<std::size_t>(width_(head)) - 2);
@@ -8164,12 +8157,13 @@ class TtyUi {
                     lines.push_back(ftxui::window(ftxui::text(" chat about this ") | ftxui::color(this->_theme.muted), ftxui::vbox(std::move(area)))
                         | ftxui::color(this->_theme.border) | ftxui::reflect(this->_askChatBox));
                 }
-                if (this->_askChat) {
-                    // several lines (Alt+Enter / Shift+Enter), wrapped, scrolled around the cursor; the keys of an editor, the mouse
+                if (this->_askChat && this->_askEdit == "chat") {
+                    // the editor of the prompt: several lines (Alt+Enter / Shift+Enter), completion, blocks, pictures, colours; its list under it
                     lines.push_back(ftxui::hbox({ftxui::text(" chat › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
-                        this->lineView_(this->_askDraft, std::max(10, static_cast<int>(inner) - 32 - static_cast<int>(width_(this->firstKey_("edit"))) - 12), 6),
-                        ftxui::text("Enter send · " + this->firstKey_("edit") + " prompt · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
-                } else
+                        this->prompt_(std::max(10, static_cast<int>(inner) - 32), true) | ftxui::flex,
+                        ftxui::text(" Enter send · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
+                    lines.push_back(this->completion_(true));
+                } else if (!this->_askChat)
                     lines.push_back(this->tap_(ftxui::text(" Alt+C: chat about this (the session untouched)") | ftxui::color(this->_theme.accent), 1,
                         [this]() {this->_askChat = true;}));
                 lines.push_back(this->tap_(ftxui::text(" " + this->firstKey_("question") + ": later (it waits, a chip in the bar)") | ftxui::color(this->_theme.accent), 1,
@@ -8355,16 +8349,6 @@ class TtyUi {
             if (!this->askShown_(*ask)) this->_active = ask->session == GLOBAL_ID || this->_manager.config().questionsToGlobal ? GLOBAL_ID : ask->session;
         }
 
-        _nodiscard ftxui::Element askEditBar_(void) const
-        {
-            // the prompt holding the answer on Other / the chat of a question: told above it, with its keys
-            if (this->_askEdit.empty()) return ftxui::emptyElement();
-            const bool chat = this->_askEdit == "chat";
-            return ftxui::hbox({ftxui::text(" ✎ ") | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text(chat ? "the chat about the question" : "the answer on Other of the question")
-                | ftxui::bold | ftxui::color(this->_theme.text), ftxui::text(std::string("  Enter: ") + (chat ? "send it" : "put it back") + " · Esc: as it was · " + this->firstKey_("edit")
-                + ": $EDITOR · pictures, long texts, @files, /skills and completion like a prompt") | ftxui::color(this->_theme.muted), ftxui::filler()}) | ftxui::bgcolor(this->_theme.surface);
-        }
-
         _nodiscard ftxui::Element askChip_(void)
         {
             // a question waiting, its popup not shown (put aside, another session shown, a dialog open): a chip in the bar, a click (or the question key) to answer it
@@ -8374,83 +8358,167 @@ class TtyUi {
                 | ftxui::bgcolor(this->_theme.warn), 0, [this]() {this->askToggle_();});
         }
 
-        void askClipboard_(const std::string& target)
+        _nodiscard std::string askFieldText_(void) const
         {
-            // Ctrl+V on Other / in the chat of a question: a picture of the clipboard goes to the prompt (a block there, its path once put back), a text in the
-            // field (a long one: the prompt too)
-            this->_worker.push([this, target]() {
-                if (cluster::capture({"wl-paste", "--list-types"}, "", 5).out.find("image/") != std::string::npos) {
-                    this->_screen.Post([this, target]() {
-                        if (this->_mode != Mode::Question) return;
-                        this->askEditStart_(target);
-                        this->paste_(); // read again there: stored with the attachments of the session, [Image #N]
-                    });
-                } else {
-                    const cluster::Captured text = cluster::capture_big({"wl-paste", "--no-newline", "--type", "text"}, 120, PASTE_MAX, [](const std::size_t) {});
-                    this->_screen.Post([this, text]() {
-                        if (text.code != 0) this->status_("clipboard unreadable (wl-paste)", true);
-                        else this->pasted_(cluster::clean_utf8(text.out));
-                    });
-                }
-                this->_screen.PostEvent(ftxui::Event::Custom);
-            });
-        }
-
-        void askEditStart_(const std::string& target)
-        {
-            // the answer on Other / the chat of the question edited in the prompt itself: its pastes (images, long texts as blocks), @files, /skills, ::sessions,
-            // completion and colours, $EDITOR (the edit key); Enter puts it back (the chat: sent), Esc leaves the field as it was. The prompt typed before is
-            // kept aside, back after
-            const std::optional<cluster::Ask> ask = this->askNow_();
-            if (!ask || !this->_askEdit.empty()) return;
-            this->_askEdit = target;
-            this->_askEditId = ask->requestId;
-            this->_askEditOn = this->_active;
-            this->_askEditSaved = this->_editor.draft();
-            this->_editor.load({target == "chat" ? this->_askDraft.text() : this->_askOther.text(), {}, {}});
-            this->historyReset_();
-            this->_askChat = false;
-            this->_mode = Mode::Normal;
-            this->status_(std::string(target == "chat" ? "the chat about the question" : "the answer on Other") + " in the prompt: Enter " + (target == "chat" ? "sends it" : "puts it back")
-                + ", Esc leaves it as it was");
-        }
-
-        enum class AskEditEnd {
-            Cancel, // Esc: the field as it was
-            Left,   // another session shown, the question answered elsewhere: what was typed kept in its field (nothing sent)
-            Enter,  // put back in its field (the chat: sent), the popup back
-        };
-
-        void askEditEnd_(const AskEditEnd how)
-        {
-            // back from the prompt: its text in the field (its pictures by their path, its pasted texts whole); the prompt as it was
-            if (this->_askEdit.empty()) return;
-            const bool chat = this->_askEdit == "chat";
-            std::string text = this->_editor.plain();
+            // the text of the field held by the editor: its pasted texts whole, its pictures by their path, the hidden ids of its /words out
+            std::string text = cluster::slash_untag(this->_editor.plain());
             for (const auto &[label, path]: this->_editor.imagesIn(this->_editor.text()))
                 for (std::size_t at = text.find(label); at != std::string::npos; at = text.find(label, at + path.size()))
                     text.replace(at, label.size(), path);
-            cluster::Asking& asking = this->_manager.asking();
-            const std::optional<cluster::Ask> ask = asking.current();
-            const bool same = ask && ask->requestId == this->_askEditId;
-            this->_editor.load(this->_askEditSaved);
-            this->_askEditSaved = {};
-            this->_askEdit.clear();
-            this->historyReset_();
-            if (how == AskEditEnd::Cancel) this->status_("left as it was");
-            if (how == AskEditEnd::Cancel || !same) return;
-            if (chat) {
-                this->_askDraft.set(text);
-                if (how == AskEditEnd::Enter) {
-                    this->_askChat = true;
-                    if (const std::string done = asking.chat(text); done.empty()) this->_askDraft.clear();
-                    else this->status_(done, true);
+            return text;
+        }
+
+        void askFieldSync_(void)
+        {
+            // the answer on Other / the chat of the question shown: the editor of the prompt edits it right in the popup (completion of @files, /skills,
+            // ::sessions, colours, pictures and long texts as blocks, $EDITOR); the prompt typed before kept aside, back once the field is left. A field
+            // left keeps its blocks for when it comes back (unless its text was changed elsewhere: the web page, the window, the voice)
+            std::string want;
+            std::string key;
+            std::optional<cluster::Ask> ask;
+            if (this->_mode == Mode::Question) ask = this->askNow_();
+            if (ask && !ask->review && ask->index < ask->questions.size()) {
+                const int count = static_cast<int>(ask->questions[ask->index].value("options", cluster::Json::array()).size());
+                if (this->_askChat) {
+                    want = "chat";
+                    key = ask->requestId + ":chat";
+                } else if (ask->cursor == count) {
+                    want = "other";
+                    key = ask->requestId + ":" + std::to_string(ask->index);
                 }
-            } else {
-                this->_askOther.set(text);
-                asking.setOther(text);
             }
-            if (how == AskEditEnd::Enter) this->_mode = Mode::Question;
+            if (want == this->_askEdit && key == this->_askEditKey) return;
+            if (!this->_askEdit.empty()) this->_askFields[this->_askEditKey] = {this->_editor.draft(), this->askFieldText_()};
+            if (want.empty()) {
+                this->_editor.load(this->_askEditSaved);
+                this->_askEditSaved = {};
+                this->_askEdit.clear();
+                this->_askEditKey.clear();
+                this->historyReset_();
+                return;
+            }
+            if (this->_askEdit.empty()) {
+                this->_askEditSaved = this->_editor.draft();
+                this->historyReset_();
+                const std::string prefix = ask->requestId + ":";
+                std::erase_if(this->_askFields, [&prefix](const std::pair<const std::string, std::pair<cluster::Draft, std::string>>& kept) {return !kept.first.starts_with(prefix);}); // the questions answered
+            }
+            this->_askEdit = want;
+            this->_askEditKey = key;
+            this->_editor.setPasteLimits(this->_manager.config().pasteLines, this->_manager.config().pasteChars);
+            const std::map<std::string, std::pair<cluster::Draft, std::string>>::const_iterator kept = this->_askFields.find(key);
+            if (kept != this->_askFields.end() && (want == "chat" || kept->second.second == ask->other)) this->_editor.load(kept->second.first);
+            else this->_editor.load({want == "chat" ? std::string() : ask->other, {}, {}});
+        }
+
+        void askFieldPush_(void)
+        {
+            // the answer on Other told to the question at each change (the other interfaces show it, Enter gives it); the chat: kept until sent
+            if (this->_askEdit != "other") return;
+            const std::optional<cluster::Ask> ask = this->askNow_();
+            if (!ask || ask->requestId + ":" + std::to_string(ask->index) != this->_askEditKey) return;
+            const std::string text = this->askFieldText_();
+            if (text != ask->other) this->_manager.asking().setOther(text);
+        }
+
+        bool askFieldKey_(const ftxui::Event& event, const std::string& key, const cluster::Ask& ask, const int count, const bool multi)
+        {
+            // a key on the answer on Other / in the chat of the question (the editor of the prompt in the popup): its completion (Tab, Enter, ↑↓, Esc), the
+            // clipboard (a picture, a long text: a block), $EDITOR (the edit key), the editing keys of the prompt. Enter: Other ticked / unticked (several
+            // choices) or the answer given, the chat sent; ↑↓ past its first / last line: the options; ← on an empty answer, → at its end: the question
+            // before / after. false: not a key of the field (the popup takes it)
+            if (this->_askEdit.empty() || event.is_mouse() || event == ftxui::Event::Custom) return false;
+            cluster::Asking& asking = this->_manager.asking();
+            const bool chat = this->_askEdit == "chat";
+            if (this->_editor.completing()) {
+                if (event == ftxui::Event::Tab) {
+                    this->_editor.tab();
+                    this->askFieldPush_();
+                    return true;
+                }
+                if (event == ftxui::Event::Return) { // its choice taken; nothing changed by it: Enter does what it does
+                    const std::string before = this->_editor.text();
+                    this->_editor.accept();
+                    this->askFieldPush_();
+                    if (cluster::trim(cluster::slash_untag(this->_editor.text())) != cluster::trim(cluster::slash_untag(before))) return true;
+                } else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowDown) {
+                    this->_editor.select(event == ftxui::Event::ArrowUp ? -1 : 1);
+                    return true;
+                } else if (event == ftxui::Event::Escape) {
+                    this->_editor.dismiss();
+                    return true;
+                }
+            }
+            const std::string& raw = event.input();
+            if (raw == "\x1b\r" || raw == "\x1b\n" || raw == "\x1b[13;2u" || raw == "\x1b[27;2;13~") { // xstyle: ignore LU-ANSI (read)
+                this->_editor.insert("\n"); // Alt+Enter / Shift+Enter: a new line
+                this->askFieldPush_();
+                return true;
+            }
+            if (cluster::key_action(this->_manager.config(), key) == "edit") { // the whole field in $EDITOR
+                this->externalEdit_();
+                this->askFieldPush_();
+                return true;
+            }
+            if (paste_key_(event) && !this->_webTty) { // the clipboard: a picture as a block ([Image #N], its path in the answer), a long text as a block
+                this->paste_();
+                return true;
+            }
+            if (key == "Alt+C") {
+                this->_askChat = true;
+                return true;
+            }
+            if (event == ftxui::Event::Escape) { // the chat: back to the options, its draft kept; Other: the question declined (the popup)
+                if (!chat) return false;
+                this->_askChat = false;
+                return true;
+            }
+            if (key == this->_manager.config().keys.at("global") || (!chat && (event == ftxui::Event::Tab || event == ftxui::Event::TabReverse))) return false;
+            if (event == ftxui::Event::Return) {
+                if (chat) {
+                    if (const std::string done = asking.chat(this->askFieldText_()); !done.empty()) {
+                        this->status_(done, true);
+                    } else {
+                        this->_editor.clear();
+                        this->_askFields.erase(this->_askEditKey);
+                    }
+                } else if (multi) { // like any option: ticked / unticked, never on (↓ to Next, Tab / → at its end: on)
+                    if (cluster::trim(ask.other).empty() && !ask.picked.contains(count)) this->status_("type your answer on Other, then Enter ticks it", true);
+                    else asking.toggle();
+                } else {
+                    this->askNext_(); // one choice: what is typed is the answer
+                }
+                return true;
+            }
+            if (const std::optional<Arrow> arrow = arrow_(event); arrow && arrow->dy != 0 && !arrow->ctrl) {
+                // a row of the field (as wrapped), its lines; past its first / last one: the options (the chat: stays)
+                if (this->visualStep_(arrow->dy, arrow->shift)) return true;
+                if (arrow->dy < 0 && !this->_editor.onFirstLine()) this->_editor.lineUp(arrow->shift);
+                else if (arrow->dy > 0 && !this->_editor.onLastLine()) this->_editor.lineDown(arrow->shift);
+                else if (!chat && !arrow->shift) asking.move(arrow->dy);
+                return true;
+            } else if (arrow && arrow->dx != 0) {
+                const bool plain = !chat && !arrow->ctrl && !arrow->shift;
+                if (plain && arrow->dx < 0 && this->_editor.text().empty() && ask.index > 0) {
+                    asking.back(); // an empty answer: the question before
+                } else if (plain && arrow->dx > 0 && this->_editor.cursor() >= this->_editor.text().size()) {
+                    if (!asking.forward()) this->status_("choose an option first (Enter)", true); // at its end: the next question
+                } else if (arrow->ctrl) {
+                    arrow->dx < 0 ? this->_editor.wordLeft(arrow->shift) : this->_editor.wordRight(arrow->shift);
+                } else {
+                    arrow->dx < 0 ? this->_editor.left(arrow->shift) : this->_editor.right(arrow->shift);
+                }
+                return true;
+            }
+            if (event == ftxui::Event::Backspace) this->_editor.backspace();
+            else if (event == ftxui::Event::Delete) this->_editor.erase();
+            else if (home_end_(event) == 'H') this->_editor.home(event.input() == "\x1b[1;2H"); // xstyle: ignore LU-ANSI (read)
+            else if (home_end_(event) == 'F') this->_editor.end(event.input() == "\x1b[1;2F"); // xstyle: ignore LU-ANSI (read)
+            else if (event == ftxui::Event::Character(' ')) this->_editor.space();
+            else if (event.is_character()) this->_editor.insert(event.character());
+            else if (!cluster::editing_key(this->_editor, event, true, false)) return false; // the other editing keys (words, kill ring, undo...)
+            this->askFieldPush_();
+            return true;
         }
 
         void askCheck_(void)
@@ -8460,9 +8528,7 @@ class TtyUi {
             (void)asking.check();
             const std::optional<cluster::Ask> ask = asking.current();
             if (!this->_askLater.empty() && (!ask || ask->requestId != this->_askLater || this->_active != this->_askLaterOn)) this->_askLater.clear(); // left: back next time
-            if (!this->_askEdit.empty() && (!ask || ask->requestId != this->_askEditId || this->_active != this->_askEditOn))
-                this->askEditEnd_(AskEditEnd::Left); // answered elsewhere, or another session shown: the prompt back as it was, what was typed kept in its field
-            const bool show = ask && this->askShown_(*ask) && this->_askLater.empty() && this->_askEdit.empty();
+            const bool show = ask && this->askShown_(*ask) && this->_askLater.empty();
             if (this->_mode == Mode::Question && !show) this->_mode = Mode::Normal;
             if (this->_mode != Mode::Normal) return;
             if (this->_manager.machineRequest() != this->_machineSeen) { // the global session asked to map this computer again (the interfaces on the computer)
@@ -8563,6 +8629,7 @@ class TtyUi {
                 this->_mode = Mode::Restore;
             }
             this->askCheck_();
+            this->askFieldSync_(); // the answer on Other / the chat of the question shown: in the editor of the prompt, drawn in its popup
             this->_clicks.clear();  // made again by this drawing
             this->_rowSessions.clear();
             // the face of the app (>_< running, •_• waiting on you...): in the bar, the title of the terminal, the dock
@@ -8661,7 +8728,10 @@ class TtyUi {
             this->_spinning = false;
             this->_reveal.frameStart();
             const int bodyHeight = size.dimy - 4 - this->voiceLines_();
-            ftxui::Element input = this->prompt_(size.dimx);
+            // the editor holding the answer on Other / the chat of a question (drawn in its popup): the prompt typed waits aside
+            ftxui::Element input = this->_askEdit.empty() ? this->prompt_(size.dimx) : ftxui::hbox({ftxui::text(" › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
+                ftxui::text(cluster::trim(this->_askEditSaved.text).empty() ? "answering the question above" : "your prompt waits aside, back once the question is left")
+                | ftxui::color(this->_theme.muted) | ftxui::dim, ftxui::filler()});
             // the bottom line: the status / the last notice on the left, cut to the room left by the web access on the right
             const int webWidth = web.empty() ? 0 : ftxui::string_width(web) + 4 + (webState->on ? 11 : 0);
             const std::size_t room = static_cast<std::size_t>(std::max(10, size.dimx - webWidth - 3));
@@ -8674,7 +8744,6 @@ class TtyUi {
                 this->completion_(),
                 ftxui::separatorLight() | ftxui::color(this->_theme.border),
                 this->images_(),
-                this->askEditBar_(),
                 input,
                 bottom,
             }) | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg);
@@ -8804,28 +8873,17 @@ class TtyUi {
                     this->pasteRefused_();
                     return;
                 }
+                // a paste is a typed answer (Other) or the chat: in its field, the editor of the prompt (a long text: a block, its text whole in the answer)
                 const int options = static_cast<int>(ask->questions[ask->index]["options"].size());
-                if (this->_askChat || ask->cursor == options) {
-                    // the paste of a block (more lines or characters than [ui] paste_lines / paste_chars), several lines on Other: in the prompt, a block there like in
-                    // any prompt (its text whole once put back)
-                    const cluster::Config& config = this->_manager.config();
-                    const std::size_t lines = static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n')) + 1;
-                    const bool block = (config.pasteLines > 0 && lines > static_cast<std::size_t>(config.pasteLines)) || (config.pasteChars > 0 && text.size() > static_cast<std::size_t>(config.pasteChars))
-                        || (!this->_askChat && lines > 1);
-                    if (block) {
-                        this->askEditStart_(this->_askChat ? "chat" : "other");
-                        this->_editor.paste(text);
-                        return;
-                    }
-                }
-                if (this->_askChat) { // the question to the side chat: never the answer given to the agent
-                    if (text.size() > PASTE_CHAT_MAX) {
-                        text = cluster::head_utf8(text, PASTE_CHAT_MAX);
-                        this->status_("pasted text cut to " + std::to_string(PASTE_CHAT_MAX) + " characters", false);
-                    }
-                    this->_askDraft.insert(pasted_field_(text, true));
+                if (!this->_askChat && ask->cursor != options) this->_manager.asking().choose(options);
+                this->askFieldSync_();
+                if (this->_askEdit.empty()) {
+                    this->pasteRefused_();
                     return;
                 }
+                this->_editor.paste(text);
+                this->askFieldPush_();
+                return;
             }
             // the other inputs: one line, at once in the field and its filter run once (never character by character: a frame only after all of them, the filter of a
             // palette or of a transcript run for each); one request to the core
@@ -8835,14 +8893,6 @@ class TtyUi {
             }
             text = pasted_field_(text, false);
             switch (this->_mode) {
-                case Mode::Question: {
-                    cluster::Asking& asking = this->_manager.asking();
-                    const int count = static_cast<int>(ask->questions[ask->index]["options"].size());
-                    if (ask->cursor != count) asking.choose(count); // a paste is a typed answer: Other
-                    this->_askOther.insert(text);
-                    asking.setOther(this->_askOther.text());
-                    break;
-                }
                 case Mode::Palette:
                     this->fieldPaste_(this->_filter, text);
                     this->_selected = 0;
@@ -8973,6 +9023,7 @@ class TtyUi {
         bool event_(ftxui::Event event)
         {
             if (this->pasteEvent_(event)) return true;
+            this->askFieldSync_(); // the answer on Other / the chat of the question shown in the editor of the prompt, the prompt typed aside
             if (this->_webTty && paste_key_(event)) { // every text of the terminal page (the Paste of its fields reads the clipboard by itself): the page pastes its own
                 this->status_(WEB_PASTE);
                 return true;
@@ -9300,26 +9351,8 @@ class TtyUi {
                         }
                         return true;
                     }
-                    if ((this->_askChat || ask->cursor == count) && cluster::key_action(this->_manager.config(), key) == "edit") {
-                        this->askEditStart_(this->_askChat ? "chat" : "other"); // the prompt itself: pictures, long texts, @files, /skills, completion, $EDITOR
-                        return true;
-                    }
-                    if ((this->_askChat || ask->cursor == count) && paste_key_(event) && !this->_webTty) {
-                        this->askClipboard_(this->_askChat ? "chat" : "other"); // a picture: in the prompt as a block; a text: in the field
-                        return true;
-                    }
-                    if (this->_askChat) { // its chat typed (a cursor: arrows, Home / End, Delete...): Enter sent, Esc back to the options
-                        if (event == ftxui::Event::Escape) {
-                            this->_askChat = false;
-                        } else if (event == ftxui::Event::Return) {
-                            const std::string done = asking.chat(this->_askDraft.text());
-                            if (done.empty()) this->_askDraft.clear();
-                            else this->status_(done, true);
-                        } else {
-                            (void)this->_askDraft.key(event);
-                        }
-                        return true;
-                    }
+                    if (this->askFieldKey_(event, key, *ask, count, multi)) return true; // the answer on Other / the chat: the editor of the prompt
+                    if (this->_askChat) return true; // the chat typed: never the keys of the options
                     if (key == "Alt+C") {
                         this->_askChat = true;
                         return true;
@@ -9340,22 +9373,19 @@ class TtyUi {
                         if (!asking.forward()) this->status_("choose an option first (Enter)", true);
                     } else if (event == ftxui::Event::TabReverse) {
                         asking.back();
-                    } else if (event == ftxui::Event::ArrowLeft && (ask->cursor != count || (this->_askOther.text().empty() && ask->index > 0))) {
-                        asking.back(); // ← on an option, or on an empty Other: the question before
-                    } else if (event == ftxui::Event::ArrowRight && (ask->cursor != count || this->_askOther.cursor() >= this->_askOther.text().size())) {
+                    } else if (event == ftxui::Event::ArrowLeft && ask->cursor != count) {
+                        asking.back(); // ← on an option: the question before (Other: its field, on its empty text)
+                    } else if (event == ftxui::Event::ArrowRight && ask->cursor != count) {
                         if (!asking.forward()) this->status_("choose an option first (Enter)", true); // the next question, answered or not (the review flags the ones left)
                     } else if (event == ftxui::Event::Return && multi && ask->cursor == count) {
                         // on Other: Enter ticks / unticks it like any option, never goes on (→ at the end of its text, ↓ to Next, Tab: on)
-                        if (cluster::trim(this->_askOther.text()).empty() && !ask->picked.contains(count)) this->status_("type your answer on Other, then Enter ticks it", true);
+                        if (cluster::trim(ask->other).empty() && !ask->picked.contains(count)) this->status_("type your answer on Other, then Enter ticks it", true);
                         else asking.toggle();
                     } else if (event == ftxui::Event::Return && multi && ask->cursor == count + 1) {
                         if (!asking.forward()) this->status_("choose an option first (Enter)", true); // its Next row: the ticks kept, on
                     } else if (event == ftxui::Event::Return) {
                         if (multi) asking.toggle(); // several choices: Enter ticks / unticks (Tab / →, or the Next row, goes on)
                         else this->askNext_();      // one choice: the option under the cursor is the answer
-                    } else if (ask->cursor == count && this->_askOther.key(event)) {
-                        // on Other: the answer edited with its cursor (digits and spaces too), the question told at each change
-                        if (this->_askOther.text() != ask->other) asking.setOther(this->_askOther.text());
                     } else if (event.is_character() && event.character().size() == 1 && event.character()[0] >= '0' && event.character()[0] <= '9') {
                         const int pick = event.character()[0] == '0' ? 9 : event.character()[0] - '1'; // 0: the tenth (the others: the arrows, the mouse)
                         if (pick <= count) {

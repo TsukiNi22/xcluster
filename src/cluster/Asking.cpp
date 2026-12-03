@@ -23,6 +23,8 @@ File Description:
 #include <thread>
 #include <map>
 
+static constexpr std::size_t OTHER_MAX = 256 * 1024; // the answer typed on Other: a long paste kept whole (never megabytes)
+
 /* tools */
 // the question shown (its index past the last one: the review page, or a malformed ask): an empty object, never a null read
 _cold static const cluster::Json& question_at_(const cluster::Json& questions, const int index)
@@ -371,7 +373,7 @@ _cold void cluster::Asking::toggle(void)
 
 _cold void cluster::Asking::type(const std::string& raw)
 {
-    const std::string text = cluster::head_utf8(cluster::clean_utf8(raw), 8000); // a binary paste: never broken UTF-8 in the JSON, nor megabytes
+    const std::string text = cluster::head_utf8(cluster::clean_utf8(raw), OTHER_MAX); // a binary paste: never broken UTF-8 in the JSON, nor megabytes
     if (this->_manager.replica()) {
         this->flush_();
         cluster::Json request = {{"action", "type"}, {"text", text}};
@@ -421,7 +423,7 @@ _cold void cluster::Asking::erase(void)
 
 _cold void cluster::Asking::setOther(const std::string& raw)
 {
-    const std::string text = cluster::head_utf8(cluster::clean_utf8(raw), 8000); // a binary paste: never broken UTF-8 in the JSON, nor megabytes
+    const std::string text = cluster::head_utf8(cluster::clean_utf8(raw), OTHER_MAX); // a binary paste: never broken UTF-8 in the JSON, nor megabytes
     if (this->_manager.replica()) {
         this->local_([&text](cluster::Ask& a) {
             const cluster::Json& q = question_at_(a.questions, a.index);
@@ -673,7 +675,7 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         }
     }
 
-    // a side chat about the questions with the model of the session: its answer comes back here, the agent sees none of it
+    // a side chat about the questions with a small model ([sessions] chat_model): its answer comes back here, the agent sees none of it
     const std::string message = cluster::trim(text);
     if (message.empty()) return "nothing to send";
     cluster::Ask ask;

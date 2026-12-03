@@ -122,6 +122,9 @@ try:
     check("     nothing of it in its arguments", "another-secret" not in json.dumps(chat.get("args", [])) and "Which colour" not in json.dumps(chat.get("args", [])) and SECRET not in json.dumps(chat.get("args", [])),
           json.dumps(chat.get("args"))[:300])
     check("     all of it on its input", "another-secret" in chat.get("stdin", "") and "Which colour" in chat.get("stdin", "") and SECRET in chat.get("stdin", ""), chat.get("stdin", "")[:200])
+    model = chat.get("args", [])
+    check("     a small model ([sessions] chat_model empty: haiku), never the one of the session", "--model" in model and model[model.index("--model") + 1] == "haiku",
+          json.dumps(model)[:300])
     end = time.time() + 10
     answered = []
     while time.time() < end and not answered:

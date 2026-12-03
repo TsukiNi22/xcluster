@@ -251,6 +251,7 @@ _cold void cluster::Config::load(void)
     this->trashDays = table["sessions"]["trash_days"].value_or(this->trashDays);
     this->describe = table["sessions"]["describe"].value_or(this->describe);
     this->describeModel = table["sessions"]["describe_model"].value_or(this->describeModel);
+    this->chatModel = cluster::trim(table["sessions"]["chat_model"].value_or(this->chatModel));
     this->maxParallel = table["sessions"]["max_parallel"].value_or(this->maxParallel);
     this->taskQueue = table["sessions"]["task_queue"].value_or(this->taskQueue);
     this->taskResultChars = std::clamp(table["sessions"]["task_result_chars"].value_or(this->taskResultChars), 200, 100000);

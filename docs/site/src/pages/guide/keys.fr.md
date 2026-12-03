@@ -34,7 +34,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | Touche | Action |
 |---|---|
 | <kbd>Ctrl+R</kbd> | historique des prompts de la session |
-| <kbd>Ctrl+E</kbd> | éditer le prompt dans votre éditeur ; sur **Other** ou dans le chat d'une question : son texte dans le prompt lui-même (Entrée le remet, Échap tel qu'il était) |
+| <kbd>Ctrl+E</kbd> | éditer le prompt dans votre éditeur (sur **Other** ou dans le chat d'une question : ce champ) |
 | <kbd>Ctrl+S</kbd> / <kbd>Ctrl+P</kbd> / <kbd>Ctrl+L</kbd> | mettre le prompt de côté / reprendre le dernier / lister la réserve |
 | <kbd>Échap</kbd> | reprendre un prompt en file ou en cours ; sur un prompt vide : revenir en arrière dans la conversation |
 | <kbd>Ctrl+O</kbd> | réflexion et résultats d'outils en entier / repliés |

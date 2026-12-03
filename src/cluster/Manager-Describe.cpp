@@ -88,7 +88,7 @@ _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Aut
     const cluster::Backend backend = auth.resolve(backendSpec);
     const std::string& driver = backend.provider.driver;
     const bool anthropic = backend.provider.name == "anthropic" || backend.provider.name == "anthropic-api";
-    const std::string model = small && anthropic && config.describeModel.empty() ? "haiku" : backend.model;
+    const std::string model = small && anthropic ? "haiku" : backend.model;
     std::vector<std::string> args = {config.command(driver)};
     // none with the prompt in its arguments: each one reads its input when it is no terminal
     if (driver == "claude") {
@@ -311,7 +311,7 @@ _cold void cluster::Manager::describeAuto_(const std::string& id)
                         command = one_shot_(this->config(), this->_auth, this->config().describeModel.empty() ? backend : this->config().describeModel,
                             "Write a short description, 12 words at most, of what this conversation with a coding agent works on or holds, to find "
                             "it again in a list of sessions. Write it in the language of the user's messages. Answer with the description only: "
-                            "no quotes, no final period.\n\n" + source.text, cluster::data_dir() / ("describe-" + id + ".txt"));
+                            "no quotes, no final period.\n\n" + source.text, cluster::data_dir() / ("describe-" + id + ".txt"), this->config().describeModel.empty());
                     } catch (const utils::exception::IException&) {} // an unknown provider: its first prompt
             }
             if (source.first.empty()) continue; // nothing said yet
@@ -366,14 +366,15 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
             std::lock_guard<std::mutex> hold(describer->mutex);
             if (!describer->alive) return;
             this->asking().chatAnswer(requestId, "This is the chat about the questions (showcase: answered by xcluster, not a model). With a real "
-                "question, the model of its session answers here - it sees the questions and the last messages of the session, the agent sees none of this "
-                "chat. You wrote: \"" + cluster::one_line(said, 120) + "\". It scrolls when it grows (PgUp / PgDn, the wheel), Esc goes back to the options.");
+                "question, a small model answers here ([sessions] chat_model) - it sees the questions and the last messages of the session, the agent sees "
+                "none of this chat. You wrote: \"" + cluster::one_line(said, 120) + "\". It scrolls when it grows (PgUp / PgDn, the wheel), Esc goes back to the options.");
             ++this->_version;
         }).detach();
         return;
     }
-    // the model of the session (its own one, not a small one) asked once per message: the questions, the last messages of the
-    // session and this chat as context; the conversation of the agent never touched (no fork, no resume), a few tokens a message
+    // a small model asked once per message ([sessions] chat_model: empty the small one of the provider, haiku for Anthropic; session the model of
+    // the session; else <provider>/<model>): the questions, the last messages of the session and the end of this chat as context, never the whole
+    // conversation; the conversation of the agent never touched (no fork, no resume), a few tokens a message
     const std::optional<cluster::Snapshot> snap = this->snapshot(ask.session);
     if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session " + ask.session);
     std::string context;
@@ -383,9 +384,10 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         context = std::string(it->kind == cluster::EntryKind::User ? "user: " : "agent: ") + cluster::one_line(it->text, 900) + "\n" + context;
         ++kept;
     }
-    std::string chat;
-    for (const auto &[role, text]: ask.chat)
-        chat += (role == "user" ? "user: " : "you: ") + text + "\n";
+    std::string chat; // its last 12 messages: the last one whole (8000 characters at most), the ones before cut
+    std::size_t told = 0;
+    for (auto it = ask.chat.rbegin(); it != ask.chat.rend() && told < 12; ++it, ++told)
+        chat = (it->first == "user" ? "user: " : "you: ") + (told == 0 ? cluster::head_utf8(it->second, 8000) : cluster::one_line(it->second, 1500)) + "\n" + chat;
     // core-q: a question of xcluster itself on a session (a costly model or effort, a change of the work method, asked by the global
     // session and held by the user's settings); core-ask: an agent through the ask tool of xcluster; else AskUserQuestion of the agent
     const std::string where = cluster::short_path(snap->spec.cwd) + " (session " + snap->spec.name + ")";
@@ -399,7 +401,8 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         "options, their consequences, what you would pick and why; another question of theirs, answer it too). Answer the last message of the user, "
         "short and clear, in their language.\n\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
-    const OneShot command = one_shot_(this->config(), this->_auth, snap->spec.backend, prompt, file, false);
+    const std::string& chosen = this->config().chatModel;
+    const OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty());
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
     cluster::guarded([this, describer = this->_describer, command, file, requestId = ask.requestId]() {
         const std::string text = answer_(command, file);

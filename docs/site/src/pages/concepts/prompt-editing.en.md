@@ -44,7 +44,7 @@ The prompt and every popup that takes text (the *Other* answer, the chat of a qu
 | `Ctrl+Shift+C` / `Ctrl+X` / `Ctrl+Shift+V` (`Ctrl+V`) | copy / cut / paste (bracketed paste too) |
 | mouse | click places the cursor, drag selects, double click takes a word |
 
-Words and the kill ring work in the prompt where no `[keys]` action uses the key; a password is typed blind. `Ctrl+E` edits the whole prompt in your editor (`[ui] editor`, else nvim, vim, vi, `$VISUAL`, `$EDITOR`, emacs -nw, nano). On **Other** or in the chat of a question, `Ctrl+E` moves that text to the prompt itself, with all of the above (pictures, blocks, completion, colours); Enter puts it back, Esc leaves it as it was.
+Words and the kill ring work in the prompt where no `[keys]` action uses the key; a password is typed blind. `Ctrl+E` edits the whole prompt in your editor (`[ui] editor`, else nvim, vim, vi, `$VISUAL`, `$EDITOR`, emacs -nw, nano). **Other** and the chat of a question are this same editor, right in their popup: all of the above (pictures, blocks, completion, colours, `Ctrl+E`).
 
 ## Vim mode {#vim}
 

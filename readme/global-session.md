@@ -127,13 +127,14 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   in the terminal), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the
   window and the web page) puts it aside: a chip `? <name> asks` in the bar, Alt+Q or a click brings it back from any
   session. The dialog of the window is not modal.
-  **In the prompt** (terminal): Ctrl+E (the `edit` key) on **Other** or in the chat moves its text to the prompt itself
-  (a bar `✎` above it): pictures of the clipboard, long texts as blocks, `@files`, `/skills`, completion and colours like
-  any prompt, Ctrl+E again for `$EDITOR`; Enter puts it back (the chat: sent), Esc leaves it as it was, the prompt typed
-  before comes back after. A paste of a block, several lines on Other or a picture of the clipboard go there by themselves.
+  **Like the prompt** (terminal): Other and the chat are the editor of the prompt right in the popup: the completion of
+  `@files`, `/skills`, `::sessions` (its list under the field), colours, long pastes and pictures of the clipboard (Ctrl+V)
+  as blocks, Alt+Enter new lines, Ctrl+E the field in `$EDITOR`; the prompt typed before waits aside, back once the field
+  is left. The answer gets the pasted texts whole and the pictures by their path.
   **Chat about this** (Alt+C in the terminal, a button in the window, a field in the web page): a chat about the
-  questions inside the popup, with the model of the session (the questions and its last messages as context, a
-  one-shot run per message): the conversation of the agent is never touched (no fork, no resume), the question stays
+  questions inside the popup, with a small model (`[sessions] chat_model`: empty haiku for Anthropic, `session` the model of
+  the session, or `<provider>/<model>`), one call per message with the questions, the last messages of the session and of the
+  chat as context, never the whole conversation: the conversation of the agent is never touched (no fork, no resume), the question stays
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame
   (*chat about this*), wrapped, within a height that keeps the popup inside the screen: the newest lines at the bottom,
   the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). `[sessions] global_answers` (off): the global session is told those

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# A multiple choice answered by its Other alone: Enter validates it (never unticks it), and back on it its text is still there, ticked;
-# its text emptied: Other no longer ticked.
+# A multiple choice answered by its Other alone: Enter on it ticks / unticks it (its box drawn as it is, never on), → at the end of its text goes on, and back on it
+# its text is still there, ticked; its text emptied: Other no longer ticked.
 # Usage: tests/question_other.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Other of a multiple choice: kept when coming back, unticked when emptied."""
 import fcntl
@@ -119,8 +119,12 @@ try:
         term.send(bytes([c]), 0.05)
     term.pump(0.8)
     check("Other typed: ticked", "[x] 4. Other" in term.text() and "MYOTHER" in term.text(), term.text()[-900:])
-    term.send(b"\r", 1.2)  # Enter: validated, the next question
-    check("Enter validated it (the next question)", "Anything to add" in term.text(), term.text()[-900:])
+    term.send(b"\r", 1.2)  # Enter on Other of a multiple choice: unticked like any option, never on
+    check("Enter on it: unticked, the question stays", "[ ] 4. Other: MYOTHER" in term.text() and "What should the showcase show next" in term.text(), term.text()[-900:])
+    term.send(b"\r", 1.2)
+    check("     Enter again: ticked", "[x] 4. Other: MYOTHER" in term.text(), term.text()[-900:])
+    term.send(b"\x1b[C", 1.2)  # → at the end of its text: on
+    check("     → at its end: the next question", "Anything to add" in term.text(), term.text()[-900:])
     term.send(b"\x1b[D", 1.2)  # left: back
     shown = term.text()
     check("back on it: its Other text kept, ticked", "What should the showcase show next" in shown and "[x] 4. Other" in shown and "MYOTHER" in shown, shown[-900:])

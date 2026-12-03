@@ -34,7 +34,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | Key | Action |
 |---|---|
 | <kbd>Ctrl+R</kbd> | history of the prompts of the session |
-| <kbd>Ctrl+E</kbd> | edit the prompt in your editor; on **Other** or in the chat of a question: its text in the prompt itself (Enter puts it back, Esc as it was) |
+| <kbd>Ctrl+E</kbd> | edit the prompt in your editor (on **Other** or in the chat of a question: that field) |
 | <kbd>Ctrl+S</kbd> / <kbd>Ctrl+P</kbd> / <kbd>Ctrl+L</kbd> | stash the prompt / take the last one back / list the stash |
 | <kbd>Esc</kbd> | take a queued or running prompt back; on an empty prompt: rewind the conversation |
 | <kbd>Ctrl+O</kbd> | thinking and tool results in full / folded |
