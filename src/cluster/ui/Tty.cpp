@@ -1548,6 +1548,8 @@ class TtyUi {
         std::string _prompt;
         std::string _message;
         bool _messageError = false;
+        std::string _messageShown;                  // the message drawn last (another one: its scroll back to the top)
+        int _messageScroll = 0;                     // its first row shown (a message taller than the screen)
         int _selected = 0;
         int _paletteShift = 0;                  // Ctrl+K: the columns the selected title is scrolled by (← / →)
         mutable std::vector<cluster::Snapshot> _shown;  // the sessions of the lists (sessions_): their copy of this version
@@ -4620,10 +4622,11 @@ class TtyUi {
             return ftxui::hbox(std::move(parts));
         }
 
-        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width) const
+        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false) const
         {
-            // a table fitted to the width: its columns padded to their widest cell, the widest ones narrowed (their cells wrapped on
-            // several lines) when the whole is too wide, │ between the columns, a rule under the header; an empty cell kept as one
+            // a table fitted to the width in a frame with round corners: its columns padded to their widest cell (a column of numbers to the
+            // right), the widest ones narrowed (their cells wrapped on several lines) when the whole is too wide, │ between the columns, a
+            // rule under the header; an empty cell kept as one; keys: its first column coloured (a table of "name | value")
             const Theme& t = this->_theme;
             std::size_t columns = 0;
             for (const std::vector<std::string>& r: grid)
@@ -4633,7 +4636,8 @@ class TtyUi {
             for (const std::vector<std::string>& r: grid)
                 for (std::size_t c = 0; c < r.size(); ++c)
                     widths[c] = std::max(widths[c], width_(r[c]));
-            const std::size_t gaps = 3 * (columns - 1);
+            const std::vector<bool> numeric = cluster::numeric_columns(grid, header);
+            const std::size_t gaps = 3 * (columns - 1) + 4; // "│ " ... " │ " ... " │"
             const std::size_t room = static_cast<std::size_t>(std::max(columns * 4 + gaps, static_cast<std::size_t>(std::max(10, width))));
             for (std::size_t total = std::accumulate(widths.begin(), widths.end(), std::size_t{0}) + gaps; total > room;) {
                 const auto widest = std::max_element(widths.begin(), widths.end());
@@ -4641,7 +4645,16 @@ class TtyUi {
                 --*widest;
                 --total;
             }
-            ftxui::Elements rows;
+            const std::function<ftxui::Element(const char*, const char*, const char*)> rule = [&](const char* left, const char* middle, const char* right) {
+                std::string line = left;
+                for (std::size_t c = 0; c < columns; ++c) {
+                    for (std::size_t k = 0; k < widths[c] + 2; ++k)
+                        line += "─";
+                    line += c + 1 < columns ? middle : right;
+                }
+                return ftxui::text(line) | ftxui::color(t.border);
+            };
+            ftxui::Elements rows = {rule("╭", "┬", "╮")};
             for (std::size_t r = 0; r < grid.size(); ++r) {
                 std::vector<std::vector<std::string>> cells(columns);
                 std::size_t height = 1;
@@ -4654,26 +4667,113 @@ class TtyUi {
                 }
                 const bool head = header && r == 0;
                 for (std::size_t line = 0; line < height; ++line) {
-                    ftxui::Elements parts;
+                    ftxui::Elements parts = {ftxui::text("│ ") | ftxui::color(t.border)};
                     for (std::size_t c = 0; c < columns; ++c) {
                         const std::string piece = line < cells[c].size() ? cells[c][line] : std::string();
+                        const std::string space(widths[c] - std::min(widths[c], width_(piece)), ' ');
                         if (c > 0) parts.push_back(ftxui::text(" │ ") | ftxui::color(t.border));
-                        ftxui::Element cell = ftxui::text(piece + std::string(widths[c] - std::min(widths[c], width_(piece)), ' '));
-                        parts.push_back(head ? cell | ftxui::bold | ftxui::color(t.accent) : cell | ftxui::color(t.text));
+                        ftxui::Element cell = ftxui::text(numeric[c] ? space + piece : piece + space);
+                        parts.push_back(head ? cell | ftxui::bold | ftxui::color(t.accent) : keys && c == 0 ? cell | ftxui::color(t.muted) | ftxui::bold
+                            : c == 0 && header ? cell | ftxui::bold | ftxui::color(t.text) : cell | ftxui::color(t.text));
                     }
+                    parts.push_back(ftxui::text(" │") | ftxui::color(t.border));
                     rows.push_back(ftxui::hbox(std::move(parts)));
                 }
-                if (head) {
-                    std::string rule;
-                    for (std::size_t c = 0; c < columns; ++c) {
-                        if (c > 0) rule += "─┼─";
-                        for (std::size_t k = 0; k < widths[c]; ++k)
-                            rule += "─";
-                    }
-                    rows.push_back(ftxui::text(rule) | ftxui::color(t.border));
-                }
+                if (head) rows.push_back(rule("├", "┼", "┤"));
             }
+            rows.push_back(rule("╰", "┴", "╯"));
             return rows;
+        }
+
+        _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width) const
+        {
+            // a text shown in a popup (/usage, /info, /jobs, /tokens, /skills...): a markdown of a few kinds, one element a row - # titles,
+            // tables (|...|, a rule under a header row; without one: a table of "name | value") boxed with round corners, > notes, - bullets,
+            // "key: value" lines (the key coloured), ``` blocks; the rest wrapped, its spaces kept when it lines things up
+            const Theme& t = this->_theme;
+            const std::size_t room = static_cast<std::size_t>(std::max(16, width));
+            ftxui::Elements out;
+            std::vector<std::string> lines = lines_(text, 100000);
+            while (!lines.empty() && cluster::trim(lines.back()).empty()) // no blank row at the end
+                lines.pop_back();
+            bool fenced = false;
+            std::size_t blankAt = std::string::npos; // the size of out after its last blank row (never two in a row)
+            const std::function<void(void)> blank = [&out, &blankAt]() {
+                if (out.empty() || blankAt == out.size()) return;
+                out.push_back(ftxui::text(""));
+                blankAt = out.size();
+            };
+            for (std::size_t i = 0; i < lines.size(); ++i) {
+                const std::string line = lines[i].ends_with("\r") ? lines[i].substr(0, lines[i].size() - 1) : lines[i];
+                const std::string trimmed = cluster::trim(line);
+                if (trimmed.starts_with("```")) {
+                    fenced = !fenced;
+                    out.push_back(ftxui::text(fenced ? "╭─" : "╰─") | ftxui::color(t.border));
+                    continue;
+                }
+                if (fenced) {
+                    out.push_back(ftxui::hbox({ftxui::text("│ ") | ftxui::color(t.border), ftxui::text(line) | ftxui::color(t.text)}));
+                    continue;
+                }
+                if (trimmed.starts_with("|")) {
+                    std::vector<std::vector<std::string>> grid;
+                    bool header = false;
+                    for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
+                        std::vector<std::string> cells = cluster::table_cells(lines[i]);
+                        if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
+                            header = header || grid.size() == 1;
+                            continue;
+                        }
+                        for (std::string& c: cells)
+                            c = plain_md_(c);
+                        grid.push_back(cells);
+                    }
+                    --i;
+                    for (ftxui::Element& row: this->tableRows_(grid, header, width, !header))
+                        out.push_back(std::move(row));
+                    continue;
+                }
+                const std::size_t hashes = trimmed.find_first_not_of('#');
+                if (hashes != std::string::npos && hashes > 0 && hashes <= 4 && trimmed[hashes] == ' ') {
+                    const std::string title = plain_md_(cluster::trim(trimmed.substr(hashes)));
+                    if (hashes > 1) blank();
+                    out.push_back(hashes == 1 ? ftxui::hbox({ftxui::text("▍") | ftxui::color(t.accent), ftxui::text(title) | ftxui::bold | ftxui::color(t.accent)})
+                        : ftxui::text(title) | ftxui::bold | ftxui::color(t.accent));
+                    continue;
+                }
+                if (trimmed.starts_with("> ") || trimmed == ">") {
+                    for (const std::string& piece: wrap_(plain_md_(cluster::trim(trimmed.substr(1))), room - 2))
+                        out.push_back(ftxui::hbox({ftxui::text("▏ ") | ftxui::color(t.border), ftxui::text(piece) | ftxui::color(t.muted) | ftxui::italic}));
+                    continue;
+                }
+                if (trimmed.starts_with("- ") || trimmed.starts_with("* ")) {
+                    const std::size_t indent = line.find_first_not_of(' ');
+                    const std::vector<std::string> pieces = wrap_(plain_md_(trimmed.substr(2)), room - indent - 2);
+                    for (std::size_t k = 0; k < pieces.size(); ++k)
+                        out.push_back(ftxui::hbox({ftxui::text(std::string(indent, ' ') + (k == 0 ? "• " : "  ")) | ftxui::color(t.accent), ftxui::text(pieces[k]) | ftxui::color(t.text)}));
+                    continue;
+                }
+                if (trimmed.empty()) {
+                    blank();
+                    continue;
+                }
+                const std::size_t colon = line.find(": ");
+                const std::string key = colon == std::string::npos ? std::string() : line.substr(0, colon);
+                if (!key.empty() && key.size() <= 28 && key.find_first_not_of(' ') == 0 && key.find("://") == std::string::npos && key.find('`') == std::string::npos) {
+                    const std::vector<std::string> pieces = wrap_(plain_md_(line.substr(colon + 2)), room > width_(key) + 4 ? room - width_(key) - 2 : 10);
+                    for (std::size_t k = 0; k < pieces.size(); ++k)
+                        out.push_back(ftxui::hbox({ftxui::text(k == 0 ? key + ": " : std::string(width_(key) + 2, ' ')) | ftxui::color(t.muted) | ftxui::bold,
+                            ftxui::text(pieces[k]) | ftxui::color(t.text)}));
+                    continue;
+                }
+                if (line.starts_with("  ") || line.find("   ") != std::string::npos) { // lined up by its spaces: kept
+                    out.push_back(ftxui::text(line) | ftxui::color(t.text));
+                    continue;
+                }
+                for (const std::string& piece: wrap_(plain_md_(line), room))
+                    out.push_back(ftxui::text(piece) | ftxui::color(t.text));
+            }
+            return out;
         }
 
         _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows)
@@ -5702,15 +5802,19 @@ class TtyUi {
                         return line;
                     };
                     const bool header = d.contains("columns");
-                    lines.push_back({rule("┌", "┬", "┐"), ftxui::color(th.border), "\n"});
+                    const std::vector<bool> numeric = cluster::numeric_columns(rows, header); // a column of numbers: to the right
+                    lines.push_back({rule("╭", "┬", "╮"), ftxui::color(th.border), "\n"});
                     for (std::size_t r = 0; r < rows.size(); ++r) {
                         std::string line = "  │";
-                        for (std::size_t c = 0; c < columns; ++c)
-                            line += " " + pad(c < rows[r].size() ? rows[r][c] : "", widths[c]) + " │";
+                        for (std::size_t c = 0; c < columns; ++c) {
+                            const std::string text = c < rows[r].size() ? rows[r][c] : "";
+                            const std::string shown = pad(text, widths[c]);
+                            line += " " + (numeric[c] && width_(text) < widths[c] ? std::string(widths[c] - width_(text), ' ') + text : shown) + " │";
+                        }
                         lines.push_back({line, header && r == 0 ? ftxui::color(th.accent) | ftxui::bold : ftxui::color(th.text), "\n"});
                         if (header && r == 0) lines.push_back({rule("├", "┼", "┤"), ftxui::color(th.border), "\n"});
                     }
-                    lines.push_back({rule("└", "┴", "┘"), ftxui::color(th.border), "\n"});
+                    lines.push_back({rule("╰", "┴", "╯"), ftxui::color(th.border), "\n"});
                     cutNote(d["rows"].size() - (rows.size() - headers) + d.value("more_rows", std::size_t{0}), "rows");
                     cutNote(widest_given - columns, "columns");
                 } else if (type == "chart") {
@@ -7741,11 +7845,31 @@ class TtyUi {
                 return box(ftxui::vbox(std::move(rows)), width);
             }
             if (this->_mode == Mode::Message) {
+                // its titles, tables (boxed, round corners), notes, bullets and keys styled; taller than the screen: scrolled (↑↓, PgUp / PgDn)
+                const int width = std::clamp(this->_screen.dimx() - 8, 30, 112);
+                ftxui::Elements rows;
+                if (this->_messageError) {
+                    for (const std::string& line: wrap_(this->_message, static_cast<std::size_t>(width - 4)))
+                        rows.push_back(ftxui::text(line) | ftxui::color(this->_theme.error));
+                } else {
+                    rows = this->infoLines_(this->_message, width - 4);
+                }
+                if (this->_message != this->_messageShown) {
+                    this->_messageShown = this->_message;
+                    this->_messageScroll = 0;
+                }
+                const int room = std::max(4, this->_screen.dimy() - 6);
+                const int total = static_cast<int>(rows.size());
+                this->_messageScroll = std::clamp(this->_messageScroll, 0, std::max(0, total - room));
                 ftxui::Elements lines;
-                for (const std::string& line: cluster::split(this->_message, '\n'))
-                    lines.push_back(ftxui::text(" " + line) | ftxui::color(this->_messageError ? this->_theme.error : this->_theme.text));
-                lines.push_back(ftxui::text(" Escape / Enter: close") | ftxui::dim);
-                return box(ftxui::vbox(std::move(lines)), 100);
+                for (int k = this->_messageScroll; k < total && k < this->_messageScroll + room; ++k)
+                    lines.push_back(ftxui::hbox({ftxui::text(" "), std::move(rows[static_cast<std::size_t>(k)]), ftxui::text(" ")}));
+                const bool scrolled = total > room;
+                lines.push_back(ftxui::text(""));
+                lines.push_back(ftxui::text(" Escape / Enter: close" + (scrolled ? " · ↑↓ PgUp PgDn: scroll (" + std::to_string(this->_messageScroll + 1) + "-"
+                    + std::to_string(std::min(total, this->_messageScroll + room)) + " / " + std::to_string(total) + ")" : std::string())) | ftxui::color(this->_theme.muted) | ftxui::dim);
+                return this->block_(ftxui::vbox(std::move(lines)) | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, width) | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40)
+                    | ftxui::borderRounded | ftxui::color(this->_theme.accent) | ftxui::bgcolor(this->_theme.surface) | ftxui::clear_under, 1) | ftxui::center; // as wide as its text
             }
             if (this->_mode == Mode::Machine) {
                 const bool old = this->_machineStartup && this->_machineKind == 2;
@@ -8845,6 +8969,10 @@ class TtyUi {
                 }
                 const bool wheel = mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown;
                 const int step = mouse.button == ftxui::Mouse::WheelUp ? -1 : 1;
+                if (wheel && this->_mode == Mode::Message) { // a long message: scrolled
+                    this->_messageScroll = std::max(0, this->_messageScroll + 3 * step);
+                    return true;
+                }
                 if (wheel && this->_mode == Mode::Normal && this->_listBox.Contain(mouse.x, mouse.y)) { // the list of sessions: scrolled, the selection kept
                     this->_listFirst = static_cast<std::size_t>(std::max<int>(0, static_cast<int>(this->_listFirst) + step)); // clamped at the drawing
                     return true;
@@ -9003,6 +9131,12 @@ class TtyUi {
                     return true;
                 case Mode::Message:
                     if (event == ftxui::Event::Escape || event == ftxui::Event::Return) this->_mode = Mode::Normal;
+                    else if (event == ftxui::Event::ArrowDown) ++this->_messageScroll; // clamped at the drawing
+                    else if (event == ftxui::Event::ArrowUp) this->_messageScroll = std::max(0, this->_messageScroll - 1);
+                    else if (event == ftxui::Event::PageDown) this->_messageScroll += std::max(4, this->_screen.dimy() - 8);
+                    else if (event == ftxui::Event::PageUp) this->_messageScroll = std::max(0, this->_messageScroll - std::max(4, this->_screen.dimy() - 8));
+                    else if (event == ftxui::Event::Home) this->_messageScroll = 0;
+                    else if (event == ftxui::Event::End) this->_messageScroll = 1 << 20;
                     return true;
                 case Mode::Question: {
                     cluster::Asking& asking = this->_manager.asking();

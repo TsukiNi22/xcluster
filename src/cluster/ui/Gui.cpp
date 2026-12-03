@@ -196,6 +196,90 @@ _cold QString q_(const std::string& text)
     return QString::fromStdString(text);
 }
 
+_cold static QString table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys = false)
+{
+    // a table of the window: bordered in the colour of the borders, its header on the surface in the accent, a column of numbers to the right;
+    // keys: its first column in the muted colour (a table of "name | value")
+    const std::vector<bool> numeric = cluster::numeric_columns(grid, header);
+    QString html = "<table cellspacing=\"0\" cellpadding=\"5\" border=\"1\" style=\"border-collapse:collapse; border-style:solid; border-color:" + q_(st.border) + ";\">";
+    for (std::size_t r = 0; r < grid.size(); ++r) {
+        const bool head = header && r == 0;
+        html += "<tr>";
+        for (std::size_t c = 0; c < numeric.size(); ++c) {
+            const QString text = QString::fromStdString(c < grid[r].size() ? grid[r][c] : std::string()).toHtmlEscaped();
+            const QString align = numeric[c] ? "right" : "left";
+            if (head) html += "<th align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"color:" + q_(st.accent) + "\">" + text + "</th>";
+            else if (keys && c == 0) html += "<td style=\"color:" + q_(st.muted) + "; font-weight:600\">" + text + "</td>";
+            else html += "<td align=\"" + align + "\"" + (c == 0 && header ? QString(" style=\"font-weight:600\"") : QString()) + ">" + text + "</td>";
+        }
+        html += "</tr>";
+    }
+    return html + "</table>";
+}
+
+_cold static QString info_html_(const std::string& text, const cluster::Style& st)
+{
+    // an information of a popup (/info, /usage, /jobs, /tokens...): # titles, tables (|...|, a rule under a header row; without one: name | value),
+    // > notes, - bullets, "key: value" lines (the key coloured), ``` blocks; the rest as it is (its spaces kept when it lines things up)
+    const std::function<QString(const std::string&)> escape = [](const std::string& s) {return QString::fromStdString(s).toHtmlEscaped();};
+    const std::vector<std::string> lines = cluster::split(text, '\n');
+    QString html = "<div style=\"color:" + q_(st.text) + "\">";
+    bool fenced = false;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string line = lines[i];
+        const std::string trimmed = cluster::trim(line);
+        if (trimmed.starts_with("```")) {
+            fenced = !fenced;
+            continue;
+        }
+        if (fenced) {
+            html += "<div style=\"white-space:pre;font-family:monospace;background:" + q_(st.surface) + "\">&nbsp;" + escape(line) + "</div>";
+            continue;
+        }
+        if (trimmed.starts_with("|")) {
+            std::vector<std::vector<std::string>> grid;
+            bool header = false;
+            for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
+                const std::vector<std::string> cells = cluster::table_cells(lines[i]);
+                if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
+                    header = header || grid.size() == 1;
+                    continue;
+                }
+                grid.push_back(cells);
+            }
+            --i;
+            html += "<p>" + table_html_(grid, header, st, !header) + "</p>";
+            continue;
+        }
+        const std::size_t hashes = trimmed.find_first_not_of('#');
+        if (hashes != std::string::npos && hashes > 0 && hashes <= 4 && trimmed[hashes] == ' ') {
+            html += QString(hashes == 1 ? "<h3" : "<h4") + " style=\"color:" + q_(st.accent) + "\">" + escape(cluster::trim(trimmed.substr(hashes))) + (hashes == 1 ? "</h3>" : "</h4>");
+            continue;
+        }
+        if (trimmed.starts_with(">")) {
+            html += "<p style=\"color:" + q_(st.muted) + "; font-style:italic\">" + escape(cluster::trim(trimmed.substr(1))) + "</p>";
+            continue;
+        }
+        if (trimmed.starts_with("- ") || trimmed.starts_with("* ")) {
+            html += "<div><span style=\"color:" + q_(st.accent) + "\">&bull;</span> " + escape(trimmed.substr(2)) + "</div>";
+            continue;
+        }
+        if (trimmed.empty()) {
+            if (!html.endsWith("<div>&nbsp;</div>") && !html.endsWith("\">")) html += "<div>&nbsp;</div>"; // never two blank rows in a row, none first
+            continue;
+        }
+        const std::size_t colon = line.find(": ");
+        const std::string key = colon == std::string::npos ? std::string() : line.substr(0, colon);
+        if (!key.empty() && key.size() <= 28 && key.find_first_not_of(' ') == 0 && key.find("://") == std::string::npos) {
+            html += "<div><b style=\"color:" + q_(st.muted) + "\">" + escape(key) + ":</b> " + escape(line.substr(colon + 2)) + "</div>";
+            continue;
+        }
+        if (line.starts_with("  ") || line.find("   ") != std::string::npos) html += "<div style=\"white-space:pre;font-family:monospace\">" + escape(line) + "</div>";
+        else html += "<div>" + escape(line) + "</div>";
+    }
+    return html + "</div>";
+}
+
 _cold static QString preview_html_(const std::string& source, const cluster::Style& st)
 {
     // the preview of an option of a question: markdown (headings, bullets, tables, fenced code, a diff in green / red), a picture (a path, ![](path)),
@@ -218,18 +302,18 @@ _cold static QString preview_html_(const std::string& source, const cluster::Sty
         const std::string type = block.value("type", std::string());
         if (type == "image" && isPicture(block.value("path", std::string()))) return picture(block.value("path", std::string()));
         if (type == "table" && block.contains("rows") && block["rows"].is_array()) {
-            QString html = "<table cellspacing=\"0\" cellpadding=\"4\">";
-            if (block.contains("columns") && block["columns"].is_array()) {
-                html += "<tr>";
-                for (const cluster::Json& c: block["columns"]) html += "<th align=\"left\" style=\"color:" + q_(st.accent) + "\">" + escape(c.is_string() ? c.get<std::string>() : c.dump()) + "</th>";
-                html += "</tr>";
-            }
-            for (const cluster::Json& r: block["rows"]) {
-                html += "<tr>";
-                if (r.is_array()) for (const cluster::Json& c: r) html += "<td>" + escape(c.is_string() ? c.get<std::string>() : c.dump()) + "</td>";
-                html += "</tr>";
-            }
-            return html + "</table>";
+            std::vector<std::vector<std::string>> grid;
+            const bool header = block.contains("columns") && block["columns"].is_array();
+            const std::function<void(const cluster::Json&)> add = [&grid](const cluster::Json& row) {
+                grid.emplace_back();
+                if (row.is_array())
+                    for (const cluster::Json& c: row)
+                        grid.back().push_back(c.is_string() ? c.get<std::string>() : c.dump());
+            };
+            if (header) add(block["columns"]);
+            for (const cluster::Json& r: block["rows"])
+                add(r);
+            return table_html_(grid, header, st);
         }
         if (type == "chart" && block.contains("series") && block["series"].is_array() && !block["series"].empty()) {
             const cluster::Json values = block["series"][0].value("values", cluster::Json::array());
@@ -290,14 +374,7 @@ _cold static QString preview_html_(const std::string& source, const cluster::Sty
                 if (!separator) grid.push_back(cells);
             }
             --i;
-            html += "<table cellspacing=\"0\" cellpadding=\"4\">";
-            for (std::size_t r = 0; r < grid.size(); ++r) {
-                html += "<tr>";
-                for (const std::string& c: grid[r])
-                    html += (r == 0 ? "<th align=\"left\" style=\"color:" + q_(st.accent) + "\">" : QString("<td>")) + escape(cluster::trim(c)) + (r == 0 ? "</th>" : "</td>");
-                html += "</tr>";
-            }
-            html += "</table>";
+            html += table_html_(grid, true, st);
         } else if (line.starts_with("#")) {
             html += "<p><b style=\"color:" + q_(st.accent) + "\">" + escape(cluster::trim(line.substr(line.find_first_not_of('#')))) + "</b></p>";
         } else if (line.starts_with("- ") || line.starts_with("* ")) {
@@ -2617,12 +2694,36 @@ class Window: public QMainWindow {
 
         void info(const std::string& text)
         {
-            // a text of several lines in a popup (the information of a session...), in a fixed font
-            QMessageBox box(QMessageBox::Information, q_(cluster::display_name()), QString(), QMessageBox::Ok, this);
-            box.setTextFormat(Qt::PlainText);
-            box.setText(q_(text));
-            box.setStyleSheet("QLabel {font-family: monospace;}");
-            box.exec();
+            // an information in a popup (/info, /usage, /jobs, /tokens...): its titles, tables (bordered, the numbers to the right), notes and keys
+            // styled; as big as its text within the screen, scrolled past it
+            QDialog dialog(this);
+            dialog.setWindowTitle(q_(cluster::display_name()));
+            QVBoxLayout* layout = new QVBoxLayout(&dialog);
+            QTextBrowser* view = new QTextBrowser(&dialog);
+            view->setFrameShape(QFrame::NoFrame);
+            view->setOpenExternalLinks(true);
+            view->setHtml(info_html_(text, this->theme()));
+            layout->addWidget(view);
+            QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            layout->addWidget(buttons);
+            const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
+            QTextDocument probe; // its size measured apart (the view lays its own out at its width): the width it uses within the screen, its height there
+            probe.setDefaultFont(view->font());
+            probe.setHtml(view->toHtml());
+            probe.setTextWidth(room.width() * 8 / 10 - 60);
+            const int wide = std::max(360, static_cast<int>(probe.idealWidth()) + 60);
+            probe.setTextWidth(wide - 60);
+            dialog.resize(wide, std::clamp(static_cast<int>(probe.size().height()) + 90, 140, room.height() * 8 / 10));
+            // Debug: XCLUSTER_SCREENSHOT also saves this popup (<file>-info.png), then closes it
+            if (const char* screenshot = std::getenv("XCLUSTER_SCREENSHOT"); screenshot && *screenshot) {
+                const QString path = QString(screenshot).replace(".png", "-info.png");
+                QTimer::singleShot(1200, &dialog, [&dialog, path]() {
+                    dialog.grab().save(path);
+                    dialog.accept();
+                });
+            }
+            dialog.exec();
         }
 
         void message(const std::string& given, const bool error)
@@ -7856,8 +7957,9 @@ _cold int cluster::run_gui(cluster::App& app)
         if (std::getenv("XCLUSTER_SCREENSHOT_SETTINGS")) QTimer::singleShot(1000, &window, [&window]() {window.settings();});
         if (std::getenv("XCLUSTER_SCREENSHOT_TASKS")) QTimer::singleShot(600, &window, [&window]() {window.showTasks();});
         if (const char* typed = std::getenv("XCLUSTER_SCREENSHOT_TYPE")) QTimer::singleShot(1500, &window, [&window, typed]() {
-            window.input->setText(typed); // debug: text typed in the prompt (completion list shown)
+            window.input->setText(typed); // debug: text typed in the prompt (completion list shown; XCLUSTER_SCREENSHOT_SEND: sent)
             window.input->refreshCompletion();
+            if (std::getenv("XCLUSTER_SCREENSHOT_SEND")) window.send();
         });
         QTimer* done = new QTimer(&window);
         QObject::connect(done, &QTimer::timeout, &window, [&window, path]() {

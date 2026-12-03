@@ -126,9 +126,18 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 #pinned .pin-body { max-height: 38vh; overflow-y: auto; padding: 4px 10px 8px; }
 #pinned.collapsed .pin-body { display: none; }
 #pinned .msg { max-width: none; }
-.msg.display table { border-collapse: collapse; margin: 4px 0; font-size: 14px; }
-.msg.display th, .msg.display td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
-.msg.display th { color: var(--accent); }
+.styled-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 6px 0; font-size: 13.5px; }
+.styled-table th, .styled-table td { padding: 5px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.styled-table tr > :last-child { border-right: 0; } .styled-table tr:last-child > * { border-bottom: 0; }
+.styled-table th { background: var(--surface); color: var(--accent); font-weight: 600; }
+.styled-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.styled-table .key { color: var(--muted); font-weight: 600; white-space: nowrap; } .styled-table .lead { font-weight: 600; }
+.info-rich { padding: 12px 16px; overflow: auto; line-height: 1.5; }
+.info-rich h3 { margin: 0 0 8px; color: var(--accent); font-size: 16px; } .info-rich h4 { margin: 12px 0 4px; color: var(--accent); font-size: 14px; }
+.info-rich .note { color: var(--muted); font-style: italic; border-left: 2px solid var(--line); padding-left: 8px; margin: 6px 0; }
+.info-rich .key { color: var(--muted); font-weight: 600; } .info-rich .dot { color: var(--accent); }
+.info-rich .mono { white-space: pre; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.info-rich pre { margin: 6px 0; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
 .msg.display img, .msg.display svg { max-width: 100%; height: auto; background: var(--surface); border-radius: 6px; }
 .msg.display .callout { padding: 8px 10px; border-left: 3px solid; border-radius: 4px; background: var(--surface); }
 .msg.display .bar { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; max-width: 420px; }
@@ -143,7 +152,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-options { display: flex; flex-direction: column; gap: 6px; }
 .ask-preview { border: 1px solid var(--border, #444); border-radius: 10px; padding: 10px 12px; min-height: 120px; max-height: 46vh; overflow: auto; background: var(--surface, rgba(255,255,255,0.03)); font-size: 0.95em; }
 .ask-preview img { max-width: 100%; border-radius: 6px; }
-.ask-preview table { border-collapse: collapse; } .ask-preview th, .ask-preview td { text-align: left; padding: 3px 10px 3px 0; }
+
 .ask-preview th { color: var(--accent); }
 .ask-preview .code { font-family: ui-monospace, monospace; white-space: pre; background: var(--surface, rgba(255,255,255,0.05)); padding: 0 6px; }
 .ask-preview .diff { background: transparent; padding: 0 6px; } .ask-preview .diff.add { color: var(--ok, #4ec97b); background: rgba(60,200,100,0.14); } .ask-preview .diff.del { color: var(--error, #f0646e); background: rgba(230,70,80,0.16); }
@@ -858,12 +867,90 @@ function confirmBox(text, label, yes, no) {
     cancel.focus();
 }
 
-// a text of several lines in a popup (the information of a session...): Esc / a click outside closes it
+// a cell of numbers: its sign, currency or "about" before (~ ≈ < > + - $ € £), its unit after (%, k M G, s ms h d, B KB MB GB, x, tokens...)
+function numericCell(raw) {
+    const cell = String(raw).trim().replace(/^(?:[~≈<>+\-$€£]\s*)+/, "");
+    return /^\d(?:[\d.,]| (?=\d))*\s*(?:%|k|K|M|G|T|B|KB|MB|GB|TB|KiB|MiB|GiB|ms|s|min|h|d|x|€|tok|tokens|token|turns|turn\(s\)|calls|lines|files)?$/.test(cell);
+}
+
+// a table of the page: framed with round corners, its header on the surface in the accent, a column of numbers to the right;
+// keys: its first column in the muted colour (a table of "name | value")
+function styledTable(rows, header, keys) {
+    const table = el("table", "styled-table");
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    const numeric = [];
+    for (let c = 0; c < width; c++) {
+        const body = rows.slice(header ? 1 : 0).map((r) => String(r[c] === undefined ? "" : r[c]).trim()).filter((s) => s && !["?", "-", "—", "none", "n/a"].includes(s));
+        numeric.push(body.length > 0 && body.every(numericCell));
+    }
+    rows.forEach((r, k) => {
+        const tr = table.insertRow();
+        for (let c = 0; c < width; c++) {
+            const cell = document.createElement(header && k === 0 ? "th" : "td");
+            cell.textContent = r[c] === undefined ? "" : String(r[c]);
+            if (numeric[c]) cell.classList.add("num");
+            else if (!(header && k === 0) && c === 0 && (keys || header)) cell.classList.add(keys ? "key" : "lead");
+            tr.append(cell);
+        }
+    });
+    return table;
+}
+
+// the cells of a line of a markdown table (| a | b |, a \| kept as text)
+function tableCells(line) {
+    const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+    return cells;
+}
+
+// an information of a popup (/info, /usage, /jobs, /tokens...): # titles, tables (a rule under a header row; without one: name | value), > notes,
+// - bullets, "key: value" lines, ``` blocks; the rest as it is (its spaces kept when it lines things up)
+function infoRich(text) {
+    const box = el("div", "info-rich");
+    const lines = String(text).split("\n");
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    let code = null;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+        if (trimmed.startsWith("```")) {
+            if (code === null) { code = []; continue; }
+            box.append(Object.assign(el("pre", "mono"), {textContent: code.join("\n")}));
+            code = null;
+            continue;
+        }
+        if (code !== null) { code.push(line); continue; }
+        if (trimmed.startsWith("|")) {
+            const rows = [];
+            let header = false;
+            for (; i < lines.length && lines[i].trim().startsWith("|"); i++) {
+                const cells = tableCells(lines[i]);
+                if (cells.length && cells.every((c) => c && /^[-: ]+$/.test(c))) { header = header || rows.length === 1; continue; }
+                rows.push(cells);
+            }
+            i--;
+            box.append(styledTable(rows, header, !header));
+            continue;
+        }
+        const heading = /^(#{1,4}) (.*)/.exec(trimmed);
+        if (heading) { box.append(el(heading[1].length === 1 ? "h3" : "h4", "", heading[2].trim())); continue; }
+        if (trimmed.startsWith(">")) { box.append(el("div", "note", trimmed.slice(1).trim())); continue; }
+        if (/^[-*] /.test(trimmed)) { const row = el("div", ""); row.append(el("span", "dot", "• "), document.createTextNode(trimmed.slice(2))); box.append(row); continue; }
+        if (!trimmed) { if (box.children.length && box.children[box.children.length - 1].className !== "gap") box.append(el("div", "gap", "\u00a0")); continue; } // never two in a row
+        const pair = /^([^ :][^:]{0,27}): (.*)$/.exec(line);
+        if (pair && !pair[1].includes("://")) { const row = el("div", ""); row.append(el("span", "key", pair[1] + ": "), document.createTextNode(pair[2])); box.append(row); continue; }
+        box.append(el("div", line.startsWith("  ") || line.includes("   ") ? "mono" : "", line));
+    }
+    if (code !== null) box.append(Object.assign(el("pre", "mono"), {textContent: code.join("\n")}));
+    return box;
+}
+
+// an information in a popup (/info, /usage, /jobs...): styled (its titles, tables, notes); Esc / Enter / a click outside closes it
 function infoBox(text) {
     const veil = el("div", "picker-veil");
     const card = el("div", "picker");
-    card.style.maxWidth = "min(92vw, 640px)";
-    card.append(Object.assign(el("pre", "info-text"), {textContent: text}));
+    card.style.maxWidth = "min(94vw, 900px)";
+    card.style.width = "auto";
+    card.append(infoRich(text));
     const close = el("button", "primary", "Close");
     close.type = "button";
     const done = () => { veil.remove(); document.removeEventListener("keydown", key, true); };
@@ -1879,6 +1966,17 @@ function markdown(text) {
     let html = "";
     let list = false;
     let code = null;
+    const rows = [];
+    const flushTable = () => {
+        const grid = [];
+        let header = false;
+        for (const line of rows.splice(0)) {
+            const cells = tableCells(line);
+            if (cells.length && cells.every((c) => c && /^[-: ]+$/.test(c))) { header = header || grid.length === 1; continue; }
+            grid.push(cells);
+        }
+        html += styledTable(grid, header, !header).outerHTML;
+    };
     for (const line of text.split("\n")) {
         if (line.startsWith("```")) {
             if (code === null) { code = []; continue; }
@@ -1890,6 +1988,12 @@ function markdown(text) {
             continue;
         }
         if (code !== null) { code.push(line); continue; }
+        if (line.trim().startsWith("|")) { // a table: its lines together, the rule under its header row dropped
+            if (list) { html += "</ul>"; list = false; }
+            rows.push(line);
+            continue;
+        }
+        if (rows.length) flushTable();
         const item = /^\s*[-*] (.*)/.exec(line);
         if (item && !list) { html += "<ul>"; list = true; }
         if (!item && list) { html += "</ul>"; list = false; }
@@ -1898,6 +2002,7 @@ function markdown(text) {
         else if (heading) html += "<h4>" + inlineMarkdown(heading[2]) + "</h4>";
         else if (line.trim()) html += "<p>" + inlineMarkdown(line) + "</p>";
     }
+    if (rows.length) flushTable();
     if (list) html += "</ul>";
     return html;
 }
@@ -1999,10 +2104,8 @@ function drawDisplay(div, d) {
         label.textContent = Math.round(ratio * 100) + "%  " + (d.label || "");
         div.append(bar, label);
     } else if (d.type === "table") {
-        const table = document.createElement("table");
-        if (d.columns) { const tr = table.insertRow(); for (const c of d.columns) { const th = document.createElement("th"); th.textContent = cell(c); tr.append(th); } }
-        for (const r of d.rows || []) { const tr = table.insertRow(); for (const c of Array.isArray(r) ? r : [r]) tr.insertCell().textContent = cell(c); }
-        div.append(table);
+        const grid = (d.columns ? [d.columns.map(cell)] : []).concat((d.rows || []).map((r) => (Array.isArray(r) ? r : [r]).map(cell)));
+        div.append(styledTable(grid, Boolean(d.columns)));
     } else if (d.type === "chart") div.append(chart(d));
     else if (more[d.type]) more[d.type](div, d);
     else div.append(picture(d));
@@ -2827,10 +2930,8 @@ function renderPreview(pane, source, question, option, about) {
     if (text.startsWith("{")) { try { block = JSON.parse(text); } catch (e) { block = null; } }
     if (block && block.type === "image") { picture(); return; }
     if (block && block.type === "table" && Array.isArray(block.rows)) {
-        const table = document.createElement("table");
-        if (block.columns) { const tr = table.insertRow(); block.columns.forEach((c) => { const th = document.createElement("th"); th.textContent = String(c); tr.append(th); }); }
-        block.rows.forEach((r) => { const tr = table.insertRow(); (r || []).forEach((c) => { tr.insertCell().textContent = String(c); }); });
-        pane.append(table);
+        const grid = (block.columns ? [block.columns.map(String)] : []).concat(block.rows.map((r) => (r || []).map(String)));
+        pane.append(styledTable(grid, Boolean(block.columns)));
         return;
     }
     if (block && block.type === "chart" && Array.isArray(block.series) && block.series[0]) {
@@ -2870,9 +2971,7 @@ function renderPreview(pane, source, question, option, about) {
                 rows.push(cells);
             }
             i--;
-            const table = document.createElement("table");
-            rows.forEach((r, k) => { const tr = table.insertRow(); r.forEach((c) => { const cell = document.createElement(k === 0 ? "th" : "td"); cell.textContent = c; tr.append(cell); }); });
-            pane.append(table);
+            pane.append(styledTable(rows, true));
         } else if (line.startsWith("#")) pane.append(el("b", "", line.replace(/^#+\s*/, "")));
         else if (/^[-*] /.test(line)) pane.append(el("div", "", "• " + line.slice(2)));
         else if (!line.trim()) pane.append(el("div", "", " "));

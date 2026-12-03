@@ -1208,25 +1208,42 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
     };
 }
 
+_cold static std::string cell_(const std::string& text)
+{
+    // a cell of a markdown table of a popup: one line, its | kept as text
+    std::string out;
+    for (const char c: cluster::one_line(text, 400))
+        out += c == '|' ? std::string("\\|") : std::string(1, c);
+    return out;
+}
+
+_cold static std::string row_(const std::vector<std::string>& cells)
+{
+    std::string out = "|";
+    for (const std::string& c: cells)
+        out += " " + cell_(c) + " |";
+    return out;
+}
+
 _cold static std::string agent_line_(const cluster::SubAgent& a, const std::string& where = "")
 {
-    // an agent or a shell a session made itself: the id /kill takes, in the background or in its turn, its state and time
+    // an agent or a shell a session made itself, a row of | id | kind | state | time | what |: the id /kill takes, in the background or in its turn
     const std::int64_t seconds = a.started > 0 ? std::max<std::int64_t>(0, ((a.ended > 0 ? a.ended : cluster::now_ms()) - a.started) / 1000) : 0;
-    return (a.taskId.empty() ? std::string("-") : a.taskId) + "  " + (a.kind == "shell" ? "shell" : "agent") + " · " + (a.background ? "background" : "foreground") + "  "
-        + (a.stopping ? std::string("stopping") : a.status) + " " + std::to_string(seconds) + " s  " + cluster::one_line(a.description.empty() ? a.type : a.description, 70) + where;
+    return row_({a.taskId.empty() ? std::string("-") : a.taskId, std::string(a.kind == "shell" ? "shell" : "agent") + " · " + (a.background ? "background" : "foreground"),
+        a.stopping ? std::string("stopping") : a.status, std::to_string(seconds) + " s", cluster::one_line(a.description.empty() ? a.type : a.description, 70) + where});
 }
 
 _cold static std::string jobs_text_(cluster::Manager& manager)
 {
     // everything that runs without a prompt: the !commands (b1...), the heavy jobs of the orchestrator (j1...), the tasks (t1...), the agents and
     // shells the sessions made themselves (their task id), the sessions working; each with the id /kill takes
-    std::string out = "Background jobs";
+    std::string out;
     int count = 0;
     const cluster::Json shells = manager.shells();
     for (const cluster::Json& j: shells) {
         if (!j.value("running", false)) continue;
         ++count;
-        out += "\n" + j.value("id", std::string()) + "  !command  running " + std::to_string(j.value("seconds", std::int64_t{0})) + " s  " + cluster::one_line(j.value("command", std::string()), 70);
+        out += "\n" + row_({j.value("id", std::string()), "!command", "running", std::to_string(j.value("seconds", std::int64_t{0})) + " s", cluster::one_line(j.value("command", std::string()), 70)});
     }
     const cluster::Json heavy = manager.jobsState();
     if (heavy.is_object() && heavy.contains("jobs") && heavy["jobs"].is_array())
@@ -1234,13 +1251,13 @@ _cold static std::string jobs_text_(cluster::Manager& manager)
             const std::string state = j.value("state", std::string());
             if (state == "done" || state == "failed" || state == "killed" || state == "cancelled") continue;
             ++count;
-            out += "\n" + j.value("id", std::string()) + "  heavy job  " + state + "  " + cluster::one_line(j.value("command", std::string()), 70)
-                + (j.value("session", std::string()).empty() ? "" : "  (" + j.value("session", std::string()) + ")");
+            out += "\n" + row_({j.value("id", std::string()), "heavy job", state, "", cluster::one_line(j.value("command", std::string()), 70)
+                + (j.value("session", std::string()).empty() ? "" : "  (" + j.value("session", std::string()) + ")")});
         }
     for (const cluster::Task& t: manager.tasks()) {
         if (t.status != "running" && t.status != "queued") continue;
         ++count;
-        out += "\n" + t.id + "  task  " + t.status + (t.session.empty() ? "" : " in " + t.session) + "  " + cluster::one_line(t.prompt, 70);
+        out += "\n" + row_({t.id, "task", t.status + (t.session.empty() ? "" : " in " + t.session), "", cluster::one_line(t.prompt, 70)});
     }
     const std::vector<cluster::Snapshot> sessions = manager.listLight(true);
     for (const cluster::Snapshot& s: sessions)
@@ -1252,11 +1269,11 @@ _cold static std::string jobs_text_(cluster::Manager& manager)
     for (const cluster::Snapshot& s: sessions)
         if (s.state == cluster::State::Working) {
             ++count;
-            out += "\n" + s.spec.id + "  session  working  " + s.spec.name + " (Ctrl+C in it stops the turn)";
+            out += "\n" + row_({s.spec.id, "session", "working", "", s.spec.name + " (Ctrl+C in it stops the turn)"});
         }
-    if (count == 0) out += "\nnothing runs: no !command, heavy job, task, agent or working session";
-    else out += "\n\n/kill <id> stops one (b1 a !command, j1 a heavy job, t1 a task, the id of an agent or a shell), /kill all the !commands";
-    return out;
+    if (count == 0) return "# Background jobs\n\nno !command, heavy job, task, agent or working session runs";
+    return "# Background jobs (" + std::to_string(count) + ")\n\n| id | kind | state | time | what |\n|---|---|---|---|---|" + out
+        + "\n\n> /kill <id> stops one (b1 a !command, j1 a heavy job, t1 a task, the id of an agent or a shell), /kill all the !commands";
 }
 
 _cold static std::string jobs_kill_(cluster::Manager& manager, const std::string& which)
@@ -1291,35 +1308,39 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     const std::string provider = spec.backend.substr(0, spec.backend.find('/'));
     const std::string auth = manager.authKind(spec.backend);
     const std::string model = snap->modelUsed.empty() ? spec.model : snap->modelUsed;
-    std::string text = spec.name + " (" + spec.id + ")  " + cluster::state_name(snap->state);
+    // a title, its summary, then a table of name | value (each interface boxes it)
+    std::string text = "# " + spec.name + " (" + spec.id + ") · " + cluster::state_name(snap->state);
     if (!spec.summary.empty()) text += "\n\n" + spec.summary;
-    text += std::string(spec.summary.empty() ? "\n\n" : "\n") + "category     " + (spec.category.empty() ? std::string("none (/category <word>)") : spec.category)
-        + "\ntags         " + (spec.tags.empty() ? std::string("none (/tags a b c)") : "#" + cluster::join_labels(spec.tags));
-    if (spec.pin.is_object()) text += "\npinned       " + spec.pin.value("id", std::string()) + " · " + spec.pin.value("title", std::string()) + " (" + spec.pin.value("by", std::string("user")) + ")";
-    text += "\nagent        " + provider + " · " + (auth == "api" ? "API key (billed per token)" : auth == "auth" ? "login (a subscription)" : "local (no cost)");
-    text += "\nmodel        " + (model.empty() ? std::string("the default of the agent") : model) + (spec.model.empty() || spec.model == model ? "" : "  (asked: " + spec.model + ")");
-    text += "\nthinking     " + (spec.effort.empty() ? std::string("default (the one of the agent)") : spec.effort);
-    text += "\nmode         " + spec.mode + "\nfolder       " + cluster::short_path(spec.cwd);
-    text += "\nconversation " + (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)";
-    text += "\ntokens       " + cluster::human_tokens(m.total.total()) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
-        + ", thinking " + cluster::human_tokens(m.total.thinking) + ")";
-    text += "\ncontext      " + cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow)
-        + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string());
-    text += "\ncost         " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"));
+    const std::function<void(const std::string&, const std::string&)> put = [&text](const std::string& name, const std::string& value) {text += "\n" + row_({name, value});};
+    text += "\n";
+    put("category", spec.category.empty() ? std::string("none (/category <word>)") : spec.category);
+    put("tags", spec.tags.empty() ? std::string("none (/tags a b c)") : "#" + cluster::join_labels(spec.tags));
+    if (spec.pin.is_object()) put("pinned", spec.pin.value("id", std::string()) + " · " + spec.pin.value("title", std::string()) + " (" + spec.pin.value("by", std::string("user")) + ")");
+    put("agent", provider + " · " + (auth == "api" ? "API key (billed per token)" : auth == "auth" ? "login (a subscription)" : "local (no cost)"));
+    put("model", (model.empty() ? std::string("the default of the agent") : model) + (spec.model.empty() || spec.model == model ? "" : "  (asked: " + spec.model + ")"));
+    put("thinking", spec.effort.empty() ? std::string("default (the one of the agent)") : spec.effort);
+    put("mode", spec.mode);
+    put("folder", cluster::short_path(spec.cwd));
+    put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
+    put("tokens", cluster::human_tokens(m.total.total()) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
+        + ", thinking " + cluster::human_tokens(m.total.thinking) + ")");
+    put("context", cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow)
+        + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
     const cluster::Config& config = manager.config();
-    if (config.budget > 0) text += "  · budget " + cluster::human_cost(config.budget);
+    put("cost", (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
+        + (config.budget > 0 ? "  · budget " + cluster::human_cost(config.budget) : std::string()));
     const cluster::Json accounts = manager.accountsJson();
     const cluster::Json spent = accounts.is_object() ? accounts.value("spent", cluster::Json::object()) : cluster::Json::object();
     std::string limits;
     for (const auto &[window, limit]: {std::pair<std::string, double>{"day", config.limits.dailyUsd}, {"week", config.limits.weeklyUsd}, {"month", config.limits.monthlyUsd}})
         if (limit > 0) limits += (limits.empty() ? "" : " · ") + window + " " + cluster::human_cost(spent.value(window, 0.0)) + " / " + cluster::human_cost(limit);
-    if (!limits.empty()) text += "\nlimits       " + limits + " (" + config.limits.scope + ")";
+    if (!limits.empty()) put("limits", limits + " (" + config.limits.scope + ")");
     const cluster::UsageReport usage = manager.usage(provider == "claude" ? "anthropic" : provider);
     for (const cluster::UsageWindow& w: usage.windows)
-        if (w.used >= 0) text += "\naccount      " + w.name + " window " + std::to_string(static_cast<int>(w.used * 100 + 0.5)) + "%" + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : "");
-    if (snap->queued > 0) text += "\nqueued       " + std::to_string(snap->queued) + " prompt(s)";
-    if (!snap->permissions.empty()) text += "\nwaiting      " + std::to_string(snap->permissions.size()) + " permission(s)";
-    if (!snap->remoteUrl.empty()) text += "\nremote       " + snap->remoteUrl;
+        if (w.used >= 0) put("account", w.name + " window " + std::to_string(static_cast<int>(w.used * 100 + 0.5)) + "%" + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
+    if (snap->queued > 0) put("queued", std::to_string(snap->queued) + " prompt(s)");
+    if (!snap->permissions.empty()) put("waiting", std::to_string(snap->permissions.size()) + " permission(s)");
+    if (!snap->remoteUrl.empty()) put("remote", snap->remoteUrl);
     return text;
 }
 
@@ -1445,17 +1466,20 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             result.ui = "message";
         } else if (name == "shells") {
             const cluster::Json jobs = manager.shells();
-            result.message = jobs.empty() ? std::string("no !command yet: the ones that last more than a few seconds run here in the background (!tail -f log, !npm run dev...)") : "shells";
+            result.message = "# Shells";
+            if (jobs.empty()) result.message += "\n\nno !command yet: the ones that last more than a few seconds run here in the background (!tail -f log, !npm run dev...)";
+            else result.message += "\n\n| id | state | time | command | last line |\n|---|---|---|---|---|";
             for (const cluster::Json& j: jobs)
-                result.message += "\n" + j.value("id", std::string()) + "  " + (j.value("running", false) ? "running " : j.value("killed", false) ? "stopped " : "exit " + std::to_string(j.value("code", -1)) + " ")
-                    + std::to_string(j.value("seconds", std::int64_t{0})) + " s  " + cluster::one_line(j.value("command", std::string()), 70) + (j.value("tail", std::string()).empty() ? "" : "\n      " + j.value("tail", std::string()));
-            result.message += jobs.empty() ? "" : "\n\n/kill <id|all> stops one";
+                result.message += "\n" + row_({j.value("id", std::string()), j.value("running", false) ? "running" : j.value("killed", false) ? "stopped" : "exit " + std::to_string(j.value("code", -1)),
+                    std::to_string(j.value("seconds", std::int64_t{0})) + " s", cluster::one_line(j.value("command", std::string()), 70), cluster::one_line(j.value("tail", std::string()), 80)});
+            result.message += jobs.empty() ? "" : "\n\n> /kill <id|all> stops one";
             // what the session made itself, in the background or in its turn
             std::string own;
             if (const std::optional<cluster::Snapshot> snap = manager.snapshot(session); snap)
                 for (const cluster::SubAgent& a: snap->agents)
                     own += "\n" + agent_line_(a);
-            if (!own.empty()) result.message += "\n\nagents and shells of this session (F7 / Alt+B opens them; /kill <id> stops a running one)" + own;
+            if (!own.empty()) result.message += "\n\n## Agents and shells of this session\n\n| id | kind | state | time | what |\n|---|---|---|---|---|" + own
+                + "\n\n> F7 / Alt+B opens them; /kill <id> stops a running one";
             result.ui = "message";
         } else if (name == "kill") {
             result.message = jobs_kill_(manager, arg);
@@ -1473,45 +1497,50 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 const std::function<std::string(const cluster::UsageSum&)> sum = [](const cluster::UsageSum& s) {
                     return cluster::human_tokens(s.tokens) + " tokens, " + std::to_string(s.turns) + " turn(s)" + (s.costKnown || s.cost > 0 ? ", " + cluster::human_cost(s.cost) : "");
                 };
-                result.message = "usage (" + u.vendor + ")";
+                // a title, each window of the account with its gauge, then a table of the scopes (each interface boxes it)
+                const std::function<std::string(const double)> gauge = [](const double used) {
+                    const int full = static_cast<int>(std::clamp(used, 0.0, 1.0) * 20 + 0.5);
+                    std::string bar;
+                    for (int k = 0; k < 20; ++k)
+                        bar += k < full ? "█" : "░";
+                    return bar + " " + std::to_string(static_cast<int>(used * 100 + 0.5)) + "%";
+                };
+                result.message = "# Usage (" + u.vendor + ")" + (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 ? "" : "\n");
                 for (const cluster::UsageWindow& w: u.windows)
-                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : std::to_string(static_cast<int>(w.used * 100 + 0.5)) + "%")
-                        + (cluster::left_time(w.reset).empty() ? "" : " (reset in " + cluster::left_time(w.reset) + ")") + (w.locked.empty() ? "" : " · " + w.locked);
-                if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5 h: " + std::to_string(static_cast<int>(u.limit5h * 100 + 0.5)) + "%"
-                    + (cluster::left_time(u.reset5h).empty() ? "" : " (reset in " + cluster::left_time(u.reset5h) + ")");
-                if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7 d: " + std::to_string(static_cast<int>(u.limit7d * 100 + 0.5)) + "%"
-                    + (cluster::left_time(u.reset7d).empty() ? "" : " (reset in " + cluster::left_time(u.reset7d) + ")");
+                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(w.used))
+                        + (cluster::left_time(w.reset).empty() ? "" : " · reset in " + cluster::left_time(w.reset)) + (w.locked.empty() ? "" : " · " + w.locked);
+                if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5h: " + gauge(u.limit5h) + (cluster::left_time(u.reset5h).empty() ? "" : " · reset in " + cluster::left_time(u.reset5h));
+                if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7d: " + gauge(u.limit7d) + (cluster::left_time(u.reset7d).empty() ? "" : " · reset in " + cluster::left_time(u.reset7d));
                 // by scope: its tokens, the ones the limits count, its cost, its share of each window of the account
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
                 const cluster::Json rows = scopes.value("rows", cluster::Json::array());
                 if (rows.empty()) {
-                    result.message += "\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(m.total.total()) + " tokens, "
+                    result.message += "\n\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(m.total.total()) + " tokens, "
                         + std::to_string(m.turns) + " turn(s)" + (m.costKnown ? ", " + cluster::human_cost(m.cost) : "");
                 } else {
-                    const std::function<std::string(std::string, const std::size_t, const bool)> pad = [](std::string text, const std::size_t width, const bool left) {
-                        const std::size_t size = text.size(); // ascii only (names, numbers)
-                        return size >= width ? text : left ? text + std::string(width - size, ' ') : std::string(width - size, ' ') + text;
-                    };
                     const cluster::Json windows = scopes.value("windows", cluster::Json::array());
-                    std::string head = "\n\n" + pad("", 21, true) + pad("tokens", 9, false) + pad("counted", 9, false) + pad("cost", 10, false);
+                    std::vector<std::string> head = {"scope", "tokens", "counted", "cost"};
                     for (const cluster::Json& w: windows)
-                        head += pad(w.get<std::string>(), 7, false);
-                    result.message += head;
+                        head.push_back(w.get<std::string>());
+                    std::string rule = "|"; // under the header: |---|---|... (one per column)
+                    for (std::size_t c = 0; c < head.size(); ++c)
+                        rule += "---|";
+                    result.message += "\n\n" + row_(head) + "\n" + rule;
                     for (const cluster::Json& row: rows) {
                         const cluster::Json cost = row.value("cost_usd", cluster::Json());
-                        std::string text = "\n" + pad(row.value("scope", std::string()), 21, true) + pad(cluster::human_tokens(row.value("tokens", std::int64_t{0})), 9, false)
-                            + pad(cluster::human_tokens(row.value("counted", std::int64_t{0})), 9, false) + pad(cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?", 10, false);
+                        std::vector<std::string> cells = {row.value("scope", std::string()), cluster::human_tokens(row.value("tokens", std::int64_t{0})),
+                            cluster::human_tokens(row.value("counted", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
                         const cluster::Json percent = row.value("window_percent", cluster::Json::object());
                         for (const cluster::Json& w: windows) {
                             const std::string window = w.get<std::string>();
                             const bool own = row.value("scope", std::string()) == window + " window";
                             std::array<char, 16> number{};
                             if (percent.contains(window) && percent[window].is_number()) std::snprintf(number.data(), number.size(), "%.1f%%", percent[window].get<double>());
-                            text += pad(!percent.contains(window) ? "" : percent[window].is_number() ? (own ? "" : "~") + std::string(number.data()) : "?", 7, false);
+                            cells.push_back(!percent.contains(window) ? "" : percent[window].is_number() ? (own ? "" : "~") + std::string(number.data()) : "?");
                         }
-                        result.message += text;
+                        result.message += "\n" + row_(cells);
                     }
-                    result.message += "\n\n" + scopes.value("note", std::string());
+                    result.message += "\n\n> " + scopes.value("note", std::string());
                 }
             }
             result.ui = "message";
@@ -1529,7 +1558,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 std::string row;
                 for (const std::string& n: names)
                     row += (row.empty() ? "" : ", ") + n;
-                lines.push_back(cluster::short_path(dir.string()) + " (" + std::to_string(names.size()) + "): " + (row.empty() ? "none" : row));
+                lines.push_back("## " + cluster::short_path(dir.string()) + " (" + std::to_string(names.size()) + ")\n" + (row.empty() ? "none" : row));
             }
             const cluster::Json plugins = cluster::json_parse(cluster::capture({manager.config().command("claude"), "plugin", "list", "--json"}, "", 30).out, nullptr, false);
             std::string row;
@@ -1540,17 +1569,16 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         row += (row.empty() ? "" : ", ") + p.value("id", std::string()) + (p.value("enabled", true) ? "" : " (off)");
                         ++count;
                     }
-            lines.push_back("plugins (" + std::to_string(count) + "): " + (row.empty() ? "none" : row));
-            result.message = "skills and plugins loaded for the sessions started now";
+            lines.push_back("## Plugins (" + std::to_string(count) + ")\n" + (row.empty() ? "none" : row));
+            result.message = "# Skills and plugins\n\n> loaded for the sessions started now";
             for (const std::string& text: lines)
-                result.message += "\n" + text;
+                result.message += "\n\n" + text;
             result.ui = "message";
         } else if (name == "mcp") {
-            result.message = "MCP servers";
-            result.message += "\nxcluster (the global session: its tools, settings > MCP)";
+            result.message = "# MCP servers\n\n| server | for |\n|---|---|\n" + row_({"xcluster", "the global session: its tools (settings > MCP)"});
             for (const std::string& server: manager.config().mcpServers)
-                result.message += "\n" + server + " (the global session)";
-            result.message += "\nthe ones of Claude Code itself (claude mcp list) for every session";
+                result.message += "\n" + row_({server, "the global session"});
+            result.message += "\n" + row_({"the ones of Claude Code (claude mcp list)", "every session"});
             result.ui = "message";
         } else if (name == "plugins") {
             result.ui = "plugins";
@@ -2039,27 +2067,29 @@ _cold static std::string code_mode_text_(cluster::Manager& manager)
     const cluster::Json state = manager.codeMode().state(manager.config().mcpCodeMode, manager.globalBypass());
     const cluster::Json r = manager.codeMode().report();
     std::ostringstream out;
-    out << "Code mode of the MCP of the global session\n\nSetting: " << manager.config().mcpCodeMode << " · now: "
-        << (state.value("mode", std::string()) == "code" ? "code mode" : "direct tools") << (state.value("execute", false) == true ? "" : ", no execute") << "\nWhy: " << state.value("reason", std::string()) << "\n";
+    out << "# Code mode of the MCP of the global session\n\nsetting: " << manager.config().mcpCodeMode << " · now: "
+        << (state.value("mode", std::string()) == "code" ? "code mode" : "direct tools") << (state.value("execute", false) == true ? "" : ", no execute") << "\nwhy: " << state.value("reason", std::string()) << "\n";
     if (state.value("mode", std::string()) == "code") {
-        out << "Kept direct:";
+        out << "kept direct:";
         for (const cluster::Json& tool: state.value("direct", cluster::Json::array()))
             out << " " << tool.get<std::string>();
         out << "\n";
     }
     const cluster::Json scripts = r.value("scripts", cluster::Json::object());
-    out << "\nScripts: " << scripts.value("n", 0) << " · " << scripts.value("calls", 0) << " calls · read ~" << cluster::human_tokens(scripts.value("read", std::int64_t{0}))
-        << " · printed ~" << cluster::human_tokens(scripts.value("printed", std::int64_t{0})) << " · saved ~" << cluster::human_tokens(std::max<std::int64_t>(0, scripts.value("saved", std::int64_t{0}))) << " tokens\n";
-    out << "Last turns with its tools: " << r["window"].value("turns", 0) << " (" << r["window"].value("heavy", 0) << " with 3+ calls or a big answer)\n";
-    if (!r.value("tools", cluster::Json::array()).empty()) out << "\nTools (calls · tokens an answer · called alone):\n";
+    out << "\n## Scripts\n\n| scripts | calls | read | printed | saved |\n|---|---|---|---|---|\n"
+        << row_({std::to_string(scripts.value("n", 0)), std::to_string(scripts.value("calls", 0)), "~" + cluster::human_tokens(scripts.value("read", std::int64_t{0})),
+            "~" + cluster::human_tokens(scripts.value("printed", std::int64_t{0})), "~" + cluster::human_tokens(std::max<std::int64_t>(0, scripts.value("saved", std::int64_t{0})))}) << "\n\n";
+    out << "last turns with its tools: " << r["window"].value("turns", 0) << " (" << r["window"].value("heavy", 0) << " with 3+ calls or a big answer)\n";
+    if (!r.value("tools", cluster::Json::array()).empty()) out << "\n## Tools\n\n| tool | calls | tokens an answer | called alone |\n|---|---|---|---|\n";
     for (const cluster::Json& tool: r.value("tools", cluster::Json::array()))
-        out << "  " << tool.value("tool", std::string()) << "  " << tool.value("calls", 0) << " · ~" << cluster::human_tokens(tool.value("avg", std::int64_t{0})) << " · " << tool.value("alone", 0) << "%\n";
-    if (!r.value("servers", cluster::Json::object()).empty()) out << "\nCustom servers in scripts (scripts · calls · tokens):\n";
+        out << row_({tool.value("tool", std::string()), std::to_string(tool.value("calls", 0)), "~" + cluster::human_tokens(tool.value("avg", std::int64_t{0})),
+            std::to_string(tool.value("alone", 0)) + "%"}) << "\n";
+    if (!r.value("servers", cluster::Json::object()).empty()) out << "\n## Custom servers in scripts\n\n| server | scripts | calls | tokens | next start |\n|---|---|---|---|---|\n";
     const cluster::Json eachServer = r.value("servers", cluster::Json::object()); // kept: items() of a temporary would dangle
     for (const auto &[server, kept]: eachServer.items())
-        out << "  " << server << "  " << kept.value("scripts", 0) << " · " << kept.value("calls", 0) << " · ~" << cluster::human_tokens(kept.value("tokens", std::int64_t{0}))
-            << (kept.value("direct", false) == true ? "  (direct at the next start: single small calls)" : "") << "\n";
-    out << "\nForget it: palette > code_mode_reset";
+        out << row_({server, std::to_string(kept.value("scripts", 0)), std::to_string(kept.value("calls", 0)), "~" + cluster::human_tokens(kept.value("tokens", std::int64_t{0})),
+            kept.value("direct", false) == true ? "direct (single small calls)" : "in scripts"}) << "\n";
+    out << "\n> forget it: palette > code_mode_reset";
     return out.str();
 }
 

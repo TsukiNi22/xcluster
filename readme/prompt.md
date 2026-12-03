@@ -84,7 +84,10 @@ ones the limits count (priced as input: cache read x0.1, cache written x1.25 / x
 its share of each window (its counted tokens among every use of the window on this computer, Claude Code outside
 xcluster included); the MCP tool `usage` gives the same `scopes`), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
 context, tool, the hot spots; `/tokens all`, `/tokens origin,tools`, `/tokens export pdf|md|html|json|rtk [file]`), `/info` (= `/status`, and Ctrl+K *Session info*: everything about the session in focus - agent, model, thinking, api / login, mode, folder, conversation, tokens, context, cost, the limits and the budget, the account windows), `/skills` (the skills of the user and of the
-project, the plugins of Claude Code), `/mcp`, `/plugins` (the browser below); the commands of the agent (`/compact`,
+project, the plugins of Claude Code), `/mcp`, `/plugins` (the browser below). These popups are styled in every interface: a title, tables in a
+frame with round corners (a header row on its rule, the numbers lined up to the right), notes, bullets and keys coloured, a gauge for each window
+of `/usage`; the terminal sizes the popup to its text and scrolls a long one (↑↓, PgUp / PgDn, Home / End, the wheel), the window opens it at its
+size within the screen. The commands of the agent (`/compact`,
 skills...) are completed too. `::` completes the sessions (open ones with their state and folder, then the closed
 ones) to point at one in a prompt (`ask ::backend to run its tests`; the agents are told what `::name` means). In the
 prompt, a `/command` at its start, the `@files` and the `::sessions` are drawn in the accent colour on the surface,

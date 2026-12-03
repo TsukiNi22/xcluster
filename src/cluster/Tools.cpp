@@ -131,6 +131,50 @@ std::vector<std::string> cluster::table_cells(const std::string& row)
     return cells;
 }
 
+bool cluster::numeric_cell(const std::string& raw)
+{
+    // a number: its sign, currency or "about" before (~ ≈ < > + - $ € £), its unit after (%, k M G, s ms h d, B KB MB GB, x, tokens...)
+    std::string cell = cluster::trim(raw);
+    for (bool cut = true; cut;) {
+        cut = false;
+        for (const char* lead: {"~", "≈", "<", ">", "+", "-", "$", "€", "£"})
+            if (cell.starts_with(lead)) {
+                cell = cluster::trim(cell.substr(std::string(lead).size()));
+                cut = true;
+            }
+    }
+    if (cell.empty() || std::isdigit(static_cast<unsigned char>(cell[0])) == 0) return false;
+    std::size_t k = 0;
+    while (k < cell.size() && (std::isdigit(static_cast<unsigned char>(cell[k])) != 0 || cell[k] == '.' || cell[k] == ','
+        || (cell[k] == ' ' && k + 1 < cell.size() && std::isdigit(static_cast<unsigned char>(cell[k + 1])) != 0)))
+        ++k;
+    static const std::set<std::string> units = {"", "%", "k", "K", "M", "G", "T", "B", "KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "ms", "s", "min", "h", "d", "x",
+        "€", "tok", "tokens", "token", "turns", "turn(s)", "calls", "lines", "files"};
+    return units.contains(cluster::trim(cell.substr(k)));
+}
+
+std::vector<bool> cluster::numeric_columns(const std::vector<std::vector<std::string>>& grid, const bool header)
+{
+    // a column of numbers: one at least below the header, and nothing else (an empty cell, ?, -, none left aside)
+    std::size_t columns = 0;
+    for (const std::vector<std::string>& r: grid)
+        columns = std::max(columns, r.size());
+    std::vector<bool> out(columns, false);
+    for (std::size_t c = 0; c < columns; ++c) {
+        bool any = false;
+        bool all = true;
+        const std::size_t first = header ? 1 : 0; // the header row left aside
+        for (std::size_t r = first; r < grid.size() && all; ++r) {
+            const std::string cell = c < grid[r].size() ? cluster::trim(grid[r][c]) : std::string();
+            if (cell.empty() || cell == "?" || cell == "-" || cell == "—" || cell == "none" || cell == "n/a") continue;
+            any = any || cluster::numeric_cell(cell);
+            all = cluster::numeric_cell(cell);
+        }
+        out[c] = any && all;
+    }
+    return out;
+}
+
 std::string cluster::trim(const std::string& text)
 {
     const std::size_t start = text.find_first_not_of(" \t\r\n");

@@ -65,6 +65,8 @@ _cold _nodiscard std::string short_path(const std::string& path); // ~ for the h
 /* text */
 _nodiscard std::vector<std::string> split(const std::string& text, const char sep);
 _nodiscard std::vector<std::string> table_cells(const std::string& row);   // the cells of a markdown table row, an empty one kept, \| as text
+_nodiscard bool numeric_cell(const std::string& cell);                     // a number with its unit (3.3M, $5.70, ~0.3%, 12 s, 1,024)
+_nodiscard std::vector<bool> numeric_columns(const std::vector<std::vector<std::string>>& grid, const bool header); // its columns of numbers (aligned right)
 _nodiscard std::string trim(const std::string& text);
 _nodiscard std::string lower(std::string text);
 _nodiscard std::string one_line(const std::string& text, const std::size_t max);
