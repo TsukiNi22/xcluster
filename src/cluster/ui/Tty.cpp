@@ -8160,6 +8160,15 @@ class TtyUi {
                     lines.push_back(ftxui::window(ftxui::text(" chat about this ") | ftxui::color(this->_theme.muted), ftxui::vbox(std::move(area)))
                         | ftxui::color(this->_theme.border) | ftxui::reflect(this->_askChatBox));
                 }
+                if (!a.fillSaid.empty()) { // the chat would fill answers: allowed once for these questions (then without asking), or ignored
+                    const std::string allow = this->_manager.config().keys.at("allow");
+                    const std::string deny = this->_manager.config().keys.at("deny");
+                    lines.push_back(ftxui::paragraph(" ⚠ the chat would fill: " + a.fillSaid + " (never sent: you send it)") | ftxui::color(this->_theme.warn));
+                    lines.push_back(ftxui::hbox({this->tap_(ftxui::text(" " + allow + " allow (these questions: no more asking) ") | ftxui::bold | ftxui::color(this->_theme.okInk)
+                        | ftxui::bgcolor(this->_theme.ok), 1, [this]() {this->status_(this->_manager.asking().fill(true));}), ftxui::text("  "),
+                        this->tap_(ftxui::text(" " + deny + " ignore (asked again next time) ") | ftxui::color(this->_theme.muted), 1,
+                            [this]() {this->status_(this->_manager.asking().fill(false));})}));
+                }
                 if (this->_askChat && this->_askEdit == "chat") {
                     // the editor of the prompt: several lines (Alt+Enter / Shift+Enter), completion, blocks, pictures, colours; its list under it
                     lines.push_back(ftxui::hbox({ftxui::text(" chat › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
@@ -9345,6 +9354,11 @@ class TtyUi {
                     const bool multi = q.value("multiSelect", false);
                     if (cluster::key_action(this->_manager.config(), key) == "question") { // put aside: it waits, a chip in the bar
                         this->askToggle_();
+                        return true;
+                    }
+                    if (!ask->fillSaid.empty() && (key == this->_manager.config().keys.at("allow") || key == this->_manager.config().keys.at("deny"))) {
+                        this->status_(asking.fill(key == this->_manager.config().keys.at("allow"))); // what the chat would fill: allowed (remembered) or ignored
+                        this->askFieldSync_();
                         return true;
                     }
                     if (this->askAside_(cluster::key_action(this->_manager.config(), key), key, this->_askChat || (!ask->review && ask->cursor == count))) {

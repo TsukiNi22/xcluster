@@ -5386,6 +5386,35 @@ class Window: public QMainWindow {
             QLineEdit* chatInput = new QLineEdit(chatBox);
             chatInput->setPlaceholderText("Ask about these questions (Enter)");
             chatLayout->addWidget(chatLog);
+            // what the chat would fill (asked to): allowed once for these questions, then filled without asking; ignored, asked again next time
+            QWidget* fillBox = new QWidget(chatBox);
+            QHBoxLayout* fillLayout = new QHBoxLayout(fillBox);
+            fillLayout->setContentsMargins(0, 0, 0, 0);
+            QLabel* fillSaid = new QLabel(fillBox);
+            fillSaid->setWordWrap(true);
+            fillSaid->setStyleSheet("color: #b7791f;");
+            const std::string allowKey = this->manager.config().keys.at("allow");
+            const std::string denyKey = this->manager.config().keys.at("deny");
+            QPushButton* fillAllow = new QPushButton(q_("Allow (" + allowKey + ")"), fillBox);
+            fillAllow->setToolTip("Fill them, and let the chat fill these questions from now on without asking (never sent: you send them)");
+            QPushButton* fillIgnore = new QPushButton(q_("Ignore (" + denyKey + ")"), fillBox);
+            fillIgnore->setToolTip("Not filled: the chat asks again next time");
+            fillLayout->addWidget(fillSaid, 1);
+            fillLayout->addWidget(fillAllow);
+            fillLayout->addWidget(fillIgnore);
+            fillBox->hide();
+            const std::function<void(bool)> fillDone = [this](const bool allow) {
+                if (!this->manager.asking().current() || this->manager.asking().current()->fillSaid.empty()) return;
+                const std::string done = this->manager.asking().fill(allow);
+                this->message(done, false);
+            };
+            QObject::connect(fillAllow, &QPushButton::clicked, &dialog, [fillDone]() {fillDone(true);});
+            QObject::connect(fillIgnore, &QPushButton::clicked, &dialog, [fillDone]() {fillDone(false);});
+            QShortcut* fillAllowKey = new QShortcut(QKeySequence(q_(allowKey)), &dialog);
+            QObject::connect(fillAllowKey, &QShortcut::activated, &dialog, [fillDone]() {fillDone(true);});
+            QShortcut* fillIgnoreKey = new QShortcut(QKeySequence(q_(denyKey)), &dialog);
+            QObject::connect(fillIgnoreKey, &QShortcut::activated, &dialog, [fillDone]() {fillDone(false);});
+            chatLayout->addWidget(fillBox);
             chatLayout->addWidget(chatInput);
             chatBox->hide();
             layout->insertWidget(layout->count() - 1, chatBox);
@@ -5436,8 +5465,11 @@ class Window: public QMainWindow {
                     chatLog->setHtml(log);
                     chatLog->moveCursor(QTextCursor::End);
                 }
+                fillSaid->setText(q_("⚠ the chat would fill: " + now->fillSaid + " (never sent: you send them)"));
+                fillBox->setVisible(!now->fillSaid.empty());
+                if (!now->fillSaid.empty()) chatBox->show();
                 syncing = true;
-                for (std::size_t k = 0; k < rows.size() && k <= now->index; ++k) {
+                for (std::size_t k = 0; k < rows.size(); ++k) { // every question: one filled by the chat shows its answer too
                     const std::string question = rows[k].question.value("question", std::string());
                     const std::string recorded = now->answers.value(question, std::string());
                     const int count = static_cast<int>(rows[k].options.size());
@@ -5446,10 +5478,19 @@ class Window: public QMainWindow {
                         const bool multi = rows[k].question.value("multiSelect", false);
                         if (multi && k == now->index) {
                             rows[k].options[static_cast<std::size_t>(i)]->setChecked(now->picked.contains(i));
-                        } else if (multi || k < now->index) { // a question left: its recorded answer
+                        } else if (multi || k != now->index) { // another question: its recorded answer
                             if (!recorded.empty()) rows[k].options[static_cast<std::size_t>(i)]->setChecked(multi ? recorded == label || recorded.find(label + ", ") != std::string::npos || recorded.ends_with(", " + label) : recorded == label);
                         } else if (now->cursor == i && (now->index != lastIndex || now->cursor != lastCursor)) { // moved by the voice
                             rows[k].options[static_cast<std::size_t>(i)]->setChecked(true);
+                        }
+                    }
+                    if (k != now->index && !rows[k].question.value("multiSelect", false) && !recorded.empty() && !rows[k].text->hasFocus()) { // its answer typed (the chat filled its Other)
+                        bool label = false;
+                        for (int i = 0; i < count; ++i)
+                            label = label || rows[k].question["options"][static_cast<std::size_t>(i)].value("label", std::string()) == recorded;
+                        if (!label && rows[k].text->text().toStdString() != recorded) {
+                            rows[k].other->setChecked(true);
+                            rows[k].text->setText(q_(recorded));
                         }
                     }
                     if (k == now->index) {

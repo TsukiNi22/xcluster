@@ -255,6 +255,27 @@ try:
     check("     Enter: sent in the chat of the popup", question() and "why this one?" in term.text(), term.text()[-900:])
     term.send(b"\x1b", 1.0)
     check("     Esc: back to the options, the answer on Other kept", question() and "line 6" in shown().get("other", ""), json.dumps(shown())[:300])
+
+    # the chat asked to fill: the permission first (Alt+Y, once for these questions), then filled without asking; never sent
+    term.send(b"\x1bc", 1.0)
+    term.send(b"fill it for me", 0.4)
+    term.send(b"\r", 0.2)
+    term.wait_for("the chat would fill", 6)
+    check("the chat would fill: asked first, nothing filled", "⚠ the chat would fill: Q1 Window" in term.text() and "Alt+Y allow" in term.text()
+          and "Window" not in json.dumps(shown().get("answers", {})), term.text()[-900:])
+    term.send(b"\x1by", 1.5)
+    state = shown()
+    check("     Alt+Y: filled, its question shown, nothing sent", state.get("answers", {}).get(next(k for k in state.get("answers", {}) if k.startswith("Which interface")), "") == "Window"
+          and state.get("index") == 0 and "the chat would fill" not in term.text() and waiting(), json.dumps(state)[:400])
+    check("     its option marked in the popup", "› 2. Window" in term.text(), term.text()[-900:])
+    term.send(b"\x1bc", 0.6)
+    term.send(b"fill again", 0.4)
+    term.send(b"\r", 0.2)
+    end = time.time() + 6
+    while time.time() < end and not any("(filled:" in m.get("text", "") for m in shown().get("chat", [])[-1:]):
+        time.sleep(0.3)
+    check("     allowed once: filled again without asking", "(filled: Q1 Window" in json.dumps(shown().get("chat", [])[-1:]) and "the chat would fill" not in term.text()
+          and waiting(), json.dumps(shown().get("chat", [])[-2:])[:400])
     box.close()
 finally:
     for box in boxes:

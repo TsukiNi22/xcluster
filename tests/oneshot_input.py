@@ -143,6 +143,30 @@ try:
     check("     its tokens told while it comes", any(n > 0 for n in coming), str(coming))
     check("     its answer in the question: the text of its result", answered != [] and answered[-1].get("text") == "the answer of the model",
           json.dumps(ask({"cmd": "ask"}).get("data"))[:300])
+    check("     told what is answered and where the user is, how to fill", "Answered so far: {}" in chat.get("stdin", "") and "the user is on question 1" in chat.get("stdin", "")
+          and "<fill>" in json.dumps(model), chat.get("stdin", "")[-300:])
+
+    # asked to fill: what it fills waits for the permission (once for these questions), then filled without asking; never sent
+    def chat_answer(text: str) -> dict:
+        ask({"cmd": "ask", "action": "chat", "text": text})
+        end = time.time() + 10
+        while time.time() < end:
+            state = ask({"cmd": "ask"}).get("data") or {}
+            if not state.get("chatting") and state.get("chat", [{}])[-1].get("role") == "assistant":
+                return state
+            time.sleep(0.2)
+        return {}
+    state = chat_answer("please fill")
+    check("asked to fill: waits for the permission, nothing filled", state.get("fill_pending") == "Q1 blue" and state.get("answers") == {}
+          and "<fill>" not in json.dumps(state.get("chat")), json.dumps(state)[:400])
+    done = ask({"cmd": "ask", "action": "fill", "allow": True}).get("data") or {}
+    state = ask({"cmd": "ask"}).get("data") or {}
+    check("     allowed: filled, remembered, nothing sent", "filled by the chat: Q1 blue" in done.get("done", "") and state.get("answers") == {"Which colour for the logo?": "blue"}
+          and state.get("fill_allowed") is True and state.get("cursor") == 1 and state.get("session"), json.dumps(state)[:400])
+    ask({"cmd": "ask", "action": "choose", "option": 0})
+    state = chat_answer("please fill")
+    check("     again: filled at once, without asking", state.get("fill_pending") == "" and "(filled: Q1 blue)" in state.get("chat", [{}])[-1].get("text", "")
+          and state.get("answers", {}).get("Which colour for the logo?") == "blue" and state.get("session"), json.dumps(state)[:400])
 
     # Alt+S: a whole session about the question - the questions, the last messages and the chat in its first prompt, the question still waiting
     opened = ask({"cmd": "ask", "action": "session"})

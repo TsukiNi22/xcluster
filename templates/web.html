@@ -160,6 +160,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-preview .bar { display: flex; align-items: center; gap: 8px; } .ask-preview .bar-fill { height: 12px; background: var(--accent); border-radius: 3px; min-width: 2px; }
 @media (max-width: 640px) { .ask-layout { grid-template-columns: 1fr; } }
 .ask-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; border-top: 1px solid var(--border, #444); padding-top: 8px; }
+.ask-fill { color: var(--warn); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ask-chat-user { color: var(--text); } .ask-chat-assistant { color: var(--accent); white-space: pre-wrap; }
 .picker-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .picker { background: var(--surface, var(--bg)); border: 1px solid var(--border, #444); border-radius: 12px; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
@@ -2917,6 +2918,18 @@ function renderQuestion(a) {
         askTyped[chatKey] = "";
         act({cmd: "ask", action: "chat", text}).then((d) => { if (d && d.done) toast(d.done); });
     });
+    if (a.fill_pending) { // what the chat would fill: allowed once for these questions (then without asking), or ignored (asked again next time)
+        const fill = el("div", "ask-fill");
+        fill.append(el("span", "", "⚠ the chat would fill: " + a.fill_pending + " (never sent: you send them) "));
+        const allow = el("button", "primary", "Allow");
+        allow.title = "Fill them, and let the chat fill these questions from now on without asking";
+        allow.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: true}).then((d) => { if (d && d.done) toast(d.done); }));
+        const ignore = el("button", "", "Ignore");
+        ignore.title = "Not filled: the chat asks again next time";
+        ignore.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: false}).then((d) => { if (d && d.done) toast(d.done); }));
+        fill.append(allow, ignore);
+        chat.append(fill);
+    }
     chat.append(chatInput);
     const hint = document.createElement("small");
     hint.textContent = (multi ? "tick the options, then Next · " : "a click or Validate records the answer, Next keeps it as it is · ") + "voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule";

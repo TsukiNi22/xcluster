@@ -138,7 +138,7 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame
   (*chat about this*), wrapped, within a height that keeps the popup inside the screen: the newest lines at the bottom,
   the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). Its
-  answers are short (6 lines at most, a system prompt of its own), a line `✻ thinking… 8s · ↓ 120 tokens` while one comes; for more room, **Alt+S** (a **Session** button in the
+  answers are short (6 lines at most, a system prompt of its own), a line `✻ thinking… 8s · ↓ 120 tokens` while one comes; asked to, it fills the answers (ticks, Other, the question or the review shown), never sends them, after an `Alt+Y` given once for these questions; for more room, **Alt+S** (a **Session** button in the
   window and the page) opens a whole session about the questions: the model of the session asking, the questions, its last
   messages and the chat in its first prompt, tables, code and pictures, no length; never a fork, the question waits. `[sessions] global_answers` (off): the global session is told those
   questions and may choose their answer when it knows what you want;

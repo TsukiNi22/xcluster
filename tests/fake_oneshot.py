@@ -23,7 +23,10 @@ elif "stream-json" in args:  # claude streamed (the chat about a question): its 
     for piece in ("the answer ", "of the ", "model, streamed in pieces"):
         print(json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece * 8}}}), flush=True)
         time.sleep(0.6)
-    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "the answer of the model", "usage": {"output_tokens": 77}}), flush=True)
+    result = "the answer of the model"
+    if text.rstrip().endswith("user: please fill"):  # asked to fill: the block of what it fills, the user still sends it
+        result += ' <fill>{"answers": [{"question": 1, "pick": ["Blue"]}]}</fill>'
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": result, "usage": {"output_tokens": 77}}), flush=True)
 else:
     print("a warning before its answer")
     print("the answer of the model")

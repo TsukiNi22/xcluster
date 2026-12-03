@@ -1487,15 +1487,15 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 std::string id;
                 const std::string done = asking.sessionAbout(id);
                 data = {{"done", done}, {"session", id}};
-            }
+            } else if (action == "fill") data = {{"done", asking.fill(request.value("allow", false))}}; // what the chat would fill: allowed or ignored
             else if (action == "say") data = {{"done", asking.spoken(arg_(request, "text"))}}; // as said to the voice
             else if (action == "next") {
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill");
             }
-            if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "forward") data = asking.json();
+            if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "forward") data = asking.json();
         } else if (cmd == "external") {
             // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();

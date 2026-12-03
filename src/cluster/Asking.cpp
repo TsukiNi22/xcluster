@@ -135,6 +135,98 @@ _cold static void restore_(cluster::Ask& a)
     if (typed != a.typed.end()) a.other = typed->second;
 }
 
+_cold static std::string answer_of_(const cluster::Json& q, const int cursor, const std::set<int>& picked, const std::string& other)
+{
+    // the answer of a question as chosen (labels of the options, several joined by ", "; other: the text typed), "" none
+    const cluster::Json options = q.value("options", cluster::Json::array());
+    const int count = static_cast<int>(options.size());
+    std::string value;
+    const std::function<void(const std::string&)> add = [&value](const std::string& part) {
+        if (!cluster::trim(part).empty()) value += (value.empty() ? "" : ", ") + cluster::trim(part);
+    };
+    if (q.value("multiSelect", false)) {
+        for (const int i: picked)
+            if (i < count) add(options[static_cast<std::size_t>(i)].value("label", std::string()));
+        if (picked.contains(count) || (picked.empty() && cursor == count)) add(other);
+        if (value.empty()) value = "(none)"; // nothing ticked: a valid answer (Enter validates, Space ticks)
+    } else {
+        add(cursor < count ? options[static_cast<std::size_t>(cursor)].value("label", std::string()) : other);
+    }
+    return value;
+}
+
+_cold static std::string fill_(cluster::Ask& a, const cluster::Json& fill, const bool apply)
+{
+    // what the chat fills: {"answers": [{"question": 1, "pick": [labels], "other": text}], "show": N | "review"}, questions from 1, the labels
+    // matched whatever their case (one not found: written on Other); in words, and done when apply (never sent: the user sends it)
+    std::string said;
+    const std::function<void(const std::string&)> add = [&said](const std::string& part) {said += (said.empty() ? "" : " · ") + part;};
+    const std::function<std::string(std::string)> lower = [](std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));});
+        return cluster::trim(s);
+    };
+    cluster::Json answers = fill.is_object() ? fill.value("answers", cluster::Json::array()) : cluster::Json::array();
+    if (!answers.is_array()) answers = cluster::Json::array();
+    for (const cluster::Json& one: answers) {
+        if (!one.is_object() || !one.contains("question") || !one["question"].is_number_integer()) continue;
+        const int number = one["question"].get<int>();
+        if (number < 1 || static_cast<std::size_t>(number) > a.questions.size()) continue;
+        const std::size_t index = static_cast<std::size_t>(number - 1);
+        const cluster::Json& q = a.questions[index];
+        const cluster::Json options = q.value("options", cluster::Json::array());
+        const int count = static_cast<int>(options.size());
+        const bool multi = q.value("multiSelect", false);
+        cluster::Ask::Given given;
+        std::string other = one.contains("other") && one["other"].is_string() ? cluster::trim(one["other"].get<std::string>()) : std::string();
+        std::vector<std::string> picks;
+        if (one.contains("pick") && one["pick"].is_string()) picks.push_back(one["pick"].get<std::string>());
+        else if (one.contains("pick") && one["pick"].is_array())
+            for (const cluster::Json& p: one["pick"])
+                if (p.is_string()) picks.push_back(p.get<std::string>());
+        for (const std::string& pick: picks) {
+            int found = -1;
+            for (int i = 0; i < count && found < 0; ++i)
+                if (lower(options[static_cast<std::size_t>(i)].value("label", std::string())) == lower(pick)) found = i;
+            if (found < 0) other += (other.empty() ? "" : ", ") + cluster::trim(pick); // not one of its options: its own answer
+            else if (multi) given.picked.insert(found);
+            else if (given.picked.empty()) given.picked.insert(found);
+        }
+        if (multi) {
+            if (!other.empty()) given.picked.insert(count);
+            given.cursor = given.picked.empty() ? 0 : *given.picked.begin();
+        } else {
+            given.cursor = !given.picked.empty() && other.empty() ? *given.picked.begin() : count;
+            given.picked.clear();
+        }
+        given.other = other;
+        const std::string value = answer_of_(q, given.cursor, given.picked, given.other);
+        if (value.empty()) continue;
+        add("Q" + std::to_string(number) + " " + cluster::one_line(value, 60));
+        if (!apply) continue;
+        a.answers[q.value("question", std::string())] = value;
+        a.given[index] = given;
+        if (!other.empty()) a.typed[index] = other;
+    }
+    std::string show;
+    if (fill.is_object() && fill.contains("show")) {
+        const cluster::Json& to = fill["show"];
+        if (to.is_string() && lower(to.get<std::string>()) == "review" && a.questions.size() > 1) show = "review";
+        else if (to.is_number_integer() && to.get<int>() >= 1 && static_cast<std::size_t>(to.get<int>()) <= a.questions.size()) show = std::to_string(to.get<int>());
+    }
+    if (!show.empty()) add(show == "review" ? "shown: the review" : "shown: Q" + show);
+    if (!apply || said.empty()) return said;
+    a.fix = false;
+    if (show == "review") {
+        a.review = true;
+        a.index = a.questions.size() - 1;
+    } else if (!show.empty()) {
+        a.review = false;
+        a.index = static_cast<std::size_t>(std::stoi(show) - 1);
+    }
+    if (!a.review) restore_(a); // the question shown as filled
+    return said;
+}
+
 _cold static void keep_typed_(cluster::Ask& a)
 {
     if (a.other.empty()) a.typed.erase(a.index);
@@ -236,6 +328,8 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.answers = j.value("answers", cluster::Json::object());
         ask.chatting = j.value("chatting", false);
         ask.chatTokens = j.value("chat_tokens", std::int64_t{0});
+        ask.fillSaid = j.value("fill_pending", std::string());
+        ask.fillAllowed = j.value("fill_allowed", false);
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
@@ -503,20 +597,7 @@ _cold std::string cluster::Asking::next_(void)
         return "";
     }
     const cluster::Json& q = question_at_(a.questions, a.index);
-    const cluster::Json options = q.value("options", cluster::Json::array());
-    const int count = static_cast<int>(options.size());
-    std::string value;
-    const std::function<void(const std::string&)> add = [&value](const std::string& part) {
-        if (!cluster::trim(part).empty()) value += (value.empty() ? "" : ", ") + cluster::trim(part);
-    };
-    if (q.value("multiSelect", false)) {
-        for (const int i: a.picked)
-            if (i < count) add(options[static_cast<std::size_t>(i)].value("label", std::string()));
-        if (a.picked.contains(count) || (a.picked.empty() && a.cursor == count)) add(a.other);
-        if (value.empty()) value = "(none)"; // nothing ticked: a valid answer (Enter validates, Space ticks)
-    } else {
-        add(a.cursor < count ? options[static_cast<std::size_t>(a.cursor)].value("label", std::string()) : a.other);
-    }
+    const std::string value = answer_of_(q, a.cursor, a.picked, a.other);
     if (value.empty()) return "type the answer (other), or choose an option";
     a.answers[q.value("question", std::string())] = value;
     a.given[a.index] = {a.cursor, a.picked, a.other}; // kept: back shows it, Enter goes on with it
@@ -751,9 +832,48 @@ _cold void cluster::Asking::chatAnswer(const std::string& requestId, const std::
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask || this->_ask->requestId != requestId) return; // answered meanwhile: its chat goes with it
-    this->_ask->chat.emplace_back("assistant", text);
-    this->_ask->chatting = false;
+    cluster::Ask& a = *this->_ask;
+    std::string said = text;
+    const std::size_t open = said.find("<fill>");
+    const std::size_t close = open == std::string::npos ? std::string::npos : said.find("</fill>", open);
+    if (open != std::string::npos) { // the answers it fills when asked to: taken out of its text, never sent
+        const cluster::Json fill = cluster::json_parse(said.substr(open + 6, close == std::string::npos ? std::string::npos : close - open - 6), nullptr, false);
+        said = cluster::trim(said.substr(0, open) + (close == std::string::npos ? std::string() : said.substr(close + 7)));
+        const std::string what = fill.is_discarded() ? std::string() : fill_(a, fill, false);
+        if (!what.empty() && a.fillAllowed) {
+            said += "\n(filled: " + fill_(a, fill, true) + ")";
+        } else if (!what.empty()) {
+            a.fillPending = fill;
+            a.fillSaid = what;
+        }
+    }
+    a.chat.emplace_back("assistant", said.empty() ? std::string("(filled)") : said);
+    a.chatting = false;
     ++this->_version;
+}
+
+_cold std::string cluster::Asking::fill(const bool allow)
+{
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            return this->_manager.call({{"cmd", "ask"}, {"action", "fill"}, {"allow", allow}}).value("done", std::string());
+        } catch (const utils::exception::IException& e) {
+            return e.info();
+        }
+    }
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask || this->_ask->fillSaid.empty()) return "nothing to fill";
+    cluster::Ask& a = *this->_ask;
+    const cluster::Json fill = a.fillPending;
+    a.fillPending = nullptr;
+    a.fillSaid.clear();
+    ++this->_version;
+    if (!allow) return "not filled (the chat asks again next time)";
+    a.fillAllowed = true; // these questions: the chat fills them from now on without asking
+    const std::string done = fill_(a, fill, true);
+    a.chat.emplace_back("assistant", "(filled: " + done + ")");
+    return "filled by the chat: " + done + " (check, then send it yourself)";
 }
 
 _cold std::string cluster::Asking::spoken(const std::string& sentence)
@@ -824,7 +944,8 @@ _cold cluster::Json cluster::Asking::json(void) const
     if (!ask) return nullptr;
     return {{"session", ask->session}, {"name", ask->name}, {"request_id", ask->requestId}, {"questions", ask->questions}, {"index", ask->index},
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
-        {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
+        {"fill_allowed", ask->fillAllowed}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)
