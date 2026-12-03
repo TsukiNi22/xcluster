@@ -770,6 +770,23 @@ _cold int cluster::mcp_serve(void)
         std::lock_guard<std::mutex> lock(out);
         std::cout << response.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
     };
+    // a call that lasts (the tool ask waits for the user): a progress every minute when the client gave a token, never after its answer (a
+    // client drops a call silent too long - Claude Code: 30 min - and its agent asks again, the answer given to the first one lost)
+    const char* every = std::getenv("XCLUSTER_MCP_PROGRESS_SECONDS"); // the tests: sooner
+    const int period = every != nullptr && std::atoi(every) > 0 ? std::atoi(every) : 60;
+    const std::function<void(const cluster::Json&, std::shared_ptr<std::atomic<bool>>)> beat = [&out, period](const cluster::Json& token, std::shared_ptr<std::atomic<bool>> ended) {
+        std::thread([&out, period, token, ended]() {
+            for (int seconds = 1, n = 1; !ended->load(); ++seconds) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                if (seconds % period != 0) continue;
+                std::lock_guard<std::mutex> lock(out);
+                if (ended->load()) return;
+                const cluster::Json progress = {{"jsonrpc", "2.0"}, {"method", "notifications/progress"},
+                    {"params", {{"progressToken", token}, {"progress", n++}, {"message", "still running (the tool ask: waiting for the user)"}}}};
+                std::cout << progress.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
+            }
+        }).detach();
+    };
     // the global session: its tool list follows the code mode, the client told at once (list_changed) and the model by the next answer
     // (a switch never needs a restart; a tool of the other mode still answers); a sub-session has its own few tools
     const char* owner = std::getenv("XCLUSTER_SESSION");
@@ -808,11 +825,13 @@ _cold int cluster::mcp_serve(void)
         if (method == "tools/call") {
             const std::string key = message["id"].dump();
             const std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
+            const std::shared_ptr<std::atomic<bool>> ended = std::make_shared<std::atomic<bool>>(false);
             {
                 std::lock_guard<std::mutex> lock(callsMutex);
                 calls[key] = cancelled;
             }
-            std::thread([&write, &calls, &callsMutex, &codeMutex, &latest, &told, &servers, global, key, cancelled, response, params]() mutable {
+            if (params.contains("_meta") && params["_meta"].is_object() && params["_meta"].contains("progressToken")) beat(params["_meta"]["progressToken"], ended);
+            std::thread([&write, &calls, &callsMutex, &codeMutex, &latest, &told, &servers, global, key, cancelled, ended, response, params]() mutable {
                 const std::string name = params.value("name", std::string());
                 const cluster::Json arguments = params.value("arguments", cluster::Json::object());
                 cluster::Json record;
@@ -847,6 +866,7 @@ _cold int cluster::mcp_serve(void)
                     }
                     if (!notice.empty() && response["result"].contains("content")) response["result"]["content"].push_back({{"type", "text"}, {"text", notice}});
                 }
+                *ended = true; // its progress stops before its answer
                 write(response);
                 if (global && name != "search_tools") {
                     record["cmd"] = "code_mode_record";

@@ -11,6 +11,7 @@ if os.environ.get("FAKE_ONESHOT") and "-p" in sys.argv and "--input-format" not 
     log.write("ONESHOT " + json.dumps(asked[-300:]) + "\n"); log.flush()
     print(os.environ["FAKE_ONESHOT"] + " " + str(len(asked)))
     sys.exit(0)
+log.write("MCPENV " + os.environ.get("MCP_TOOL_TIMEOUT", "-") + " " + os.environ.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "-") + "\n"); log.flush()  # the timeouts of its MCP calls
 log.write("WINDOW " + os.environ.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "auto") + "\n"); log.flush()  # its context at most ([sessions] context)
 # FAKE_CLAUDE_TRANSCRIPT: its transcript written like claude's (~/.claude/projects/<folder>/<id>.jsonl, uuid / parentUuid chain): a rewind finds its prompts
 transcript, leaf = None, None

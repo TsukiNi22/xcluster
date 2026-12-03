@@ -9080,10 +9080,10 @@ class TtyUi {
                         asking.back(); // ← on an option, or on an empty Other: the question before
                     } else if (event == ftxui::Event::ArrowRight && (ask->cursor != count || this->_askOther.cursor() >= this->_askOther.text().size())) {
                         if (!asking.forward()) this->status_("choose an option first (Enter)", true); // the next question, answered or not (the review flags the ones left)
-                    } else if (event == ftxui::Event::Return && multi && ask->cursor == count && !cluster::trim(this->_askOther.text()).empty()) {
-                        // on an Other typed: its answer validated (kept ticked, never unticked by the Enter), the next question
-                        if (!ask->picked.contains(count)) asking.toggle();
-                        this->askNext_();
+                    } else if (event == ftxui::Event::Return && multi && ask->cursor == count) {
+                        // on Other: Enter ticks / unticks it like any option, never goes on (→ at the end of its text, ↓ to Next, Tab: on)
+                        if (cluster::trim(this->_askOther.text()).empty() && !ask->picked.contains(count)) this->status_("type your answer on Other, then Enter ticks it", true);
+                        else asking.toggle();
                     } else if (event == ftxui::Event::Return && multi && ask->cursor == count + 1) {
                         if (!asking.forward()) this->status_("choose an option first (Enter)", true); // its Next row: the ticks kept, on
                     } else if (event == ftxui::Event::Return) {

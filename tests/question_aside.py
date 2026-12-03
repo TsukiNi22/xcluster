@@ -195,6 +195,20 @@ try:
     check("Alt+C: its chat", "chat ›" in term.text(), term.text()[-600:])
     term.send(b"\x1b", 0.8)
     check("the question answered by nobody yet", waiting())
+
+    # a multi choice: Enter on Other ticks / unticks it like any option, never goes on (→ at the end of its text does)
+    shown = lambda: box.ask({"cmd": "ask"}).get("data") or {}
+    term.send(b"\r", 1.0)  # the first question (one choice): answered
+    term.send(b"\x1b[B\x1b[B\x1b[B", 0.8)  # the cursor on Other
+    term.send(b"my idea", 0.8)
+    check("a multi choice, Other written: ticked", shown().get("index") == 1 and 3 in shown().get("picked", []), json.dumps(shown())[:300])
+    term.send(b"\r", 1.0)
+    check("     Enter on it: unticked, the question stays", shown().get("index") == 1 and 3 not in shown().get("picked", []) and shown().get("other") == "my idea",
+          json.dumps(shown())[:300])
+    term.send(b"\r", 1.0)
+    check("     Enter again: ticked", shown().get("index") == 1 and 3 in shown().get("picked", []), json.dumps(shown())[:300])
+    term.send(b"\x1b[C", 1.0)
+    check("     → at the end of its text: the next question", shown().get("index") == 2, json.dumps(shown())[:300])
     box.close()
 finally:
     for box in boxes:

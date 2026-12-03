@@ -2722,8 +2722,36 @@ function renderQuestion(a) {
         clearTimeout(askOtherTimer);
         askOtherTimer = setTimeout(() => { cmd({cmd: "ask", action: "other", text: other.value}).catch(() => {}); }, 300);
     });
-    other.addEventListener("change", () => { clearTimeout(askOtherTimer); act({cmd: "ask", action: "other", text: other.value}); });
-    box.append(other);
+    let otherSent = a.other || "";
+    other.addEventListener("change", () => {
+        clearTimeout(askOtherTimer);
+        if (other.value !== otherSent) { otherSent = other.value; act({cmd: "ask", action: "other", text: other.value}); }
+    });
+    if (multi) {
+        // several choices: Other ticked like an option (written: ticked); Enter in its field ticks / unticks it, never goes on (Next / Review do)
+        const otherTicked = (a.picked || []).includes(options.length);
+        const flip = () => {
+            clearTimeout(askOtherTimer);
+            otherSent = other.value;
+            const untick = otherTicked && other.value.trim() !== "";
+            cmd({cmd: "ask", action: "other", text: other.value}).then(() => act(untick ? {cmd: "ask", action: "choose", option: options.length} : {cmd: "ask"})).catch(() => {});
+        };
+        const tick = document.createElement("input");
+        tick.type = "checkbox";
+        tick.checked = otherTicked;
+        tick.title = "Other ticked (Enter in its field ticks / unticks it)";
+        tick.addEventListener("change", flip);
+        other.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); flip(); } });
+        const line = document.createElement("label");
+        line.style.display = "flex";
+        line.style.gap = "6px";
+        line.style.alignItems = "center";
+        other.style.flex = "1";
+        line.append(tick, other);
+        box.append(line);
+    } else {
+        box.append(other);
+    }
     const row = document.createElement("div");
     row.className = "row";
     const button = (text, cls, request) => {

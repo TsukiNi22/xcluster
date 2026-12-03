@@ -467,6 +467,21 @@ _cold std::string cluster::Asking::next(void)
     return this->next_();
 }
 
+_cold void cluster::Asking::adopt(const std::string& from, const std::string& to)
+{
+    // the same questions asked again by a new call of the same agent (the earlier one dead): the popup open goes on under the new call, what was
+    // chosen, typed and chatted kept; not open yet: the new one waits in its place
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_ask || this->_ask->requestId != from) return; // not open: the new one opened in its turn, like any question
+        this->_offered.insert(to);
+        this->_ask->requestId = to;
+        ++this->_version;
+    }
+    std::lock_guard<std::mutex> lock(this->_localMutex);
+    if (this->_local && this->_local->requestId == from) this->_local->requestId = to;
+}
+
 _cold std::string cluster::Asking::next_(void)
 {
     // the answer of the question shown (labels of the options, several joined by ", "; other: the text typed)

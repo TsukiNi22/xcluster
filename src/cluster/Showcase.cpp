@@ -253,7 +253,7 @@ namespace {
             {{"question", "Which interface do you use the most? (a single choice: Enter answers, ← back)"}, {"header", "Interface"}, {"multiSelect", false},
                 {"options", {{{"label", "Terminal (Recommended)"}, {"description", "the fastest: keys, mouse, every popup in boxes"}},
                     {{"label", "Window"}, {"description", "Qt: real images, dialogs"}}, {{"label", "Web page / app"}, {"description", "the phone, touch"}}}}},
-            {{"question", "What should the showcase show next? (several: Space ticks, Enter validates the ticked ones - none too)"}, {"header", "Next"}, {"multiSelect", true},
+            {{"question", "What should the showcase show next? (several: Enter or Space ticks, Other too; → or the Next row goes on - none ticked too)"}, {"header", "Next"}, {"multiSelect", true},
                 {"options", {{{"label", "Charts"}, {"description", "bar, line, pie"}}, {{"label", "Popups"}, {"description", "progress, failure, permission"}},
                     {{"label", "Notifications"}, {"description", "desktop, phone"}}}}},
             {{"question", "Anything to add? (type on Other: a cursor, ←→, Home / End; Alt+C: the chat about these questions)"}, {"header", "Free"}, {"multiSelect", false},

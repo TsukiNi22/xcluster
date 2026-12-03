@@ -210,6 +210,7 @@ class Manager {
         std::atomic<int> _coreAskN{0};
         struct ToolAsk {                           // a question of an agent through the MCP tool ask (no limit of 4): waited for by its call
             std::string session;
+            cluster::Json questions;               // as asked (the same ones asked again: the earlier call is dead)
             bool done = false;
             bool declined = false;
             cluster::Json answers = cluster::Json::object();

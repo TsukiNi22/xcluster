@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # The tool ask of the MCP of xcluster (its questions without the limit of 4 of AskUserQuestion): offered with the sizes of the user, the popup
 # opened in the session (a permission core-ask-*), the answers of the user given back to the call, a decline / a cancelled call / a question
-# too big refused or closed, the other calls of the MCP answered while a question waits, its "chat about this" answered by the model.
+# too big refused or closed, the other calls of the MCP answered while a question waits, its "chat about this" answered by the model, a progress
+# while it waits (never dropped as silent), the same questions asked again going on in the popup already open.
 # Usage: tests/ask_tool.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The tool ask of the MCP of xcluster."""
 import json
@@ -18,7 +19,7 @@ from typing import Callable
 T = tempfile.mkdtemp(prefix="xc-ask-")
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster"))
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_") and k not in ("MCP_TOOL_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_ONESHOT="chat-answer", XCLUSTER_DISCOVERY_PORT=str(34000 + os.getpid() % 1500))
 failed = False
@@ -46,13 +47,14 @@ class Mcp:
     """xcluster mcp as a sub-session runs it: JSON-RPC lines on its stdin / stdout."""
 
     def __init__(self, session: str):
-        self.proc = subprocess.Popen([BIN, "mcp"], env=dict(ENV, XCLUSTER_SESSION=session), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen([BIN, "mcp"], env=dict(ENV, XCLUSTER_SESSION=session, XCLUSTER_MCP_PROGRESS_SECONDS="1"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, cwd=T)
         assert self.proc.stdin is not None and self.proc.stdout is not None
         self.stdin = self.proc.stdin
         self.stdout = self.proc.stdout
         self.buffer = b""
         self.n = 0
+        self.notes: list = []  # the notifications read (progress...)
 
     def send(self, message: dict) -> None:
         self.stdin.write((json.dumps(message) + "\n").encode())
@@ -71,6 +73,8 @@ class Mcp:
                 message = json.loads(line)
                 if message.get("id") == rid:
                     return message
+                if "method" in message:
+                    self.notes.append(message)
             if select.select([self.stdout], [], [], 0.1)[0]:
                 chunk = os.read(self.stdout.fileno(), 65536)
                 if not chunk:
@@ -109,6 +113,8 @@ try:
     sid = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "asker"})["data"]["id"]
     time.sleep(1)
     mcp = Mcp(sid)
+    timeouts = [line.split() for line in open(f"{T}/fake.log", encoding="utf-8") if line.startswith("MCPENV")]
+    check("claude never drops a call of ask as silent (its timeouts: a day)", bool(timeouts) and timeouts[-1][1:] == ["86400000", "86400000"], str(timeouts[-1:]))
     mcp.wait(mcp.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}))
     tools = mcp.wait(mcp.call("tools/list", {})).get("result", {}).get("tools", [])
     tool = next((t for t in tools if t.get("name") == "ask"), {})
@@ -152,6 +158,45 @@ try:
     check("chat about it: answered by the model", said.get("ok") is True and answered != [] and "comes from xcluster" not in chat, chat[:300])
     ask({"cmd": "ask", "action": "decline"})
     mcp.wait(rid)
+    until(lambda: not pending(sid))
+
+    # --- a progress while it waits (the client gave a token: Claude Code drops a call silent for 30 min), none after its answer
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 2)]}, "_meta": {"progressToken": "tok-7"}})
+    until(lambda: len(pending(sid)) == 1)
+    mcp.wait(-1, 3.5)
+    beats = [n for n in mcp.notes if n.get("method") == "notifications/progress" and n.get("params", {}).get("progressToken") == "tok-7"]
+    check("a progress every period while the user thinks", len(beats) >= 2 and beats[-1]["params"]["progress"] > beats[0]["params"]["progress"], json.dumps(mcp.notes)[:300])
+    asked = pending(sid)[0] if pending(sid) else {}
+    ask({"cmd": "allow", "session": sid, "request_id": asked.get("request_id", ""), "answers": {"Question 1?": "Option 1"}})
+    result = mcp.wait(rid)
+    mcp.notes.clear()
+    mcp.wait(-1, 2.5)
+    check("its answer, then no progress any more", "Option 1" in text(result) and not mcp.notes, json.dumps(mcp.notes)[:300])
+    until(lambda: not pending(sid))
+
+    # --- the same questions asked again (the client dropped the first call, its agent asks again): one popup, what was chosen kept, the answer
+    # to the live call
+    first = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3), question(2, 3)]}})
+    until(lambda: len(pending(sid)) == 1)
+    until(lambda: bool((ask({"cmd": "ask"}).get("data") or {}).get("request_id")))
+    ask({"cmd": "ask", "action": "choose", "option": 2})
+    ask({"cmd": "ask", "action": "next"})
+    ask({"cmd": "ask", "action": "other", "text": "half written"})
+    before = (ask({"cmd": "ask"}).get("data") or {}).get("request_id", "")
+    again = [dict(question(1, 3), options=[{"label": "Option 0b"}, {"label": "Option 1b"}, {"label": "Option 2b"}]), question(2, 3)]
+    second = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": again}})
+    gone = mcp.wait(first)
+    check("the first call ends (its client gone)", "closed without an answer" in text(gone), json.dumps(gone)[:300])
+    shown = ask({"cmd": "ask"}).get("data") or {}
+    check("one popup, under the new call", len(pending(sid)) == 1 and shown.get("request_id") not in ("", before)
+          and shown.get("request_id") == (pending(sid) or [{}])[0].get("request_id"), json.dumps(shown)[:300])
+    check("what was chosen and typed kept", shown.get("index") == 1 and shown.get("other") == "half written"
+          and "Option 2" in json.dumps(shown.get("answers", {})), json.dumps(shown)[:400])
+    ask({"cmd": "ask", "action": "next"})
+    ask({"cmd": "ask", "action": "next"})
+    result = mcp.wait(second)
+    check("the answers go to the live call", "Option 2" in text(result) and "half written" in text(result) and not result.get("result", {}).get("isError"),
+          json.dumps(result)[:300])
     until(lambda: not pending(sid))
 
     # --- declined by the user: an error the agent reads

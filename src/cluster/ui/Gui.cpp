@@ -5166,8 +5166,10 @@ class Window: public QMainWindow {
                 bool eventFilter(QObject* watched, QEvent* event) override
                 {
                     QKeyEvent* key = event->type() == QEvent::KeyPress ? static_cast<QKeyEvent*>(event) : nullptr;
+                    if (!key || (key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter)) return false; // only then: both alive
                     QAbstractButton* button = qobject_cast<QAbstractButton*>(watched);
-                    if (!key || !button || (key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter)) return false;
+                    if (button == nullptr) button = qobject_cast<QAbstractButton*>(watched->property("ticks").value<QObject*>()); // the field of Other: its box
+                    if (button == nullptr) return false;
                     button->toggle();
                     return true;
                 }
@@ -5235,6 +5237,10 @@ class Window: public QMainWindow {
                 row.text = new QLineEdit(&dialog);
                 group->addButton(row.other);
                 QObject::connect(row.text, &QLineEdit::textEdited, row.other, [button = row.other]() {button->setChecked(true);});
+                if (multi) { // several choices: Enter in its field ticks / unticks Other like any option (never sends the set)
+                    row.text->setProperty("ticks", QVariant::fromValue(static_cast<QObject*>(row.other)));
+                    row.text->installEventFilter(&enterTicks);
+                }
                 other->addWidget(row.other);
                 other->addWidget(row.text, 1);
                 askList->addLayout(other);

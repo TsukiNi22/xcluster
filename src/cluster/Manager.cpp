@@ -247,9 +247,11 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         if (!config.workflow) taken.push_back("Workflow"); // [agent] workflow off: its multi-agent workflows
         if (config.questions == "xcluster") {
             // its questions through the tool ask of xcluster (no limit of 4): AskUserQuestion taken away, the call of the tool waits for the
-            // user as long as it takes (the timeout of an MCP tool of claude: a day, unless the user set one)
+            // user as long as it takes (the timeout of an MCP tool of claude and its idle timeout - 30 min without a response or a progress,
+            // then the call dropped and the agent asking again: a day, unless the user set them; the tool sends a progress every minute anyway)
             taken.push_back("AskUserQuestion");
             if (std::getenv("MCP_TOOL_TIMEOUT") == nullptr) launch.env.push_back({"MCP_TOOL_TIMEOUT", "86400000"});
+            if (std::getenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT") == nullptr) launch.env.push_back({"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "86400000"});
         }
         if (taken.size() > 1) launch.extraArgs.insert(launch.extraArgs.end(), taken.begin(), taken.end());
         // its context at most (compacted past it): the one asked at its start, else the setting of its kind; auto: the window of the model

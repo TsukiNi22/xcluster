@@ -108,6 +108,7 @@ class Asking {
         _cold void back(void);                  // the previous question
         _cold bool forward(void);               // the next one (answered or not), no answer touched; the only question: sent once answered
         _cold void decline(void);
+        _cold void adopt(const std::string& from, const std::string& to); // the same questions asked again (the earlier call dead): its popup goes on under the new one
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold void chatAnswer(const std::string& requestId, const std::string& text); // its answer (the question still shown)

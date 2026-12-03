@@ -83,6 +83,21 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
                 refuse("each option: an object with its \"label\" (and a \"description\", a \"preview\")");
     }
     const std::shared_ptr<cluster::Session> target = this->get_(session);
+    // the same questions asked again by the same session while their popup still waits: the earlier call is dead (its client dropped it - Claude
+    // Code after 30 min without a response or a progress - and the agent asked again), so the popup carries on under the new call, what the user
+    // already chose and typed kept: never answered into a dead call, never asked twice
+    const std::function<std::vector<std::string>(const cluster::Json&)> textsOf = [](const cluster::Json& set) {
+        std::vector<std::string> out;
+        for (const cluster::Json& q: set)
+            out.push_back(q.is_object() ? cluster::trim(q.value("question", std::string())) : "");
+        return out;
+    };
+    std::vector<std::string> stale;
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        for (const auto &[id, asked]: this->_toolAsks)
+            if (asked.session == session && !asked.done && textsOf(asked.questions) == textsOf(questions)) stale.push_back(id);
+    }
     cluster::Permission permission;
     permission.requestId = "core-ask-" + std::to_string(++this->_coreAskN);
     permission.tool = "AskUserQuestion";
@@ -92,9 +107,18 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
         permission.description += (permission.description.empty() ? "" : " / ") + q["question"].get<std::string>();
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
-        this->_toolAsks[permission.requestId] = ToolAsk{session};
+        this->_toolAsks[permission.requestId] = ToolAsk{session, questions};
     }
     target->toolQuestion(permission);
+    for (const std::string& old: stale) {
+        this->asking().adopt(old, permission.requestId); // first: its popup never closed meanwhile
+        {
+            std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+            this->_toolAsks.erase(old); // the dead call: gone
+        }
+        target->dropQuestion(old);
+    }
+    if (!stale.empty()) this->_toolAskDone.notify_all();
     ++this->_version;
     return permission.requestId;
 }
