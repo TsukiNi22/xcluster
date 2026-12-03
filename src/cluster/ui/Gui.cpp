@@ -5601,16 +5601,36 @@ class Window: public QMainWindow {
                     summary += "<p>" + q_(row.question.value("question", std::string())).toHtmlEscaped() + "<br><b>→ "
                         + (answer.empty() ? QString("(no answer)") : q_(answer).toHtmlEscaped()) + "</b></p>";
                 }
-                QMessageBox review(QMessageBox::Question, q_(ask.name + " asks · review your answers"), summary + "<p>Ready to submit your answers?</p>",
-                    QMessageBox::NoButton, this);
-                review.setTextFormat(Qt::RichText);
-                QPushButton* submit = review.addButton("Submit", QMessageBox::AcceptRole);
-                QPushButton* back = review.addButton("Back", QMessageBox::RejectRole);
-                QPushButton* cancel = review.addButton("Cancel", QMessageBox::DestructiveRole);
-                review.setDefaultButton(submit);
-                review.exec();
-                if (review.clickedButton() == back) continue;
-                if (review.clickedButton() == cancel) result = QDialog::Rejected;
+                // the answers in a pane of 3/5 of the screen at most (scrolled: the wheel, the arrows), the buttons always in sight
+                QDialog review(this);
+                review.setWindowTitle(q_(ask.name + " asks · review your answers"));
+                QVBoxLayout* reviewLayout = new QVBoxLayout(&review);
+                QLabel* answered = new QLabel(summary);
+                answered->setTextFormat(Qt::RichText);
+                answered->setWordWrap(true);
+                answered->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                QScrollArea* pane = new QScrollArea;
+                pane->setWidget(answered);
+                pane->setWidgetResizable(true);
+                pane->setFrameShape(QFrame::NoFrame);
+                pane->setMinimumWidth(520);
+                const int most = this->screen() ? this->screen()->availableGeometry().height() * 3 / 5 : 600;
+                pane->setMinimumHeight(std::min(most, answered->heightForWidth(500) + 8));
+                pane->setMaximumHeight(most);
+                reviewLayout->addWidget(pane);
+                reviewLayout->addWidget(new QLabel("<b>Ready to submit your answers?</b>"));
+                QDialogButtonBox* choices = new QDialogButtonBox;
+                QPushButton* submit = choices->addButton("Submit", QDialogButtonBox::AcceptRole);
+                QPushButton* back = choices->addButton("Back", QDialogButtonBox::RejectRole);
+                QPushButton* cancel = choices->addButton("Cancel", QDialogButtonBox::DestructiveRole);
+                QObject::connect(submit, &QPushButton::clicked, &review, [&review]() {review.done(1);});
+                QObject::connect(back, &QPushButton::clicked, &review, [&review]() {review.done(2);});
+                QObject::connect(cancel, &QPushButton::clicked, &review, [&review]() {review.done(3);});
+                reviewLayout->addWidget(choices);
+                submit->setDefault(true);
+                const int chosen = review.exec(); // Esc: back, like the button
+                if (chosen == 2 || chosen == QDialog::Rejected) continue;
+                if (chosen == 3) result = QDialog::Rejected;
                 break;
             }
             timer.stop();

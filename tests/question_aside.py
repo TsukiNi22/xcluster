@@ -4,7 +4,7 @@
 # Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Other and the chat are the editor of the prompt right in the popup (completion, long pastes as
 # blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is; Alt+R tells the session asking
 # (the tool ask), which rewrites the questions in place (⚠ on an answer adapted); n writes a note on an option; Ctrl+↑ / ↓ scroll a tall preview;
-# the screen behind the popup hovered and scrolled as without it.
+# the screen behind the popup hovered and scrolled as without it; a review taller than its room scrolls, Submit / Cancel in sight.
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
@@ -378,6 +378,33 @@ try:
     term.send(b"\x1b[B", 0.6)
     term.send(b"\x1b[A", 0.8)
     check("     another option and back: from its top", "row 000" in term.text() and "line(s) above" not in term.text(), term.text()[-900:])
+    box.ask({"cmd": "ask", "action": "decline"})
+    answer(rid, 5)
+
+    # a review taller than its room: a part of the answers, the lines above and below told, Submit / Cancel always in sight; ↑ / ↓, PgUp / PgDn,
+    # Home / End and the wheel scroll it
+    longs = [{"question": f"Long {n}?", "header": f"L{n}", "options": [{"label": "Red", "description": "r"}, {"label": "Blue", "description": "b"}]} for n in range(1, 7)]
+    rid = call("tools/call", {"name": "ask", "arguments": {"questions": longs}})
+    term.wait_for("Long 1?", 8)
+    for n in range(1, 7):
+        box.ask({"cmd": "ask", "action": "choose", "option": 2})
+        box.ask({"cmd": "ask", "action": "other", "text": f"answer{n} " + "word " * 80 + f"end{n}"})
+        box.ask({"cmd": "ask", "action": "next"})
+    term.pump(1.2)
+    text = term.text()
+    check("a review taller than its room: its first answers, the rest told, Submit in sight", "review your answers" in text and "L1 · Long 1?" in text
+          and "more line(s) (↓ or the wheel)" in text and "end6" not in text and "1. Submit (Enter)" in text, text[-1800:])
+    term.send(b"\x1b[A", 0.6)
+    check("     ↑ at its top: still the review (← back to edit)", "review your answers" in term.text() and "line(s) above" not in term.text(), term.text()[-900:])
+    term.send(b"\x1b[B", 0.4)
+    term.send(b"\x1b[B", 0.8)
+    check("     ↓: scrolled", "▲ 2 line(s) above (↑ or the wheel)" in term.text(), term.text()[-1800:])
+    term.send(b"\x1b[F", 0.8)
+    check("     End: the last answer, Submit still there", "end6" in term.text() and "more line(s)" not in term.text() and "1. Submit (Enter)" in term.text(), term.text()[-1800:])
+    term.send(b"\x1b[H", 0.8)
+    y = next((y for y, line in enumerate(term.screen.display) if "L2 · Long 2?" in line), -1)
+    term.send(("\x1b[<65;60;%dM" % (y + 1)).encode(), 0.8)
+    check("     the wheel over it: scrolled", y >= 0 and "▲ 3 line(s) above" in term.text(), str(y) + term.text()[-1800:])
     box.ask({"cmd": "ask", "action": "decline"})
     answer(rid, 5)
     mcp.kill()

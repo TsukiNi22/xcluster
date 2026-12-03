@@ -448,6 +448,7 @@ pre { position: relative; } pre.copyable { cursor: copy; } pre.copyable:hover::a
 .review-answer { font-weight: 600; color: var(--ok, #3fb950); margin-left: 12px; }
 .review-answer.none { color: var(--warn, #d29922); }
 .review-ready { font-weight: 600; margin: 12px 0 6px; }
+.review-list { max-height: 60vh; overflow-y: auto; }
 .link-lost { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 9999; }
 .link-card { background: var(--surface, #1b1e24); border: 1px solid var(--warn, #d29922); border-radius: 10px; padding: 16px 18px; max-width: 90vw; display: flex; flex-direction: column; gap: 8px; }
 /* ---- phones and the apk: popups inside the visible viewport (status bar, notch, gesture bar, keyboard), buttons always reachable ----
@@ -2771,15 +2772,17 @@ function renderQuestion(a) {
     if (a.review) {
         // like Claude Code: every answer, then Submit / Cancel (Back: the last question to edit)
         box.append(el("div", "what", a.name + " asks · review your answers" + (a.session !== current ? " - it waits for your answer" : "")));
+        const list = el("div", "review-list"); // taller than 3/5 of the screen: scrolled, the buttons always in sight
+        box.append(list);
         a.questions.forEach((each, n) => {
-            box.append(el("div", "review-question", (each.header ? each.header + " · " : "") + each.question));
+            list.append(el("div", "review-question", (each.header ? each.header + " · " : "") + each.question));
             let answer = (a.answers || {})[each.question] || "";
             for (const note of (a.notes || []).filter((x) => x.question === n)) { // each option chosen with its note, as sent
                 const label = ((each.options || [])[note.option] || {}).label;
                 if (label) answer = answer.split(", ").map((part) => part === label ? part + " (note: " + note.text + ")" : part).join(", ");
             }
             const adapted = (a.adapted || []).includes(n); // carried over a rewrite of the session: to check
-            box.append(el("div", "review-answer" + (answer ? "" : " none") + (adapted ? " ask-adapted" : ""),
+            list.append(el("div", "review-answer" + (answer ? "" : " none") + (adapted ? " ask-adapted" : ""),
                 (adapted ? "⚠ → " : "→ ") + (answer || "(no answer)") + (adapted ? "  (adapted by the session: check it)" : "")));
         });
         box.append(el("div", "review-ready", "Ready to submit your answers?"));

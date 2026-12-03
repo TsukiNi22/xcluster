@@ -122,7 +122,9 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   conversation, the project and `machine.md`, answers with `session_allow`, then tells you what it answered.
   **Review** (several questions, like Claude Code): after the last one, every answer on one page - *Submit* (Enter, 1)
   sends them, *Cancel* (Esc, 2) declines, ← goes back to edit the last one (the window: Answer opens the review, Back
-  returns to the questions; the voice: *valide* submits).
+  returns to the questions; the voice: *valide* submits). Taller than 3/5 of the screen, its answers scroll with Submit /
+  Cancel in sight: ↑ / ↓, PgUp / PgDn, Home / End or the wheel over them (`▲ n line(s) above`, `▼ n more line(s)`), a
+  pane that scrolls in the window and the web page.
   **Never locked**: the keys of xcluster pass through the popup (F9, Ctrl+T, Ctrl+N, Alt+G, Ctrl+K...; a click outside it
   in the terminal; the screen behind answers the mouse as without the popup: lit under it, its wheel, its right click
   menus), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the

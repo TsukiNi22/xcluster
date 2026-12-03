@@ -940,6 +940,10 @@ class TtyUi {
         ftxui::Box _askPreviewBox;                  // the preview of its option (the wheel over it scrolls it)
         int _askPreviewScroll = 0;                  // its lines scrolled past (Ctrl+↑ / ↓, the wheel), back to 0 on another option
         int _askPreviewMore = 0;                    // its lines left below when drawn last (0: all shown)
+        ftxui::Box _askReviewBox;                   // the answers of the review (the wheel over them scrolls them)
+        int _askReviewScroll = 0;                   // their lines scrolled past (↑ / ↓, PgUp / PgDn, the wheel), back to 0 out of the review
+        int _askReviewMore = 0;                     // their lines left below when drawn last (0: all shown)
+        int _askReviewRoom = 0;                     // the lines they had
         std::string _askPreviewOn;                  // the option it is of (request:question:option)
         int _askChatScroll = 0;                     // its lines hidden below (0: the newest shown)
         std::size_t _askChatSeen = 0;               // its messages when drawn last (a new one: back to the newest)
@@ -7959,6 +7963,11 @@ class TtyUi {
             const std::optional<cluster::Ask> asked = this->askNow_();
             this->_askChatBox = ftxui::Box{};
             this->_askPreviewBox = ftxui::Box{};
+            this->_askReviewBox = ftxui::Box{};
+            if (!asked || !asked->review) {
+                this->_askReviewScroll = 0;
+                this->_askReviewMore = 0;
+            }
             if (this->_mode == Mode::Question && asked) {
                 // like the questions of Claude Code: one at a time, its options, other (typed); the keys, the mouse and the voice
                 const cluster::Ask& a = *asked;
@@ -7970,6 +7979,7 @@ class TtyUi {
                     const std::size_t width = static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
                     ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text("  · review your answers") | ftxui::color(this->_theme.accent),
                         ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn)}), ftxui::text("")};
+                    const std::size_t head = lines.size(); // the questions and their answers after it: scrolled when taller than their room
                     const cluster::Json sent = cluster::answers_noted(a, a.answers); // with the notes of their options
                     for (std::size_t n = 0; n < a.questions.size(); ++n) {
                         const cluster::Json& each = a.questions[n];
@@ -7982,6 +7992,32 @@ class TtyUi {
                         for (std::size_t l = 0; l < said.size(); ++l)
                             lines.push_back(ftxui::text(std::string(l == 0 ? (adapted ? " ⚠ → " : "   → ") : "     ") + said[l] + (adapted && l + 1 == said.size() ? "  (adapted by the session: check it)" : "") + " ")
                                 | ftxui::bold | ftxui::color(answer.empty() || adapted ? this->_theme.warn : this->_theme.ok));
+                        lines.push_back(ftxui::text(""));
+                    }
+                    { // taller than its room (a long answer, many questions): a part of it, the lines above and below told, Submit / Cancel always in sight
+                        ftxui::Elements body(std::make_move_iterator(lines.begin() + static_cast<std::ptrdiff_t>(head)), std::make_move_iterator(lines.end()));
+                        lines.resize(head);
+                        if (!body.empty()) body.pop_back(); // the blank line after the last answer
+                        const int total = static_cast<int>(body.size());
+                        const int room = std::clamp(this->_screen.dimy() * 3 / 5, 8, std::max(8, this->_screen.dimy() - 9));
+                        this->_askReviewRoom = room;
+                        if (total <= room) {
+                            this->_askReviewScroll = 0;
+                            this->_askReviewMore = 0;
+                            lines.push_back(ftxui::vbox(std::move(body)) | ftxui::reflect(this->_askReviewBox));
+                        } else {
+                            const int shown = room - 2; // a line for each mark
+                            this->_askReviewScroll = std::clamp(this->_askReviewScroll, 0, total - shown);
+                            this->_askReviewMore = total - shown - this->_askReviewScroll;
+                            const int above = this->_askReviewScroll;
+                            ftxui::Elements part = {ftxui::text(above > 0 ? " ▲ " + std::to_string(above) + " line(s) above (↑ or the wheel)" : "")
+                                | ftxui::color(this->_theme.muted) | ftxui::dim};
+                            for (int k = above; k < above + shown; ++k)
+                                part.push_back(std::move(body[static_cast<std::size_t>(k)]));
+                            part.push_back(ftxui::text(this->_askReviewMore > 0 ? " ▼ " + std::to_string(this->_askReviewMore) + " more line(s) (↓ or the wheel)" : "")
+                                | ftxui::color(this->_theme.muted) | ftxui::dim);
+                            lines.push_back(ftxui::vbox(std::move(part)) | ftxui::reflect(this->_askReviewBox));
+                        }
                         lines.push_back(ftxui::text(""));
                     }
                     lines.push_back(ftxui::text(" Ready to submit your answers?") | ftxui::bold);
@@ -9294,6 +9330,11 @@ class TtyUi {
                     this->_askPreviewScroll = mouse.button == ftxui::Mouse::WheelUp ? std::max(0, this->_askPreviewScroll - 3) : this->_askPreviewScroll + 3; // clamped at the drawing
                     return true;
                 }
+                if (this->_mode == Mode::Question && this->_askReviewBox.Contain(mouse.x, mouse.y) && (this->_askReviewMore > 0 || this->_askReviewScroll > 0)
+                    && (mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown)) { // the answers of the review, taller than their room
+                    this->_askReviewScroll = mouse.button == ftxui::Mouse::WheelUp ? std::max(0, this->_askReviewScroll - 3) : this->_askReviewScroll + 3; // clamped at the drawing
+                    return true;
+                }
                 if (this->_mode == Mode::Question && this->_askChatBox.Contain(mouse.x, mouse.y)
                     && (mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown)) { // the chat of the popup
                     this->_askChatScroll = mouse.button == ftxui::Mouse::WheelUp ? this->_askChatScroll + 3 : std::max(0, this->_askChatScroll - 3);
@@ -9493,6 +9534,17 @@ class TtyUi {
                         this->_askChat = false;
                         this->_mode = Mode::Normal; // the question waits (its popup back on its session), the key does what it does everywhere
                         return this->event_(event);
+                    }
+                    if (ask->review && (this->_askReviewMore > 0 || this->_askReviewScroll > 0)) { // the review taller than its room: its answers scrolled
+                        const int page = std::max(3, this->_askReviewRoom - 3);
+                        if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowUpCtrl || event == ftxui::Event::PageUp || event == ftxui::Event::Home) {
+                            this->_askReviewScroll = event == ftxui::Event::Home ? 0 : std::max(0, this->_askReviewScroll - (event == ftxui::Event::PageUp ? page : 1));
+                            return true;
+                        }
+                        if (event == ftxui::Event::ArrowDown || event == ftxui::Event::ArrowDownCtrl || event == ftxui::Event::PageDown || event == ftxui::Event::End) {
+                            this->_askReviewScroll = event == ftxui::Event::End ? 1 << 20 : this->_askReviewScroll + (event == ftxui::Event::PageDown ? page : 1); // clamped at the drawing
+                            return true;
+                        }
                     }
                     if ((event == ftxui::Event::ArrowUpCtrl || event == ftxui::Event::ArrowDownCtrl) && !ask->review && !this->_askChat
                         && (this->_askPreviewMore > 0 || this->_askPreviewScroll > 0)) { // the preview of the option, taller than its pane (the chat: PgUp / PgDn)
