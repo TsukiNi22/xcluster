@@ -231,7 +231,7 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("ask", "Ask the user one or more questions in the question popup of xcluster (terminal, window, web page, phone: the same popup as "
             "AskUserQuestion, which is taken away here) and wait for the answers. Use it for a real choice of the user instead of a question in text. "
             "No limit of 4: give as many questions / options as the choice really needs (the popup scrolls), within the sizes of the user. Each option may carry a preview "
-            "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or ![](path), a display "
+            "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or `![](path)`, a display "
             "block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - give one to EVERY option when they are compared, not only the first "
             "ones. Put the recommended option first with \" (Recommended)\" at the end of its label. The user may also type their own answer (Other) on any question. "
             "The user may write to you from the popup while it waits (\"tell the session\"): the call then returns their message with the id of the popup, which stays "

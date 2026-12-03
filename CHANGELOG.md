@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release]
+## [pre-release] (empty)
+
+## v2.4.0 - 2026-12-03
 ### Added
 - `/context` in a popup like `/usage`: a gauge of the context coloured by its level (green, orange past 60%, red past 85%), the auto-compact and the free room, what fills it part by part as Claude Code tells it (a share bar each, the room kept for the auto-compact, the deferred parts apart), its messages by kind, the tokens and cost of the last turn, the running one and since its start; `/context all` (Tab in the terminal, a button in the window and the web page): every session of this instance, the global one first and its sub-sessions, with its state, context gauge, tokens, cost and turns, their sum and the fullest one; `/context <id>`: another session. The gauges of `/usage` take the same colours in every interface
 - The review of the answers to a question scrolls when it is taller than 3/5 of the screen (long answers, many questions): *Submit* / *Cancel* always in sight, `↑` / `↓`, `PgUp` / `PgDn`, `Home` / `End` or the wheel over the answers in the terminal with `▲ n line(s) above` / `▼ n more line(s)`, a pane that scrolls in the window and the web page
