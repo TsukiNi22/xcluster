@@ -79,10 +79,13 @@ conversation, another model), `/cost`, `/context`, `/rewind` (= Esc Esc on an em
 `/settings`, `/vim`, `/help`; the header of the session in focus shows how it runs: its provider / model, **api** (an API key, billed per
 token) | **auth** (a login, a subscription) | **local**, its thinking (`think high`) and its mode (terminal, window, web page, app); the commands that only show something are answered here, in a popup, never asked to the
 agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d windows of the account with their reset, then a table by scope - this
-session, this run of xcluster, each window, today, 7 days, lifetime - with its tokens (the cache read included), the
-ones the limits count (priced as input: cache read x0.1, cache written x1.25 / x2, output x5), its estimated cost and
-its share of each window (its counted tokens among every use of the window on this computer, Claude Code outside
-xcluster included); the MCP tool `usage` gives the same `scopes`), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
+session, this run of xcluster, xcluster over every instance of the computer, each window, today, 7 days, lifetime -
+with its tokens (the cache read included), the ones the limits count (priced as input: cache read x0.1, cache written
+x1.25 / x2, output x5), its estimated cost and its share of each window (its counted tokens among every use of the window
+on this computer, Claude Code outside xcluster included); then a compact table **by instance** (the main one and the
+independent ones, stopped ones too, each from its own ledger, this one marked `●`: today, 7 days, lifetime, cost, share
+of each window); the popup scrolls with the arrows, PgUp / PgDn and the wheel; the MCP tool `usage` gives the same
+`scopes`, with `instances`), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
 context, tool, the hot spots; `/tokens all`, `/tokens origin,tools`, `/tokens export pdf|md|html|json|rtk [file]`), `/info` (= `/status`, and Ctrl+K *Session info*: everything about the session in focus - agent, model, thinking, api / login, mode, folder, conversation, tokens, context, cost, the limits and the budget, the account windows), `/skills` (the skills of the user and of the
 project, the plugins of Claude Code), `/mcp`, `/plugins` (the browser below). These popups are styled in every interface: a title, tables in a
 frame with round corners (a header row on its rule, the numbers lined up to the right), notes, bullets and keys coloured, a gauge for each window

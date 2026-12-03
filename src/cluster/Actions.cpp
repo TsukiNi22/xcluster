@@ -1540,6 +1540,31 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         }
                         result.message += "\n" + row_(cells);
                     }
+                    // every xcluster of this computer, one line each (this one marked ●): what each spent, its share of each window
+                    const cluster::Json instances = scopes.value("instances", cluster::Json::array());
+                    if (!instances.empty()) {
+                        std::vector<std::string> by = {"instance", "today", "7 days", "lifetime", "cost"};
+                        for (const cluster::Json& w: windows)
+                            by.push_back(w.get<std::string>());
+                        std::string under = "|";
+                        for (std::size_t c = 0; c < by.size(); ++c)
+                            under += "---|";
+                        result.message += "\n\n## By instance\n\n" + row_(by) + "\n" + under;
+                        for (const cluster::Json& it: instances) {
+                            const cluster::Json cost = it.value("cost_usd", cluster::Json());
+                            std::vector<std::string> cells = {(it.value("this", false) ? "● " : "") + it.value("instance", std::string()),
+                                cluster::human_tokens(it.value("today", std::int64_t{0})), cluster::human_tokens(it.value("week", std::int64_t{0})),
+                                cluster::human_tokens(it.value("tokens", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
+                            const cluster::Json percent = it.value("window_percent", cluster::Json::object());
+                            for (const cluster::Json& w: windows) {
+                                const std::string window = w.get<std::string>();
+                                std::array<char, 16> number{};
+                                if (percent.contains(window) && percent[window].is_number()) std::snprintf(number.data(), number.size(), "~%.1f%%", percent[window].get<double>());
+                                cells.push_back(percent.contains(window) && percent[window].is_number() ? std::string(number.data()) : "");
+                            }
+                            result.message += "\n" + row_(cells);
+                        }
+                    }
                     result.message += "\n\n> " + scopes.value("note", std::string());
                 }
             }

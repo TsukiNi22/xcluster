@@ -19,6 +19,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include "cluster/Auth.hpp"
+#include "cluster/Supervisor.hpp"
 #include <functional>
 #include <algorithm>
 #include <iomanip>
@@ -118,6 +119,43 @@ _cold static std::string left_text_(const double used, const std::int64_t reset,
     return std::to_string(left) + "%" + (reset > 0 ? " · " + date_(reset, format) : std::string()) + (coming.empty() ? "" : " (" + coming + ")");
 }
 
+_cold static cluster::UsageRecord record_of_(const cluster::Json& json)
+{
+    // a line of a ledger (usage.jsonl), its parts and tools apart
+    return {json.value("time", std::int64_t{0}), json.value("vendor", std::string()), json.value("model", std::string()), json.value("session", std::string()),
+        json.value("tokens", std::int64_t{0}), json.value("cache", std::int64_t{0}), json.value("cost", 0.0), json.value("cost_known", true),
+        json.value("input", std::int64_t{0}), json.value("cache_write", std::int64_t{0}), json.value("cache_write_1h", std::int64_t{0}), json.value("cache_read", std::int64_t{0}),
+        json.value("output", std::int64_t{0}), json.value("thinking", std::int64_t{0}), json.value("dur_ms", std::int64_t{0}), json.value("origin", std::string()), {}, {}, 0};
+}
+
+_cold static std::vector<cluster::UsageRecord> ledger_of_(const std::filesystem::path& data)
+{
+    // the ledger of another xcluster of this computer (an independent instance, the main one): read again only when its file changed
+    struct Read {
+        std::filesystem::file_time_type time{};
+        std::uintmax_t size = 0;
+        std::vector<cluster::UsageRecord> records;
+    };
+    static std::mutex mutex;
+    static std::map<std::filesystem::path, Read> cache;
+    const std::filesystem::path file = data / "usage.jsonl";
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(file, error);
+    if (error) return {};
+    const std::filesystem::file_time_type time = std::filesystem::last_write_time(file, error);
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (const auto it = cache.find(file); it != cache.end() && it->second.size == size && it->second.time == time) return it->second.records;
+    Read read{time, size, {}};
+    std::ifstream in(file);
+    std::string line;
+    while (std::getline(in, line)) {
+        const cluster::Json json = cluster::json_parse(line, nullptr, false);
+        if (json.is_object()) read.records.push_back(record_of_(json));
+    }
+    cache[file] = read;
+    return read.records;
+}
+
 /* ledger */
 _cold void cluster::Manager::loadUsage_(void)
 {
@@ -128,10 +166,7 @@ _cold void cluster::Manager::loadUsage_(void)
     while (std::getline(file, line)) {
         const cluster::Json json = cluster::json_parse(line, nullptr, false);
         if (!json.is_object()) continue;
-        records.push_back({json.value("time", std::int64_t{0}), json.value("vendor", std::string()), json.value("model", std::string()), json.value("session", std::string()),
-            json.value("tokens", std::int64_t{0}), json.value("cache", std::int64_t{0}), json.value("cost", 0.0), json.value("cost_known", true),
-            json.value("input", std::int64_t{0}), json.value("cache_write", std::int64_t{0}), json.value("cache_write_1h", std::int64_t{0}), json.value("cache_read", std::int64_t{0}),
-            json.value("output", std::int64_t{0}), json.value("thinking", std::int64_t{0}), json.value("dur_ms", std::int64_t{0}), json.value("origin", std::string()), {}, {}, 0});
+        records.push_back(record_of_(json));
         cluster::UsageRecord& record = records.back();
         for (const char* key: {"ctx", "tools"}) {
             const cluster::Json map = json.value(key, cluster::Json::object());
@@ -584,10 +619,69 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     rows.push_back(scope_json_("today", report.today));
     rows.push_back(scope_json_("7 days", report.week));
     rows.push_back(scope_json_("lifetime", report.total));
+    // every xcluster of this computer (the main one, the independent instances, stopped ones too): each its own ledger, this one from the memory
+    struct Instance {
+        std::string name;
+        bool self = false;
+        cluster::UsageSum today;
+        cluster::UsageSum week;
+        cluster::UsageSum total;
+        std::vector<cluster::UsageSum> in;
+    };
+    std::vector<Instance> instances;
+    cluster::UsageSum all;
+    std::vector<cluster::UsageSum> allIn(windows.size());
+    const std::int64_t midnight = midnight_(now);
+    std::error_code error;
+    for (const auto &[name, data]: cluster::instance_folders()) {
+        const bool self = std::filesystem::equivalent(data, cluster::data_dir(), error);
+        std::vector<cluster::UsageRecord> records;
+        if (self) {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            records = this->_usage;
+        } else {
+            records = ledger_of_(data);
+        }
+        Instance it{name, self, {}, {}, {}, std::vector<cluster::UsageSum>(windows.size())};
+        for (const cluster::UsageRecord& r: records) {
+            if (r.vendor != vendor) continue;
+            const cluster::UsageSum s = one(r);
+            add(it.total, s);
+            if (r.time >= midnight) add(it.today, s);
+            if (r.time >= now - 7 * 86400) add(it.week, s);
+            for (std::size_t i = 0; i < windows.size(); ++i)
+                if (r.time >= windows[i].start) add(it.in[i], s);
+        }
+        if (it.total.turns == 0 && !self) continue; // never used this vendor
+        add(all, it.total);
+        for (std::size_t i = 0; i < windows.size(); ++i)
+            add(allIn[i], it.in[i]);
+        instances.push_back(std::move(it));
+    }
+    // their share of each window: among everything spent in it (the transcripts, else every ledger), times what the account used of it
+    const std::function<cluster::Json(const std::vector<cluster::UsageSum>&)> part = [&](const std::vector<cluster::UsageSum>& in) {
+        cluster::Json json = cluster::Json::object();
+        for (std::size_t i = 0; i < windows.size(); ++i) {
+            const double whole = std::max(weight(inWindow[i]), weight(allIn[i]));
+            json[windows[i].name] = whole > 0.0 ? cluster::Json(std::round(1000.0 * windows[i].used * std::min(1.0, weight(in[i]) / whole)) / 10.0) : cluster::Json();
+        }
+        return json;
+    };
+    cluster::Json every = scope_json_("xcluster, every instance (" + std::to_string(instances.size()) + ")", all);
+    every["window_percent"] = part(allIn);
+    rows.insert(rows.begin() + (id.empty() ? 1 : 2), every);
+    cluster::Json byInstance = cluster::Json::array();
+    for (const Instance& it: instances) {
+        cluster::Json line = {{"instance", it.name}, {"this", it.self}, {"today", it.today.tokens + it.today.cache}, {"week", it.week.tokens + it.week.cache},
+            {"tokens", it.total.tokens + it.total.cache}, {"counted", static_cast<std::int64_t>(cluster::counted_tokens(it.total))},
+            {"cost_usd", it.total.costKnown || it.total.cost > 0.0 ? cluster::Json(it.total.cost) : cluster::Json()}, {"turns", it.total.turns}};
+        line["window_percent"] = part(it.in);
+        byInstance.push_back(line);
+    }
     cluster::Json names = cluster::Json::array();
     for (const Window& w: windows)
         names.push_back(w.name);
-    return {{"rows", rows}, {"windows", names}, {"source", report.source},
+    return {{"rows", rows}, {"windows", names}, {"instances", byInstance}, {"source", report.source},
         {"note", "tokens: everything read and written (the cache read included); counted: what the limits weigh, priced as input tokens (cache read x0.1, "
             "cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
 }

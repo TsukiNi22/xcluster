@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # The usage by scope (/usage, the control usage, the MCP): a session, this run of xcluster, the windows of the account, today, 7 days,
 # lifetime - its tokens, the ones the limits count (cache read x0.1, output x5), its cost, its share of each window (its counted tokens
-# among every use of the window on this computer, the transcripts of Claude Code included, times what the account used of it).
+# among every use of the window on this computer, the transcripts of Claude Code included, times what the account used of it); xcluster over
+# every instance of this computer (their own ledgers, stopped ones too) and a second table by instance.
 # Usage: tests/usage_scopes.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The usage by scope."""
 import datetime
@@ -20,6 +21,11 @@ try:
     with open(f"{outside}/other.jsonl", "w", encoding="utf-8") as out:
         out.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "req_out", "message": {"id": "msg_out", "role": "assistant", "model": "claude-sonnet-5-5",
                               "content": [], "usage": {"input_tokens": 3000, "output_tokens": 600}}}) + "\n")
+    # an independent instance (stopped): its own ledger, 1000 in, 200 out (2000 counted)
+    os.makedirs(f"{c.T}/data/instances/side")
+    with open(f"{c.T}/data/instances/side/usage.jsonl", "w", encoding="utf-8") as out:
+        out.write(json.dumps({"time": int(datetime.datetime.now().timestamp()) - 60, "vendor": "anthropic", "model": "claude-sonnet-5-5", "session": "s-side",
+                              "tokens": 1200, "cache": 0, "cost": 0.1, "cost_known": True, "input": 1000, "output": 200}) + "\n")
     c.start("--no-global")
     first = c.spawn("first", "hello")
     second = c.spawn("second", "hello")
@@ -42,9 +48,20 @@ try:
     check("the share of the session: 5 h", mine.get("window_percent", {}).get("5h") == 10.0, json.dumps(mine.get("window_percent")))
     check("     7 d", mine.get("window_percent", {}).get("7d") == 2.5, json.dumps(mine.get("window_percent")))
     check("the share of this run: both sessions", run.get("counted") == 6000 and run.get("window_percent", {}).get("5h") == 20.0, json.dumps(run)[:300])
+    every = next((r for name, r in by.items() if name.startswith("xcluster, every instance")), {})
+    check("xcluster over every instance: this one and the other", every.get("scope") == "xcluster, every instance (2)" and every.get("counted") == 8000, json.dumps(every)[:300])
+    data = c.ask({"cmd": "usage", "vendor": "anthropic", "session": first}).get("data") or [{}]
+    instances = {i.get("instance"): i for i in data[0].get("scopes", {}).get("instances", [])}
+    check("by instance: this one marked, its ledger", instances.get("main", {}).get("this") is True and instances.get("main", {}).get("counted") == 6000, json.dumps(instances)[:400])
+    side = instances.get("side", {})
+    check("     the other one (stopped): its own ledger", side.get("this") is False and side.get("counted") == 2000 and side.get("today") == 1200
+          and abs((side.get("cost_usd") or 0) - 0.1) < 1e-9, json.dumps(side)[:300])
+    check("     its share of the window", side.get("window_percent", {}).get("5h") == 6.7, json.dumps(side.get("window_percent")))
     shown = c.ask({"cmd": "slash", "session": first, "text": "/usage"})
-    text = json.dumps(shown)
+    text = json.dumps(shown, ensure_ascii=False)
     check("/usage shows the table", "this session" in text and "counted" in text and "~10.0%" in text, text[:600])
+    check("     xcluster over every instance, then a table by instance", "every instance (2)" in text and "By instance" in text and "● main" in text
+          and "| side |" in text, text[:1500])
 finally:
     c.clean()
 fake_harness.finish()

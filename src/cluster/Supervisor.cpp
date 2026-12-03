@@ -328,6 +328,19 @@ _cold std::vector<cluster::SupInstance> cluster::supervisor_scan(void)
     return all;
 }
 
+_cold std::vector<std::pair<std::string, std::filesystem::path>> cluster::instance_folders(void)
+{
+    std::vector<std::pair<std::string, std::filesystem::path>> all = {{"main", main_data_()}};
+    std::error_code error;
+    std::vector<std::string> names;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(main_data_() / "instances", error))
+        if (entry.is_directory(error) && !entry.path().filename().string().starts_with(".")) names.push_back(entry.path().filename().string());
+    std::sort(names.begin(), names.end());
+    for (const std::string& name: names)
+        all.emplace_back(name, main_data_() / "instances" / name);
+    return all;
+}
+
 _cold std::string cluster::supervisor_installed(void)
 {
     const std::string version = cluster::binary_version(cluster::self_exe());

@@ -129,6 +129,8 @@ struct SupAgent {
 /* FUNCTION */
 
 _cold _nodiscard std::vector<cluster::SupInstance> supervisor_scan(void);     // every xcluster of this computer, read now (a few ms each)
+// the data folder of every xcluster of this computer, stopped ones too: "main", then the independent instances by name
+_cold _nodiscard std::vector<std::pair<std::string, std::filesystem::path>> instance_folders(void);
 _cold _nodiscard cluster::Json supervisor_json(const std::vector<cluster::SupInstance>& all);   // the same for the page / the app
 _cold _nodiscard std::string supervisor_installed(void);                      // the version installed on disk (this binary)
 // an action on one of them (its name; "*": every running one): open | update | force | stop | start; what was done

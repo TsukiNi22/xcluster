@@ -119,8 +119,9 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"preset", str_("propose: free | list-review | one-task | plan-first | custom")}, {"text", str_("propose: the user's words added to the preset (short; alone with custom)")},
              {"reason", str_("propose: why, one sentence shown to the user")}, {"max", {{"type", "integer"}, {"description", "sample: prompts shown (10, 20 at most)"}}}}, {}),
         tool_("usage", "Tokens and cost used per vendor (anthropic, ollama, openai...) over every session: today, the last 7 days, lifetime; "
-            "the 5 h / 7 d limits left when the vendor tells them; scopes: by session (yours by default), this run of xcluster and each window "
-            "of the account - tokens, the ones the limits count, cost, the share of each window.", {{"vendor", str_("one vendor (empty: all)")},
+            "the 5 h / 7 d limits left when the vendor tells them; scopes: by session (yours by default), this run of xcluster, xcluster over every "
+            "instance of the computer and each window of the account - tokens, the ones the limits count, cost, the share of each window; "
+            "scopes.instances: the same by instance (main, the independent ones).", {{"vendor", str_("one vendor (empty: all)")},
             {"session", str_("the session of the scopes (empty: the one that asks)")}}, {}),
         tool_("token_stats", "Where the tokens go (the sessions of xcluster), today / 7 days / 30 days / lifetime: by kind (input, cache "
             "written, cache read, output, thinking), by origin of the turn (prompts, communication between sessions, callbacks, keep-warm "
