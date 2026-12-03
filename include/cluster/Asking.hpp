@@ -67,12 +67,14 @@ struct Ask {
     };
     std::map<std::size_t, Given> given;  // by question index
     std::map<std::size_t, std::string> typed;   // what is written on its Other, by question index, validated or not: never lost by leaving it
+    std::map<std::size_t, std::map<int, std::string>> notes; // a note on an option (n), by question index: sent with its answer, "Red (note: ...)"
 };
 
 //----------------------------------------------------------------//
 /* FUNCTION */
 
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
+_cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
 
 //----------------------------------------------------------------//
 /* CLASS */
@@ -127,6 +129,7 @@ class Asking {
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
         _cold void chatProgress(const std::string& requestId, const std::int64_t tokens); // the answer of the chat coming: its tokens so far
         _cold _nodiscard std::string fill(const bool allow);   // what the chat would fill: allowed (done, and remembered for these questions) or ignored
+        _cold void note(const int question, const int option, const std::string& text); // a note on an option (n; -1: the question shown), "" removes it
         _cold _nodiscard std::string tell(const std::string& text);    // Alt+R: a message to the session asking (its own conversation): it may rewrite the questions ("" sent)
         _cold void rewrite(const std::string& requestId, const cluster::Json& questions, const cluster::Json& carry, const std::string& reply); // the session rewrote them: the answers carried
         _cold void turnOver(const std::string& session); // a turn of that session ended: what was told to it answered in its conversation

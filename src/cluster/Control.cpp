@@ -1488,6 +1488,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 std::string id;
                 const std::string done = asking.sessionAbout(id);
                 data = {{"done", done}, {"session", id}};
+            } else if (action == "note") { // a note on an option, sent with its answer
+                asking.note(request.value("question", -1), request.value("option", -1), request.value("text", std::string()));
             } else if (action == "tell") data = {{"done", asking.tell(arg_(request, "text"))}}; // Alt+R: told to the session asking (its own conversation)
             else if (action == "fill") data = {{"done", asking.fill(request.value("allow", false))}}; // what the chat would fill: allowed or ignored
             else if (action == "say") data = {{"done", asking.spoken(arg_(request, "text"))}}; // as said to the voice
@@ -1495,7 +1497,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill | tell");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill | tell | note");
             }
             if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
         } else if (cmd == "external") {

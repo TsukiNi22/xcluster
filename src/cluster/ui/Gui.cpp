@@ -5262,6 +5262,7 @@ class Window: public QMainWindow {
                 std::vector<QAbstractButton*> options;
                 QAbstractButton* other = nullptr;
                 QLineEdit* text = nullptr;
+                std::vector<QLabel*> notes; // the note of each option (✎), sent with its answer
             };
             struct EnterTicks: QObject {
                 bool eventFilter(QObject* watched, QEvent* event) override
@@ -5302,15 +5303,41 @@ class Window: public QMainWindow {
                 askList->addWidget(title);
                 QButtonGroup* group = new QButtonGroup(&dialog);
                 group->setExclusive(!multi);
-                Row row{q, {}, nullptr, nullptr};
+                Row row{q, {}, nullptr, nullptr, {}};
+                int optionAt = 0;
                 for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
                     const std::string description = option.value("description", std::string());
                     const QString label = q_(option.value("label", std::string()) + (description.empty() ? "" : "   -  " + description));
                     QAbstractButton* button = multi ? static_cast<QAbstractButton*>(new QCheckBox(label, &dialog)) : new QRadioButton(label, &dialog);
                     group->addButton(button);
                     if (multi) button->installEventFilter(&enterTicks); // Enter ticks / unticks (never the Answer button)
-                    askList->addWidget(button);
+                    // ✎: a note on this option, sent with its answer ("Red (note: ...)"), shown under it
+                    QHBoxLayout* line = new QHBoxLayout();
+                    line->addWidget(button, 1);
+                    QToolButton* noteButton = new QToolButton(&dialog);
+                    noteButton->setText("✎");
+                    noteButton->setToolTip("A note on this option, sent with its answer");
+                    line->addWidget(noteButton);
+                    askList->addLayout(line);
+                    QLabel* noteLabel = new QLabel(&dialog);
+                    noteLabel->setTextFormat(Qt::PlainText);
+                    noteLabel->setWordWrap(true);
+                    noteLabel->setStyleSheet("margin-left: 24px; font-style: italic;");
+                    noteLabel->hide();
+                    askList->addWidget(noteLabel);
+                    QObject::connect(noteButton, &QToolButton::clicked, &dialog, [this, &dialog, noteLabel, n, at = optionAt, name = option.value("label", std::string())]() {
+                        bool ok = false;
+                        const QString text = QInputDialog::getText(&dialog, q_("A note on " + name), "Sent with its answer (empty: removed)", QLineEdit::Normal,
+                            noteLabel->property("note").toString(), &ok).trimmed();
+                        if (!ok) return;
+                        this->manager.asking().note(static_cast<int>(n), at, text.toStdString());
+                        noteLabel->setProperty("note", text);
+                        noteLabel->setText("✎ " + text);
+                        noteLabel->setVisible(!text.isEmpty());
+                    });
                     row.options.push_back(button);
+                    row.notes.push_back(noteLabel);
+                    ++optionAt;
                 }
                 // an option with a preview (Claude Desktop): a box under the options showing the one chosen or pointed at
                 std::vector<std::string> previews;
@@ -5527,6 +5554,15 @@ class Window: public QMainWindow {
                             rows[k].text->setText(q_(recorded));
                         }
                     }
+                    const auto noted = now->notes.find(k); // its notes, from any interface
+                    for (std::size_t i = 0; i < rows[k].notes.size(); ++i) {
+                        const auto note = noted == now->notes.end() ? std::map<int, std::string>::const_iterator() : noted->second.find(static_cast<int>(i));
+                        const QString text = noted != now->notes.end() && note != noted->second.end() ? q_(note->second) : QString();
+                        if (rows[k].notes[i]->property("note").toString() == text) continue;
+                        rows[k].notes[i]->setProperty("note", text);
+                        rows[k].notes[i]->setText("✎ " + text);
+                        rows[k].notes[i]->setVisible(!text.isEmpty());
+                    }
                     if (k == now->index) {
                         if (now->cursor == count && (now->index != lastIndex || now->cursor != lastCursor)) rows[k].other->setChecked(true);
                         // never over what is being written here, nor wiped: its text only when another way gave one (the voice, the page)
@@ -5555,6 +5591,8 @@ class Window: public QMainWindow {
                     if (row.other->isChecked() && !typed.empty()) value += (value.empty() ? "" : ", ") + typed;
                     answers[row.question.value("question", std::string())] = value;
                 }
+                if (const std::optional<cluster::Ask> noted = this->manager.asking().current(); noted && noted->requestId == ask.requestId)
+                    answers = cluster::answers_noted(*noted, answers); // each option chosen with its note
                 if (rows.size() < 2) break;
                 // like Claude Code: every answer reviewed, Submit / Back (to the questions) / Cancel
                 QString summary;

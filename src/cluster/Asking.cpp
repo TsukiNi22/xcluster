@@ -155,6 +155,28 @@ _cold static std::string answer_of_(const cluster::Json& q, const int cursor, co
     return value;
 }
 
+_cold static cluster::Json notes_json_(const cluster::Ask& a)
+{
+    cluster::Json out = cluster::Json::array();
+    for (const auto &[question, options]: a.notes)
+        for (const auto &[option, text]: options)
+            out.push_back({{"question", question}, {"option", option}, {"text", text}});
+    return out;
+}
+
+_cold static void notes_read_(cluster::Ask& a, const cluster::Json& notes)
+{
+    // the notes as json() / keep() give them: [{question, option, text}], the ones out of the questions left out
+    if (!notes.is_array()) return;
+    for (const cluster::Json& n: notes) {
+        if (!n.is_object() || !n.value("text", cluster::Json()).is_string()) continue;
+        const std::size_t question = n.value("question", a.questions.size());
+        const int option = n.value("option", -1);
+        if (question >= a.questions.size() || option < 0 || option >= static_cast<int>(a.questions[question].value("options", cluster::Json::array()).size())) continue;
+        a.notes[question][option] = n["text"].get<std::string>();
+    }
+}
+
 _cold static std::string fill_(cluster::Ask& a, const cluster::Json& fill, const bool apply)
 {
     // what the chat fills: {"answers": [{"question": 1, "pick": [labels], "other": text}], "show": N | "review"}, questions from 1, the labels
@@ -313,6 +335,7 @@ _cold bool cluster::Asking::check(void)
                     ask.fillAllowed = k.value("fill_allowed", false);
                     for (const std::size_t i: k.value("adapted", std::set<std::size_t>()))
                         if (i <= last) ask.adapted.insert(i);
+                    notes_read_(ask, k.value("notes", cluster::Json::array()));
                     for (const cluster::Json& m: k.value("chat", cluster::Json::array()))
                         if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
                     for (const cluster::Json& g: k.value("given", cluster::Json::array()))
@@ -358,6 +381,7 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.fillAllowed = j.value("fill_allowed", false);
         ask.telling = j.value("telling", false);
         ask.adapted = j.value("adapted", std::set<std::size_t>());
+        notes_read_(ask, j.value("notes", cluster::Json::array()));
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
@@ -618,7 +642,7 @@ _cold std::string cluster::Asking::next_(void)
         const cluster::Ask done = a;
         this->_ask.reset();
         try {
-            this->_manager.answerQuestions(done.session, done.requestId, done.answers);
+            this->_manager.answerQuestions(done.session, done.requestId, cluster::answers_noted(done, done.answers));
         } catch (const utils::exception::IException& e) {
             return e.info();
         }
@@ -649,7 +673,7 @@ _cold std::string cluster::Asking::next_(void)
     const cluster::Ask done = a;
     this->_ask.reset();
     try {
-        this->_manager.answerQuestions(done.session, done.requestId, done.answers);
+        this->_manager.answerQuestions(done.session, done.requestId, cluster::answers_noted(done, done.answers));
     } catch (const utils::exception::IException& e) {
         return e.info();
     }
@@ -843,6 +867,31 @@ _cold std::string cluster::Asking::chat(const std::string& text)
     return "";
 }
 
+_cold void cluster::Asking::note(const int question, const int option, const std::string& text)
+{
+    // a note on an option, sent with its answer ("Red (note: ...)"): any option, chosen or not yet; "" removes it
+    const std::function<void(cluster::Ask&)> apply = [question, option, text](cluster::Ask& a) {
+        const std::size_t at = question < 0 ? a.index : static_cast<std::size_t>(question);
+        if (at >= a.questions.size() || option < 0 || option >= static_cast<int>(a.questions[at].value("options", cluster::Json::array()).size())) return;
+        const std::string said = cluster::trim(text);
+        if (said.empty()) {
+            a.notes[at].erase(option);
+            if (a.notes[at].empty()) a.notes.erase(at);
+        } else {
+            a.notes[at][option] = said;
+        }
+    };
+    if (this->_manager.replica()) {
+        this->local_(apply);
+        this->post_({{"action", "note"}, {"question", question}, {"option", option}, {"text", text}});
+        return;
+    }
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return;
+    apply(*this->_ask);
+    ++this->_version;
+}
+
 _cold std::string cluster::Asking::tell(const std::string& text)
 {
     if (this->_manager.replica()) {
@@ -866,7 +915,7 @@ _cold std::string cluster::Asking::tell(const std::string& text)
         this->_ask->chat.emplace_back("told", message);
         this->_ask->telling = true;
         requestId = this->_ask->requestId;
-        answers = this->_ask->answers;
+        answers = cluster::answers_noted(*this->_ask, this->_ask->answers);
         ++this->_version;
     }
     const std::string why = this->_manager.askToolTell(requestId, message, answers);
@@ -906,6 +955,7 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     std::map<std::size_t, cluster::Ask::Given> given;
     std::map<std::size_t, std::string> typed;
     std::set<std::size_t> adapted;
+    std::map<std::size_t, std::map<int, std::string>> notes; // each note on the option of the same label
     std::map<std::size_t, std::size_t> moved; // old index -> new one
     for (std::size_t i = 0; i < now.size(); ++i) {
         const cluster::Json& q = now[i];
@@ -920,6 +970,11 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
         if (!moved.contains(from)) moved[from] = i;
         if (mode == "reset") continue; // another meaning: asked anew
         const cluster::Json& old = before[from];
+        if (const auto noted = a.notes.find(from); noted != a.notes.end())
+            for (const auto &[k, text]: noted->second)
+                for (std::size_t n = 0; k < static_cast<int>(old.value("options", cluster::Json::array()).size()) && n < q.value("options", cluster::Json::array()).size(); ++n)
+                    if (lower(q["options"][n].value("label", std::string())) == lower(old["options"][static_cast<std::size_t>(k)].value("label", std::string())))
+                        notes[i][static_cast<int>(n)] = text;
         const std::string oldValue = a.answers.value(old.value("question", std::string()), std::string());
         const auto typedOld = a.typed.find(from);
         if (typedOld != a.typed.end()) typed[i] = typedOld->second;
@@ -971,6 +1026,7 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     a.given = given;
     a.typed = typed;
     a.adapted = adapted;
+    a.notes = notes;
     a.fix = false;
     const std::size_t was = a.index;
     a.index = moved.contains(was) ? moved[was] : std::min(was, now.size() - 1);
@@ -1013,7 +1069,7 @@ _cold cluster::Json cluster::Asking::keep(void) const
     for (const auto &[index, text]: a.typed)
         typed.push_back({{"index", index}, {"text", text}});
     return {{"request_id", a.requestId}, {"session", a.session}, {"index", a.index}, {"cursor", a.cursor}, {"picked", a.picked}, {"other", a.other},
-        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}, {"adapted", a.adapted}};
+        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}, {"adapted", a.adapted}, {"notes", notes_json_(a)}};
 }
 
 _cold void cluster::Asking::restore(const cluster::Json& state)
@@ -1021,6 +1077,41 @@ _cold void cluster::Asking::restore(const cluster::Json& state)
     if (!state.is_object() || state.value("request_id", std::string()).empty()) return;
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_kept[state.value("request_id", std::string())] = state;
+}
+
+_cold cluster::Json cluster::answers_noted(const cluster::Ask& ask, const cluster::Json& answers)
+{
+    // each option chosen that has a note: "Red (note: warm tones)" in its answer (the answers kept bare while the popup is open: matched by label)
+    cluster::Json out = answers.is_object() ? answers : cluster::Json::object();
+    for (const auto &[index, notes]: ask.notes) {
+        if (index >= ask.questions.size()) continue;
+        const cluster::Json& q = ask.questions[index];
+        const std::string key = q.value("question", std::string());
+        if (!out.contains(key) || !out[key].is_string()) continue;
+        const std::string value = out[key].get<std::string>();
+        std::vector<std::string> items;
+        for (std::size_t start = 0;;) { // the parts of the answer: the options chosen, then Other
+            const std::size_t comma = value.find(", ", start);
+            items.push_back(value.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+            if (comma == std::string::npos) break;
+            start = comma + 2;
+        }
+        const cluster::Json options = q.value("options", cluster::Json::array());
+        for (const auto &[option, note]: notes) {
+            if (option < 0 || static_cast<std::size_t>(option) >= options.size() || cluster::trim(note).empty()) continue;
+            const std::string label = options[static_cast<std::size_t>(option)].value("label", std::string());
+            for (std::string& item: items)
+                if (item == label) {
+                    item += " (note: " + cluster::trim(note) + ")";
+                    break;
+                }
+        }
+        std::string joined;
+        for (const std::string& item: items)
+            joined += (joined.empty() ? "" : ", ") + item;
+        out[key] = joined;
+    }
+    return out;
 }
 
 _cold std::string cluster::chat_thinking(const cluster::Ask& ask)
@@ -1154,7 +1245,7 @@ _cold cluster::Json cluster::Asking::json(void) const
     return {{"session", ask->session}, {"name", ask->name}, {"request_id", ask->requestId}, {"questions", ask->questions}, {"index", ask->index},
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
-        {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"adapted", ask->adapted}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"adapted", ask->adapted}, {"notes", notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)

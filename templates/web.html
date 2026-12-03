@@ -162,6 +162,8 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-chat { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; border-top: 1px solid var(--border, #444); padding-top: 8px; }
 .ask-fill { color: var(--warn); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ask-chat-user { color: var(--text); } .ask-chat-assistant { color: var(--accent); white-space: pre-wrap; }
+.ask-note { color: var(--accent); font-style: italic; margin-left: 24px; white-space: pre-wrap; }
+.ask-note-button { padding: 0 6px; margin-left: 4px; }
 .ask-chat-told { color: var(--text); } .ask-chat-session { color: var(--ok); white-space: pre-wrap; } .ask-adapted { color: var(--warn); }
 .picker-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .picker { background: var(--surface, var(--bg)); border: 1px solid var(--border, #444); border-radius: 12px; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
@@ -2771,7 +2773,11 @@ function renderQuestion(a) {
         box.append(el("div", "what", a.name + " asks · review your answers" + (a.session !== current ? " - it waits for your answer" : "")));
         a.questions.forEach((each, n) => {
             box.append(el("div", "review-question", (each.header ? each.header + " · " : "") + each.question));
-            const answer = (a.answers || {})[each.question] || "";
+            let answer = (a.answers || {})[each.question] || "";
+            for (const note of (a.notes || []).filter((x) => x.question === n)) { // each option chosen with its note, as sent
+                const label = ((each.options || [])[note.option] || {}).label;
+                if (label) answer = answer.split(", ").map((part) => part === label ? part + " (note: " + note.text + ")" : part).join(", ");
+            }
             const adapted = (a.adapted || []).includes(n); // carried over a rewrite of the session: to check
             box.append(el("div", "review-answer" + (answer ? "" : " none") + (adapted ? " ask-adapted" : ""),
                 (adapted ? "⚠ → " : "→ ") + (answer || "(no answer)") + (adapted ? "  (adapted by the session: check it)" : "")));
@@ -2825,7 +2831,19 @@ function renderQuestion(a) {
         const recorded = !multi && (a.answers || {})[q.question] === o.label;
         label.append(input, document.createTextNode(" " + (i + 1) + ". " + o.label + (recorded ? " ✔" : "") + " "));
         if (o.description) { const d = document.createElement("small"); d.textContent = o.description; label.append(d); }
+        // ✎: a note on this option, sent with its answer ("Red (note: ...)")
+        const noted = (a.notes || []).find((n) => n.question === a.index && n.option === i);
+        const write = el("button", "ask-note-button", "✎");
+        write.type = "button";
+        write.title = "A note on this option, sent with its answer";
+        write.addEventListener("click", (e) => {
+            e.preventDefault();
+            const text = prompt("A note on " + o.label + " (sent with its answer; empty: removed)", noted ? noted.text : "");
+            if (text !== null) act({cmd: "ask", action: "note", question: a.index, option: i, text});
+        });
+        label.append(write);
         list.append(label);
+        if (noted) list.append(el("div", "ask-note", "✎ " + noted.text));
     });
     const other = document.createElement("input");
     other.placeholder = "Other (typed)";

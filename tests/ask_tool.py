@@ -3,7 +3,8 @@
 # opened in the session (a permission core-ask-*), the answers of the user given back to the call, a decline / a cancelled call / a question
 # too big refused or closed, the other calls of the MCP answered while a question waits, its "chat about this" answered by the model, a progress
 # while it waits (never dropped as silent), the same questions asked again going on in the popup already open, the user telling the session
-# something (the call returns it) and the session rewriting its questions in place (update: answers kept, adapted, reset).
+# something (the call returns it) and the session rewriting its questions in place (update: answers kept, adapted, reset), a note on an option
+# sent with its answer.
 # Usage: tests/ask_tool.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The tool ask of the MCP of xcluster."""
 import json
@@ -234,6 +235,27 @@ try:
     result = mcp.wait(rid)
     check("the answers go to the call of the update", "Question 1 reworded?" in text(result) and "Option 2" in text(result) and "Question 3 reworded?" in text(result)
           and not result.get("result", {}).get("isError"), json.dumps(result)[:400])
+    until(lambda: not pending(sid))
+
+    # --- a note on an option (n, ✎): sent with its answer, one choice and several
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 3), dict(question(2, 3), multiSelect=True)]}})
+    until(lambda: len(pending(sid)) == 1)
+    until(lambda: bool((ask({"cmd": "ask"}).get("data") or {}).get("request_id")))
+    ask({"cmd": "ask", "action": "note", "option": 1, "text": "  warm tones "})
+    ask({"cmd": "ask", "action": "note", "question": 1, "option": 0, "text": "only the base"})
+    ask({"cmd": "ask", "action": "note", "question": 1, "option": 2, "text": "never sent: not chosen"})
+    shown = ask({"cmd": "ask"}).get("data") or {}
+    check("the notes kept on their options", {"question": 0, "option": 1, "text": "warm tones"} in shown.get("notes", [])
+          and len(shown.get("notes", [])) == 3 and shown.get("answers") == {}, json.dumps(shown.get("notes"))[:300])
+    ask({"cmd": "ask", "action": "choose", "option": 1})
+    ask({"cmd": "ask", "action": "next"})
+    ask({"cmd": "ask", "action": "choose", "option": 0})
+    ask({"cmd": "ask", "action": "choose", "option": 1})
+    ask({"cmd": "ask", "action": "next"})
+    ask({"cmd": "ask", "action": "next"})
+    result = mcp.wait(rid)
+    check("sent with their answers (the options chosen only)", "Option 1 (note: warm tones)" in text(result) and "Option 0 (note: only the base), Option 1" in text(result)
+          and "not chosen" not in text(result), text(result)[:400])
     until(lambda: not pending(sid))
 
     # --- declined by the user: an error the agent reads
