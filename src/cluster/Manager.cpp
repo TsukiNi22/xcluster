@@ -1765,6 +1765,7 @@ _cold void cluster::Manager::shutdown(void)
         this->detach_();
         return;
     }
+    this->keepAsks_(true); // the questions waiting and their popups, as they are: open again at the next start
     // closing: the agents that end now are not "stopped by themselves" (no notice, no restart)
     this->_closing = true;
     if (this->_orch) this->_orch->stop(); // its state saved, the jobs left to settle at the next start

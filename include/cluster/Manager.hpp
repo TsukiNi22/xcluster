@@ -214,8 +214,14 @@ class Manager {
             bool done = false;
             bool declined = false;
             cluster::Json answers = cluster::Json::object();
+            bool restored = false;                 // kept over a restart of the core (its call died with the agent): answered, its answers sent as a prompt
+            std::int64_t polled = 0;               // the last wait of a call (ms): one waits for it (a call of the agent alive)
         };
         std::map<std::string, ToolAsk> _toolAsks;  // by request id (under _toolAskMutex)
+        cluster::Json _asksKept = cluster::Json::array(); // the questions of the last run (asks.json) not open again yet: their session not running (under _toolAskMutex)
+        bool _asksRead = false;
+        std::string _asksWritten;                  // asks.json as last written (written again when it changes)
+        std::int64_t _asksSince = 0;               // when they were read: a session never back in 10 min drops its own
         std::mutex _toolAskMutex;
         std::condition_variable _toolAskDone;
         bool _upgradeShowcase = false;             // the Debug page's pretend update: its popup, nothing installed / stopped
@@ -411,6 +417,9 @@ class Manager {
         _cold _nodiscard cluster::Json askToolWait(const std::string& requestId, const int seconds, const std::string& owner); // {done, declined, answers}, waited up to seconds
         _cold void askToolCancel(const std::string& requestId, const std::string& owner);   // its call cancelled (the turn stopped): its popup closed
         _cold void toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers); // a question of the tool ask answered: its call told
+        _cold void keepAsks_(const bool force);    // the questions waiting and what the popup holds, in asks.json (a restart, an update: open again)
+        _cold void restoreAsks_(void);             // asks.json: each question open again once its session runs, its popup as it was
+        _cold _nodiscard bool askKeptFor_(const std::string& session); // a question of the last run open again (or to be) there: its answers continue it
         _cold _nodiscard double spent(const std::int64_t since) const;      // what the sessions spent since then (the scope of [limits])
         _cold _nodiscard std::string limitReached(void) const;               // [limits]: the one reached (empty: none)
         _cold void limitsWarn(void);                                         // the share of a limit reached: told once

@@ -303,6 +303,30 @@ _cold bool cluster::Asking::check(void)
             ask.questions = cluster::Json::array();
             for (const cluster::Json& question: p.input["questions"])
                 ask.questions.push_back(question_shaped_(question));
+            if (const auto kept = this->_kept.find(p.requestId); kept != this->_kept.end()) { // a popup of the last run: as it was
+                const cluster::Json& k = kept->second;
+                const std::size_t last = ask.questions.size() - 1;
+                try {
+                    ask.index = std::min(k.value("index", std::size_t{0}), last);
+                    ask.answers = k.value("answers", cluster::Json::object());
+                    ask.review = k.value("review", false) && ask.questions.size() > 1;
+                    ask.fillAllowed = k.value("fill_allowed", false);
+                    for (const cluster::Json& m: k.value("chat", cluster::Json::array()))
+                        if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
+                    for (const cluster::Json& g: k.value("given", cluster::Json::array()))
+                        if (g.is_object() && g.value("index", last + 1) <= last)
+                            ask.given[g.value("index", std::size_t{0})] = {g.value("cursor", 0), g.value("picked", std::set<int>()), g.value("other", std::string())};
+                    for (const cluster::Json& t: k.value("typed", cluster::Json::array()))
+                        if (t.is_object() && t.value("index", last + 1) <= last) ask.typed[t.value("index", std::size_t{0})] = t.value("text", std::string());
+                } catch (const cluster::Json::exception&) {} // another shape (by hand): what was read kept
+                restore_(ask);
+                if (k.value("index", last + 1) <= last && !ask.given.contains(ask.index)) { // on its question: the cursor, the ticks as they were
+                    ask.cursor = k.value("cursor", ask.cursor);
+                    ask.picked = k.value("picked", ask.picked);
+                    if (!k.value("other", std::string()).empty()) ask.other = k.value("other", std::string());
+                }
+                this->_kept.erase(kept);
+            }
             this->_ask = ask;
             ++this->_version;
             return true;
@@ -812,6 +836,31 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         this->chatAnswer(ask.requestId, std::string("(no answer: ") + e.info() + ")");
     }
     return "";
+}
+
+_cold cluster::Json cluster::Asking::keep(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return nullptr;
+    const cluster::Ask& a = *this->_ask;
+    cluster::Json chat = cluster::Json::array();
+    for (const auto &[role, text]: a.chat)
+        chat.push_back({{"role", role}, {"text", text}});
+    cluster::Json given = cluster::Json::array();
+    for (const auto &[index, g]: a.given)
+        given.push_back({{"index", index}, {"cursor", g.cursor}, {"picked", g.picked}, {"other", g.other}});
+    cluster::Json typed = cluster::Json::array();
+    for (const auto &[index, text]: a.typed)
+        typed.push_back({{"index", index}, {"text", text}});
+    return {{"request_id", a.requestId}, {"session", a.session}, {"index", a.index}, {"cursor", a.cursor}, {"picked", a.picked}, {"other", a.other},
+        {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"given", given}, {"typed", typed}};
+}
+
+_cold void cluster::Asking::restore(const cluster::Json& state)
+{
+    if (!state.is_object() || state.value("request_id", std::string()).empty()) return;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_kept[state.value("request_id", std::string())] = state;
 }
 
 _cold std::string cluster::chat_thinking(const cluster::Ask& ask)

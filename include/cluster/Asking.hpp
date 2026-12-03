@@ -81,6 +81,7 @@ class Asking {
         mutable std::mutex _mutex;
         std::optional<cluster::Ask> _ask;
         std::set<std::string> _offered;         // the requests opened once (declined or answered: not again)
+        std::map<std::string, cluster::Json> _kept; // a popup of the last run (asks.json), by request id: as it was when it opens again
         std::atomic<std::uint64_t> _version{1};
 
         // an interface: the cursor / ticks / typed text answer at once here, the core told in the background (in order)
@@ -128,6 +129,8 @@ class Asking {
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands
         _nodiscard std::uint64_t version(void) const;      // a replica: the version of its core
+        _cold _nodiscard cluster::Json keep(void) const;   // the popup open, all of it (what is chosen, typed, chatted on each question): kept over a restart
+        _cold void restore(const cluster::Json& state);    // a popup kept: as it was when its question opens again
 
         // ---------- Constructor -------- //
         _cold explicit Asking(cluster::Manager& manager);

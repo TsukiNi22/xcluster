@@ -772,6 +772,7 @@ _cold void cluster::Manager::handoff_(void)
             continue;
         }
         gaveBack = true;
+        if (this->askKeptFor_(id)) continue; // it was asking: its question open again, the answers continue it (not asked twice)
         try {
             this->send(id, "[xcluster was replaced by another version while this turn ran: the turn was stopped. Continue where you were - "
                 "what was done is in the conversation above.]", false, {}, "wake");
@@ -853,10 +854,12 @@ _cold void cluster::Manager::fireSchedules_(void)
     const std::unique_lock<std::mutex> one(firing, std::try_to_lock);
     if (!one.owns_lock()) return;
     try {
+        this->restoreAsks_(); // before the handoff: a turn that was asking is not continued, its question opens again
         this->handoff_();
     } catch (const std::exception& e) { // what a version before left, of another shape: the schedules run all the same
         cluster::debug("core", std::string("what the last run left: ") + e.what());
     }
+    this->keepAsks_(false);
     // due: its action (a prompt wakes its session up, a notification, a task, a command), then again (every, cron) or ended; the checks
     // that may take a while (commands, git) run in a thread of their own, never in the second of the tick
     const std::int64_t now = cluster::now();
