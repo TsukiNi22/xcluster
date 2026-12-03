@@ -4653,6 +4653,68 @@ class TtyUi {
             return ftxui::hbox(std::move(parts));
         }
 
+        _nodiscard ftxui::Element barText_(const std::string& text, const ftxui::Color base) const
+        {
+            // a text of a popup holding a bar (/context, /usage): a gauge (█ filled, ░ the rest) coloured by the percent after it - ok, warn past
+            // 60%, error past 85% -, a share (■ / □) in the accent; the rest of the text in its colour
+            static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
+            const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
+                for (std::size_t g = 0; g < glyphs.size(); ++g)
+                    if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
+                return -1;
+            };
+            std::size_t from = std::string::npos;
+            for (std::size_t at = 0; at < text.size() && from == std::string::npos; ++at)
+                if (glyph(at) >= 0) from = at;
+            if (from == std::string::npos) return ftxui::text(text) | ftxui::color(base);
+            std::string filled;
+            std::string rest;
+            bool share = false;
+            std::size_t to = from;
+            for (int g = glyph(to); g >= 0; g = glyph(to)) {
+                share = share || g >= 2;
+                (g % 2 == 0 ? filled : rest) += glyphs[static_cast<std::size_t>(g)];
+                to += glyphs[static_cast<std::size_t>(g)].size();
+            }
+            const std::size_t digit = text.find_first_of("0123456789", to);
+            const int percent = digit != std::string::npos && digit <= to + 2 ? std::atoi(text.c_str() + digit) : 0;
+            const ftxui::Color fill = share ? this->_theme.accent : percent >= 85 ? this->_theme.error : percent >= 60 ? this->_theme.warn : this->_theme.ok;
+            return ftxui::hbox({ftxui::text(text.substr(0, from)) | ftxui::color(base), ftxui::text(filled) | ftxui::color(fill), ftxui::text(rest) | ftxui::color(this->_theme.border),
+                ftxui::text(text.substr(to)) | ftxui::color(base)});
+        }
+
+        void contextSwitch_(void)
+        {
+            // the popup of /context: this session <-> every session of this instance (the global one, its sub-sessions), worked out in the worker
+            const std::string line = this->_message.starts_with("# Context · every session") ? "/context" : "/context all";
+            const std::string session = this->_active;
+            this->_worker.push([this, line, session]() {
+                std::optional<cluster::ActionResult> result;
+                std::string error;
+                try {
+                    result = cluster::run_slash(this->_manager, session, line);
+                } catch (const utils::exception::IException& e) {
+                    error = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
+                }
+                this->_screen.Post([this, result, error]() {
+                    if (this->_mode != Mode::Message) return; // closed meanwhile
+                    if (!error.empty()) this->status_(error, true);
+                    else if (result && !result->message.empty()) {
+                        this->_message = result->message;
+                        this->_messageError = result->error;
+                    }
+                });
+                this->_screen.PostEvent(ftxui::Event::Custom);
+            });
+        }
+
+        _nodiscard bool barIn_(const std::string& text) const
+        {
+            for (const char* glyph: {"█", "░", "■", "□"})
+                if (text.find(glyph) != std::string::npos) return true;
+            return false;
+        }
+
         _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false) const
         {
             // a table fitted to the width in a frame with round corners: its columns padded to their widest cell (a column of numbers to the
@@ -4703,7 +4765,12 @@ class TtyUi {
                         const std::string piece = line < cells[c].size() ? cells[c][line] : std::string();
                         const std::string space(widths[c] - std::min(widths[c], width_(piece)), ' ');
                         if (c > 0) parts.push_back(ftxui::text(" │ ") | ftxui::color(t.border));
-                        ftxui::Element cell = ftxui::text(numeric[c] ? space + piece : piece + space);
+                        const std::string padded = numeric[c] ? space + piece : piece + space;
+                        if (!head && this->barIn_(padded)) { // a gauge, a share: coloured
+                            parts.push_back(this->barText_(padded, t.text));
+                            continue;
+                        }
+                        ftxui::Element cell = ftxui::text(padded);
                         parts.push_back(head ? cell | ftxui::bold | ftxui::color(t.accent) : keys && c == 0 ? cell | ftxui::color(t.muted) | ftxui::bold
                             : c == 0 && header ? cell | ftxui::bold | ftxui::color(t.text) : cell | ftxui::color(t.text));
                     }
@@ -4794,7 +4861,7 @@ class TtyUi {
                     const std::vector<std::string> pieces = wrap_(plain_md_(line.substr(colon + 2)), room > width_(key) + 4 ? room - width_(key) - 2 : 10);
                     for (std::size_t k = 0; k < pieces.size(); ++k)
                         out.push_back(ftxui::hbox({ftxui::text(k == 0 ? key + ": " : std::string(width_(key) + 2, ' ')) | ftxui::color(t.muted) | ftxui::bold,
-                            ftxui::text(pieces[k]) | ftxui::color(t.text)}));
+                            this->barText_(pieces[k], t.text)}));
                     continue;
                 }
                 if (line.starts_with("  ") || line.find("   ") != std::string::npos) { // lined up by its spaces: kept
@@ -7920,7 +7987,9 @@ class TtyUi {
                     lines.push_back(ftxui::hbox({ftxui::text(" "), std::move(rows[static_cast<std::size_t>(k)]), ftxui::text(" ")}));
                 const bool scrolled = total > room;
                 lines.push_back(ftxui::text(""));
-                lines.push_back(ftxui::text(" Escape / Enter: close" + (scrolled ? " · ↑↓ PgUp PgDn: scroll (" + std::to_string(this->_messageScroll + 1) + "-"
+                const std::string other = !this->_message.starts_with("# Context") ? "" : this->_message.starts_with("# Context · every session") ? " · Tab: this session"
+                    : " · Tab: every session";
+                lines.push_back(ftxui::text(" Escape / Enter: close" + other + (scrolled ? " · ↑↓ PgUp PgDn: scroll (" + std::to_string(this->_messageScroll + 1) + "-"
                     + std::to_string(std::min(total, this->_messageScroll + room)) + " / " + std::to_string(total) + ")" : std::string())) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 return this->block_(ftxui::vbox(std::move(lines)) | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, width) | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40)
                     | ftxui::borderRounded | ftxui::color(this->_theme.accent) | ftxui::bgcolor(this->_theme.surface) | ftxui::clear_under, 1) | ftxui::center; // as wide as its text
@@ -9510,6 +9579,7 @@ class TtyUi {
                     else if (event == ftxui::Event::PageUp) this->_messageScroll = std::max(0, this->_messageScroll - std::max(4, this->_screen.dimy() - 8));
                     else if (event == ftxui::Event::Home) this->_messageScroll = 0;
                     else if (event == ftxui::Event::End) this->_messageScroll = 1 << 20;
+                    else if (event == ftxui::Event::Tab && this->_message.starts_with("# Context")) this->contextSwitch_();
                     return true;
                 case Mode::Question: {
                     cluster::Asking& asking = this->_manager.asking();

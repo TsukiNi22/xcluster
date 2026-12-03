@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The information popups and the tables of the web page, its own code run by node on a small stand-in of a browser: the titles, tables (a header row and its rule,
 # or name | value), notes, bullets and keys of an information (/info, /usage, /jobs...); a column of numbers to the right; a | escaped kept in its cell; the markdown
-# of a display draws its tables the same way. The script of the page still parses.
+# of a display draws its tables the same way; the bars of /context, /usage coloured. The script of the page still parses.
 # Usage: tests/page_info.py [ignored]   (needs node; no node: nothing run, ok)
 """The information popups and the tables of the web page."""
 import os
@@ -72,6 +72,15 @@ check("     a bullet", info.children.some((c) => c.children.length === 2 && c.ch
 check("     a key: value", info.children.some((c) => c.children.length === 2 && c.children[0].className === "key" && c.children[0].textContent === "why: "), tags);
 check("     a line lined up kept as it is", info.children.some((c) => c.className === "mono" && c.textContent === "  lined   up"), tags);
 check("     the blank lines at its end dropped", info.children[info.children.length - 1].className === "mono", tags);
+
+// the bars of /context, /usage: a gauge coloured by its level, a share in the accent
+const bars = infoRich("used: ████░░░░ 90% · 270k / 300k\n| part | share |\n|---|---|\n| Skills | ■□□ 3% |\n| low | ██░░░░░░ 20% |");
+const gauge = bars.children[0].children;
+check("a gauge: coloured by its level (past 85%: error), the rest apart", gauge.some((c) => c.className === "bar-error" && c.textContent === "████")
+    && gauge.some((c) => c.className === "bar-rest" && c.textContent === "░░░░"), bars.children[0].outerHTML);
+const cells = bars.all("td");
+check("     a share: the accent", cells.length === 4 && cells[1].children.some((c) => c.className === "bar-share"), cells.map((c) => c.outerHTML));
+check("     a low one: ok", cells.length === 4 && cells[3].children.some((c) => c.className === "bar-ok"), cells.map((c) => c.outerHTML));
 
 // the markdown of a display: its tables styled too, the text around kept
 const html = markdown("before\n| a | b |\n|---|---|\n| x | 2 |\nafter");

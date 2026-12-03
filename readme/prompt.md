@@ -75,7 +75,7 @@ window opens instead when there is a display). In the background: `xcluster --gu
 
 Local commands: `/pwd` (where the session runs: its folder, the computer, its pid - shown only, nothing sent), `/cd <folder>`, `/new <folder> [backend]`, `/mode <mode>`, `/rename <name>`, `/category <word>`, `/tags a b` (`+a` / `-a`), `/group`, `/close`, `/interrupt`,
 `/export [file]`, `/restore [session]`, `/clear` (a new conversation: the transcript emptied, archived in `logs/archive/` for `search`), `/model <name>` (same
-conversation, another model), `/cost`, `/context`, `/rewind` (= Esc Esc on an empty prompt), `/exit` (= `/close`),
+conversation, another model), `/cost`, `/context` (a popup, below), `/rewind` (= Esc Esc on an empty prompt), `/exit` (= `/close`),
 `/settings`, `/vim`, `/help`; the header of the session in focus shows how it runs: its provider / model, **api** (an API key, billed per
 token) | **auth** (a login, a subscription) | **local**, its thinking (`think high`) and its mode (terminal, window, web page, app); the commands that only show something are answered here, in a popup, never asked to the
 agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d windows of the account with their reset, then a table by scope - this
@@ -85,11 +85,16 @@ x1.25 / x2, output x5), its estimated cost and its share of each window (its cou
 on this computer, Claude Code outside xcluster included); then a compact table **by instance** (the main one and the
 independent ones, stopped ones too, each from its own ledger, this one marked `●`: today, 7 days, lifetime, cost, share
 of each window); the popup scrolls with the arrows, PgUp / PgDn and the wheel; the MCP tool `usage` gives the same
-`scopes`, with `instances`), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
+`scopes`, with `instances`), `/context` (the session in focus: a gauge of its context - used / window, the auto-compact,
+the free room, the model -, what fills it as Claude Code tells it - each part with its tokens and its share, the room
+kept for the auto-compact, the deferred parts apart -, its messages by kind, the tokens and cost of its last turn, the
+running one and since its start; `/context all`, or Tab in the terminal, a button in the window and the web page: every
+session of this instance - the global one first, its sub-sessions after - with its state, a gauge of its context, its
+tokens, cost and turns, their sum and the fullest one; `/context <id>`: another session), `/tokens` (where the tokens go: by kind, origin of the turn, part of the
 context, tool, the hot spots; `/tokens all`, `/tokens origin,tools`, `/tokens export pdf|md|html|json|rtk [file]`), `/info` (= `/status`, and Ctrl+K *Session info*: everything about the session in focus - agent, model, thinking, api / login, mode, folder, conversation, tokens, context, cost, the limits and the budget, the account windows), `/skills` (the skills of the user and of the
 project, the plugins of Claude Code), `/mcp`, `/plugins` (the browser below). These popups are styled in every interface: a title, tables in a
 frame with round corners (a header row on its rule, the numbers lined up to the right), notes, bullets and keys coloured, a gauge for each window
-of `/usage`; the terminal sizes the popup to its text and scrolls a long one (↑↓, PgUp / PgDn, Home / End, the wheel), the window opens it at its
+of `/usage` and each context of `/context` coloured by its level (green, orange past 60%, red past 85%), the shares of `/context` in the accent; the terminal sizes the popup to its text and scrolls a long one (↑↓, PgUp / PgDn, Home / End, the wheel), the window opens it at its
 size within the screen. The commands of the agent (`/compact`,
 skills...) are completed too. `::` completes the sessions (open ones with their state and folder, then the closed
 ones) to point at one in a prompt (`ask ::backend to run its tests`; the agents are told what `::name` means). In the

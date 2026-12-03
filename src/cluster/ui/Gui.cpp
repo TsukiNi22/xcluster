@@ -196,6 +196,36 @@ _cold QString q_(const std::string& text)
     return QString::fromStdString(text);
 }
 
+_cold static QString bars_html_(const std::string& text, const cluster::Style& st)
+{
+    // a text of a popup holding a bar (/context, /usage), escaped: a gauge (█ filled, ░ the rest) coloured by the percent after it - ok, warn past
+    // 60%, error past 85% -, a share (■ / □) in the accent
+    static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
+    const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
+        for (std::size_t g = 0; g < glyphs.size(); ++g)
+            if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
+        return -1;
+    };
+    std::size_t from = std::string::npos;
+    for (std::size_t at = 0; at < text.size() && from == std::string::npos; ++at)
+        if (glyph(at) >= 0) from = at;
+    if (from == std::string::npos) return QString::fromStdString(text).toHtmlEscaped();
+    std::string filled;
+    std::string rest;
+    bool share = false;
+    std::size_t to = from;
+    for (int g = glyph(to); g >= 0; g = glyph(to)) {
+        share = share || g >= 2;
+        (g % 2 == 0 ? filled : rest) += glyphs[static_cast<std::size_t>(g)];
+        to += glyphs[static_cast<std::size_t>(g)].size();
+    }
+    const std::size_t digit = text.find_first_of("0123456789", to);
+    const int percent = digit != std::string::npos && digit <= to + 2 ? std::atoi(text.c_str() + digit) : 0;
+    const std::string fill = share ? st.accent : percent >= 85 ? st.error : percent >= 60 ? st.warn : st.ok;
+    return QString::fromStdString(text.substr(0, from)).toHtmlEscaped() + "<span style=\"color:" + q_(fill) + "\">" + q_(filled) + "</span><span style=\"color:"
+        + q_(st.border) + "\">" + q_(rest) + "</span>" + QString::fromStdString(text.substr(to)).toHtmlEscaped();
+}
+
 _cold static QString table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys = false)
 {
     // a table of the window: bordered in the colour of the borders, its header on the surface in the accent, a column of numbers to the right;
@@ -206,7 +236,8 @@ _cold static QString table_html_(const std::vector<std::vector<std::string>>& gr
         const bool head = header && r == 0;
         html += "<tr>";
         for (std::size_t c = 0; c < numeric.size(); ++c) {
-            const QString text = QString::fromStdString(c < grid[r].size() ? grid[r][c] : std::string()).toHtmlEscaped();
+            const QString text = head ? QString::fromStdString(c < grid[r].size() ? grid[r][c] : std::string()).toHtmlEscaped()
+                : bars_html_(c < grid[r].size() ? grid[r][c] : std::string(), st); // a gauge, a share: coloured
             const QString align = numeric[c] ? "right" : "left";
             if (head) html += "<th align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"color:" + q_(st.accent) + "\">" + text + "</th>";
             else if (keys && c == 0) html += "<td style=\"color:" + q_(st.muted) + "; font-weight:600\">" + text + "</td>";
@@ -271,7 +302,7 @@ _cold static QString info_html_(const std::string& text, const cluster::Style& s
         const std::size_t colon = line.find(": ");
         const std::string key = colon == std::string::npos ? std::string() : line.substr(0, colon);
         if (!key.empty() && key.size() <= 28 && key.find_first_not_of(' ') == 0 && key.find("://") == std::string::npos) {
-            html += "<div><b style=\"color:" + q_(st.muted) + "\">" + escape(key) + ":</b> " + escape(line.substr(colon + 2)) + "</div>";
+            html += "<div><b style=\"color:" + q_(st.muted) + "\">" + escape(key) + ":</b> " + bars_html_(line.substr(colon + 2), st) + "</div>";
             continue;
         }
         if (line.starts_with("  ") || line.find("   ") != std::string::npos) html += "<div style=\"white-space:pre;font-family:monospace\">" + escape(line) + "</div>";
@@ -2706,6 +2737,21 @@ class Window: public QMainWindow {
             layout->addWidget(view);
             QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
             QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            if (text.starts_with("# Context")) { // /context: this session <-> every session of this instance (the global one, its sub-sessions)
+                const std::string session = this->active;
+                QPushButton* other = buttons->addButton(text.starts_with("# Context · every session") ? "This session" : "Every session", QDialogButtonBox::ActionRole);
+                QObject::connect(other, &QPushButton::clicked, &dialog, [this, view, other, session]() {
+                    const bool all = other->text() == "Every session";
+                    try {
+                        const std::optional<cluster::ActionResult> result = cluster::run_slash(this->manager, session, all ? "/context all" : "/context");
+                        if (!result || result->message.empty()) return;
+                        view->setHtml(info_html_(result->message, this->theme()));
+                        other->setText(all ? "This session" : "Every session");
+                    } catch (const utils::exception::IException& e) {
+                        view->setHtml(info_html_(std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info()), this->theme()));
+                    }
+                });
+            }
             layout->addWidget(buttons);
             const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
             QTextDocument probe; // its size measured apart (the view lays its own out at its width): the width it uses within the screen, its height there

@@ -24,6 +24,7 @@ File Description:
 #include "cluster/TokenStats.hpp"
 #include "cluster/Match.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Docs.hpp"
 #include "cluster/Cron.hpp"
 #include "cluster/Web.hpp"
@@ -41,6 +42,8 @@ File Description:
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);
 _cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args);
+_cold static std::string context_text_(cluster::Manager& manager, const std::string& session, const std::string& args); // /context [all|<session>] (a popup)
+_cold static std::string gauge_(const double used, const int cells);                                                     // █████░░░░░ 50%: coloured by its level
 _cold static std::string code_mode_text_(cluster::Manager& manager);                                                      // the profile of the code mode (a popup)                              // what runs in the background (a popup)
 _cold static std::string jobs_kill_(cluster::Manager& manager, const std::string& which);   // stop one of them by its id
 _cold static std::string model_warn_text_(const std::string& model, const std::pair<std::int64_t, int>& reload); // a model change asked first: why
@@ -781,7 +784,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"model", "[model]: the session on this model (opus, sonnet, an id, an Ollama model...), same conversation; none: pick it"},
         {"effort", "[level]: thinking / reasoning effort (default, low, medium, high, xhigh, max: per agent), same conversation; none: pick it"},
         {"cost", "cost and tokens of the session"},
-        {"context", "the context window used"},
+        {"context", "[all|<session>]: the context of the session in a popup - its gauge, what fills it, its tokens and cost; all: every session of this instance"},
         {"usage", "the usage of the account (5 h / 7 d windows) and of this session: a popup, nothing asked to the agent"},
         {"skills", "the skills and plugins loaded for the sessions (yours, the project's, the plugins): a popup"},
         {"info", "everything about the session in focus: agent, model, thinking, api / login, cost, limits (a popup)"},
@@ -1448,14 +1451,15 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 manager.setEffort(session, arg);
                 result.message = "effort " + arg + " (same conversation)";
             }
-        } else if (name == "cost" || name == "context") {
+        } else if (name == "context") {
+            result.message = context_text_(manager, session, arg);
+            result.ui = "message";
+        } else if (name == "cost") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session");
             const cluster::Metrics& m = snap->metrics;
-            if (name == "cost") result.message = "cost " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
+            result.message = "cost " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
                 + " · tokens " + cluster::human_tokens(m.total.total()) + " in " + std::to_string(m.turns) + " turn(s)";
-            else result.message = "context " + cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow)
-                + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string());
         } else if (name == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
         } else if (name == "tokens") {
@@ -1498,13 +1502,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     return cluster::human_tokens(s.tokens) + " tokens, " + std::to_string(s.turns) + " turn(s)" + (s.costKnown || s.cost > 0 ? ", " + cluster::human_cost(s.cost) : "");
                 };
                 // a title, each window of the account with its gauge, then a table of the scopes (each interface boxes it)
-                const std::function<std::string(const double)> gauge = [](const double used) {
-                    const int full = static_cast<int>(std::clamp(used, 0.0, 1.0) * 20 + 0.5);
-                    std::string bar;
-                    for (int k = 0; k < 20; ++k)
-                        bar += k < full ? "█" : "░";
-                    return bar + " " + std::to_string(static_cast<int>(used * 100 + 0.5)) + "%";
-                };
+                const std::function<std::string(const double)> gauge = [](const double used) {return gauge_(used, 20);};
                 result.message = "# Usage (" + u.vendor + ")" + (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 ? "" : "\n");
                 for (const cluster::UsageWindow& w: u.windows)
                     result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(w.used))
@@ -2135,4 +2133,138 @@ _cold static std::string tokens_text_(cluster::Manager& manager, const std::stri
     const cluster::Json report = cluster::token_stats(manager);
     if (request.contains("export")) return "written: " + cluster::token_stats_export(report, request["export"].get<std::string>(), request["path"].get<std::string>());
     return cluster::token_stats_text(report, "md", request["sections"].get<std::string>());
+}
+
+_cold static std::string gauge_(const double used, const int cells)
+{
+    // a gauge of the popups: its filled part, the rest, its percent (each interface colours it by its level: ok, warn past 60%, error past 85%)
+    const int full = static_cast<int>(std::clamp(used, 0.0, 1.0) * cells + 0.5);
+    std::string bar;
+    for (int k = 0; k < cells; ++k)
+        bar += k < full ? "█" : "░";
+    return bar + " " + std::to_string(static_cast<int>(used * 100 + 0.5)) + "%";
+}
+
+_cold static std::string share_(const std::int64_t part, const std::int64_t whole)
+{
+    // the share of a part of the context: a bar of 10 (one at least when it holds something), its percent (each interface colours it in the accent)
+    const double share = whole > 0 ? static_cast<double>(part) / static_cast<double>(whole) : 0.0;
+    const int full = std::max(part > 0 ? 1 : 0, static_cast<int>(std::clamp(share, 0.0, 1.0) * 10 + 0.5));
+    std::string bar;
+    for (int k = 0; k < 10; ++k)
+        bar += k < full ? "■" : "□";
+    const int percent = static_cast<int>(share * 100 + 0.5);
+    return bar + " " + (percent == 0 && part > 0 ? std::string("<1") : std::to_string(percent)) + "%";
+}
+
+_cold static std::string context_text_(cluster::Manager& manager, const std::string& session, const std::string& args)
+{
+    // /context: what fills the context of a session (the one shown, or the one named) - its gauge, the auto-compact, its parts as claude tells them,
+    // its messages by kind, the tokens and cost of its turns; /context all: every session of this instance (the global one, its sub-sessions), their
+    // context and usage side by side, their sum
+    const std::string arg = cluster::trim(args);
+    const std::int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::function<std::pair<std::int64_t, std::int64_t>(const cluster::Snapshot&)> fill = [](const cluster::Snapshot& s) {
+        const bool parts = s.context.at != 0 && !s.context.parts.empty(); // its parts told by claude after its last turn: their total may be ahead
+        const std::int64_t used = parts ? std::max(s.context.total, s.metrics.contextUsed) : s.metrics.contextUsed;
+        return std::make_pair(used, std::max<std::int64_t>({parts ? s.context.window : 0, s.metrics.contextWindow, 1}));
+    };
+    const std::function<std::string(const cluster::Snapshot&)> label = [](const cluster::Snapshot& s) {
+        return s.spec.global ? std::string("global session") : s.spec.id + " · " + cluster::one_line(s.spec.name, 28);
+    };
+    if (arg == "all" || arg == "*") {
+        const std::vector<cluster::Snapshot> all = manager.shown();
+        if (all.empty()) return "# Context · every session of this instance\n\nno session open";
+        std::int64_t inContext = 0;
+        std::int64_t tokens = 0;
+        double cost = 0.0;
+        int turns = 0;
+        const cluster::Snapshot* fullest = nullptr;
+        double most = -1.0;
+        std::string table = row_({"session", "state", "context", "used / window", "tokens", "cost", "turns"}) + "\n|---|---|---|---|---|---|---|";
+        for (const cluster::Snapshot& s: all) {
+            const auto [used, window] = fill(s);
+            const double ratio = static_cast<double>(used) / static_cast<double>(window);
+            const std::string guess = s.metrics.estimated ? "~" : "";
+            inContext += used;
+            tokens += s.metrics.total.total();
+            cost += s.metrics.cost;
+            turns += s.metrics.turns;
+            if (ratio > most) {
+                most = ratio;
+                fullest = &s;
+            }
+            table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), gauge_(ratio, 10),
+                guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + cluster::human_tokens(s.metrics.total.total()),
+                s.metrics.costKnown ? cluster::human_cost(s.metrics.cost) : std::string("-"), std::to_string(s.metrics.turns)});
+        }
+        table += "\n" + row_({"all (" + std::to_string(all.size()) + ")", "", "", cluster::human_tokens(inContext), cluster::human_tokens(tokens), cluster::human_cost(cost), std::to_string(turns)});
+        std::string text = "# Context · every session of this instance (" + std::to_string(all.size()) + ")\n\n";
+        text += "in context: " + cluster::human_tokens(inContext) + " over " + std::to_string(all.size()) + " session(s)";
+        if (fullest != nullptr) text += "\nthe fullest: " + label(*fullest) + " · " + gauge_(most, 20);
+        text += "\nused: " + cluster::human_tokens(tokens) + " tokens · " + cluster::human_cost(cost) + " · " + std::to_string(turns) + " turn(s) (this run of xcluster)";
+        return text + "\n\n" + table + "\n\n> ● the session shown · the global session first, its sub-sessions after · /context <id>: one of them · /usage: the account";
+    }
+    const std::string id = arg.empty() ? session : arg;
+    const std::optional<cluster::Snapshot> snap = manager.snapshot(id);
+    if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, arg.empty() ? "no session" : "no session " + arg + " (/context all: every one)");
+    const cluster::Snapshot& s = *snap;
+    const cluster::Metrics& m = s.metrics;
+    const cluster::ContextUsage& c = s.context;
+    const bool parts = c.at != 0 && !c.parts.empty();
+    const auto [used, window] = fill(s);
+    const std::string guess = m.estimated && used == m.contextUsed ? "~" : ""; // guessed while its turn streams, the real one once the API tells it
+    const std::int64_t buffer = parts && c.threshold > 0 ? std::max<std::int64_t>(0, window - c.threshold) : 0;
+    const std::string model = !s.modelUsed.empty() ? s.modelUsed : !s.spec.model.empty() ? s.spec.model : s.spec.backend;
+    std::string text = "# Context · " + label(s) + "\n\n";
+    text += "used: " + gauge_(static_cast<double>(used) / static_cast<double>(window), 20) + " · " + guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window);
+    if (parts && c.threshold > 0)
+        text += "\nauto-compact: at " + cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%) · "
+            + cluster::human_tokens(std::max<std::int64_t>(0, c.threshold - used)) + " before it";
+    else if (parts) text += "\nauto-compact: off";
+    text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_name(s.state);
+    if (parts) {
+        // what fills it, as claude tells it (its /context): the parts in it, the last turn not counted yet, the room kept for the compaction, the free room
+        text += "\n\n## What fills it\n\n" + row_({"part", "tokens", "share of the window"}) + "\n|---|---|---|";
+        std::int64_t told = 0;
+        std::string aside;
+        for (const cluster::ContextPart& part: c.parts) {
+            if (part.tokens <= 0 || part.kind == "free" || part.kind == "buffer") continue;
+            if (part.kind != "used") {
+                aside += (aside.empty() ? "" : ", ") + part.name + " " + cluster::human_tokens(part.tokens);
+                continue;
+            }
+            told += part.tokens;
+            text += "\n" + row_({part.name, cluster::human_tokens(part.tokens), share_(part.tokens, window)});
+        }
+        if (used > told) text += "\n" + row_({"the last turn (not told yet)", guess + cluster::human_tokens(used - told), share_(used - told, window)});
+        if (buffer > 0) text += "\n" + row_({"kept for the auto-compact", cluster::human_tokens(buffer), share_(buffer, window)});
+        text += "\n" + row_({"free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)), share_(std::max<std::int64_t>(0, window - used - buffer), window)});
+        if (!aside.empty()) text += "\n\n> not in it (deferred, loaded when used): " + aside;
+        if (!c.messages.empty()) {
+            std::int64_t messages = 0;
+            for (const auto &[kind, count]: c.messages)
+                messages += std::max<std::int64_t>(0, count);
+            text += "\n\n## Its messages by kind\n\n" + row_({"kind", "tokens", "share of the messages"}) + "\n|---|---|---|";
+            for (const auto &[kind, count]: c.messages)
+                if (count > 0) text += "\n" + row_({kind, cluster::human_tokens(count), share_(count, messages)});
+        }
+        const std::int64_t age = std::max<std::int64_t>(0, now - c.at);
+        text += "\n\n> its parts told by claude after its last turn, " + (age < 60 ? std::string("just now") : age < 3600 ? std::to_string(age / 60) + " min ago"
+            : std::to_string(age / 3600) + " h ago");
+    }
+    // its tokens: the last turn, the one running (guessed while it streams), since its start
+    const std::function<std::string(const cluster::Usage&)> fresh = [](const cluster::Usage& u) {return cluster::human_tokens(u.input + u.cacheCreation + u.output);};
+    text += "\n\n## Its tokens\n\n" + row_({"", "new", "cache read", "output", "cost"}) + "\n|---|---|---|---|---|";
+    if (m.last.total() > 0)
+        text += "\n" + row_({"the last turn", fresh(m.last), cluster::human_tokens(m.last.cacheRead), cluster::human_tokens(m.last.output), m.costKnown ? cluster::human_cost(m.lastCost) : "-"});
+    if (s.state == cluster::State::Working && m.current.total() > 0) {
+        const std::optional<double> running = m.costKnown ? cluster::cost_of(manager.config(), model, m.current) : std::nullopt;
+        const std::string mark = m.estimated ? "~" : "";
+        text += "\n" + row_({"this turn (running)", mark + fresh(m.current), mark + cluster::human_tokens(m.current.cacheRead), mark + cluster::human_tokens(m.current.output),
+            running ? "~" + cluster::human_cost(*running) : std::string("-")});
+    }
+    text += "\n" + row_({"since its start", fresh(m.total), cluster::human_tokens(m.total.cacheRead), cluster::human_tokens(m.total.output), m.costKnown ? cluster::human_cost(m.cost) : "-"});
+    text += "\n\nturns: " + std::to_string(m.turns);
+    return text + "\n\n> /context all: every session of this instance · /usage: the account and its windows";
 }

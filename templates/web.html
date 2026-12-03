@@ -449,6 +449,7 @@ pre { position: relative; } pre.copyable { cursor: copy; } pre.copyable:hover::a
 .review-answer.none { color: var(--warn, #d29922); }
 .review-ready { font-weight: 600; margin: 12px 0 6px; }
 .review-list { max-height: 60vh; overflow-y: auto; }
+.bar-ok { color: var(--ok); } .bar-warn { color: var(--warn); } .bar-error { color: var(--error); } .bar-share { color: var(--accent); } .bar-rest { color: var(--line); }
 .link-lost { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 9999; }
 .link-card { background: var(--surface, #1b1e24); border: 1px solid var(--warn, #d29922); border-radius: 10px; padding: 16px 18px; max-width: 90vw; display: flex; flex-direction: column; gap: 8px; }
 /* ---- phones and the apk: popups inside the visible viewport (status bar, notch, gesture bar, keyboard), buttons always reachable ----
@@ -878,6 +879,21 @@ function numericCell(raw) {
     return /^\d(?:[\d.,]| (?=\d))*\s*(?:%|k|K|M|G|T|B|KB|MB|GB|TB|KiB|MiB|GiB|ms|s|min|h|d|x|€|tok|tokens|token|turns|turn\(s\)|calls|lines|files)?$/.test(cell);
 }
 
+// a text of a popup holding a bar (/context, /usage): a gauge (█ filled, ░ the rest) coloured by the percent after it - ok, warn past 60%,
+// error past 85% -, a share (■ / □) in the accent; the rest as text
+function barNodes(raw) {
+    const text = String(raw);
+    const found = /[█░■□]+/.exec(text);
+    if (!found) return [document.createTextNode(text)];
+    const run = found[0];
+    const after = text.slice(found.index + run.length);
+    const percent = /^\s*<?(\d+)/.exec(after);
+    const share = /[■□]/.test(run);
+    const level = share ? "bar-share" : !percent ? "bar-ok" : Number(percent[1]) >= 85 ? "bar-error" : Number(percent[1]) >= 60 ? "bar-warn" : "bar-ok";
+    return [document.createTextNode(text.slice(0, found.index)), el("span", level, run.replace(/[░□]/g, "")), el("span", "bar-rest", run.replace(/[█■]/g, "")),
+        document.createTextNode(after)];
+}
+
 // a table of the page: framed with round corners, its header on the surface in the accent, a column of numbers to the right;
 // keys: its first column in the muted colour (a table of "name | value")
 function styledTable(rows, header, keys) {
@@ -892,7 +908,8 @@ function styledTable(rows, header, keys) {
         const tr = table.insertRow();
         for (let c = 0; c < width; c++) {
             const cell = document.createElement(header && k === 0 ? "th" : "td");
-            cell.textContent = r[c] === undefined ? "" : String(r[c]);
+            if (header && k === 0) cell.textContent = r[c] === undefined ? "" : String(r[c]);
+            else cell.append(...barNodes(r[c] === undefined ? "" : r[c])); // a gauge, a share: coloured
             if (numeric[c]) cell.classList.add("num");
             else if (!(header && k === 0) && c === 0 && (keys || header)) cell.classList.add(keys ? "key" : "lead");
             tr.append(cell);
@@ -942,7 +959,7 @@ function infoRich(text) {
         if (/^[-*] /.test(trimmed)) { const row = el("div", ""); row.append(el("span", "dot", "• "), document.createTextNode(trimmed.slice(2))); box.append(row); continue; }
         if (!trimmed) { if (box.children.length && box.children[box.children.length - 1].className !== "gap") box.append(el("div", "gap", "\u00a0")); continue; } // never two in a row
         const pair = /^([^ :][^:]{0,27}): (.*)$/.exec(line);
-        if (pair && !pair[1].includes("://")) { const row = el("div", ""); row.append(el("span", "key", pair[1] + ": "), document.createTextNode(pair[2])); box.append(row); continue; }
+        if (pair && !pair[1].includes("://")) { const row = el("div", ""); row.append(el("span", "key", pair[1] + ": "), ...barNodes(pair[2])); box.append(row); continue; }
         box.append(el("div", line.startsWith("  ") || line.includes("   ") ? "mono" : "", line));
     }
     if (code !== null) box.append(Object.assign(el("pre", "mono"), {textContent: code.join("\n")}));
@@ -963,7 +980,21 @@ function infoBox(text) {
     close.addEventListener("click", done);
     veil.addEventListener("click", (event) => { if (event.target === veil) done(); });
     document.addEventListener("keydown", key, true);
-    card.append(close);
+    if (String(text).startsWith("# Context")) { // /context: this session <-> every session of this instance (the global one, its sub-sessions)
+        let all = String(text).startsWith("# Context · every session");
+        const other = el("button", "", all ? "This session" : "Every session");
+        other.type = "button";
+        other.addEventListener("click", async () => {
+            const data = await cmd({cmd: "slash", session: current, text: all ? "/context" : "/context all"}).catch(() => null);
+            if (!data || !data.message) return;
+            all = !all;
+            card.firstChild.replaceWith(infoRich(data.message));
+            other.textContent = all ? "This session" : "Every session";
+        });
+        const row = el("div", "row");
+        row.append(other, close);
+        card.append(row);
+    } else card.append(close);
     veil.append(card);
     document.body.append(veil);
     close.focus();
