@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release]
+## [pre-release] (empty)
+
+## v2.2.0 - 2026-12-03
 ### Added
 - The question popup never locks xcluster: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N / Alt+P / Alt+arrows another session, Alt+G the graph, F2 the layout, Ctrl+K the palette, F10, F7, F1...; in the terminal a click outside it too), the question waiting and its popup back while its session is shown; a question of the global session no longer follows every session shown. **Later** (the new key `question`, Alt+Q, a button in the window and the web page) puts it aside: a chip `? <name> asks` in the bar of the terminal and of the window, Alt+Q or a click brings it back from any session (taken to the session where it is answered), and it comes back by itself once its session is left and shown again. The dialog of the window is no longer modal: the window behind stays usable while it is open (the application quitting leaves the question waiting, never declined).
 - The answer on **Other** and the chat of a question edited in the prompt itself (terminal): `Ctrl+E` (the `edit` key) there moves the text to the prompt, a bar `✎` above it - pictures of the clipboard, long texts as blocks, `@files`, `/skills`, `::sessions`, completion and colours like any prompt, `Ctrl+E` again for `$EDITOR`; Enter puts it back (the chat: sent), Esc leaves it as it was, the prompt typed before comes back after (another session shown or the question answered elsewhere: what was typed kept in its field). A paste of a block, several lines on Other or a picture of the clipboard (`Ctrl+V`) go there by themselves; the answer gets the pasted texts whole and the pictures by their path
