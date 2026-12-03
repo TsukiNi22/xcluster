@@ -18,7 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release]
+## [pre-release] (empty)
+
+## v2.3.0 - 2026-12-03
 ### Added
 - `[sessions] chat_model`: the model of the chat about a question (Alt+C, *Chat about this*) - empty (the default) a small model (haiku for Anthropic, else the model of the provider of the session), `session` the model of the session, else `<provider>/<model>` (a local one too); its context stays small: the questions, the last 8 messages of the session (900 characters each), the last 12 messages of the chat (the last one whole up to 8000 characters, the ones before cut), never the whole conversation (no fork, no resume)
 ### Changed
