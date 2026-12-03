@@ -137,7 +137,8 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   chat as context, never the whole conversation: the conversation of the agent is never touched (no fork, no resume), the question stays
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame
   (*chat about this*), wrapped, within a height that keeps the popup inside the screen: the newest lines at the bottom,
-  the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). Its
+  the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ (unless the preview of the option is taller than its pane: Ctrl+↑ / ↓
+  then scroll that preview, like the wheel over it) or the wheel over it (`▲ n line(s) above`, `▼ n newer`). Its
   answers are short (6 lines at most, a system prompt of its own), a line `✻ thinking… 8s · ↓ 120 tokens` while one comes; asked to, it fills the answers (ticks, Other, the question or the review shown), never sends them, after an `Alt+Y` given once for these questions; for more room, **Alt+S** (a **Session** button in the
   window and the page) opens a whole session about the questions: the model of the session asking, the questions, its last
   messages and the chat in its first prompt, tables, code and pictures, no length; never a fork, the question waits.

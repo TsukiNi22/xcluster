@@ -3,7 +3,7 @@
 # question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
 # Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Other and the chat are the editor of the prompt right in the popup (completion, long pastes as
 # blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is; Alt+R tells the session asking
-# (the tool ask), which rewrites the questions in place (⚠ on an answer adapted); n writes a note on an option.
+# (the tool ask), which rewrites the questions in place (⚠ on an answer adapted); n writes a note on an option; Ctrl+↑ / ↓ scroll a tall preview.
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
@@ -344,6 +344,24 @@ try:
     state = box.ask({"cmd": "ask"}).get("data") or {}
     check("     Enter: kept, shown under its option", "✎ a darker one" in term.text() and {"question": 0, "option": 1, "text": "a darker one"} in state.get("notes", []),
           term.text()[-900:] + json.dumps(state.get("notes")))
+    box.ask({"cmd": "ask", "action": "decline"})
+    answer(rid, 5)
+
+    # a preview taller than its pane: Ctrl+↓ / ↑ scroll it (the chat keeps PgUp / PgDn), back to its top on another option
+    tall = "\n".join(f"row {k:03d}" for k in range(80))
+    rid = call("tools/call", {"name": "ask", "arguments": {"questions": [{"question": "Which layout?", "header": "Layout", "options": [
+        {"label": "Tall", "description": "t", "preview": tall}, {"label": "Short", "description": "s", "preview": "just one row"}]}]}})
+    term.wait_for("row 000", 8)
+    term.pump(0.6)
+    check("a tall preview: its first rows, the rest told", "row 000" in term.text() and "more line(s) (Ctrl+↓" in term.text() and "row 079" not in term.text(), term.text()[-900:])
+    term.send(b"\x1b[1;5B", 0.6)
+    term.send(b"\x1b[1;5B", 0.8)
+    check("     Ctrl+↓: scrolled", "▲ 6 line(s) above (Ctrl+↑)" in term.text() and "row 006" in term.text() and "row 005" not in term.text(), term.text()[-900:])
+    term.send(b"\x1b[1;5A", 0.8)
+    check("     Ctrl+↑: back up", "▲ 3 line(s) above" in term.text() and "row 003" in term.text(), term.text()[-900:])
+    term.send(b"\x1b[B", 0.6)
+    term.send(b"\x1b[A", 0.8)
+    check("     another option and back: from its top", "row 000" in term.text() and "line(s) above" not in term.text(), term.text()[-900:])
     box.ask({"cmd": "ask", "action": "decline"})
     answer(rid, 5)
     mcp.kill()

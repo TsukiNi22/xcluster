@@ -937,6 +937,10 @@ class TtyUi {
         std::string _gridSeen;
         CodePalette _code;                          // the colours of the code boxes (from the theme)
         ftxui::Box _askChatBox;                     // the chat of a question popup (the wheel over it scrolls it)
+        ftxui::Box _askPreviewBox;                  // the preview of its option (the wheel over it scrolls it)
+        int _askPreviewScroll = 0;                  // its lines scrolled past (Ctrl+↑ / ↓, the wheel), back to 0 on another option
+        int _askPreviewMore = 0;                    // its lines left below when drawn last (0: all shown)
+        std::string _askPreviewOn;                  // the option it is of (request:question:option)
         int _askChatScroll = 0;                     // its lines hidden below (0: the newest shown)
         std::size_t _askChatSeen = 0;               // its messages when drawn last (a new one: back to the newest)
         int _panelHidden = 0;                       // lines below the room at the last drawing
@@ -4792,15 +4796,34 @@ class TtyUi {
 
         _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows)
         {
+            // its rows within maxRows, scrolled (Ctrl+↑ / ↓, the wheel over it): a mark of the lines above and of the ones below
+            ftxui::Elements rows = this->askPreviewRows_(source, width, maxRows);
+            const int total = static_cast<int>(rows.size());
+            if (total <= maxRows) {
+                this->_askPreviewScroll = 0;
+                this->_askPreviewMore = 0;
+                return ftxui::vbox(std::move(rows));
+            }
+            const int room = std::max(2, maxRows - 2);
+            this->_askPreviewScroll = std::clamp(this->_askPreviewScroll, 0, total - room);
+            const int first = this->_askPreviewScroll;
+            const int below = total - first - room;
+            ftxui::Elements out;
+            if (first > 0) out.push_back(ftxui::text("▲ " + std::to_string(first) + " line(s) above (Ctrl+↑)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            for (int i = first; i < first + room; ++i)
+                out.push_back(std::move(rows[static_cast<std::size_t>(i)]));
+            if (below > 0) out.push_back(ftxui::text("… " + std::to_string(below) + " more line(s) (Ctrl+↓ or the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            this->_askPreviewMore = below;
+            return ftxui::vbox(std::move(out));
+        }
+
+        _nodiscard ftxui::Elements askPreviewRows_(const std::string& source, const int width, const int maxRows)
+        {
             // the preview of an option of a question (Claude Desktop): markdown with its code blocks, tables and diffs, an image (a path or ![](path)), a
-            // display block ({"type": "image" | "table" | "chart", ...}), a plain mock-up; the colours of the theme
+            // display block ({"type": "image" | "table" | "chart", ...}), a plain mock-up; the colours of the theme. Every row: askPreview_ shows a part
             const Theme& t = this->_theme;
             ftxui::Elements out;
-            int more = 0;
-            const std::function<void(ftxui::Element)> add = [&out, &more, maxRows](ftxui::Element element) {
-                if (static_cast<int>(out.size()) < maxRows) out.push_back(std::move(element));
-                else ++more;
-            };
+            const std::function<void(ftxui::Element)> add = [&out](ftxui::Element element) {out.push_back(std::move(element));};
             const std::set<std::string> pictures = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"};
             const std::function<bool(const std::string&)> image = [&](const std::string& raw) {
                 const std::filesystem::path path = cluster::expand_home(cluster::trim(raw));
@@ -4843,7 +4866,7 @@ class TtyUi {
             const cluster::Json block = text.starts_with("{") ? cluster::json_parse(text, nullptr, false) : cluster::Json();
             if (block.is_object() && block.contains("type")) {
                 const std::string type = block.value("type", std::string());
-                if (type == "image" && image(block.value("path", std::string()))) return ftxui::vbox(std::move(out));
+                if (type == "image" && image(block.value("path", std::string()))) return out;
                 if (type == "table" && block.contains("rows") && block["rows"].is_array()) { // a table: its columns padded to the widest cell
                     std::vector<std::vector<std::string>> grid;
                     if (block.contains("columns") && block["columns"].is_array()) {
@@ -4858,8 +4881,7 @@ class TtyUi {
                     }
                     for (ftxui::Element& row: this->tableRows_(grid, block.contains("columns"), width))
                         add(std::move(row));
-                    if (more > 0) out.push_back(ftxui::text("… " + std::to_string(more) + " more line(s)") | ftxui::color(t.muted) | ftxui::dim);
-                    return ftxui::vbox(std::move(out));
+                    return out;
                 }
                 if (type == "chart" && block.contains("series") && block["series"].is_array() && !block["series"].empty() && block["series"][0].is_object()) { // bars of the first series
                     const cluster::Json& values = block["series"][0].value("values", cluster::Json::array());
@@ -4874,7 +4896,7 @@ class TtyUi {
                         add(ftxui::hbox({ftxui::text(label.substr(0, 10) + std::string(11 - std::min<std::size_t>(10, width_(label)), ' ')) | ftxui::color(t.muted),
                             ftxui::text(std::string(static_cast<std::size_t>(std::max(0, bar)), '#')) | ftxui::color(t.accent), ftxui::text(" " + cluster::human_tokens(static_cast<std::int64_t>(v)))}));
                     }
-                    return ftxui::vbox(std::move(out));
+                    return out;
                 }
             }
             // markdown: fenced blocks (diff coloured, the others in the code colours), tables, headings, bullets, pictures, text wrapped
@@ -4975,8 +4997,7 @@ class TtyUi {
                         add(ftxui::text(part) | ftxui::color(t.text));
                 }
             }
-            if (more > 0) out.push_back(ftxui::text("… " + std::to_string(more) + " more line(s)") | ftxui::color(t.muted) | ftxui::dim);
-            return ftxui::vbox(std::move(out));
+            return out;
         }
 
         _nodiscard ftxui::Element settings_(const ftxui::Dimensions& size)
@@ -7922,6 +7943,7 @@ class TtyUi {
             }
             const std::optional<cluster::Ask> asked = this->askNow_();
             this->_askChatBox = ftxui::Box{};
+            this->_askPreviewBox = ftxui::Box{};
             if (this->_mode == Mode::Question && asked) {
                 // like the questions of Claude Code: one at a time, its options, other (typed); the keys, the mouse and the voice
                 const cluster::Ask& a = *asked;
@@ -8084,6 +8106,12 @@ class TtyUi {
                     const int rowsRoom = std::clamp(this->_screen.dimy() - 14, 6, 26);
                     const int paneWidth = sideBySide ? boxWidth - leftWidth - 6 : boxWidth - 6;
                     ftxui::Element pane = ftxui::text(" (your own answer: type it on Other)") | ftxui::color(this->_theme.muted) | ftxui::dim;
+                    const std::string previewOn = a.requestId + ":" + std::to_string(a.index) + ":" + std::to_string(a.cursor);
+                    if (previewOn != this->_askPreviewOn) { // another option: its preview from its top
+                        this->_askPreviewOn = previewOn;
+                        this->_askPreviewScroll = 0;
+                    }
+                    this->_askPreviewMore = 0;
                     if (onOption && previewText.empty()) {
                         const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
                         ftxui::Elements about = {ftxui::text(option.value("label", std::string())) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
@@ -8100,6 +8128,7 @@ class TtyUi {
                             pane = ftxui::paragraph(cluster::one_line(previewText, 400)) | ftxui::color(this->_theme.muted);
                         }
                     }
+                    pane = pane | ftxui::reflect(this->_askPreviewBox);
                     if (sideBySide) {
                         lines.push_back(ftxui::hbox({ftxui::vbox(std::move(optionRows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, leftWidth), ftxui::separatorLight() | ftxui::color(this->_theme.border),
                             ftxui::hbox({ftxui::text(" "), pane}) | ftxui::flex}));
@@ -9242,6 +9271,11 @@ class TtyUi {
                 const bool onPanels = this->_mode == Mode::Normal && this->_panelBox.Contain(mouse.x, mouse.y);
                 for (cluster::LineEditor* drawn: this->_fieldsDrawn) // a text field of a popup: its cursor placed, a drag selects, a double click takes a word
                     if (drawn->mouse(mouse)) return true;
+                if (this->_mode == Mode::Question && this->_askPreviewBox.Contain(mouse.x, mouse.y) && (this->_askPreviewMore > 0 || this->_askPreviewScroll > 0)
+                    && (mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown)) { // the preview of its option, taller than its pane
+                    this->_askPreviewScroll = mouse.button == ftxui::Mouse::WheelUp ? std::max(0, this->_askPreviewScroll - 3) : this->_askPreviewScroll + 3; // clamped at the drawing
+                    return true;
+                }
                 if (this->_mode == Mode::Question && this->_askChatBox.Contain(mouse.x, mouse.y)
                     && (mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown)) { // the chat of the popup
                     this->_askChatScroll = mouse.button == ftxui::Mouse::WheelUp ? this->_askChatScroll + 3 : std::max(0, this->_askChatScroll - 3);
@@ -9441,6 +9475,11 @@ class TtyUi {
                         this->_askChat = false;
                         this->_mode = Mode::Normal; // the question waits (its popup back on its session), the key does what it does everywhere
                         return this->event_(event);
+                    }
+                    if ((event == ftxui::Event::ArrowUpCtrl || event == ftxui::Event::ArrowDownCtrl) && !ask->review && !this->_askChat
+                        && (this->_askPreviewMore > 0 || this->_askPreviewScroll > 0)) { // the preview of the option, taller than its pane (the chat: PgUp / PgDn)
+                        this->_askPreviewScroll = event == ftxui::Event::ArrowUpCtrl ? std::max(0, this->_askPreviewScroll - 3) : this->_askPreviewScroll + 3; // clamped at the drawing
+                        return true;
                     }
                     if (event == ftxui::Event::PageUp || event == ftxui::Event::ArrowUpCtrl) { // the chat about it: older lines
                         this->_askChatScroll += event == ftxui::Event::PageUp ? 8 : 2; // clamped at the drawing
