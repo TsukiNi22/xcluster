@@ -197,6 +197,7 @@ class Session {
         _cold void limitLog(const std::uintmax_t maxBytes);                    // its transcript kept within maxBytes (its oldest entries dropped)                 // the showcase: its state shown (its icon, the titles)
         _cold void setMode(const std::string& mode);
         _cold void interrupt(void);
+        _cold bool park(const std::string& requestId, const std::string& message); // its question put on hold (an update): answered no with why, its turn stopped
         _cold void sendNext(void);                                         // the next queued prompt now: the turn interrupted, it sent
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)

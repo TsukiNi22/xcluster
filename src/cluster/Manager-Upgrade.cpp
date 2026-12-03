@@ -189,11 +189,41 @@ _cold void cluster::Manager::holdAsks_(std::set<std::string>& asked)
 
 _cold void cluster::Manager::holdAsk_(const cluster::Snapshot& s)
 {
-    // what it waited for the user on, told to it by the new version (it asks it again: its popup back); its turn stopped meanwhile
+    // a session waiting for the user when an update switches. Its questions (AskUserQuestion, the tool ask) stay open as they are - the popup with
+    // what was chosen, typed and chatted, a question of xcluster from now on (kept in asks.json for the new version), its answers then given as a
+    // prompt - and the agent is told so in a few words, its turn stopped: never asked again, never told the user refused. Another request (a
+    // permission): told to it by the new version (asked again), its turn stopped
+    static const std::string parked = "xcluster is being updated: these questions stay open in the user's popup with what they already chose, and "
+        "their answers come as your next message. Stop here: do not ask them again, do nothing until then.";
+    const cluster::Json popup = this->asking().keep();
     std::string what;
+    std::size_t kept = 0;
     for (const cluster::Permission& p: s.permissions) {
+        const bool question = p.tool == "AskUserQuestion" && p.input.contains("questions") && p.input["questions"].is_array() && !p.input["questions"].empty();
+        if (question && p.requestId.starts_with("core-ask-")) { // the tool ask: its call returns that, the question stays as it is
+            std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+            if (const auto it = this->_toolAsks.find(p.requestId); it != this->_toolAsks.end() && !it->second.done) {
+                it->second.parked = true;
+                it->second.restored = true;
+                ++kept;
+                continue;
+            }
+        } else if (question) { // AskUserQuestion of claude: answered no with why (its turn stopped), opened again as a question of xcluster once its turn ended
+            cluster::Json ask = {{"id", p.requestId}, {"session", s.spec.id}, {"questions", p.input["questions"]}};
+            if (popup.is_object() && popup.value("request_id", std::string()) == p.requestId) ask["popup"] = popup;
+            bool done = false;
+            try {
+                done = this->get_(s.spec.id)->park(p.requestId, parked);
+            } catch (const utils::exception::IException&) {} // closed meanwhile
+            if (done) {
+                std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+                this->_asksKept.push_back(ask);
+                ++kept;
+                continue;
+            }
+        }
         std::string one = p.tool;
-        if (p.tool == "AskUserQuestion" && p.input.contains("questions") && p.input["questions"].is_array()) {
+        if (question) {
             for (const cluster::Json& q: p.input["questions"])
                 if (q.is_object() && q.contains("question") && q["question"].is_string()) one += "\n  - " + q["question"].get<std::string>(); // as an agent wrote it: any shape
         } else {
@@ -201,11 +231,16 @@ _cold void cluster::Manager::holdAsk_(const cluster::Snapshot& s)
         }
         what += (what.empty() ? "" : "\n") + one;
     }
+    if (kept > 0) {
+        this->_toolAskDone.notify_all();
+        this->notice_(s.spec.id, "its questions kept open for the update (your answers so far too): answered, they go to it as a prompt");
+    }
+    if (what.empty()) return;
     const std::string text = "[xcluster] xcluster was updated while you waited for the user on:\n" + what
         + "\nThat request was cancelled by the restart, nothing was answered: ask it again now, the same way (the same question or the same "
           "tool call), if it is still needed.";
     (void)this->hold_(s.spec.id, text, {}, "update");
-    this->notice_(s.spec.id, "its question / permission held for the update: asked again by the new version");
+    this->notice_(s.spec.id, "its permission held for the update: asked again by the new version");
     try {
         this->interrupt(s.spec.id);
     } catch (const utils::exception::IException&) {} // already over

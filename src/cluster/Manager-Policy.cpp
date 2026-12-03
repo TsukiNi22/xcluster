@@ -203,10 +203,15 @@ _cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, 
     const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(seconds, 0, 100));
     this->_toolAskDone.wait_until(lock, end, [&]() {
         const auto it = this->_toolAsks.find(requestId);
-        return it == this->_toolAsks.end() || it->second.done || !it->second.told.empty();
+        return it == this->_toolAsks.end() || it->second.done || !it->second.told.empty() || it->second.parked;
     });
     const auto it = this->_toolAsks.find(requestId);
     if (it == this->_toolAsks.end()) return {{"done", true}, {"declined", true}, {"gone", true}};
+    if (it->second.parked) { // put on hold by an update: its call ends with that, the question stays open (no call waits for it: its answers as a prompt)
+        it->second.parked = false;
+        it->second.polled = 0;
+        return {{"done", true}, {"parked", true}, {"id", requestId}};
+    }
     it->second.polled = cluster::now_ms(); // a call waits for it: its answer goes to that call
     if (!it->second.told.empty()) { // the user wrote to the session (Alt+R): the call returns it, the question stays open
         const cluster::Json out = {{"done", true}, {"told", it->second.told}, {"answers", it->second.toldAnswers}, {"id", requestId}};
@@ -261,8 +266,8 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
     for (const auto &[question, answer]: answers.items())
         said += (said.empty() ? "" : " ") + cluster::Json(question).dump(-1, ' ', false, cluster::JSON_LENIENT) + " = "
             + (answer.is_string() ? cluster::Json(answer).dump(-1, ' ', false, cluster::JSON_LENIENT) : answer.dump(-1, ' ', false, cluster::JSON_LENIENT)) + ".";
-    const std::string text = std::string(restored ? "[xcluster restarted while you were asking the user (your call to the tool ask ended with it)"
-        : "[your call to the tool ask ended before the user answered (it returned what the user wrote to you, or it was dropped)") + "; your questions stayed open "
+    const std::string text = std::string(restored ? "[xcluster restarted while you were asking the user (an update, a crash): your questions were put on hold"
+        : "[your call to the tool ask ended before the user answered (it returned what the user wrote to you, or it was dropped)") + "; they stayed open "
         "in their popup and the user answered them now: " + said + " Go on with these answers in mind - do not ask them again.]";
     cluster::guarded([this, orphan, text]() { // never under the lock of the popup that answered
         try {
@@ -340,7 +345,7 @@ _cold void cluster::Manager::restoreAsks_(void)
         cluster::Json left = cluster::Json::array();
         for (const cluster::Json& ask: this->_asksKept) {
             const std::optional<cluster::Snapshot> snap = this->snapshot(ask.value("session", std::string()));
-            if (snap && snap->state != cluster::State::Starting) ready.push_back(ask);
+            if (snap && snap->state != cluster::State::Starting && snap->state != cluster::State::Working) ready.push_back(ask); // never in the middle of a turn
             else if (snap || cluster::now() - this->_asksSince < 600) left.push_back(ask); // a session not back after 10 min: closed, its question with it
         }
         this->_asksKept = left;

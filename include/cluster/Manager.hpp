@@ -218,6 +218,7 @@ class Manager {
             std::string told;                      // what the user wrote to the session about them (Alt+R): its call returns it, the popup stays
             cluster::Json toldAnswers = cluster::Json::object(); // the answers given when it was told
             std::int64_t polled = 0;               // the last wait of a call (ms): one waits for it (a call of the agent alive)
+            bool parked = false;                   // put on hold by an update: its call returns that (once), the popup stays, answered later by a prompt
         };
         std::map<std::string, ToolAsk> _toolAsks;  // by request id (under _toolAskMutex)
         cluster::Json _asksKept = cluster::Json::array(); // the questions of the last run (asks.json) not open again yet: their session not running (under _toolAskMutex)
@@ -350,7 +351,7 @@ class Manager {
         _cold bool hold_(const std::string& id, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // held: true
         _cold void holdQueues_(void);                       // the prompts queued in the sessions: held too (none starts a turn before the switch)
         _cold void releaseHeld_(void);                      // the prompts held by the version before: sent now
-        _cold void holdAsk_(const cluster::Snapshot& s);    // a session waiting for the user: its request held (asked again after), its turn stopped
+        _cold void holdAsk_(const cluster::Snapshot& s);    // a session waiting for the user: its questions kept open (answered by a prompt after), another request held, its turn stopped
         _cold void holdAsks_(std::set<std::string>& asked); // every session waiting for the user (the ones not in asked yet): holdAsk_
         _cold void upgradeKeep_(void);                      // what is on for this run written before the switch (upgrade-keep.json)
         _cold _nodiscard std::size_t heldCount_(void) const;

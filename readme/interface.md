@@ -215,7 +215,7 @@ its whole description there. A table keeps its empty cells (its columns stay in 
 the MCP of xcluster: the same popup in every interface, with as many questions (`question_count`, 8) and options (`question_options`, 12) as
 the user allows (0: no limit; told to the agent - the description of the tool and a section of its system prompt that forbids
 `AskUserQuestion`, a bigger question refused with the reason). The list scrolls (`1`-`9`, `0` the tenth), the
-call waits for the answer (`MCP_TOOL_TIMEOUT` and `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` set to a day unless they are set, a progress sent every minute; the same questions asked again while their popup waits go on in it, nothing lost; a restart or an update of xcluster keeps them in `asks.json` with their popup, open again once their session runs, the answers sent to it as a prompt), a stopped turn or a closed MCP closes the popup, a decline is told
+call waits for the answer (`MCP_TOOL_TIMEOUT` and `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` set to a day unless they are set, a progress sent every minute; the same questions asked again while their popup waits go on in it, nothing lost; a restart or an update of xcluster keeps them in `asks.json` with their popup, open again once their session runs, the answers sent to it as a prompt; an update never has them asked again: the agent told in a few words that they stay open, its turn stopped, the popup kept open meanwhile), a stopped turn or a closed MCP closes the popup, a decline is told
 to the agent. `questions = "claude"`: `AskUserQuestion` again (4 questions, 2-4 options). Typing on **Other** keeps a margin around the cursor:
 the letters before and after it stay visible.
 

@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.5.1 - 2026-12-03
+### Fixed
+- An update of xcluster no longer cancels the questions waiting for you nor has the agent ask them again: `AskUserQuestion` is answered with a short word (the questions stay open, their answers come as the next message) that stops the turn at once (no refusal of the user, no interrupt of a running tool, no prompt telling it to ask again, the questions never written twice), the tool `ask` of xcluster returns the same to its call; the popup stays open with what you chose, typed and chatted, while the update waits and after it (`asks.json`), and once answered its answers go to the session as a prompt (held during the update, sent after it). A permission of another tool is still asked again by the new version
+
 ## v2.5.0 - 2026-12-03
 ### Added
 - The chat about a question (`Alt+C`) has commands of its own, never sent to its model nor to the session: `/clear` empties it (an answer still coming dropped; the questions, the answers and the session untouched), `/model [name]` shows its model or sets it for this chat only (`/model default`: back to `[sessions] chat_model`; kept over a restart), `/help`; another `/command` is told it is none, nothing sent. Their lines (`·`, muted) are never given to its model. In the terminal `/` in the chat completes these only, never the commands of the session (nor in a message to the session, `Alt+R`, or a note)

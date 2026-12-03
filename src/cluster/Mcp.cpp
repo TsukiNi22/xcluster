@@ -441,6 +441,9 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
                 + cluster::Json(state.value("told", std::string())).dump(-1, ' ', false, cluster::JSON_LENIENT) + ". Do what it asks, then call ask with update: \"" + id
                 + "\" and the questions as they should be now (rewritten, added, removed; per question \"was\" and \"answer\": keep | adapt | reset) and a short reply - "
                 "the popup changes in place and waits for the answers. Nothing to change: the same questions and a reply.");
+        if (state.value("parked", false)) // an update of xcluster: the question stays open, its answers come as a prompt
+            return text("xcluster is being updated: these questions stay open in the user's popup with what they already chose (id " + id + "), and their "
+                "answers come as your next message. Stop here: do not ask them again, do nothing until then.");
         if (state.value("gone", false)) return error("the question was closed without an answer (the session moved on or xcluster restarted): ask again if you still need it");
         if (state.value("declined", false)) return error("The user declined to answer the questions (closed the popup). Do not ask the same thing again right away: go on with what you know, or ask in text.");
         std::string said;

@@ -1821,6 +1821,14 @@ _cold void cluster::Manager::tick(void)
     this->pluginsSync_();
     // the previous run not decided yet (its question waits, its answer runs): the sessions they name are not back, a task would fail on them, a schedule be consumed
     const bool waiting = this->_restoreAsk || !this->_startDecided;
+    if (this->_holding) { // an update switching: the questions it put on hold open again at once (no turn started), kept for the new version
+        try {
+            this->restoreAsks_();
+        } catch (const std::exception& e) {
+            cluster::debug("core", std::string("the questions put on hold not opened again: ") + e.what());
+        }
+        this->keepAsks_(false);
+    }
     if (!this->_holding && !waiting) { // an update switching: no task, group or schedule starts a turn (they go on with the new version)
         this->schedule_();
         this->groupsTick_();

@@ -2067,6 +2067,26 @@ _cold void cluster::Session::interrupt(void)
     this->touch_();
 }
 
+_cold bool cluster::Session::park(const std::string& requestId, const std::string& message)
+{
+    // a question of the agent put on hold (an update switching): answered no with why and its turn stopped at once (the interrupt of the answer:
+    // no reply of the model, never an error); its popup kept by the core, its answers given later as a prompt
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const auto it = std::find_if(this->_data.permissions.begin(), this->_data.permissions.end(), [&requestId](const cluster::Permission& p) {return p.requestId == requestId;});
+    if (it == this->_data.permissions.end()) return false;
+    if (!cluster::showcase_request(requestId) && this->_in != -1)
+        this->write_({{"type", "control_response"}, {"response", {{"subtype", "success"}, {"request_id", requestId},
+            {"response", {{"behavior", "deny"}, {"message", message}, {"interrupt", true}}}}}});
+    this->_data.permissions.erase(it);
+    if (this->_data.state == cluster::State::Waiting) {
+        this->_interrupted = true;
+        if (this->_data.permissions.empty()) this->_data.state = cluster::State::Working; // its turn ends with the interrupt
+    }
+    this->entry_(cluster::EntryKind::System, "its questions put on hold for the update of xcluster: kept open in their popup, their answers sent after it");
+    this->touch_();
+    return true;
+}
+
 _cold void cluster::Session::sendNext(void)
 {
     // the turn stopped, the next queued prompt sent at once (a persistent agent: the end of the interrupted turn sends it;
