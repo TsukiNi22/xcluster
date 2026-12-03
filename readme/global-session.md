@@ -124,7 +124,8 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   sends them, *Cancel* (Esc, 2) declines, ← goes back to edit the last one (the window: Answer opens the review, Back
   returns to the questions; the voice: *valide* submits).
   **Never locked**: the keys of xcluster pass through the popup (F9, Ctrl+T, Ctrl+N, Alt+G, Ctrl+K...; a click outside it
-  in the terminal), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the
+  in the terminal; the screen behind answers the mouse as without the popup: lit under it, its wheel, its right click
+  menus), the question waiting and its popup back while its session is shown; **Later** (Alt+Q, a button in the
   window and the web page) puts it aside: a chip `? <name> asks` in the bar, Alt+Q or a click brings it back from any
   session. The dialog of the window is not modal.
   **Like the prompt** (terminal): Other and the chat are the editor of the prompt right in the popup: the completion of

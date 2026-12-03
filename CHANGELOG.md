@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [pre-release]
+### Changed
+- The screen behind the question popup of the terminal answers the mouse as without the popup: what is under the mouse lit, the wheel scrolls the transcript, the list of sessions, the grid or a pinned item under it (no longer the options of the question), a right click opens its menu; the popup keeps its own keys, wheel and clicks
 ### Added
 - A preview of an option taller than its pane scrolls in the question popup of the terminal: `Ctrl+↑` / `Ctrl+↓` or the wheel over it, `▲ N line(s) above` and `… N more line(s)` around it, back to its top on another option (the chat about it keeps `PgUp` / `PgDn` and its wheel)
 - A note on an option of a question: `n` in the popup of the terminal (a `✎` button in the window and the web page) writes a note on the option under the cursor, shown under it and sent with its answer (`Red (note: ...)`), on a multi choice too; only the options chosen send theirs. Kept over a restart and moved with their option when the session rewrites the questions

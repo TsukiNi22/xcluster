@@ -2737,12 +2737,21 @@ class TtyUi {
             return true;
         }
 
+        _nodiscard bool behindAsk_(const ftxui::Mouse& mouse) const
+        {
+            // the question popup shown, the mouse outside it: on the screen behind, hovered, scrolled and right-clicked as without the popup
+            if (this->_mode != Mode::Question) return false;
+            for (const Click& c: this->_clicks)
+                if (c.layer == 1 && !c.act && c.box.Contain(mouse.x, mouse.y)) return false;
+            return true;
+        }
+
         void hitHover_(const ftxui::Mouse& mouse)
         {
             // the clickable part of a display under the mouse (a transcript of the main layer, nothing over it)
             this->_hitView.clear();
             this->_hitY = -1;
-            if (this->_mode != Mode::Normal || this->_hover >= 0) return;
+            if ((this->_mode != Mode::Normal && !this->behindAsk_(mouse)) || this->_hover >= 0) return;
             for (const auto &[id, view]: this->_views) {
                 if (!view.box.Contain(mouse.x, mouse.y)) continue;
                 const std::size_t y = static_cast<std::size_t>(mouse.y - view.box.y_min);
@@ -2760,8 +2769,8 @@ class TtyUi {
 
         _nodiscard int hoverAt_(const ftxui::Mouse& mouse) const
         {
-            // the target a click would hit (the layer shown, inside its list), -1: none
-            const int layer = this->_mode == Mode::Settings ? 2 : this->_mode == Mode::Normal ? 0 : 1;
+            // the target a click would hit (the layer shown, inside its list; outside the question popup: the screen behind), -1: none
+            const int layer = this->_mode == Mode::Settings ? 2 : this->_mode == Mode::Normal || this->behindAsk_(mouse) ? 0 : 1;
             for (std::size_t i = this->_clicks.size(); i-- > 0;) {
                 const Click& c = this->_clicks[i];
                 if (c.layer != layer || !c.act || !c.box.Contain(mouse.x, mouse.y)) continue;
@@ -9267,8 +9276,11 @@ class TtyUi {
                 this->_hoverChip = -1;
                 for (std::size_t i = 0; i < this->_chipBoxes.size(); ++i)
                     if (this->_chipBoxes[i].Contain(mouse.x, mouse.y)) this->_hoverChip = static_cast<int>(i);
-                const bool list = this->_mode == Mode::Settings || this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Question || this->_mode == Mode::Rewind || this->_mode == Mode::Stash;
-                const bool onPanels = this->_mode == Mode::Normal && this->_panelBox.Contain(mouse.x, mouse.y);
+                const bool behind = this->behindAsk_(mouse); // outside the question popup: the screen behind, as without it
+                const bool plain = this->_mode == Mode::Normal || behind;
+                const bool list = this->_mode == Mode::Settings || this->_mode == Mode::Palette || this->_mode == Mode::History || (this->_mode == Mode::Question && !behind)
+                    || this->_mode == Mode::Rewind || this->_mode == Mode::Stash;
+                const bool onPanels = plain && this->_panelBox.Contain(mouse.x, mouse.y);
                 for (cluster::LineEditor* drawn: this->_fieldsDrawn) // a text field of a popup: its cursor placed, a drag selects, a double click takes a word
                     if (drawn->mouse(mouse)) return true;
                 if (this->_mode == Mode::Question && this->_askPreviewBox.Contain(mouse.x, mouse.y) && (this->_askPreviewMore > 0 || this->_askPreviewScroll > 0)
@@ -9287,11 +9299,11 @@ class TtyUi {
                     this->_messageScroll = std::max(0, this->_messageScroll + 3 * step);
                     return true;
                 }
-                if (wheel && this->_mode == Mode::Normal && this->_listBox.Contain(mouse.x, mouse.y)) { // the list of sessions: scrolled, the selection kept
+                if (wheel && plain && this->_listBox.Contain(mouse.x, mouse.y)) { // the list of sessions: scrolled, the selection kept
                     this->_listFirst = static_cast<std::size_t>(std::max<int>(0, static_cast<int>(this->_listFirst) + step)); // clamped at the drawing
                     return true;
                 std::string onPin;   // the pinned item under the mouse (its own scroll)
-                if (this->_mode == Mode::Normal)
+                if (plain)
                     for (const auto &[id, view]: this->_views)
                         if (id.starts_with("pin:") && view.box.Contain(mouse.x, mouse.y)) onPin = id;
                 if (!onPin.empty() && (mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown)) {
@@ -9299,7 +9311,7 @@ class TtyUi {
                     return true;
                 }
                 }
-                if (wheel && this->_mode == Mode::Normal && this->_gridRows > this->_gridVisible && this->_gridBox.Contain(mouse.x, mouse.y) && !mouse.control && !mouse.shift) {
+                if (wheel && plain && this->_gridRows > this->_gridVisible && this->_gridBox.Contain(mouse.x, mouse.y) && !mouse.control && !mouse.shift) {
                     this->_gridFirst += step; // the rows of the grid (Ctrl / Shift + wheel: the transcript as before)
                     return true;
                 }
@@ -9315,7 +9327,7 @@ class TtyUi {
                     else this->_scroll[this->_active] = std::max(0, this->_scroll[this->_active] - 3);
                     return true;
                 }
-                if (mouse.motion == ftxui::Mouse::Pressed && mouse.button == ftxui::Mouse::Right && this->_mode == Mode::Normal) {
+                if (mouse.motion == ftxui::Mouse::Pressed && mouse.button == ftxui::Mouse::Right && plain) {
                     // a session right-clicked: its menu (open, rename, archive, delete for good...)
                     if (auto it = this->_rowSessions.find(this->hoverAt_(mouse)); it != this->_rowSessions.end()) {
                         this->_active = it->second;
@@ -9327,7 +9339,7 @@ class TtyUi {
                     this->_selection.reset();
                     return true;
                 }
-                if (mouse.motion == ftxui::Mouse::Pressed && mouse.button == ftxui::Mouse::Right && this->_mode == Mode::Normal) {
+                if (mouse.motion == ftxui::Mouse::Pressed && mouse.button == ftxui::Mouse::Right && plain) {
                     // a message or a block of a transcript right-clicked: Pin / Unpin (the pinned item itself: Unpin)
                     for (const auto &[id, view]: this->_views) {
                         if (!view.box.Contain(mouse.x, mouse.y)) continue;

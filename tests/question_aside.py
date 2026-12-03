@@ -3,13 +3,15 @@
 # question still waiting and its popup back on its session; Alt+Q puts it aside (a chip in the bar, Alt+Q or a click on it to come back, from another session too);
 # Alt+C opens its chat (Ctrl+T is the new session, like everywhere); Other and the chat are the editor of the prompt right in the popup (completion, long pastes as
 # blocks), the prompt typed before kept aside; Enter on Other of a multi choice ticks / unticks it, its box drawn as it is; Alt+R tells the session asking
-# (the tool ask), which rewrites the questions in place (⚠ on an answer adapted); n writes a note on an option; Ctrl+↑ / ↓ scroll a tall preview.
+# (the tool ask), which rewrites the questions in place (⚠ on an answer adapted); n writes a note on an option; Ctrl+↑ / ↓ scroll a tall preview;
+# the screen behind the popup hovered and scrolled as without it.
 # Usage: tests/question_aside.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The question popup: the rest of xcluster usable, put aside, back."""
 import fcntl
 import json
 import os
 import pty
+import re
 import select
 import signal
 import socket
@@ -165,6 +167,20 @@ try:
     check("the question popup", popup(), term.text()[-800:])
     check("     tells its keys: Alt+Q later, Alt+C its chat, the keys of xcluster still work", "Alt+Q: later" in term.text() and "Alt+C: chat about this" in term.text()
           and "the keys of xcluster still work" in term.text(), term.text()[-900:])
+
+    # the screen behind the popup, as without it: the wheel over the list of sessions scrolls there (never the options of the question), a
+    # session under the mouse lit
+    cursor = (box.ask({"cmd": "ask"}).get("data") or {}).get("cursor")
+    term.send(b"\x1b[<65;4;5M", 0.5)
+    term.send(b"\x1b[<65;4;5M", 0.8)
+    check("the wheel behind the popup: not its options", (box.ask({"cmd": "ask"}).get("data") or {}).get("cursor") == cursor and popup(),
+          json.dumps(box.ask({"cmd": "ask"}).get("data"))[:200])
+    rows = [y for y, line in enumerate(term.screen.display) if re.search(r"\[\d+\]│", line[:32])]
+    lit = lambda y: [(term.screen.buffer[y][x].bg, term.screen.buffer[y][x].bold) for x in range(2, 12)]
+    before = lit(rows[0]) if rows else []
+    if rows:
+        term.send(("\x1b[<35;5;%dM" % (rows[0] + 1)).encode(), 1.0)
+    check("     a session behind it hovered: lit", bool(rows) and lit(rows[0]) != before and popup(), str(rows) + term.text()[:600])
 
     # F9 in the popup: the settings, the question waiting; closed: the popup back
     term.send(b"\x1b[20~", 1.5)
