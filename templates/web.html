@@ -2744,12 +2744,19 @@ function renderQuestionLater(a) {
     row.append(answer);
     box.append(row);
 }
+function chatThinking(line) {
+    // the answer of the chat coming: "✻ thinking… 8s · ↓ 120 tokens", like the line of a session
+    const seconds = Math.max(0, Math.floor((Date.now() - Number(line.dataset.since || Date.now())) / 1000));
+    const tokens = Number(line.dataset.tokens || 0);
+    line.textContent = "✻ thinking… " + seconds + "s" + (tokens > 0 ? " · ↓ " + (tokens < 1000 ? tokens : (tokens / 1000).toFixed(1) + "k") + " tokens" : "");
+}
+setInterval(() => document.querySelectorAll(".ask-thinking").forEach(chatThinking), 1000);
 function renderQuestion(a) {
     // the question of an agent (one at a time, shared with the computer and its voice): choose, Other, next / answer, back, decline
     const box = $("ask");
     shownAsk = "";
     // the same as it is drawn: left alone (a field being written, its place in a list); changed: drawn again, the field being written still written in
-    const drawn = JSON.stringify(a) + "|" + current;
+    const drawn = JSON.stringify({...a, chat_seconds: 0}) + "|" + current; // its chat's time goes on by itself (chatThinking)
     if (drawn === askDrawn && box.firstChild && !box.classList.contains("hidden")) return;
     askDrawn = drawn;
     const focused = document.activeElement;
@@ -2889,7 +2896,13 @@ function renderQuestion(a) {
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
     for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (m.role === "user" ? "you › " : "✻ ") + m.text));
-    if (a.chatting) chat.append(el("div", "ask-chat-assistant", "✻ …"));
+    if (a.chatting) { // its line: its time (going on here), its tokens as they come
+        const thinking = el("div", "ask-chat-assistant ask-thinking");
+        thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
+        thinking.dataset.tokens = String(a.chat_tokens || 0);
+        chatThinking(thinking);
+        chat.append(thinking);
+    }
     const chatInput = document.createElement("input");
     chatInput.placeholder = "Chat about this: a small model, short answers (Enter)";
     const chatKey = a.request_id + ":chat";

@@ -51,6 +51,8 @@ struct Ask {
     std::vector<std::pair<std::string, std::string>> chat;   // "Chat about this": <user | assistant, text>, the session never touched
     bool touched = false;           // the cursor or the answer of the question shown acted on (voice: a bare "next" needs it)
     bool chatting = false;          // an answer of the chat awaited
+    std::int64_t chatSince = 0;     // since when (ms): its line "thinking… 8s · ↓ 120 tokens" while it comes
+    std::int64_t chatTokens = 0;    // its tokens so far (counted from its text while it streams, exact once done)
     bool fix = false;               // taken from the review to a question not answered: once answered, back to the review
     bool review = false;            // several questions, all answered: the review (Submit sends, Cancel declines, back edits the last one)
     struct Given {                  // what was chosen on a question (back shows it again, Enter goes on with it)
@@ -61,6 +63,11 @@ struct Ask {
     std::map<std::size_t, Given> given;  // by question index
     std::map<std::size_t, std::string> typed;   // what is written on its Other, by question index, validated or not: never lost by leaving it
 };
+
+//----------------------------------------------------------------//
+/* FUNCTION */
+
+_cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 
 //----------------------------------------------------------------//
 /* CLASS */
@@ -112,6 +119,7 @@ class Asking {
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
+        _cold void chatProgress(const std::string& requestId, const std::int64_t tokens); // the answer of the chat coming: its tokens so far
         _cold void chatAnswer(const std::string& requestId, const std::string& text); // its answer (the question still shown)
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands

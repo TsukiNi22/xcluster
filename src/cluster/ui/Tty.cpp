@@ -8129,7 +8129,10 @@ class TtyUi {
                             }
                         }
                     }
-                    if (a.chatting) chat.push_back({" ✻ ", "…", false});
+                    if (a.chatting) { // its line: its time, its tokens as they come (drawn at the pace of the spinners)
+                        chat.push_back({" ✻ ", cluster::chat_thinking(a), false});
+                        this->_spinning = true;
+                    }
                     // the room left: the screen minus the rest of the popup (its frame, the question, the options, the hints)
                     int used = 6;
                     for (const ftxui::Element& line: lines) {

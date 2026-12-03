@@ -235,6 +235,8 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.other = j.value("other", std::string());
         ask.answers = j.value("answers", cluster::Json::object());
         ask.chatting = j.value("chatting", false);
+        ask.chatTokens = j.value("chat_tokens", std::int64_t{0});
+        ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
             if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
@@ -718,6 +720,8 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         if (this->_ask->chatting) return "its answer is still coming";
         this->_ask->chat.emplace_back("user", message);
         this->_ask->chatting = true;
+        this->_ask->chatSince = cluster::now_ms();
+        this->_ask->chatTokens = 0;
         ++this->_version;
         ask = *this->_ask;
     }
@@ -727,6 +731,20 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         this->chatAnswer(ask.requestId, std::string("(no answer: ") + e.info() + ")");
     }
     return "";
+}
+
+_cold std::string cluster::chat_thinking(const cluster::Ask& ask)
+{
+    const std::int64_t seconds = std::max<std::int64_t>(0, (cluster::now_ms() - ask.chatSince) / 1000);
+    return "thinking… " + std::to_string(seconds) + "s" + (ask.chatTokens > 0 ? " · ↓ " + cluster::human_tokens(ask.chatTokens) + " tokens" : std::string());
+}
+
+_cold void cluster::Asking::chatProgress(const std::string& requestId, const std::int64_t tokens)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask || this->_ask->requestId != requestId || !this->_ask->chatting || this->_ask->chatTokens == tokens) return;
+    this->_ask->chatTokens = tokens;
+    ++this->_version;
 }
 
 _cold void cluster::Asking::chatAnswer(const std::string& requestId, const std::string& text)
@@ -805,7 +823,8 @@ _cold cluster::Json cluster::Asking::json(void) const
     const std::optional<cluster::Ask> ask = this->current();
     if (!ask) return nullptr;
     return {{"session", ask->session}, {"name", ask->name}, {"request_id", ask->requestId}, {"questions", ask->questions}, {"index", ask->index},
-        {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
+        {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)

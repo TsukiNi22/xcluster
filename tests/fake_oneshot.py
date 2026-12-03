@@ -18,6 +18,12 @@ if "-o" in args:  # voice-say -o <file>: its sound
 elif "--output-last-message" in args:  # codex: its answer in that file
     with open(args[args.index("--output-last-message") + 1], "w", encoding="utf-8") as answer:
         answer.write("the answer in its file\n")
+elif "stream-json" in args:  # claude streamed (the chat about a question): its answer in events, a little at a time, then its result
+    import time
+    for piece in ("the answer ", "of the ", "model, streamed in pieces"):
+        print(json.dumps({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": piece * 8}}}), flush=True)
+        time.sleep(0.6)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "the answer of the model", "usage": {"output_tokens": 77}}), flush=True)
 else:
     print("a warning before its answer")
     print("the answer of the model")

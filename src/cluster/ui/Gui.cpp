@@ -5426,12 +5426,12 @@ class Window: public QMainWindow {
                     dialog.done(2);
                     return;
                 }
-                if (model.version() == seen) return;
+                if (model.version() == seen && !now->chatting) return; // its answer coming: its time goes on
                 seen = model.version();
                 QString log; // its chat
                 for (const auto &[role, said]: now->chat)
                     log += "<p><b>" + QString(role == "user" ? "you" : "✻") + "</b> " + q_(said).toHtmlEscaped() + "</p>";
-                if (now->chatting) log += "<p>✻ …</p>";
+                if (now->chatting) log += "<p>✻ " + q_(cluster::chat_thinking(*now)).toHtmlEscaped() + "</p>";
                 if (chatLog->toHtml() != log) {
                     chatLog->setHtml(log);
                     chatLog->moveCursor(QTextCursor::End);

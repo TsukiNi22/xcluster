@@ -19,7 +19,9 @@ File Description:
 #include <filesystem>
 #include <functional>
 #include <algorithm>
+#include <sys/wait.h>
 #include <unistd.h>
+#include <cstdio>
 #include <iterator>
 #include <cstring>
 #include <fstream>
@@ -680,6 +682,67 @@ _cold cluster::Captured cluster::capture_fed(const std::vector<std::string>& arg
     std::error_code error;
     std::filesystem::remove(file, error);
     return result;
+}
+
+_cold int cluster::stream_fed(const std::vector<std::string>& args, const std::string& text, const std::vector<std::pair<std::string, std::string>>& env,
+    const std::string& cwd, const int timeout, const std::function<void(const std::string&)>& line)
+{
+    // its text and its variables in files of this user alone, read then removed by a shell before the command runs (never on a command line);
+    // never the terminal of the interface (its own session, no input but its text, its errors dropped), stopped past its timeout
+    static std::atomic<std::uint64_t> counter{0};
+    const std::string tag = std::to_string(::getpid()) + "-" + std::to_string(++counter);
+    const std::filesystem::path input = cluster::private_temp("fed-" + tag);
+    const std::filesystem::path variables = cluster::private_temp("env-" + tag);
+    std::string exported;
+    for (const auto &[name, value]: env)
+        if (name.find('\n') == std::string::npos && value.find('\n') == std::string::npos) exported += name + "=" + value + "\n";
+    try {
+        cluster::write_text(input, text);
+        cluster::write_text(variables, exported);
+    } catch (const utils::exception::IException& e) {
+        cluster::debug("platform", std::string("the input of a command not written: ") + e.info());
+        return -1;
+    }
+    std::vector<std::string> command = {"sh", "-c", "v=\"$1\"; shift; while IFS= read -r l; do export \"$l\"; done < \"$v\"; rm -f \"$v\"; "
+        "exec < \"$0\" || exit 127; rm -f \"$0\"; exec \"$@\"", input.string(), variables.string()};
+    static const bool limited = cluster::has_command("timeout");
+    if (limited) command.insert(command.end(), {"timeout", std::to_string(std::max(1, timeout))});
+    command.insert(command.end(), args.begin(), args.end());
+    std::string shell = "cd '";
+    for (const char c: cwd)
+        shell += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    shell += "' && ";
+    static const bool setsid = cluster::has_command("setsid");
+    if (setsid) shell += "setsid -w "; // -w: its exit code kept whatever setsid does
+    for (const std::string& arg: command) {
+        shell += "'";
+        for (const char c: arg)
+            shell += c == '\'' ? std::string("'\\''") : std::string(1, c);
+        shell += "' ";
+    }
+    shell += "2>/dev/null";
+    FILE* pipe = ::popen(shell.c_str(), "r");
+    if (pipe == nullptr) {
+        std::error_code error;
+        std::filesystem::remove(input, error);
+        std::filesystem::remove(variables, error);
+        return -1;
+    }
+    char buffer[4096];
+    std::string pending;
+    while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        pending += buffer;
+        for (std::size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
+            if (line) line(pending.substr(0, nl));
+            pending.erase(0, nl + 1);
+        }
+    }
+    if (!pending.empty() && line) line(pending);
+    const int status = ::pclose(pipe);
+    std::error_code error; // not run at all: its files left by the shell
+    std::filesystem::remove(input, error);
+    std::filesystem::remove(variables, error);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
 _cold std::string cluster::display_help(void)

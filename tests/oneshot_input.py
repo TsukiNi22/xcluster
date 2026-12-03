@@ -129,12 +129,20 @@ try:
           json.dumps(model)[:300])
     check("     its system prompt: short answers in the small box, Alt+S for more", "--system-prompt" in model and "6 lines at most" in model[model.index("--system-prompt") + 1]
           and "Alt+S" in model[model.index("--system-prompt") + 1], json.dumps(model)[:300])
+    check("     streamed: its events as they come", "--output-format" in model and model[model.index("--output-format") + 1] == "stream-json"
+          and "--include-partial-messages" in model, json.dumps(model)[:300])
     end = time.time() + 10
     answered = []
+    coming = []
     while time.time() < end and not answered:
-        answered = [m for m in (ask({"cmd": "ask"}).get("data") or {}).get("chat", []) if "the answer of the model" in json.dumps(m)]
+        state = ask({"cmd": "ask"}).get("data") or {}
+        if state.get("chatting"):
+            coming.append(state.get("chat_tokens", 0))
+        answered = [m for m in state.get("chat", []) if "the answer of the model" in json.dumps(m)]
         time.sleep(0.2)
-    check("     its answer in the question", answered != [], json.dumps(ask({"cmd": "ask"}).get("data"))[:300])
+    check("     its tokens told while it comes", any(n > 0 for n in coming), str(coming))
+    check("     its answer in the question: the text of its result", answered != [] and answered[-1].get("text") == "the answer of the model",
+          json.dumps(ask({"cmd": "ask"}).get("data"))[:300])
 
     # Alt+S: a whole session about the question - the questions, the last messages and the chat in its first prompt, the question still waiting
     opened = ask({"cmd": "ask", "action": "session"})

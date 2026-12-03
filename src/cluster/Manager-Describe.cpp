@@ -17,6 +17,7 @@ File Description:
 #include "cluster/Display.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Tools.hpp"
+#include <functional>
 #include <algorithm>
 #include <fstream>
 #include <numeric>
@@ -137,6 +138,46 @@ _cold static std::string answer_(const OneShot& command, const std::filesystem::
         std::filesystem::remove(answer, error);
     }
     return cluster::trim(std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), ""));
+}
+
+_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told)
+{
+    // its answer from the events of claude (stream-json): its tokens told as they come (its text and thinking so far, about 4 characters a
+    // token, exact once counted; told 4 times a second at most), the text of its result; another output (a driver of its own): all of it
+    std::string result;
+    std::string plain;
+    bool done = false;
+    std::size_t chars = 0;
+    std::int64_t tokens = 0;
+    std::int64_t last = 0;
+    const int code = cluster::stream_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), 120, [&](const std::string& line) {
+        const cluster::Json event = cluster::json_parse(line, nullptr, false);
+        if (event.is_discarded() || !event.is_object()) {
+            plain += line + "\n";
+            return;
+        }
+        const std::string type = event.value("type", std::string());
+        if (type == "stream_event" && event.contains("event") && event["event"].is_object()) {
+            const cluster::Json& e = event["event"];
+            const std::string kind = e.value("type", std::string());
+            if (kind == "content_block_delta" && e.contains("delta") && e["delta"].is_object()) {
+                chars += e["delta"].value("text", std::string()).size() + e["delta"].value("thinking", std::string()).size();
+                tokens = std::max(tokens, static_cast<std::int64_t>(chars / 4));
+            } else if (kind == "message_delta" && e.contains("usage") && e["usage"].is_object()) {
+                tokens = std::max(tokens, e["usage"].value("output_tokens", std::int64_t{0}));
+            }
+        } else if (type == "result") {
+            done = true;
+            result = event.value("is_error", false) ? std::string() : event.value("result", std::string());
+            if (event.contains("usage") && event["usage"].is_object()) tokens = event["usage"].value("output_tokens", tokens);
+        }
+        if (done || cluster::now_ms() - last >= 250) {
+            last = cluster::now_ms();
+            told(tokens);
+        }
+    });
+    if (code != 0) return "";
+    return cluster::trim(std::regex_replace(done ? result : plain, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), ""));
 }
 
 _cold static std::string written_(const OneShot& command, const std::filesystem::path& answer)
@@ -418,11 +459,17 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
     const std::string& chosen = this->config().chatModel;
-    const OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty(),
+    OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty(),
         CHAT_SYSTEM);
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
-    cluster::guarded([this, describer = this->_describer, command, file, requestId = ask.requestId]() {
-        const std::string text = answer_(command, file);
+    // claude: its events as they come, its tokens told in the popup (the thinking line of a session); the others: their answer at the end
+    const bool streamed = std::find(command.args.begin(), command.args.end(), "--system-prompt") != command.args.end();
+    if (streamed) command.args.insert(command.args.end(), {"--output-format", "stream-json", "--verbose", "--include-partial-messages"});
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, requestId = ask.requestId]() {
+        const std::string text = streamed ? streamed_(command, [this, describer, &requestId](const std::int64_t tokens) {
+            std::lock_guard<std::mutex> hold(describer->mutex);
+            if (describer->alive) this->asking().chatProgress(requestId, tokens);
+        }) : answer_(command, file);
         std::lock_guard<std::mutex> hold(describer->mutex);
         if (!describer->alive) return; // xcluster quits
         this->asking().chatAnswer(requestId, text.empty() ? "(no answer: the model failed, try again)" : text);
