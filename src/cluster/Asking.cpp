@@ -663,6 +663,39 @@ _cold std::string cluster::Asking::toGlobal(void)
     return "the global session answers it";
 }
 
+_cold std::string cluster::Asking::sessionAbout(std::string& id)
+{
+    id.clear();
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            const cluster::Json r = this->_manager.call({{"cmd", "ask"}, {"action", "session"}});
+            if (!r.is_object()) return "no session opened";
+            id = r.value("session", std::string());
+            return r.value("done", std::string());
+        } catch (const utils::exception::IException& e) {
+            return e.info();
+        }
+    }
+
+    // a whole session about the questions, the question left waiting (its popup back on its session, a chip in the bar)
+    std::optional<cluster::Ask> ask;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_ask) return "no question";
+        ask = this->_ask;
+    }
+    if (ask->requestId.starts_with("showcase-")) // nothing spent for the showcase
+        return "the showcase: with a real question, this opens a whole session about it (the model of its session, tables, code, pictures)";
+    try {
+        id = this->_manager.sessionAbout(*ask);
+    } catch (const utils::exception::IException& e) {
+        return std::string("no session opened: ") + e.info();
+    }
+    const std::optional<cluster::Snapshot> made = this->_manager.snapshot(id);
+    return "opened " + (made ? made->spec.name : id) + ": the question waits for your answer (" + this->_manager.config().keys.at("question") + ")";
+}
+
 _cold std::string cluster::Asking::chat(const std::string& text)
 {
     if (this->_manager.replica()) {

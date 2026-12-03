@@ -111,6 +111,7 @@ class Asking {
         _cold void adopt(const std::string& from, const std::string& to); // the same questions asked again (the earlier call dead): its popup goes on under the new one
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
+        _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
         _cold void chatAnswer(const std::string& requestId, const std::string& text); // its answer (the question still shown)
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands

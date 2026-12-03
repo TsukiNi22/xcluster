@@ -452,6 +452,7 @@ class Manager {
         _cold void rename(const std::string& id, const std::string& name);
         _cold void askGlobal(const std::string& id, const std::string& requestId, const cluster::Json& questions); // its questions answered by the global session
         _cold void chatAbout(const cluster::Ask& ask);
+        _cold _nodiscard std::string sessionAbout(const cluster::Ask& ask); // a whole session about the questions (Alt+S): its id
         _cold _nodiscard std::string resume(const std::string& id);   // retry now / continue (what it did)
         _cold _nodiscard cluster::Json shell(const std::string& id, const std::string& command);  // !command in its folder: {code, lines, output, share}; {interactive}; {background}
         _cold _nodiscard cluster::Json shells(void);                                            // the !commands (running first): id, session, command, seconds, code, lines, tail

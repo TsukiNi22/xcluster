@@ -5401,6 +5401,12 @@ class Window: public QMainWindow {
                 chatBox->setVisible(!chatBox->isVisible());
                 if (chatBox->isVisible()) chatInput->setFocus();
             });
+            chatButton->setToolTip("A small model, short answers; the session untouched (Alt+C)");
+            QPushButton* sessionButton = buttons->addButton("Session", QDialogButtonBox::ActionRole);
+            sessionButton->setToolTip("A whole session about these questions: the model of its session, tables, pictures, no length; the question waits (Alt+S)");
+            QObject::connect(sessionButton, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(5);});
+            QShortcut* sessionKey = new QShortcut(QKeySequence("Alt+S"), &dialog);
+            QObject::connect(sessionKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(5);});
             if (ask.session != GLOBAL_ID) { // the whole set answered by the global session
                 QPushButton* global = buttons->addButton("Global answers", QDialogButtonBox::ActionRole);
                 global->setToolTip("The global session answers them all for you");
@@ -5506,6 +5512,18 @@ class Window: public QMainWindow {
             }
             if (result == 2) {
                 this->message("question answered", false);
+                return;
+            }
+            if (result == 5) { // a whole session about it, shown; the question waits like Later (back once that session is left)
+                std::string id;
+                const std::string done = this->manager.asking().sessionAbout(id);
+                this->message(done, id.empty());
+                this->asked.erase(ask.requestId);
+                if (id.empty()) return; // not opened: the question shown again
+                this->askLater = ask.requestId;
+                this->active = id;
+                this->askLaterOn = id;
+                this->refresh(true);
                 return;
             }
             if (result == 3) {

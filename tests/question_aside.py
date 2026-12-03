@@ -197,6 +197,11 @@ try:
     term.send(b"\x1b", 0.8)
     check("the question answered by nobody yet", waiting())
 
+    # Alt+S: a whole session about it - told in the popup; the showcase spends nothing (a real question opens one, tests/oneshot_input.py)
+    check("Alt+S told: a whole session about it", "Alt+S: a whole session about it" in term.text(), term.text()[-900:])
+    term.send(b"\x1bs", 1.2)
+    check("     the showcase: told, nothing opened, the popup kept", "with a real question, this opens a whole session" in term.text() and popup(), term.text()[-900:])
+
     # a multi choice: Enter on Other ticks / unticks it like any option, never goes on (→ at the end of its text does)
     shown = lambda: box.ask({"cmd": "ask"}).get("data") or {}
     term.send(b"\r", 1.0)  # the first question (one choice): answered

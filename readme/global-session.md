@@ -137,7 +137,10 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   chat as context, never the whole conversation: the conversation of the agent is never touched (no fork, no resume), the question stays
   open; its chat is shared by the interfaces and goes with the question once answered. In the terminal it has its own frame
   (*chat about this*), wrapped, within a height that keeps the popup inside the screen: the newest lines at the bottom,
-  the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). `[sessions] global_answers` (off): the global session is told those
+  the older ones scrolled with PgUp / PgDn, Ctrl+↑ / ↓ or the wheel over it (`▲ n line(s) above`, `▼ n newer`). Its
+  answers are short (6 lines at most, a system prompt of its own); for more room, **Alt+S** (a **Session** button in the
+  window and the page) opens a whole session about the questions: the model of the session asking, the questions, its last
+  messages and the chat in its first prompt, tables, code and pictures, no length; never a fork, the question waits. `[sessions] global_answers` (off): the global session is told those
   questions and may choose their answer when it knows what you want;
 - **the safety check of Claude Code** (a removal it cannot resolve, `rm -f $O/*.png`...): only a person may approve it.
   A sub-session in `bypassPermissions` asks for it: the global session decides (`[sessions] bypass_to_global`, on; it

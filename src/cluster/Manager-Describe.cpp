@@ -80,11 +80,24 @@ struct OneShot {
     std::string prompt;             // the words of the conversation: on its input, never on its command line
 };
 
+// the system prompt of a one-shot: a few lines in place of the one of Claude Code (a coding agent's, about 3000 tokens more a call)
+static const std::string ONE_SHOT_SYSTEM = "You are a small helper of xcluster, a manager of coding agent sessions. You have no tool: answer only what "
+    "the message asks, from what it gives, in plain text, nothing more.";
+// the chat about a question (Alt+C): in a small box of the popup, so short; a whole session about it (Alt+S) has the room for the rest
+static const std::string CHAT_SYSTEM = "You are the chat about a question in xcluster, a manager of coding agent sessions: an agent asks the user "
+    "questions, and the user talks with you before answering them. You do not answer the agent: you help the user choose (explain the options, "
+    "their consequences and costs, what you would pick and why), and you answer their other questions too. Your answer is shown in a small box "
+    "inside the question popup (a terminal, a window or a web page): 6 lines at most (about 80 words), plain sentences or a short list, no heading, "
+    "no table, no code block, no preamble, in the language of the user. When a good answer needs more room (a table, code, a picture, a long "
+    "comparison), give its gist and say in one line that Alt+S (the Session button in the window or the page) opens a whole session about these "
+    "questions.";
+
 _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Auth& auth, const std::string& backendSpec,
-    const std::string& prompt, const std::filesystem::path& answer, const bool small = true)
+    const std::string& prompt, const std::filesystem::path& answer, const bool small = true, const std::string& system = ONE_SHOT_SYSTEM)
 {
     // one question to a model, its own process, nothing kept: the driver of the provider (claude, codex, opencode, qwen) with its
-    // environment (keys, base URL); the provider of Anthropic: its small model (haiku). No tool, no MCP server, no hook of the user
+    // environment (keys, base URL); the provider of Anthropic: its small model (haiku). No tool, no MCP server, no hook of the user;
+    // its system prompt given (claude: in place of its own, a few lines; the others: before the prompt, on its input)
     const cluster::Backend backend = auth.resolve(backendSpec);
     const std::string& driver = backend.provider.driver;
     const bool anthropic = backend.provider.name == "anthropic" || backend.provider.name == "anthropic-api";
@@ -92,8 +105,9 @@ _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Aut
     std::vector<std::string> args = {config.command(driver)};
     // none with the prompt in its arguments: each one reads its input when it is no terminal
     if (driver == "claude") {
-        args.insert(args.end(), {"-p", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", ""});
+        args.insert(args.end(), {"-p", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--system-prompt", system});
         if (!model.empty()) args.insert(args.end(), {"--model", model});
+        return {args, auth.env(backend), prompt};
     } else if (driver == "codex") {
         args.insert(args.end(), {"exec", "--skip-git-repo-check", "--sandbox", "read-only", "--output-last-message", answer.string()});
         if (!model.empty()) args.insert(args.end(), {"-m", model});
@@ -107,7 +121,7 @@ _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Aut
     } else {
         return {};
     }
-    return {args, auth.env(backend), prompt};
+    return {args, auth.env(backend), system + "\n\n" + prompt};
 }
 
 _cold static std::string answer_(const OneShot& command, const std::filesystem::path& answer)
@@ -358,6 +372,18 @@ _cold void cluster::Manager::describeMissing_(void)
 }
 
 /* "Chat about this" */
+_cold static std::string asker_(const cluster::Ask& ask, const cluster::Snapshot& snap)
+{
+    // who asks: core-q a question of xcluster itself on a session (a costly model or effort, a change of the work method, asked by the global
+    // session and held by the user's settings); core-ask an agent through the ask tool of xcluster; else AskUserQuestion of the agent
+    const std::string where = cluster::short_path(snap.spec.cwd) + " (session " + snap.spec.name + ")";
+    if (ask.requestId.starts_with("core-q"))
+        return "xcluster itself (not an agent) asks the user this question about the session working in " + where + ": the global session asked for a "
+            "change the user's settings make ask first (a costly model or thinking effort: Settings > Model policy; or a change of the work method). "
+            "Allow applies it (the conversation of the session goes on), Deny keeps things as they are and tells the global session. The question";
+    return "An agent working in " + where + " asks the user these questions before going on";
+}
+
 _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
 {
     if (ask.requestId.starts_with("showcase-")) { // the showcase: a fixed answer, nothing spent (the questions core-* of xcluster have a real chat)
@@ -388,21 +414,12 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
     std::size_t told = 0;
     for (auto it = ask.chat.rbegin(); it != ask.chat.rend() && told < 12; ++it, ++told)
         chat = (it->first == "user" ? "user: " : "you: ") + (told == 0 ? cluster::head_utf8(it->second, 8000) : cluster::one_line(it->second, 1500)) + "\n" + chat;
-    // core-q: a question of xcluster itself on a session (a costly model or effort, a change of the work method, asked by the global
-    // session and held by the user's settings); core-ask: an agent through the ask tool of xcluster; else AskUserQuestion of the agent
-    const std::string where = cluster::short_path(snap->spec.cwd) + " (session " + snap->spec.name + ")";
-    const std::string asker = ask.requestId.starts_with("core-q")
-        ? "xcluster itself (not an agent) asks the user this question about the session working in " + where + ": the global session asked for a change "
-            "the user's settings make ask first (a costly model or thinking effort: Settings > Model policy; or a change of the work method). Allow "
-            "applies it (the conversation of the session goes on), Deny keeps things as they are and tells the global session. The question"
-        : "An agent working in " + where + " asks the user these questions before going on";
-    const std::string prompt = asker + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of that session:\n" + context
-        + "\nThe user talks with you about these questions before answering them (you do not answer the agent, you help the user choose: explain the "
-        "options, their consequences, what you would pick and why; another question of theirs, answer it too). Answer the last message of the user, "
-        "short and clear, in their language.\n\n" + chat;
+    const std::string prompt = asker_(ask, *snap) + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of that session:\n"
+        + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
     const std::string& chosen = this->config().chatModel;
-    const OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty());
+    const OneShot command = one_shot_(this->config(), this->_auth, chosen.empty() || chosen == "session" ? snap->spec.backend : chosen, prompt, file, chosen.empty(),
+        CHAT_SYSTEM);
     if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
     cluster::guarded([this, describer = this->_describer, command, file, requestId = ask.requestId]() {
         const std::string text = answer_(command, file);
@@ -411,6 +428,41 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         this->asking().chatAnswer(requestId, text.empty() ? "(no answer: the model failed, try again)" : text);
         ++this->_version;
     }).detach();
+}
+
+_cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
+{
+    // a whole session about the questions (Alt+S, the Session button): the model of the asking session and the room it needs (tables, code,
+    // pictures, no length); the questions, the last messages of that session and the chat so far in its first prompt. Never a fork: the
+    // conversation of the agent untouched, its context not copied; the question left waiting for the user's answer
+    const std::optional<cluster::Snapshot> snap = this->snapshot(ask.session);
+    if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session " + ask.session);
+    std::string context; // its last 16 messages, 3000 characters each at most
+    std::size_t kept = 0;
+    for (auto it = snap->entries.rbegin(); it != snap->entries.rend() && kept < 16; ++it) {
+        if (it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant) continue;
+        context = std::string(it->kind == cluster::EntryKind::User ? "user: " : "agent: ") + cluster::head_utf8(cluster::trim(it->text), 3000) + "\n\n" + context;
+        ++kept;
+    }
+    std::string chat; // the chat about the questions so far (Alt+C), 4000 characters a message at most
+    for (const auto &[role, said]: ask.chat)
+        chat += (role == "user" ? "user: " : "small model: ") + cluster::head_utf8(said, 4000) + "\n";
+    const std::string prompt = "I opened this session to talk about questions another session asks me, before I answer them there. You are not "
+        "its agent: never answer its questions yourself (I answer them in its popup), and change no file (read the code when it helps). Help me "
+        "choose: explain each option, its consequences and costs, compare them, say what you would pick and why, and answer my other questions. "
+        "Take the room it needs: markdown tables, code blocks, diagrams and pictures (a file path as ![title](/absolute/path.png) on its own line) "
+        "are all shown.\n\n" + asker_(ask, *snap) + ":\n" + ask.questions.dump(2, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of "
+        "that session:\n" + context + (chat.empty() ? std::string() : "The chat about these questions so far (with a small model):\n" + chat + "\n")
+        + "Start with the options side by side and what you would pick, briefly; then wait for my questions.";
+    cluster::SpawnRequest request;
+    request.cwd = snap->spec.cwd;
+    request.name = snap->spec.name + "-question";
+    request.backend = snap->spec.backend;
+    request.effort = snap->spec.effort;
+    request.prompt = prompt;
+    request.note = "a session about the questions of " + snap->spec.name + " (Alt+S): they still wait for your answer in its popup (" + this->config().keys.at("question")
+        + ", the chip in the bar)";
+    return this->spawn(request);
 }
 
 _cold std::string cluster::Manager::summarize(const std::string& asker, const std::string& text, const std::string& focus, const int words)

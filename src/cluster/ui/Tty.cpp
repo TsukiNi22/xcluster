@@ -8164,8 +8164,10 @@ class TtyUi {
                         ftxui::text(" Enter send · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
                     lines.push_back(this->completion_(true));
                 } else if (!this->_askChat)
-                    lines.push_back(this->tap_(ftxui::text(" Alt+C: chat about this (the session untouched)") | ftxui::color(this->_theme.accent), 1,
+                    lines.push_back(this->tap_(ftxui::text(" Alt+C: chat about this (a small model, short answers; the session untouched)") | ftxui::color(this->_theme.accent), 1,
                         [this]() {this->_askChat = true;}));
+                lines.push_back(this->tap_(ftxui::text(" Alt+S: a whole session about it (its model, tables, pictures, no length; the question waits)")
+                    | ftxui::color(this->_theme.accent), 1, [this]() {this->askSession_();}));
                 lines.push_back(this->tap_(ftxui::text(" " + this->firstKey_("question") + ": later (it waits, a chip in the bar)") | ftxui::color(this->_theme.accent), 1,
                     [this]() {this->askToggle_();}));
                 lines.push_back(ftxui::paragraph(" the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, "
@@ -8329,6 +8331,19 @@ class TtyUi {
             return keys.substr(0, keys.find('|'));
         }
 
+        void askSession_(void)
+        {
+            // Alt+S: a whole session about the question (the model of its session, tables, code, pictures, no length), shown; the question waits
+            // (a chip in the bar), its popup back on its session
+            std::string id;
+            const std::string done = this->_manager.asking().sessionAbout(id);
+            this->status_(done, id.empty());
+            if (id.empty()) return;
+            this->_askChat = false;
+            this->_mode = Mode::Normal;
+            this->_active = id;
+        }
+
         void askToggle_(void)
         {
             // the question key: its popup put aside (the question waits, a chip in the bar), back on it, or taken to the session where it is answered
@@ -8466,6 +8481,10 @@ class TtyUi {
             }
             if (key == "Alt+C") {
                 this->_askChat = true;
+                return true;
+            }
+            if (key == "Alt+S") {
+                this->askSession_();
                 return true;
             }
             if (event == ftxui::Event::Escape) { // the chat: back to the options, its draft kept; Other: the question declined (the popup)
@@ -9355,6 +9374,10 @@ class TtyUi {
                     if (this->_askChat) return true; // the chat typed: never the keys of the options
                     if (key == "Alt+C") {
                         this->_askChat = true;
+                        return true;
+                    }
+                    if (key == "Alt+S") {
+                        this->askSession_();
                         return true;
                     }
                     if (event == ftxui::Event::Escape) {

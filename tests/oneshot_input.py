@@ -101,6 +101,8 @@ try:
     check("claude: asked for its description", wait_call(1), str(calls()))
     first = calls()[0] if calls() else {}
     check("claude: -p, its options", first.get("program") == "claude" and "-p" in first.get("args", []) and "--no-session-persistence" in first.get("args", []), json.dumps(first)[:300])
+    check("claude: a system prompt of a few lines in place of the one of Claude Code", "--system-prompt" in first.get("args", [])
+          and "small helper of xcluster" in first["args"][first["args"].index("--system-prompt") + 1], json.dumps(first.get("args"))[:300])
     check("claude: nothing of the conversation in its arguments", SECRET not in json.dumps(first.get("args", [])) and "12 words" not in json.dumps(first.get("args", [])), json.dumps(first.get("args"))[:300])
     check("claude: all of it on its input", SECRET in first.get("stdin", "") and "12 words at most" in first.get("stdin", ""), first.get("stdin", "")[:200])
     time.sleep(1)
@@ -125,12 +127,31 @@ try:
     model = chat.get("args", [])
     check("     a small model ([sessions] chat_model empty: haiku), never the one of the session", "--model" in model and model[model.index("--model") + 1] == "haiku",
           json.dumps(model)[:300])
+    check("     its system prompt: short answers in the small box, Alt+S for more", "--system-prompt" in model and "6 lines at most" in model[model.index("--system-prompt") + 1]
+          and "Alt+S" in model[model.index("--system-prompt") + 1], json.dumps(model)[:300])
     end = time.time() + 10
     answered = []
     while time.time() < end and not answered:
         answered = [m for m in (ask({"cmd": "ask"}).get("data") or {}).get("chat", []) if "the answer of the model" in json.dumps(m)]
         time.sleep(0.2)
     check("     its answer in the question", answered != [], json.dumps(ask({"cmd": "ask"}).get("data"))[:300])
+
+    # Alt+S: a whole session about the question - the questions, the last messages and the chat in its first prompt, the question still waiting
+    opened = ask({"cmd": "ask", "action": "session"})
+    about = (opened.get("data") or {}).get("session", "")
+    check("a session about the question: opened", opened.get("ok") is True and about != "" and about != sid, json.dumps(opened)[:300])
+    listed = [s for s in (ask({"cmd": "list"}).get("data") or []) if s.get("id") == about]
+    check("     named after the session asking", listed != [] and listed[0].get("name", "").startswith("worker-question"), json.dumps(listed)[:300])
+    told = ""
+    for _ in range(40):
+        entries = (ask({"cmd": "transcript", "session": about, "from": 0, "count": 50}).get("data") or {}).get("entries", [])
+        told = next((e.get("text", "") for e in entries if e.get("kind") in (0, "user")), "")
+        if told:
+            break
+        time.sleep(0.25)
+    check("     its first prompt: the questions, the last messages, the chat, never an answer of its own", "Which colour" in told and SECRET in told
+          and "another-secret" in told and "never answer its questions yourself" in told, told[:300])
+    check("     the question still waits", (ask({"cmd": "ask"}).get("data") or {}).get("session") == sid, json.dumps(ask({"cmd": "ask"}).get("data"))[:200])
     ask({"cmd": "ask", "action": "decline"})
 
     # an audio from a text: voice-say reads it

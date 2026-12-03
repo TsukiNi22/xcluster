@@ -2876,12 +2876,22 @@ function renderQuestion(a) {
         act({cmd: "ask", action: "forward"});
     })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})), button("Later", "", () => askAside(a)));
     if (a.session !== "g") row.append(button("Global answers", "", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
+    // a whole session about the questions (the model of its session, tables, pictures, no length): shown, the question waiting like Later
+    const about = button("Session", "", () => cmd({cmd: "ask", action: "session"}).then((d) => {
+        if (d && d.done) toast(d.done);
+        if (!d || !d.session) return;
+        askAside(a);
+        askLaterOn = d.session;
+        openSession(d.session);
+    }).catch((e) => toast(String(e && e.message || e))));
+    about.title = "A whole session about these questions: the model of its session, tables, pictures, no length; the question waits";
+    row.append(about);
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
     for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (m.role === "user" ? "you › " : "✻ ") + m.text));
     if (a.chatting) chat.append(el("div", "ask-chat-assistant", "✻ …"));
     const chatInput = document.createElement("input");
-    chatInput.placeholder = "Chat about this (Enter)";
+    chatInput.placeholder = "Chat about this: a small model, short answers (Enter)";
     const chatKey = a.request_id + ":chat";
     chatInput.value = askTyped[chatKey] || "";
     chatInput.dataset.askField = "chat";

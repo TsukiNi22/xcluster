@@ -18,7 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release] (empty)
+## [pre-release]
+### Added
+- A whole session about a question: `Alt+S` in the question popup (a **Session** button in the window and the web page) opens a new session with the model of the session asking, its questions, its last messages and the chat about them in its first prompt, told to help you choose and never to answer them itself nor to change files, with the room the chat has not (markdown tables, code, diagrams, pictures, no length); never a fork, the question waits for your answer (its popup back on its session, a chip in the bar)
+### Changed
+- The chat about a question (`Alt+C`) answers short (6 lines at most, no table nor code) with a system prompt of its own, and points to `Alt+S` when more room would help
+- The one-shot calls of xcluster (the chat about a question, descriptions, summaries) send Claude Code a system prompt of a few lines in place of its own: about 3000 tokens fewer a call (5 times cheaper)
+
 
 ## v2.3.0 - 2026-12-03
 ### Added
