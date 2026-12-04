@@ -7826,6 +7826,12 @@ _cold int cluster::supervisor_gui(std::string& open)
             + (installed != CLUSTER_VERSION ? " (installed " + installed + ")" : "") + " · " + std::to_string(all.size()) + " " + cluster::display_name() + " · " + (details ? "details" : "normal")
             + " (F2) · F1 help</span>  " + (web.value("on", false) ? "<span style=\"color:" + st.ok + "\">web " + esc_(web.value("url", std::string())).toStdString() + "  code "
             + web.value("pin", std::string()) + "</span>" : "<span style=\"color:" + st.muted + "\">web off</span>")));
+        // the list rebuilt: the row chosen (a session, an agent under its group) and the place scrolled to kept, never back to the top
+        QTreeWidgetItem* was = tree->currentItem();
+        const int wasTop = was == nullptr ? -1 : tree->indexOfTopLevelItem(was->parent() == nullptr ? was : was->parent());
+        const int wasChild = was == nullptr || was->parent() == nullptr ? -1 : was->parent()->indexOfChild(was);
+        const int scrolledY = tree->verticalScrollBar()->value();
+        const int scrolledX = tree->horizontalScrollBar()->value();
         tree->clear();
         for (const cluster::SupInstance& it: all) {
             const std::string face = !it.alive ? "z_z" : it.upgrading ? "^_^" : it.waiting > 0 ? "•_• !" : it.errors > 0 ? "o_o" : it.working > 0 ? ">_<" : it.background > 0 ? ">_< ~" : "-_-";
@@ -7868,6 +7874,13 @@ _cold int cluster::supervisor_gui(std::string& open)
             child->setForeground(3, QColor(tint(a.state)));
         }
         group->setExpanded(true);
+        if (wasTop >= 0 && wasTop < tree->topLevelItemCount()) {
+            QTreeWidgetItem* top = tree->topLevelItem(wasTop);
+            if (wasChild >= 0 && wasChild < top->childCount()) tree->setCurrentItem(top->child(wasChild));
+            else if (tree->currentItem() == nullptr) tree->setCurrentItem(top);
+        }
+        tree->verticalScrollBar()->setValue(scrolledY);
+        tree->horizontalScrollBar()->setValue(scrolledX);
         // a device asking to use the supervisor: its popup, once
         for (const cluster::Json& d: web.value("devices", cluster::Json::array())) {
             const std::string id = d.value("id", std::string());

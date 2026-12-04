@@ -1090,11 +1090,17 @@ _cold int cluster::supervisor_tty(std::string& open)
                 | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 7), ftxui::text(it.main ? "◆ " : "◇ ") | ftxui::color(it.main ? accent : teal),
                 ftxui::text(it.name) | ftxui::bold | ftxui::color(it.main ? accent : teal) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 18),
                 ftxui::text(it.main ? "main" : "independent") | ftxui::color(muted) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 13),
-                ftxui::text(it.alive ? it.version : "-") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 9), ftxui::text(state) | ftxui::color(it.alive ? ftxui::Color::RGB(200, 203, 210) : muted),
-                ftxui::text(update) | ftxui::color(accent), ftxui::text(it.web ? "  ◉ web" : "") | ftxui::color(teal), ftxui::filler()});
-            rows.push_back(selected ? row | ftxui::bgcolor(lit) : row);
-            if (!details || !it.alive) continue;
-            rows.push_back(ftxui::text("              pid " + std::to_string(it.pid) + (it.web ? " · " + it.url : "") + (it.offered.empty() ? "" : " · offered " + it.offered))
+                ftxui::text(it.alive ? it.version : "-") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 9),
+                ftxui::paragraph(state) | ftxui::color(it.alive ? ftxui::Color::RGB(200, 203, 210) : muted) | ftxui::flex, // a narrow terminal: wrapped, never cut
+                ftxui::text(update) | ftxui::color(accent), ftxui::text(it.web ? "  ◉ web" : "") | ftxui::color(teal)});
+            // the list scrolled to it with its details under it (its sessions shown with it, as far as the screen holds them)
+            ftxui::Elements block = {selected ? row | ftxui::bgcolor(lit) : row};
+            const std::function<void(void)> put = [&rows, &block, selected]() {rows.push_back(selected ? ftxui::vbox(std::move(block)) | ftxui::focus : ftxui::vbox(std::move(block)));};
+            if (!details || !it.alive) {
+                put();
+                continue;
+            }
+            block.push_back(ftxui::text("              pid " + std::to_string(it.pid) + (it.web ? " · " + it.url : "") + (it.offered.empty() ? "" : " · offered " + it.offered))
                 | ftxui::color(muted));
             for (const cluster::Json& s: it.sessions) {
                 const std::string st = s.value("state", std::string());
@@ -1107,10 +1113,11 @@ _cold int cluster::supervisor_tty(std::string& open)
                 if (s.value("agents", 0) > 0) line += " · " + std::to_string(s.value("agents", 0)) + " agent(s)";
                 if (s.value("keep_warm", false)) line += " · ♨";
                 if (!s.value("model", std::string()).empty()) line += " · " + s.value("model", std::string());
-                rows.push_back(ftxui::hbox({ftxui::text("              "), ftxui::text(mark) | ftxui::color(tint) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 7),
+                block.push_back(ftxui::hbox({ftxui::text("              "), ftxui::text(mark) | ftxui::color(tint) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 7),
                     ftxui::text((global ? "◆ " : "  ") + cluster::one_line(s.value("name", std::string()), 22)) | (global ? ftxui::bold : ftxui::nothing)
-                    | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 26), ftxui::text(line) | ftxui::color(tint)}));
+                    | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 26), ftxui::paragraph(line) | ftxui::color(tint) | ftxui::flex}));
             }
+            put();
         }
         // the agents of this computer outside xcluster (their own terminals): a coloured dot for their state
         rows.push_back(ftxui::text(""));
@@ -1127,14 +1134,17 @@ _cold int cluster::supervisor_tty(std::string& open)
                 ftxui::text(a.agent) | ftxui::bold | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 12), ftxui::text(state) | ftxui::color(dot) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 22),
                 ftxui::text(cluster::one_line(cluster::short_path(a.cwd), 32) + "  ") | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 34), ftxui::text(cluster::one_line(a.title, room)) | ftxui::color(ftxui::Color::RGB(200, 203, 210)),
                 ftxui::filler(), ftxui::text(a.pid > 0 ? "pid " + std::to_string(a.pid) + (a.tty.empty() ? "" : " · " + a.tty) + " · " + fixed_(a.cpu, 0) + " % " : a.tty + " ") | ftxui::color(muted)});
-            rows.push_back(selected ? row | ftxui::bgcolor(lit) : row);
+            rows.push_back(selected ? row | ftxui::bgcolor(lit) | ftxui::focus : row); // the list scrolled to it
             if (!a.needs.empty()) // what it waits for, in full under it
                 rows.push_back(ftxui::hbox({ftxui::text("      needs: ") | ftxui::color(warn), ftxui::paragraph(a.needs) | ftxui::color(warn) | ftxui::flex}));
         }
-        rows.push_back(ftxui::filler());
-        if (!note.empty()) rows.push_back(ftxui::text(" " + note) | ftxui::color(teal));
-        rows.push_back(ftxui::text(" ↑↓ choose · Enter what to do · u / U update (all) · F2 details · F9 web · P performance · F1 help · q quit") | ftxui::color(muted));
-        ftxui::Element base = ftxui::vbox(std::move(rows));
+        // the title and the keys stay; the list between them scrolls with the choice (many instances, their sessions, the other agents)
+        ftxui::Elements page = {rows[0], rows[1]};
+        rows.erase(rows.begin(), rows.begin() + 2);
+        page.push_back(ftxui::vbox(std::move(rows)) | ftxui::vscroll_indicator | ftxui::frame | ftxui::flex);
+        if (!note.empty()) page.push_back(ftxui::text(" " + note) | ftxui::color(teal));
+        page.push_back(ftxui::paragraph(" ↑↓ choose · Enter what to do · u / U update (all) · F2 details · F9 web · P performance · F1 help · q quit") | ftxui::color(muted));
+        ftxui::Element base = ftxui::vbox(std::move(page));
         ftxui::Element over = ftxui::emptyElement();
         if (pop == Pop::Menu && chosenAgent() != nullptr) {
             const cluster::SupAgent& a = *chosenAgent();
