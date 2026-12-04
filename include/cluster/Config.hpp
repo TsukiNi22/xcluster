@@ -374,7 +374,8 @@ class Config {
         int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives (5; 60 with a 1 h cache)
         int keepWarmMargin = 45;                // seconds before it expires: the wake-up then
         int keepWarmHours = 2;                  // kept warm for so long after the last real prompt (0: always)
-        std::string queueGiven = "step";        // a prompt queued while the turn runs: step (given to claude while a tool runs, taken at its next step) | end (kept here, editable, F8 sends it now; after the turn)
+        std::string queueGiven = "auto";        // a prompt queued while the turn runs: given to claude while a tool runs, taken at its next step - auto (all of them when they go
+                                                // together, else one a step) | one (one a step) | step (all at once) - | end (kept here, editable, F8 sends it now; after the turn)
         double budget = 0.0;
         bool questionsToGlobal = true;          // the questions of the sub-sessions shown on the global session (their own one: greyed)
         bool globalAnswers = false;             // the global session may choose the answer of a question of a sub-session

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A prompt queued while a turn runs, by default ([sessions] queue_given = step): like the queue of Claude Code, kept here (editable) while the
+# A prompt queued while a turn runs (one alone: the same in every mode but end, [sessions] queue_given): like the queue of Claude Code, kept here (editable) while the
 # agent only writes, given to claude as soon as one of its tools runs and taken at its next step (the same turn, never a turn of its own);
 # queued during a turn without a tool: sent at its end, as the next turn.
 # Usage: tests/queue_step.py [path/to/xcluster]   (default: <repository>/xcluster)

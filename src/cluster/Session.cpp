@@ -1899,10 +1899,11 @@ _cold void cluster::Session::askContext_(const std::int64_t every)
     } catch (const utils::exception::IException&) {}
 }
 
-_cold void cluster::Session::giveQueued(const int delayMs)
+_cold void cluster::Session::giveQueued(const int delayMs, const std::string& mode)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_giveDelay = delayMs;
+    this->_giveMode = mode;
     this->taken_(); // the ones it took since: out of the queue (shown given until the turn ends otherwise)
     this->giveQueued_();
 }
@@ -1916,8 +1917,27 @@ _cold void cluster::Session::giveQueued_(void)
     if (this->_in == -1 || (this->_data.state != cluster::State::Working && this->_data.state != cluster::State::Waiting)) return;
     if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
     const std::int64_t delayMs = this->_giveDelay;
+    // how many at a step: step - every one ready; one - the next only once claude took the previous one; auto - every one when they go
+    // together (one origin, 2000 characters at most, its context under 70 %, no compaction running), else one a step
+    bool one = this->_giveMode == "one";
+    if (this->_giveMode == "auto") {
+        std::size_t chars = 0;
+        std::set<std::string> origins;
+        int ready = 0;
+        for (const cluster::Queued& queued: this->_pending)
+            if (!queued.given && cluster::now_ms() - queued.at >= delayMs) {
+                chars += queued.text.size();
+                origins.insert(queued.origin);
+                ++ready;
+            }
+        const cluster::Metrics& metrics = this->_data.metrics;
+        const bool room = metrics.contextWindow <= 0 || metrics.contextUsed * 10 < metrics.contextWindow * 7;
+        one = ready > 1 && (origins.size() > 1 || chars > 2000 || !room || this->_data.step == "compacting");
+    }
+    if (one && std::any_of(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return q.given;})) return; // the previous one not taken yet
     bool changed = false;
     for (cluster::Queued& queued: this->_pending) {
+        if (changed && one) break;
         if (queued.given || cluster::now_ms() - queued.at < delayMs) continue;
         const Prepared prepared = prepare_(queued, true);
         const std::string uuid = uuid_();

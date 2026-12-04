@@ -1871,7 +1871,7 @@ _cold void cluster::Manager::tick(void)
                 sessions.push_back(session);
         }
         for (const std::shared_ptr<cluster::Session>& session: sessions) {
-            session->giveQueued(config.queueGiven == "end" ? -1 : 800);
+            session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }
         if (seconds % 60 == 19) this->limitMemory_(sessions);

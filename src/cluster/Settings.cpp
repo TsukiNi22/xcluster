@@ -389,11 +389,14 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "max_parallel", "Parallel sessions", SettingKind::Int, {}, "sub-sessions working at the same time: past it, the tasks (task_add, the "
                 "groups of the global session) wait in the task queue and are sent as soon as a place is free", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.maxParallel);}},
-            {"sessions", "queue_given", "Queued prompts", SettingKind::Choice, {"step", "end"}, "a prompt typed while the turn runs (Claude Code sessions):\n"
-                "• step (default): like the queue of Claude Code - given to claude while one of its tools runs (0.8 s after it was typed at the soonest), "
-                "taken at its next step, the request after the tool; editable (Esc, ↑) or sent now (F8) until then, given it can no longer be taken back; "
-                "a turn that only writes: sent at its end\n"
-                "• end: held here until the end of the turn - editable, cancelled (Esc, ↑) or sent now (F8: the turn interrupted) until then", false,
+            {"sessions", "queue_given", "Queued prompts", SettingKind::Choice, {"auto", "one", "step", "end"}, "a prompt typed while the turn runs (Claude Code sessions): "
+                "given to claude while one of its tools runs (0.8 s after it was typed at the soonest), taken at its next step, the request after the tool; "
+                "editable (Esc, ↑) or sent now (F8) until then, given it can no longer be taken back; a turn that only writes: sent at its end\n"
+                "• auto (default): every prompt waiting at once when they go together (from the same one, 2000 characters at most, its context under "
+                "70 %, no compaction running), else one a step\n"
+                "• one: one a step - the next given once claude took the previous one\n"
+                "• step: every prompt waiting at once, like the queue of Claude Code\n"
+                "• end: held here until the end of the turn, then one turn each - editable, cancelled (Esc, ↑) or sent now (F8: the turn interrupted) until then", false,
                 [](const cluster::Config& cf) {return cf.queueGiven;}},
             {"sessions", "history_limit", "Prompt history (prompts)", SettingKind::Int, {}, "the prompts kept for ↑ / Ctrl+R (history.jsonl): the oldest "
                 "dropped beyond it; 0: all", false, [](const cluster::Config& cf) {return std::to_string(cf.historyLimit);}},

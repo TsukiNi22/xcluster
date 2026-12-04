@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.9.0 - 2026-12-04
+### Added
+- `[sessions] queue_given = one`: the prompts queued while a turn runs given to claude **one a step** - the next one once claude took the previous one - instead of all at once.
+
+### Changed
+- `[sessions] queue_given = auto`, the new default: every prompt waiting given at once only when they go together (from the same one, 2000 characters at most, the context of the session under 70 %, no compaction running), else one a step; `step` (all at once, the old default) and `end` stay.
+
 ## v2.8.0 - 2026-12-04
 ### Added
 - **The Android app built with the binary**: `cmake --install` (so `setup.sh` too) builds it at the end of the install when the Android SDK and a JDK are there (`-DXCLUSTER_APP=OFF`: not; never as root nor into a `DESTDIR`), and a core of a new version builds it in the background when it starts (`[web] app`, on by default; one build at a time, its log in `<data>/app/build.log`). The web page then serves it at once (`/app.apk`).

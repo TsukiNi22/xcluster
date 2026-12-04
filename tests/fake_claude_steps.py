@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # a stand-in for `claude` (stream-json) whose turns have steps: a prompt holding "tool" is written for FAKE_WRITE seconds (no tool), then a tool
-# runs for FAKE_TOOL seconds; a user message read while that tool runs is taken at the next step (logged MIDTURN, told in the final answer), like
-# the queue of Claude Code; a prompt holding "plain" is only written for FAKE_WRITE seconds; every prompt read between turns is logged PROMPT.
+# runs for FAKE_TOOL seconds (FAKE_STEPS tools in a row, each logged STEP n); a user message read while a tool runs is taken at the next step
+# (logged MIDTURN, told in the final answer), like the queue of Claude Code; a prompt holding "plain" is only written for FAKE_WRITE seconds;
+# every prompt read between turns is logged PROMPT.
 # Its transcript written like claude's (~/.claude/projects/fake/<id>.jsonl): a message read during the tool enqueued (its text only), taken at
 # the next step (attachment queued_command, queue-operation remove "absorbed_mid_turn": its uuid); "long": the turn goes on FAKE_LONG s after it
 import json, os, select, sys, time
 SID = "00000000-0000-0000-0000-000000000004"
 WRITE = float(os.environ.get("FAKE_WRITE", "2"))
 TOOL = float(os.environ.get("FAKE_TOOL", "4"))
+STEPS = int(os.environ.get("FAKE_STEPS", "1"))  # the tools of a turn holding "tool", one after the other (each one a step)
 LONG = float(os.environ.get("FAKE_LONG", "0"))
 TRANSCRIPT = os.path.expanduser(f"~/.claude/projects/fake/{SID}.jsonl")
 os.makedirs(os.path.dirname(TRANSCRIPT), exist_ok=True)
@@ -64,11 +66,14 @@ for line in sys.stdin:
     if "tool" in prompt or "plain" in prompt:
         say("writing")
         time.sleep(WRITE)
-    if "tool" in prompt:
-        out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": "call-1", "name": "Bash", "input": {"command": "sleep"}}], "usage": usage}})
+    for step in range(STEPS if "tool" in prompt else 0):
+        log.write(f"STEP {step + 1}\n")
+        log.flush()
+        out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": f"call-{step + 1}", "name": "Bash", "input": {"command": "sleep"}}], "usage": usage}})
+        first = len(taken)
         during(TOOL, taken)
-        out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call-1", "content": "slept"}]}})
-        for text, uuid in zip(taken, uuids):  # the next step: taken
+        out({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"call-{step + 1}", "content": "slept"}]}})
+        for text, uuid in zip(taken[first:], uuids[first:]):  # the next step: taken
             record({"type": "attachment", "attachment": {"type": "queued_command", "prompt": text, "source_uuid": uuid}})
             record({"type": "queue-operation", "operation": "remove", "sessionId": SID, "content": text, "reason": "absorbed_mid_turn", "commandUuid": uuid})
     if "long" in prompt:

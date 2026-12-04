@@ -127,8 +127,9 @@ class Session {
         std::string _transcript;            // claude: its transcript (~/.claude/projects/<folder>/<claudeId>.jsonl), found once
         std::string _transcriptOf;          // the claudeId it is the transcript of
         std::uintmax_t _transcriptRead = 0; // how far it was read (the prompts given during a turn that claude took)
-        int _giveDelay = -1;
-        bool _turnDispatched = false;       // the running turn was started by a prompt of xcluster (else by claude itself)                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
+        int _giveDelay = -1;                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
+        std::string _giveMode = "auto";     // [sessions] queue_given: auto | one | step (how many are given at a step)
+        bool _turnDispatched = false;       // the running turn was started by a prompt of xcluster (else by claude itself)
         std::set<std::string> _sent;        // uuids of the prompts written here (their replay is not shown twice)
         std::uintmax_t _memBytes = 1 << 20; // the entries in memory within this size, at most _memEntries of them (0: no count)
         std::size_t _memEntries = 0;
@@ -207,7 +208,8 @@ class Session {
         _cold void sendNext(void);                                         // the next queued prompt now: the turn interrupted, it sent
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)
-        _cold void giveQueued(const int delayMs);                          // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step); < 0: never; the ones it took out of the queue
+        _cold void giveQueued(const int delayMs, const std::string& mode); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
+                                                                           // them, one, or auto); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
         _cold void stop(void);
         _cold void rename(const std::string& name);
