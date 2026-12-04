@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.5.3 - 2026-12-04
+### Fixed
+- A prompt given to claude while its turn runs (`queue_given = step`) and already taken by it is no longer sent a second time after an update or a quit that stopped that turn: it leaves the queue as soon as claude's transcript says it took it (its id in the command it absorbed at a step, or in its own message), so only the ones it had not taken yet are sent again (a long turn held them as `given` until its end, and the save of the update kept them as never sent)
+
 ## v2.5.2 - 2026-12-04
 ### Fixed
 - The parts of the context (the *Context* panel, `/context`) follow it in real time: claude is asked for them while a turn runs too (at a request of the model, every 15 s at most) and after a compaction, not only at the start and at the end of each turn, and what came since they were told is counted in *Messages* (`~`), so the parts always add up to the total (a long turn showed *Messages* 1.3k for a context of 136k)

@@ -69,6 +69,7 @@ struct Queued {
     std::string origin{};       // user (empty) | mcp | task | schedule | wake (xcluster woke the agent for itself: its background
                                 // done, a [job] / [tasks] told - a turn of its own): shown as the colour of the prompt
     bool warm = false;          // a keep-warm wake-up (Session::wake only, never from its text, never saved): its turn silent, itself taken back by the next one
+    std::string uuid{};         // claude: the id it was given with during a turn (its transcript names it once claude took it), never saved
 };
 
 struct Launch {
@@ -123,6 +124,9 @@ class Session {
         bool _prompted = false;             // a prompt was written since the last end of turn (else the next one is a wake-up of the agent)
         cluster::Queued _lastPrompt;        // last prompt sent (rewind: back in the prompt with its images)
         std::int64_t _contextAsked = 0;     // the last get_context_usage asked (ms), -1: refused by this claude (never again)
+        std::string _transcript;            // claude: its transcript (~/.claude/projects/<folder>/<claudeId>.jsonl), found once
+        std::string _transcriptOf;          // the claudeId it is the transcript of
+        std::uintmax_t _transcriptRead = 0; // how far it was read (the prompts given during a turn that claude took)
         int _giveDelay = -1;
         bool _turnDispatched = false;       // the running turn was started by a prompt of xcluster (else by claude itself)                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
         std::set<std::string> _sent;        // uuids of the prompts written here (their replay is not shown twice)
@@ -160,6 +164,7 @@ class Session {
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
         _cold void giveQueued_(void);   // giveQueued, the lock held
+        _cold void taken_(void);        // the prompts given during the turn that claude took (its transcript): out of the queue, the lock held
         _cold void askContext_(std::int64_t every); // its context by part asked to claude (get_context_usage) if not asked for that long (ms), the lock held
         _cold cluster::SubAgent& agent_(const std::string& toolUseId, const std::string& taskId);  // the sub-agent of this call / task (made when new)
         _cold void agentTask_(const std::string& subtype, const cluster::Json& event);       // task_started / progress / updated / notification
@@ -201,13 +206,13 @@ class Session {
         _cold void sendNext(void);                                         // the next queued prompt now: the turn interrupted, it sent
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)
-        _cold void giveQueued(const int delayMs);                          // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step); < 0: never
+        _cold void giveQueued(const int delayMs);                          // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
         _cold void stop(void);
         _cold void rename(const std::string& name);
         _cold void describe(const std::string& text, const bool given);     // its short description (written by xcluster: not over one given)
         _cold _nodiscard std::vector<cluster::Queued> unfinished(void) const;  // the running turn's prompt and the queued ones (a restart: sent again)
-        _cold _nodiscard std::vector<cluster::Queued> waiting(void) const;     // the queued prompts (given during the turn or not): saved, a quit keeps them
+        _cold _nodiscard std::vector<cluster::Queued> waiting(void);           // the queued prompts (given during the turn and not taken yet, or not given): saved, a quit keeps them
         _cold void setPin(const cluster::Json& pin);   // the pinned item of its view (null: none), kept with the session
         _cold void label(const std::string& category, const std::vector<std::string>& tags);  // its category and tags (kept by /clear, the trash, a restore)
         _cold std::int64_t countTurn(void);                                // a turn finished: its count

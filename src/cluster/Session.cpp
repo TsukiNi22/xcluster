@@ -225,6 +225,34 @@ _nodiscard static bool asked_(const cluster::Queued& prompt)
     return prompt.origin == "mcp" || prompt.origin == "task";
 }
 
+_cold static std::filesystem::path transcript_of_(const std::string& claudeId)
+{
+    // the transcript of a conversation of claude: ~/.claude/projects/<the folder of its cwd>/<its id>.jsonl (empty: none)
+    std::error_code error;
+    if (claudeId.empty()) return {};
+    for (const std::filesystem::directory_entry& folder: std::filesystem::directory_iterator(cluster::expand_home("~/.claude/projects"), error))
+        if (std::filesystem::exists(folder.path() / (claudeId + ".jsonl"), error)) return folder.path() / (claudeId + ".jsonl");
+    return {};
+}
+
+_nodiscard static bool took_(const std::string& line, const std::string& uuid)
+{
+    // a line of the transcript of claude saying it took the prompt given with that id: the command queued it absorbed at a step (attachment
+    // queued_command, queue-operation remove "absorbed_mid_turn"), or its own message (taken as a turn); its enqueue never names it
+    try {
+        const cluster::Json json = cluster::json_parse(line, nullptr, false);
+        if (json.is_discarded() || !json.is_object()) return false;
+        const std::string type = json.value("type", std::string());
+        if (type == "queue-operation")
+            return json.value("operation", std::string()) == "remove" && json.value("reason", std::string()) == "absorbed_mid_turn" && json.value("commandUuid", std::string()) == uuid;
+        if (type == "attachment")
+            return json.contains("attachment") && json["attachment"].is_object() && json["attachment"].value("source_uuid", std::string()) == uuid;
+        return type == "user" && json.value("uuid", std::string()) == uuid;
+    } catch (const cluster::Json::exception&) { // a field of another type
+        return false;
+    }
+}
+
 _cold static std::optional<std::string> rewind_point_(const std::string& claudeId, const std::string& leaf, int back, const bool wake)
 {
     // the transcript of claude (~/.claude/projects/<folder>/<id>.jsonl): from the leaf of the conversation up its
@@ -1875,6 +1903,7 @@ _cold void cluster::Session::giveQueued(const int delayMs)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_giveDelay = delayMs;
+    this->taken_(); // the ones it took since: out of the queue (shown given until the turn ends otherwise)
     this->giveQueued_();
 }
 
@@ -1898,7 +1927,17 @@ _cold void cluster::Session::giveQueued_(void)
         } catch (const utils::exception::IException&) {
             return; // not written: kept, sent at the end of the turn
         }
+        if (std::none_of(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return q.given;})) {
+            // the first one given: its transcript read from here (what claude writes once it takes it), never its whole past
+            std::error_code error;
+            const std::filesystem::path transcript = transcript_of_(this->_data.spec.claudeId);
+            this->_transcript = transcript.string();
+            this->_transcriptOf = this->_data.spec.claudeId;
+            this->_transcriptRead = transcript.empty() ? 0 : std::filesystem::file_size(transcript, error);
+            if (error) this->_transcriptRead = 0;
+        }
         queued.given = true;
+        queued.uuid = uuid;
         this->_prompted = this->_prompted || !own_turn_(queued);
         this->_turnAsked = this->_turnAsked || asked_(queued);
         this->_data.warming = false; // a real prompt given during a wake-up: a real turn
@@ -2307,10 +2346,42 @@ _cold bool cluster::Session::takeBackWake(void)
     return true;
 }
 
-_cold std::vector<cluster::Queued> cluster::Session::waiting(void) const
+_cold void cluster::Session::taken_(void)
 {
-    // given to the agent during its turn too: a turn stopped by a quit has not taken them yet (they leave the queue once it ends)
+    // the prompts given to claude while its turn runs that it took (at a step: its transcript names their id - its queued_command, their removal
+    // "absorbed_mid_turn" - or as a turn of their own: its message carries it): no longer waiting, never sent again by a restart; what is not named
+    // there is still in its own queue (kept). Its transcript read from where it was left: only what claude added since
+    if (std::none_of(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return q.given && !q.uuid.empty();})) return;
+    if (this->_transcriptOf != this->_data.spec.claudeId || this->_transcript.empty()) {
+        if (this->_transcriptOf != this->_data.spec.claudeId) this->_transcriptRead = 0;
+        this->_transcript = transcript_of_(this->_data.spec.claudeId).string();
+        this->_transcriptOf = this->_data.spec.claudeId;
+        if (this->_transcript.empty()) return;
+    }
+    std::error_code error;
+    if (std::filesystem::file_size(this->_transcript, error) < this->_transcriptRead || error) this->_transcriptRead = 0; // written again
+    std::ifstream file(this->_transcript, std::ios::binary);
+    if (!file) return;
+    file.seekg(static_cast<std::streamoff>(this->_transcriptRead));
+    bool changed = false;
+    std::string line;
+    while (std::getline(file, line) && !file.eof()) { // a last line without its end: being written, read again next time
+        this->_transcriptRead += line.size() + 1;
+        changed = std::erase_if(this->_pending, [&line](const cluster::Queued& q) {return q.given && !q.uuid.empty() && line.find(q.uuid) != std::string::npos
+            && took_(line, q.uuid);}) > 0 || changed;
+    }
+    if (changed) {
+        this->queue_();
+        this->touch_();
+    }
+}
+
+_cold std::vector<cluster::Queued> cluster::Session::waiting(void)
+{
+    // given to the agent during its turn too, as long as it has not taken them: a turn stopped by a quit or an update has not read them yet (the
+    // ones it took leave the queue then, never sent twice; the others once the turn ends)
     std::lock_guard<std::mutex> lock(this->_mutex);
+    this->taken_();
     std::vector<cluster::Queued> out;
     for (const cluster::Queued& queued: this->_pending)
         if (!queued.warm) out.push_back(queued); // a wake-up never outlives its moment
