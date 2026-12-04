@@ -43,6 +43,22 @@ _cold const std::vector<cluster::MethodPreset>& cluster::method_presets(void)
             "step by step.",
             "Plan first: for a request that is not trivial, ask the session for a plan (no edits) before anything; show the plan to the user in a few lines (or accept it "
             "yourself when they said so), then send the go-ahead."},
+        {"plan-verify", "Plan, all the tasks, then global checks until clean",
+            "Plan, do, then check everything together: for a large request, first answer with a short plan (steps, files, risks) and wait for the go-ahead (a small one: "
+            "no plan); then do every task without checking each one on its own; once all are done, run ONE global check of the whole (build, every test, style, "
+            "the audits, together in one go), fix every problem it finds, and run the whole check again; repeat these passes until one finds nothing. Never spend "
+            "time on a check per task when the whole check can run at once.",
+            "Plan, all the tasks, then global checks until clean: for a large request, ask a session for a plan (no edits) and get it validated by the user first (a "
+            "small one: no plan); then dispatch or do every task (independent ones in parallel); once all of them are back, ask ONE global check of the whole result "
+            "(build, every test, style, audits, together - never a check per task), send every problem found back to be fixed, then the whole check again; repeat "
+            "these passes until a pass finds nothing, then report to the user once."},
+        {"tasks-verify", "All the tasks, then global checks until clean",
+            "Do, then check everything together: do every task of the request without checking each one on its own; once all are done, run ONE global check of the "
+            "whole (build, every test, style, the audits, together in one go), fix every problem it finds, and run the whole check again; repeat these passes until "
+            "one finds nothing. Never spend time on a check per task when the whole check can run at once.",
+            "All the tasks, then global checks until clean: dispatch or do every task at once (independent ones in parallel, no plan asked); once all of them are back, "
+            "ask ONE global check of the whole result (build, every test, style, audits, together - never a check per task), send every problem found back to be "
+            "fixed, then the whole check again; repeat these passes until a pass finds nothing, then report to the user once."},
         {"custom", "Custom (the free text only)", "", ""},
     };
     return list;

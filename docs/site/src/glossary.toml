@@ -202,8 +202,8 @@ fr = "L'expression de l'icône de xcluster (^_^, >_<, o_o...) qui suit ce qu'il 
 
 [[term]]
 name = "Work method"
-en = "How you like work organised (list-review, one-task, plan-first, custom), followed by the global session."
-fr = "La façon dont vous aimez organiser le travail (list-review, one-task, plan-first, custom), suivie par la session globale."
+en = "How you like work organised (list-review, one-task, plan-first, plan-verify, tasks-verify, custom), followed by the global session."
+fr = "La façon dont vous aimez organiser le travail (list-review, one-task, plan-first, plan-verify, tasks-verify, custom), suivie par la session globale."
 
 [[term]]
 name = "Showcase"

@@ -40,7 +40,7 @@ namespace cluster { // namespace start
 /* DEFINE */
 
 struct MethodPreset {
-    std::string id;                     // free | list-review | one-task | plan-first | custom
+    std::string id;                     // free | list-review | one-task | plan-first | plan-verify | tasks-verify | custom
     std::string label;
     std::string sub;                    // what the sub-sessions are told
     std::string global;                 // how the global session splits the requests

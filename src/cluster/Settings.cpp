@@ -303,7 +303,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     return value == "off" ? std::string("the computer sleeps as usual") : value == "always" ? std::string("no idle sleep while xcluster runs")
                         : std::string("no idle sleep while a session works");
                 }},
-            {"agent", "work_method", "Work method", SettingKind::Choice, {"free", "list-review", "one-task", "plan-first", "custom"},
+            {"agent", "work_method", "Work method", SettingKind::Choice, {"free", "list-review", "one-task", "plan-first", "plan-verify", "tasks-verify", "custom"},
                 "how the work is organised: injected, short, in the system prompt of the sub-sessions and of the global session, which splits the requests accordingly; "
                 "taken by each session at its next start", false,
                 [](const cluster::Config& cf) {return cf.workMethod;},

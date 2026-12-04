@@ -220,6 +220,8 @@ them): how you like the work organised - a **preset** plus your own **free text*
 | `list-review` | a task list, then a review, repeated until good: the global session splits a request into a numbered list (or a `session_fanout`), asks a session for a review of the result, sends the defects back as a new list, until a review finds nothing |
 | `one-task` | one task at a time: one task per prompt, its answer awaited before the next |
 | `plan-first` | a plan first (no edits), shown to you, then the go-ahead |
+| `plan-verify` | a plan validated by you first (large work only), every task, then ONE global check of the whole (build, tests, style, audits together), its problems fixed, the check again - passes until one finds nothing |
+| `tasks-verify` | the same without the plan: every task at once, then the global check passes until clean |
 | `custom` | only your text |
 
 The method is injected, short (a paragraph), in the system prompt addition of the sub-sessions and in the routing guidance

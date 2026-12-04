@@ -327,7 +327,7 @@ class Config {
         int questionCount = 8;          // the questions of one call at most, of one category with categories (0: no limit)
         int questionCategories = 8;     // the categories of one call at most (0: no limit): their questions held to questionCount each
         std::string keepAwake = "working";    // the computer kept from sleeping by itself (idle) : off | working (a turn runs) | always
-        std::string workMethod = "free";    // the work method: free | list-review | one-task | plan-first | custom (Method.hpp)
+        std::string workMethod = "free";    // the work method: free | list-review | one-task | plan-first | plan-verify | tasks-verify | custom (Method.hpp)
         std::string workMethodText;         // what the user adds to it (short: injected in the prompts of the sessions)
         bool workMethodDetect = false;      // the global session may propose a method from the habits of the user (the user answers Allow / Deny)
         int workMethodEvery = 20;           // sessions started between two checks of the detection (0: only when asked)

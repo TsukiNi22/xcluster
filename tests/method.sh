@@ -77,6 +77,10 @@ answer Allow
 sleep 3
 check "an Allow writes the method" 'work_method = "list-review"' "$(cat "${WORK}/cfg/config.toml")"
 check "an Allow writes its text" 'review twice' "$(cat "${WORK}/cfg/config.toml")"
+check "the global check passes are a preset" 'asked' "$(mcp work_method '{"action":"propose","preset":"tasks-verify"}')"
+answer Allow
+sleep 3
+check "     written once allowed" 'work_method = "tasks-verify"' "$(cat "${WORK}/cfg/config.toml")"
 
 # the detection off: no sample, no proposal
 sed -i 's/work_method_detect = true/work_method_detect = false/' "${WORK}/cfg/config.toml"

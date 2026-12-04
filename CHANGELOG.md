@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.10.0 - 2026-12-04
+### Added
+- Two work methods (`[agent] work_method`): `plan-verify` - a plan validated by you first for a large request, every task done or dispatched, then ONE global check of the whole (build, every test, style, audits together, never a check per task), the problems fixed and the whole check run again, in passes until one finds nothing - and `tasks-verify`, the same without the plan.
+
+### Fixed
+- The supervisor follows the choice when the list is longer or wider than the screen: in the terminal the list scrolls with the instance chosen (its sessions in details with it, a scroll bar on the side, the title and the keys kept) and its long lines wrap instead of being cut; in the window the list rebuilt every 1.5 s keeps the row chosen and the place scrolled to instead of going back to the top.
+
 ## v2.9.0 - 2026-12-04
 ### Added
 - `[sessions] queue_given = one`: the prompts queued while a turn runs given to claude **one a step** - the next one once claude took the previous one - instead of all at once.

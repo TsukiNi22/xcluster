@@ -3,7 +3,7 @@ title = "Work method"
 summary = "Tell xcluster how you like the work organised: presets, your own text, and the optional proposal from your habits."
 section = "concepts"
 order = 90
-keywords = "work method preset list-review one-task plan-first custom detect work_method propose"
+keywords = "work method preset list-review one-task plan-first plan-verify tasks-verify custom detect work_method propose"
 +++
 
 **Settings > Agent > Work method** (`[agent] work_method`, `work_method_text`) states how you like work to be organised. The global session splits what it dispatches accordingly. Only you change it: the setting is protected.
@@ -16,6 +16,8 @@ keywords = "work method preset list-review one-task plan-first custom detect wor
 | `list-review` | a task list, then a review, repeated until good: the global session splits a request into a numbered list (or a `session_fanout`), asks a session for a review, sends the defects back as a new list, until a review finds nothing |
 | `one-task` | one task at a time: one task per prompt, its answer awaited before the next |
 | `plan-first` | a plan first (no edits), shown to you, then the go-ahead |
+| `plan-verify` | a plan validated by you first (large work only), every task, then ONE global check of the whole (build, tests, style, audits together), its problems fixed, the check again - passes until one finds nothing |
+| `tasks-verify` | the same without the plan: every task at once, then the global check passes until clean |
 | `custom` | only your own text |
 
 Your **free text** (400 characters at most) is added to the preset. The method is injected, short, in the system prompt addition of the sub-sessions and in the routing guidance of the global session; each takes it at its next start. The MCP tool `work_method` lets the global session read it.

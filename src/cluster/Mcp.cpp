@@ -132,7 +132,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "(preset, text, reason in one sentence) ONLY when their habits clearly differ from the current method - the user answers Allow / Deny in a popup, the "
             "answer comes back to you as a message; never apply or repeat a refused one.",
             {{"action", {{"type", "string"}, {"enum", {"read", "sample", "propose"}}, {"description", "read (default) | sample | propose"}}},
-             {"preset", str_("propose: free | list-review | one-task | plan-first | custom")}, {"text", str_("propose: the user's words added to the preset (short; alone with custom)")},
+             {"preset", str_("propose: free | list-review | one-task | plan-first | plan-verify | tasks-verify | custom")}, {"text", str_("propose: the user's words added to the preset (short; alone with custom)")},
              {"reason", str_("propose: why, one sentence shown to the user")}, {"max", {{"type", "integer"}, {"description", "sample: prompts shown (10, 20 at most)"}}}}, {}),
         tool_("usage", "Tokens and cost used per vendor (anthropic, ollama, openai...) over every session: today, the last 7 days, lifetime; "
             "the 5 h / 7 d limits left when the vendor tells them; scopes: by session (yours by default), this run of xcluster, xcluster over every "

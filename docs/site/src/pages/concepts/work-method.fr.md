@@ -3,7 +3,7 @@ title = "Méthode de travail"
 summary = "Dire à xcluster comment vous aimez organiser le travail : préréglages, votre texte, et la proposition issue de vos habitudes."
 section = "concepts"
 order = 90
-keywords = "méthode de travail préréglage list-review one-task plan-first custom détection work_method proposition"
+keywords = "méthode de travail préréglage list-review one-task plan-first plan-verify tasks-verify custom détection work_method proposition"
 +++
 
 **Réglages > Agent > Work method** (`[agent] work_method`, `work_method_text`) dit comment vous aimez organiser le travail. La session globale découpe ce qu'elle répartit en conséquence. Vous seul la changez : le réglage est protégé.
@@ -16,6 +16,8 @@ keywords = "méthode de travail préréglage list-review one-task plan-first cus
 | `list-review` | une liste de tâches, puis une revue, répétées jusqu'à satisfaction : la session globale découpe une demande en liste numérotée (ou un `session_fanout`), demande une revue à une session, renvoie les défauts en nouvelle liste, jusqu'à ce qu'une revue ne trouve plus rien |
 | `one-task` | une tâche à la fois : une tâche par prompt, sa réponse attendue avant la suivante |
 | `plan-first` | un plan d'abord (sans modification), vous est montré, puis le feu vert |
+| `plan-verify` | un plan validé par vous d'abord (gros travail seulement), toutes les tâches, puis UNE vérification globale de l'ensemble (build, tests, style, audits ensemble), ses problèmes corrigés, la vérification à nouveau - des passes jusqu'à ce qu'une ne trouve plus rien |
+| `tasks-verify` | pareil sans le plan : toutes les tâches d'un coup, puis les passes de vérification globale jusqu'à ce que tout soit propre |
 | `custom` | seulement votre propre texte |
 
 Votre **texte libre** (400 caractères au plus) s'ajoute au préréglage. La méthode est injectée, brève, dans l'ajout au prompt système des sous-sessions et dans les consignes de routage de la session globale ; chacune la prend à son prochain démarrage. L'outil MCP `work_method` permet à la session globale de la lire.
