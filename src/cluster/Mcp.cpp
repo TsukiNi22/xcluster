@@ -19,6 +19,7 @@ File Description:
 #include "cluster/Mcp.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/CodeMode.hpp"
+#include "cluster/Asking.hpp"
 #include <iterator>
 #include <iomanip>
 #include <sstream>
@@ -48,6 +49,20 @@ _cold static cluster::Json str_(const std::string& description)
 _cold static cluster::Json int_(const std::string& description)
 {
     return {{"type", "integer"}, {"description", description}};
+}
+
+_cold static cluster::Json question_schema_(void)
+{
+    // a question of the tool ask (questions, or each category of it)
+    const std::function<cluster::Json(const std::string&)> text = [](const std::string& description) {return cluster::Json{{"type", "string"}, {"description", description}};};
+    return {{"type", "object"}, {"properties", {
+        {"question", text("the full question, ending with ?")}, {"header", text("a very short label shown as a chip (12 characters at most)")},
+        {"multiSelect", {{"type", "boolean"}, {"description", "several options may be chosen"}}},
+        {"was", {{"type", "integer"}, {"description", "with update: the number (from 1) of the question this one replaces (its answer carried)"}}},
+        {"answer", text("with update: keep | adapt | reset - its answer kept as it is, kept and marked to check, or cleared")},
+        {"options", {{"type", "array"}, {"description", "the choices (the user may always type another answer)"}, {"items", {{"type", "object"}, {"properties", {
+            {"label", text("1-5 words")}, {"description", text("what it means, its trade-offs")}, {"preview", text("optional: what to compare (see above)")}}},
+            {"required", {"label"}}}}}}}}, {"required", {"question", "options"}}};
 }
 
 _cold static cluster::Json bool_(const std::string& description)
@@ -100,7 +115,8 @@ _cold cluster::Json cluster::mcp_tools(void)
             "the answer now to go on. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
             {"session"}),
         tool_("session_allow", "Answer a pending permission of a session; a question of its agent (AskUserQuestion, its options in "
-            "session_status): answers {question text: the label chosen, several joined by \", \"} (behavior deny: declined).",
+            "session_status): answers {question text: the label chosen, several joined by \", \"} - questions sorted in categories: the same, every question "
+            "of every category by its text (behavior deny: declined).",
             {{"session", session}, {"request_id", str_("request id (empty: the oldest one)")}, {"behavior", str_("allow | always | deny")},
              {"answers", {{"type", "object"}, {"description", "AskUserQuestion: {question text: answer}"}}}}, {"session"}),
         tool_("session_set_mode", "Permission mode of a session.", {{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}}, {"session", "mode"}),
@@ -238,17 +254,17 @@ _cold cluster::Json cluster::mcp_tools(void)
             "open; call ask again with update: <that id> and the questions as they should be now (rewritten, added, removed: the popup changes in place, never "
             "re-opened) - an answer already given is kept on a question whose text is the same, \"was\" names the question (from 1) a rewritten one replaces, "
             "\"answer\" says what to do with its answer: keep, adapt (kept, marked for the user to check) or reset (another meaning: asked anew); reply: one short "
-            "line shown in the popup. Nothing to change: answer in reply alone with the same questions.",
+            "line shown in the popup. Nothing to change: answer in reply alone with the same questions. A big set of questions (a clarification, a survey: more "
+            "than one call holds, several themes): give categories instead of questions - [{name, description, questions}], each held to the size of one call; "
+            "the popup shows a menu of them (answered / partial / empty), the user answers them in any order and sends all of them at once (a question left: "
+            "\"(not answered)\" in the answers, given by category). With update, categories too; \"was\" counts the questions across the categories in order.",
             {{"update", str_("the id of the popup open to rewrite in place (given when the user wrote to you), instead of a new popup")},
              {"reply", str_("with update: a short line to the user, shown in the popup")},
-             {"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", {{"type", "object"}, {"properties", {
-                {"question", str_("the full question, ending with ?")}, {"header", str_("a very short label shown as a chip (12 characters at most)")},
-                {"multiSelect", bool_("several options may be chosen")},
-                {"was", int_("with update: the number (from 1) of the question this one replaces (its answer carried)")},
-                {"answer", str_("with update: keep | adapt | reset - its answer kept as it is, kept and marked to check, or cleared")},
-                {"options", {{"type", "array"}, {"description", "the choices (the user may always type another answer)"}, {"items", {{"type", "object"}, {"properties", {
-                    {"label", str_("1-5 words")}, {"description", str_("what it means, its trade-offs")}, {"preview", str_("optional: what to compare (see above)")}}},
-                    {"required", {"label"}}}}}}}}, {"required", {"question", "options"}}}}}}}, {"questions"}),
+             {"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", question_schema_()}}},
+             {"categories", {{"type", "array"}, {"description", "instead of questions, a big set sorted by theme: a menu of the categories, the user answers them in "
+                "the order they like and sends all at once"}, {"items", {{"type", "object"}, {"properties", {{"name", str_("its name, short (shown in the menu)")},
+                {"description", str_("one line: what its questions decide")}, {"questions", {{"type", "array"}, {"description", "its questions"}, {"items", question_schema_()}}}}},
+                {"required", {"name", "questions"}}}}}}}, {}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
         tool_("report_status", "A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
@@ -396,7 +412,8 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
     // cancelled by the agent - its turn stopped - closes the popup)
     const std::function<cluster::Json(const std::string&)> text = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", false}};};
     const std::function<cluster::Json(const std::string&)> error = [](const std::string& said) {return cluster::Json{{"content", {{{"type", "text"}, {"text", said}}}}, {"isError", true}};};
-    cluster::Json request = {{"cmd", "question_ask"}, {"origin", "mcp"}, {"tool", "ask"}, {"questions", arguments.value("questions", cluster::Json())}};
+    cluster::Json request = {{"cmd", "question_ask"}, {"origin", "mcp"}, {"tool", "ask"}, {"questions", arguments.value("questions", cluster::Json())},
+        {"categories", arguments.value("categories", cluster::Json())}};
     for (const char* key: {"update", "reply"}) // its popup open rewritten in place (after the user wrote to the session)
         if (arguments.contains(key) && arguments[key].is_string()) request[key] = arguments[key];
     const char* sub = std::getenv("XCLUSTER_SESSION");
@@ -439,19 +456,17 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
             return text("The user wrote to you about these questions, still open in their popup (id " + id + "; the answers given so far: "
                 + state.value("answers", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) + "): "
                 + cluster::Json(state.value("told", std::string())).dump(-1, ' ', false, cluster::JSON_LENIENT) + ". Do what it asks, then call ask with update: \"" + id
-                + "\" and the questions as they should be now (rewritten, added, removed; per question \"was\" and \"answer\": keep | adapt | reset) and a short reply - "
+                + "\" and the questions as they should be now - in categories again if they were (rewritten, added, removed; per question \"was\" and \"answer\": "
+                "keep | adapt | reset) and a short reply - "
                 "the popup changes in place and waits for the answers. Nothing to change: the same questions and a reply.");
         if (state.value("parked", false)) // an update of xcluster: the question stays open, its answers come as a prompt
             return text("xcluster is being updated: these questions stay open in the user's popup with what they already chose (id " + id + "), and their "
                 "answers come as your next message. Stop here: do not ask them again, do nothing until then.");
         if (state.value("gone", false)) return error("the question was closed without an answer (the session moved on or xcluster restarted): ask again if you still need it");
         if (state.value("declined", false)) return error("The user declined to answer the questions (closed the popup). Do not ask the same thing again right away: go on with what you know, or ask in text.");
-        std::string said;
-        const cluster::Json answers = state.value("answers", cluster::Json::object()); // kept: items() of a temporary reads freed memory
-        for (const auto &[question, answer]: answers.items())
-            said += (said.empty() ? "" : " ") + cluster::Json(question).dump(-1, ' ', false, cluster::JSON_LENIENT) + " = "
-                + (answer.is_string() ? cluster::Json(answer).dump(-1, ' ', false, cluster::JSON_LENIENT) : answer.dump(-1, ' ', false, cluster::JSON_LENIENT)) + ".";
-        return text("The user answered your questions: " + said + " Go on with these answers in mind.");
+        const cluster::Json answers = state.value("answers", cluster::Json::object()); // by category when they were sorted in categories
+        return text("The user answered your questions: " + cluster::answers_text(answers) + (answers.is_array() ? " (a question \"(not answered)\": left by the user, "
+            "decide it yourself or ask it again later if it matters)" : "") + " Go on with these answers in mind.");
     }
 }
 
@@ -708,8 +723,10 @@ _cold static cluster::Json ask_sized_(cluster::Json tools)
             const cluster::Json sizes = cluster::Control::request({{"cmd", "question_sizes"}}).value("data", cluster::Json::object());
             const int questions = sizes.value("questions", 0);
             const int options = sizes.value("options", 0);
+            const int categories = sizes.value("categories", 0);
             tool["description"] = tool.value("description", std::string()) + " Sizes of this user: " + (questions > 0 ? std::to_string(questions) : std::string("any number of"))
-                + " questions per call, " + (options > 0 ? std::to_string(options) : std::string("any number of")) + " options per question at most.";
+                + " questions per call (per category with categories), " + (options > 0 ? std::to_string(options) : std::string("any number of")) + " options per question, "
+                + (categories > 0 ? std::to_string(categories) : std::string("any number of")) + " categories per call at most.";
         } catch (const utils::exception::IException&) {} // xcluster not reached: the description as it is
     }
     return tools;

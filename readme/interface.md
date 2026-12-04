@@ -219,6 +219,16 @@ call waits for the answer (`MCP_TOOL_TIMEOUT` and `CLAUDE_CODE_MCP_TOOL_IDLE_TIM
 to the agent. `questions = "claude"`: `AskUserQuestion` again (4 questions, 2-4 options). Typing on **Other** keeps a margin around the cursor:
 the letters before and after it stay visible.
 
+**Questions in categories** (for a big round, like a `/clarify` of dozens of questions): the tool `ask` takes
+`categories: [{name, description, questions}]` instead of `questions`, each category held to the limits above and at most
+`question_categories` (8, 0: no limit) of them. The popup opens on a **menu**: each category ✓ answered, ◐ partial (k/K) or ○ empty,
+with its description; ↑ / ↓ go through the categories, *Next* and *Submit*, Enter (a click, a digit) goes into a category, *Next* into
+the next one not finished, then *Review all* once everything is answered (every answer by category). In a category the questions go
+as usual, its last one leads to its review with *Done* (a single question: straight back to the menu), Esc or *Menu* back to the menu.
+*Submit* asks first, listing the categories left: the agent gets every answer grouped by category, a question left told as
+`(not answered)`. The chat (Alt+C), the session about the questions (Alt+S) and the global answers (Ctrl+G) see the categories and
+where you are; the window shows a tab per category (✓ / ◐ / ○ and its count) and one review by category.
+
 ## Statistics
 
 `F10`, `/stats` or the palette (*Statistics*) opens the **Stats** session, built by the core from the usage ledger (`usage.jsonl`)

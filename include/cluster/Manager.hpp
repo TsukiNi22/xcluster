@@ -416,7 +416,8 @@ class Manager {
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string modelChange(const std::string& id, const std::string& model, const std::string& effort, const bool gated); // gated: the policy of the global session
         _cold std::function<void(const std::string&)> takeCoreAsk_(const std::string& requestId);   // the callback of a question of the core, once
-        _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions, const std::string& update = {}, const std::string& reply = {}); // the MCP tool ask: shown like AskUserQuestion (its request id); update: its popup open rewritten
+        _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions, const std::string& update = {}, const std::string& reply = {},
+            const cluster::Json& categories = {}); // the MCP tool ask: shown like AskUserQuestion (its request id); update: its popup open rewritten; categories: its questions sorted (a menu)
         _cold _nodiscard std::string askToolTell(const std::string& requestId, const std::string& text, const cluster::Json& answers); // Alt+R: told to the session asking ("" done)
         _cold _nodiscard cluster::Json askToolWait(const std::string& requestId, const int seconds, const std::string& owner); // {done, declined, answers}, waited up to seconds
         _cold void askToolCancel(const std::string& requestId, const std::string& owner);   // its call cancelled (the turn stopped): its popup closed

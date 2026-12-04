@@ -58,6 +58,8 @@ _cold static cluster::Json question_shaped_(const cluster::Json& given)
     }
     for (const char* key: {"question", "header"})
         if (given.contains(key)) q[key] = shown_text_(given[key]);
+    for (const char* key: {"category", "category_about"}) // its category (the tool ask sorted them): kept as it is
+        if (given.contains(key) && given[key].is_string()) q[key] = given[key];
     q["multiSelect"] = given.contains("multiSelect") && given["multiSelect"].is_boolean() && given["multiSelect"].get<bool>();
     if (!given.contains("options")) return q;
     for (const cluster::Json& option: given["options"]) {
@@ -134,6 +136,53 @@ _cold static void restore_(cluster::Ask& a)
         a.other = previous;
     }
     if (typed != a.typed.end()) a.other = typed->second;
+}
+
+_cold static void enter_(cluster::Ask& a, const cluster::AskCategory& category)
+{
+    // a category shown from its menu: its first question not answered (all answered: its first one), as it was answered
+    a.menu = false;
+    a.whole = false;
+    a.confirm = false;
+    a.review = false;
+    a.fix = false;
+    a.index = category.from;
+    for (std::size_t i = category.from; i < category.to; ++i)
+        if (!a.answers.contains(question_at_(a.questions, static_cast<int>(i)).value("question", std::string()))) {
+            a.index = i;
+            break;
+        }
+    restore_(a);
+}
+
+_cold static void menu_(cluster::Ask& a, const int row)
+{
+    // the menu of the categories, the cursor on that row (a category, Next, Submit); what was ticked or typed on a question is kept in its answer / its Other
+    a.menu = true;
+    a.whole = false;
+    a.confirm = false;
+    a.review = false;
+    a.fix = false;
+    a.touched = false;
+    a.picked.clear();
+    a.other.clear();
+    a.cursor = row;
+}
+
+_cold static bool next_category_(cluster::Ask& a, const std::vector<cluster::AskCategory>& categories)
+{
+    // Next of the menu: the first category not finished; all answered: the review of every answer (false: nothing to do)
+    for (const cluster::AskCategory& category: categories)
+        if (cluster::ask_answered(a, category) < category.to - category.from) {
+            enter_(a, category);
+            return true;
+        }
+    a.menu = false;
+    a.confirm = false;
+    a.review = true;
+    a.whole = true;
+    a.index = a.questions.size() - 1;
+    return true;
 }
 
 _cold static std::string answer_of_(const cluster::Json& q, const int cursor, const std::set<int>& picked, const std::string& other)
@@ -234,18 +283,31 @@ _cold static std::string fill_(cluster::Ask& a, const cluster::Json& fill, const
     if (fill.is_object() && fill.contains("show")) {
         const cluster::Json& to = fill["show"];
         if (to.is_string() && lower(to.get<std::string>()) == "review" && a.questions.size() > 1) show = "review";
+        else if (to.is_string() && lower(to.get<std::string>()) == "menu" && !cluster::ask_categories(a.questions).empty()) show = "menu";
         else if (to.is_number_integer() && to.get<int>() >= 1 && static_cast<std::size_t>(to.get<int>()) <= a.questions.size()) show = std::to_string(to.get<int>());
     }
-    if (!show.empty()) add(show == "review" ? "shown: the review" : "shown: Q" + show);
+    if (!show.empty()) add(show == "review" ? "shown: the review" : show == "menu" ? "shown: the menu" : "shown: Q" + show);
     if (!apply || said.empty()) return said;
     a.fix = false;
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions);
+    if (show == "menu") {
+        menu_(a, static_cast<int>(categories.size()));
+        return said;
+    }
     if (show == "review") {
         a.review = true;
+        a.whole = !categories.empty(); // categories: the review of every answer
+        a.menu = false;
+        a.confirm = false;
         a.index = a.questions.size() - 1;
     } else if (!show.empty()) {
         a.review = false;
+        a.whole = false;
+        a.menu = false;
+        a.confirm = false;
         a.index = static_cast<std::size_t>(std::stoi(show) - 1);
     }
+    if (a.menu) return said; // the menu stays: the answers filled show in its marks
     if (!a.review) restore_(a); // the question shown as filled
     return said;
 }
@@ -352,7 +414,15 @@ _cold bool cluster::Asking::check(void)
                     ask.picked = k.value("picked", ask.picked);
                     if (!k.value("other", std::string()).empty()) ask.other = k.value("other", std::string());
                 }
+                if (const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions); !categories.empty()) { // its menu, its reviews
+                    if (k.value("menu", false) || k.value("confirm", false)) menu_(ask, std::clamp(k.value("cursor", 0), 0, static_cast<int>(categories.size()) + 1));
+                    ask.confirm = k.value("confirm", false);
+                    if (ask.confirm) ask.cursor = std::clamp(k.value("cursor", 0), 0, 1);
+                    ask.whole = ask.review && k.value("whole", false);
+                }
                 this->_kept.erase(kept);
+            } else if (const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions); !categories.empty()) {
+                menu_(ask, static_cast<int>(categories.size())); // its questions sorted in categories: their menu first, the cursor on Next
             }
             this->_ask = ask;
             ++this->_version;
@@ -386,6 +456,9 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         notes_read_(ask, j.value("notes", cluster::Json::array()));
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
+        ask.menu = j.value("menu", false);
+        ask.whole = j.value("whole", false);
+        ask.confirm = j.value("confirm", false);
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
             if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
         std::lock_guard<std::mutex> lock(this->_localMutex);
@@ -455,6 +528,10 @@ _cold void cluster::Asking::move(const int delta)
 {
     if (this->_manager.replica()) {
         this->local_([delta](cluster::Ask& a) {
+            if (a.menu) { // the menu: its rows (the categories, Next, Submit), the confirmation: Submit / Cancel
+                a.cursor = std::clamp(a.cursor + delta, 0, a.confirm ? 1 : static_cast<int>(cluster::ask_categories(a.questions).size()) + 1);
+                return;
+            }
             a.touched = true;
             const cluster::Json& q = question_at_(a.questions, a.index);
             const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
@@ -466,6 +543,11 @@ _cold void cluster::Asking::move(const int delta)
 
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask) return;
+    if (this->_ask->menu) { // the menu: its rows (the categories, Next, Submit), the confirmation: Submit / Cancel
+        this->_ask->cursor = std::clamp(this->_ask->cursor + delta, 0, this->_ask->confirm ? 1 : static_cast<int>(cluster::ask_categories(this->_ask->questions).size()) + 1);
+        ++this->_version;
+        return;
+    }
     const cluster::Json& q = question_at_(this->_ask->questions, this->_ask->index);
     const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
     this->_ask->cursor = std::clamp(this->_ask->cursor + delta, 0, count + (q.value("multiSelect", false) ? 1 : 0)); // a multi choice: after Other, its Next row
@@ -477,6 +559,10 @@ _cold void cluster::Asking::choose(const int option)
 {
     if (this->_manager.replica()) {
         this->local_([option](cluster::Ask& a) {
+            if (a.menu) { // the menu: a row pointed at (Enter goes into it)
+                if (option >= 0 && option <= (a.confirm ? 1 : static_cast<int>(cluster::ask_categories(a.questions).size()) + 1)) a.cursor = option;
+                return;
+            }
             const cluster::Json& q = question_at_(a.questions, a.index);
             const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
             if (option < 0 || option > count + (q.value("multiSelect", false) ? 1 : 0)) return;
@@ -489,6 +575,11 @@ _cold void cluster::Asking::choose(const int option)
 
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask) return;
+    if (this->_ask->menu) { // the menu: a row pointed at (Enter goes into it)
+        if (option >= 0 && option <= (this->_ask->confirm ? 1 : static_cast<int>(cluster::ask_categories(this->_ask->questions).size()) + 1)) this->_ask->cursor = option;
+        ++this->_version;
+        return;
+    }
     const cluster::Json& q = question_at_(this->_ask->questions, this->_ask->index);
     const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
     if (option < 0 || option > count + (q.value("multiSelect", false) ? 1 : 0)) return; // a multi choice: its Next row (never ticked)
@@ -505,7 +596,7 @@ _cold void cluster::Asking::toggle(void)
 {
     if (this->_manager.replica()) {
         this->local_([](cluster::Ask& a) {
-            if (a.cursor > static_cast<int>(question_at_(a.questions, a.index).value("options", cluster::Json::array()).size())) return; // the Next row
+            if (a.menu || a.cursor > static_cast<int>(question_at_(a.questions, a.index).value("options", cluster::Json::array()).size())) return; // the menu, the Next row
             if (!a.picked.erase(a.cursor)) a.picked.insert(a.cursor);
         });
         this->post_({{"action", "toggle"}});
@@ -513,7 +604,7 @@ _cold void cluster::Asking::toggle(void)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask || !question_at_(this->_ask->questions, this->_ask->index).value("multiSelect", false)) return;
+    if (!this->_ask || this->_ask->menu || !question_at_(this->_ask->questions, this->_ask->index).value("multiSelect", false)) return;
     if (this->_ask->cursor > static_cast<int>(question_at_(this->_ask->questions, this->_ask->index).value("options", cluster::Json::array()).size())) return; // Next: no tick
     if (!this->_ask->picked.erase(this->_ask->cursor)) this->_ask->picked.insert(this->_ask->cursor);
     this->_ask->touched = true;
@@ -535,7 +626,7 @@ _cold void cluster::Asking::type(const std::string& raw)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask) return;
+    if (!this->_ask || this->_ask->menu) return; // the menu: no question to type on
     this->_ask->other += text;
     keep_typed_(*this->_ask);
     this->_ask->touched = true;
@@ -559,7 +650,7 @@ _cold void cluster::Asking::erase(void)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask) return;
+    if (!this->_ask || this->_ask->menu) return;
     std::string& other = this->_ask->other;
     while (!other.empty() && (static_cast<unsigned char>(other.back()) & 0xC0) == 0x80) other.pop_back();
     if (!other.empty()) other.pop_back();
@@ -576,6 +667,7 @@ _cold void cluster::Asking::setOther(const std::string& raw)
     const std::string text = cluster::head_utf8(cluster::clean_utf8(raw), OTHER_MAX); // a binary paste: never broken UTF-8 in the JSON, nor megabytes
     if (this->_manager.replica()) {
         this->local_([&text](cluster::Ask& a) {
+            if (a.menu) return;
             const cluster::Json& q = question_at_(a.questions, a.index);
             const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
             a.other = text;
@@ -588,7 +680,7 @@ _cold void cluster::Asking::setOther(const std::string& raw)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask) return;
+    if (!this->_ask || this->_ask->menu) return;
     const cluster::Json& q = question_at_(this->_ask->questions, this->_ask->index);
     const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
     this->_ask->other = text;
@@ -634,22 +726,50 @@ _cold void cluster::Asking::adopt(const std::string& from, const std::string& to
     if (this->_local && this->_local->requestId == from) this->_local->requestId = to;
 }
 
+_cold std::string cluster::Asking::send_(void)
+{
+    // Submit: like Claude Code, what is answered is sent, even with questions left (the review, the confirmation flagged them)
+    if (!this->_ask) return "no question";
+    const cluster::Ask done = *this->_ask;
+    this->_ask.reset();
+    ++this->_version;
+    try {
+        this->_manager.answerQuestions(done.session, done.requestId, cluster::answers_noted(done, done.answers));
+    } catch (const utils::exception::IException& e) {
+        return e.info();
+    }
+    return "";
+}
+
 _cold std::string cluster::Asking::next_(void)
 {
     // the answer of the question shown (labels of the options, several joined by ", "; other: the text typed)
     if (!this->_ask) return "no question";
     cluster::Ask& a = *this->_ask;
-    if (a.review) {
-        // Submit: like Claude Code, what is answered is sent, even with questions left (the review flagged them)
-        const cluster::Ask done = a;
-        this->_ask.reset();
-        try {
-            this->_manager.answerQuestions(done.session, done.requestId, cluster::answers_noted(done, done.answers));
-        } catch (const utils::exception::IException& e) {
-            return e.info();
-        }
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions);
+    const int rows = static_cast<int>(categories.size()); // the menu: the categories, then Next (rows), then Submit (rows + 1)
+    if (a.confirm) { // the confirmation of Submit: sent, or back to the menu on Submit
+        if (a.cursor == 0) return this->send_();
+        menu_(a, rows + 1);
+        ++this->_version;
         return "";
     }
+    if (a.menu) { // the row of the cursor: into its category, Next (the next one not finished, or the review of all), Submit (its confirmation)
+        if (a.cursor >= 0 && a.cursor < rows) enter_(a, categories[static_cast<std::size_t>(a.cursor)]);
+        else if (a.cursor == rows) (void)next_category_(a, categories);
+        else {
+            a.confirm = true;
+            a.cursor = 0;
+        }
+        ++this->_version;
+        return "";
+    }
+    if (a.review && !categories.empty() && !a.whole) { // the review of a category: Done, back to the menu on Next
+        menu_(a, rows);
+        ++this->_version;
+        return "";
+    }
+    if (a.review) return this->send_();
     const cluster::Json& q = question_at_(a.questions, a.index);
     const std::string value = answer_of_(q, a.cursor, a.picked, a.other);
     if (value.empty()) return "type the answer (other), or choose an option";
@@ -657,6 +777,19 @@ _cold std::string cluster::Asking::next_(void)
     a.given[a.index] = {a.cursor, a.picked, a.other}; // kept: back shows it, Enter goes on with it
     a.adapted.erase(a.index); // validated by the user: no longer only adapted
     ++this->_version;
+    if (!categories.empty()) { // a category: its next question, at its end its review (Done: the menu), a category of one question: the menu
+        const cluster::AskCategory& category = categories[cluster::ask_category(categories, a.index)];
+        if (a.fix || a.index + 1 >= category.to) {
+            a.fix = false;
+            a.index = category.to - 1;
+            if (category.to - category.from > 1) a.review = true;
+            else menu_(a, rows);
+            return "";
+        }
+        ++a.index;
+        restore_(a);
+        return "";
+    }
     if (a.fix) { // taken from the review to this one: back to the review (it flags the next one left, if any)
         a.fix = false;
         a.index = a.questions.size() - 1;
@@ -672,14 +805,7 @@ _cold std::string cluster::Asking::next_(void)
         a.review = true;
         return "";
     }
-    const cluster::Ask done = a;
-    this->_ask.reset();
-    try {
-        this->_manager.answerQuestions(done.session, done.requestId, cluster::answers_noted(done, done.answers));
-    } catch (const utils::exception::IException& e) {
-        return e.info();
-    }
-    return "";
+    return this->send_();
 }
 
 _cold bool cluster::Asking::forward(void)
@@ -696,8 +822,26 @@ _cold bool cluster::Asking::forward(void)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask || this->_ask->review) return false;
+    if (!this->_ask || this->_ask->review || this->_ask->menu) return false;
     cluster::Ask& a = *this->_ask;
+    if (const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions); !categories.empty()) {
+        // a category: its next question, at its end its review; a category of one question: the menu, once answered (a multi choice: as ticked)
+        const cluster::AskCategory& category = categories[cluster::ask_category(categories, a.index)];
+        if (a.index + 1 < category.to) {
+            ++a.index;
+            restore_(a);
+        } else if (category.to - category.from > 1) {
+            a.review = true;
+        } else if (question_at_(a.questions, a.index).value("multiSelect", false)) {
+            return this->next_().empty();
+        } else if (a.answers.contains(question_at_(a.questions, a.index).value("question", std::string()))) {
+            menu_(a, static_cast<int>(categories.size()));
+        } else {
+            return false; // nothing validated: Enter on an option
+        }
+        ++this->_version;
+        return true;
+    }
     if (a.index + 1 < a.questions.size()) {
         ++a.index;
         restore_(a);
@@ -729,6 +873,31 @@ _cold void cluster::Asking::back(void)
     }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_ask) {
+        cluster::Ask& a = *this->_ask;
+        if (const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions); !categories.empty()) {
+            // categories: the confirmation and the review of all back to the menu, the review of a category to its last question, its first question to the menu
+            const std::size_t category = cluster::ask_category(categories, a.index);
+            if (a.confirm) {
+                a.confirm = false;
+                a.cursor = static_cast<int>(categories.size()) + 1;
+            } else if (a.menu) {
+                return;
+            } else if (a.review && a.whole) {
+                menu_(a, static_cast<int>(categories.size()));
+            } else if (a.review) {
+                a.review = false;
+                restore_(a);
+            } else if (a.index <= categories[category].from) {
+                menu_(a, static_cast<int>(category));
+            } else {
+                --a.index;
+                restore_(a);
+            }
+            ++this->_version;
+            return;
+        }
+    }
     if (this->_ask && this->_ask->review) { // the review left: the last question, as answered
         this->_ask->review = false;
         restore_(*this->_ask);
@@ -764,6 +933,68 @@ _cold void cluster::Asking::decline(void)
     try {
         this->_manager.answer(done->session, done->requestId, "deny");
     } catch (const utils::exception::IException&) {}
+}
+
+_cold void cluster::Asking::enter(const int category)
+{
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            (void)this->_manager.call({{"cmd", "ask"}, {"action", "category"}, {"option", category}});
+        } catch (const utils::exception::IException&) {}
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return;
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(this->_ask->questions);
+    if (categories.empty()) return;
+    if (category >= 0 && category < static_cast<int>(categories.size())) enter_(*this->_ask, categories[static_cast<std::size_t>(category)]);
+    else (void)next_category_(*this->_ask, categories);
+    ++this->_version;
+}
+
+_cold void cluster::Asking::toMenu(void)
+{
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            (void)this->_manager.call({{"cmd", "ask"}, {"action", "menu"}});
+        } catch (const utils::exception::IException&) {}
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return;
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(this->_ask->questions);
+    if (categories.empty()) return;
+    cluster::Ask& a = *this->_ask;
+    // the cursor where the user comes from: the category shown, Next after the review of all, Submit after its confirmation
+    menu_(a, a.confirm ? static_cast<int>(categories.size()) + 1 : a.menu || a.whole ? static_cast<int>(categories.size())
+        : static_cast<int>(cluster::ask_category(categories, a.index)));
+    ++this->_version;
+}
+
+_cold std::string cluster::Asking::submit(const bool now)
+{
+    if (this->_manager.replica()) {
+        this->flush_();
+        try {
+            (void)this->_manager.call({{"cmd", "ask"}, {"action", "submit"}, {"now", now}});
+        } catch (const utils::exception::IException& e) {
+            return e.info();
+        }
+        return "";
+    }
+
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask) return "no question";
+    if (now) return this->send_();
+    if (cluster::ask_categories(this->_ask->questions).empty()) return "no categories: Submit is on the review";
+    menu_(*this->_ask, 0);
+    this->_ask->confirm = true; // the menu with its confirmation: what is left told, Submit / Cancel
+    ++this->_version;
+    return "";
 }
 
 _cold std::string cluster::Asking::toGlobal(void)
@@ -1076,14 +1307,28 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     a.fix = false;
     const std::size_t was = a.index;
     a.index = moved.contains(was) ? moved[was] : std::min(was, now.size() - 1);
-    if (a.review && now.size() < 2) a.review = false;
-    if (a.review) a.index = now.size() - 1;
-    for (std::size_t i = 0; a.review && i < now.size(); ++i)
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(now);
+    const int row = a.cursor; // the menu: its row kept (within the new categories)
+    if (categories.empty()) {
+        a.menu = false;
+        a.whole = false;
+        a.confirm = false;
+    } else if (a.menu) {
+        a.confirm = false; // what it confirmed changed: asked again
+    } else if (a.review && a.whole) {
+        a.index = now.size() - 1;
+    } else if (a.review) { // the review of its category, the new questions of it flagged there
+        a.index = categories[cluster::ask_category(categories, a.index)].to - 1;
+    }
+    if (categories.empty() && a.review && now.size() < 2) a.review = false;
+    if (categories.empty() && a.review) a.index = now.size() - 1;
+    for (std::size_t i = 0; categories.empty() && a.review && i < now.size(); ++i)
         if (!answers.contains(now[i].value("question", std::string()))) { // a new question or one asked anew: shown, not the review
             a.review = false;
             a.index = i;
         }
     restore_(a);
+    if (a.menu) a.cursor = std::clamp(row, 0, static_cast<int>(categories.size()) + 1);
     a.telling = false;
     a.fillPending = nullptr;
     a.fillSaid.clear();
@@ -1116,7 +1361,7 @@ _cold cluster::Json cluster::Asking::keep(void) const
         typed.push_back({{"index", index}, {"text", text}});
     return {{"request_id", a.requestId}, {"session", a.session}, {"index", a.index}, {"cursor", a.cursor}, {"picked", a.picked}, {"other", a.other},
         {"answers", a.answers}, {"review", a.review}, {"fill_allowed", a.fillAllowed}, {"chat", chat}, {"chat_model", a.chatModel}, {"given", given}, {"typed", typed},
-        {"adapted", a.adapted}, {"notes", notes_json_(a)}};
+        {"adapted", a.adapted}, {"notes", notes_json_(a)}, {"menu", a.menu}, {"whole", a.whole}, {"confirm", a.confirm}};
 }
 
 _cold void cluster::Asking::restore(const cluster::Json& state)
@@ -1134,16 +1379,40 @@ _cold std::string cluster::ask_state(const cluster::Ask& ask)
     std::size_t done = 0;
     for (const cluster::Json& q: ask.questions)
         if (ask.answers.contains(q.value("question", std::string()))) ++done;
-    std::string out = ask.review ? std::string("The user is on the review of every answer (all answered: Submit sends them)")
-        : "The user is on question " + std::to_string(ask.index + 1) + " of " + std::to_string(total);
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions);
+    const std::size_t category = cluster::ask_category(categories, ask.index);
+    const int rows = static_cast<int>(categories.size());
+    std::string out;
+    if (categories.empty()) {
+        out = ask.review ? std::string("The user is on the review of every answer (all answered: Submit sends them)")
+            : "The user is on question " + std::to_string(ask.index + 1) + " of " + std::to_string(total);
+    } else if (ask.confirm) {
+        out = "The user is on the menu of the categories, confirming Submit (every answer given sent at once, the questions left told to the agent)";
+    } else if (ask.menu) {
+        out = "The user is on the menu of the categories (they answer them in the order they like), the cursor on "
+            + (ask.cursor >= 0 && ask.cursor < rows ? "the category \"" + categories[static_cast<std::size_t>(ask.cursor)].name + "\"" : ask.cursor == rows ? std::string("Next") : std::string("Submit"));
+    } else if (ask.review && ask.whole) {
+        out = "The user is on the review of every answer, by category (Submit sends them)";
+    } else if (ask.review) {
+        out = "The user is on the review of the category \"" + categories[category].name + "\" (Done: back to the menu)";
+    } else {
+        out = "The user is in the category \"" + categories[category].name + "\", on its question " + std::to_string(ask.index - categories[category].from + 1)
+            + " of " + std::to_string(categories[category].to - categories[category].from) + " (Q" + std::to_string(ask.index + 1) + ")";
+    }
     out += "; " + std::to_string(done) + " of " + std::to_string(total) + " answered so far, nothing sent to the agent yet.\n";
     for (std::size_t i = 0; i < total; ++i) {
+        for (const cluster::AskCategory& c: categories)
+            if (c.from == i) {
+                const std::size_t answered = cluster::ask_answered(ask, c);
+                out += "Category \"" + c.name + "\" (" + (answered == c.to - c.from ? std::string("answered") : answered == 0 ? std::string("empty") : "partial: "
+                    + std::to_string(answered) + "/" + std::to_string(c.to - c.from)) + ")" + (c.about.empty() ? "" : ": " + cluster::one_line(c.about, 200)) + "\n";
+            }
         const cluster::Json& q = ask.questions[i];
         const cluster::Json options = q.value("options", cluster::Json::array());
         const int count = static_cast<int>(options.size());
         const bool multi = q.value("multiSelect", false);
         const std::string key = q.value("question", std::string());
-        const bool here = !ask.review && i == ask.index;
+        const bool here = !ask.review && !ask.menu && i == ask.index;
         const std::function<std::string(int)> label = [&options, count](const int k) {
             return k >= 0 && k < count ? "\"" + options[static_cast<std::size_t>(k)].value("label", std::string()) + "\"" : std::string("Other");
         };
@@ -1208,6 +1477,103 @@ _cold cluster::Json cluster::answers_noted(const cluster::Ask& ask, const cluste
         out[key] = joined;
     }
     return out;
+}
+
+_cold std::vector<cluster::AskCategory> cluster::ask_categories(const cluster::Json& questions)
+{
+    // the questions of a call sorted in categories (the tool ask marks each with its name, the first one with its description): a run of the same
+    // name is one category; none marked: a plain set of questions (no menu)
+    std::vector<cluster::AskCategory> out;
+    if (!questions.is_array()) return out;
+    const std::function<bool(const cluster::Json&)> marked = [](const cluster::Json& q) {return q.is_object() && q.contains("category") && q["category"].is_string();};
+    if (std::none_of(questions.begin(), questions.end(), marked)) return out;
+    for (std::size_t i = 0; i < questions.size(); ++i) {
+        const cluster::Json& q = questions[i];
+        const std::string name = marked(q) ? q["category"].get<std::string>() : std::string("Other");
+        if (out.empty() || out.back().name != name) {
+            out.push_back({name, "", i, i});
+            if (q.is_object() && q.contains("category_about") && q["category_about"].is_string()) out.back().about = q["category_about"].get<std::string>();
+        }
+        out.back().to = i + 1;
+    }
+    return out;
+}
+
+_cold std::size_t cluster::ask_category(const std::vector<cluster::AskCategory>& categories, const std::size_t index)
+{
+    for (std::size_t c = 0; c < categories.size(); ++c)
+        if (index >= categories[c].from && index < categories[c].to) return c;
+    return 0;
+}
+
+_cold std::size_t cluster::ask_answered(const cluster::Ask& ask, const cluster::AskCategory& category)
+{
+    std::size_t done = 0;
+    for (std::size_t i = category.from; i < category.to; ++i)
+        if (ask.answers.contains(question_at_(ask.questions, static_cast<int>(i)).value("question", std::string()))) ++done;
+    return done;
+}
+
+_cold cluster::Json cluster::answers_grouped(const cluster::Json& questions, const cluster::Json& answers)
+{
+    // the answers of questions sorted in categories: [{category, answers: [{question, answer}]}] in their order, a question left told as such
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(questions);
+    if (categories.empty() || !answers.is_object()) return answers;
+    cluster::Json out = cluster::Json::array();
+    for (const cluster::AskCategory& category: categories) {
+        cluster::Json each = cluster::Json::array();
+        for (std::size_t i = category.from; i < category.to; ++i) {
+            const std::string question = question_at_(questions, static_cast<int>(i)).value("question", std::string());
+            const bool given = answers.contains(question) && !(answers[question].is_string() && cluster::trim(answers[question].get<std::string>()).empty());
+            each.push_back({{"question", question}, {"answer", given ? answers[question] : cluster::Json(nullptr)}}); // empty (the window): not answered
+        }
+        out.push_back({{"category", category.name}, {"answers", each}});
+    }
+    return out;
+}
+
+_cold cluster::Json cluster::ask_grouped(const cluster::Json& questions)
+{
+    // the questions as a model reads them best (the global session, a session about them, the chat): sorted in categories like the agent gave
+    // them, their marks taken off; no categories: as they are
+    const std::vector<cluster::AskCategory> categories = cluster::ask_categories(questions);
+    if (categories.empty()) return questions;
+    cluster::Json out = cluster::Json::array();
+    for (const cluster::AskCategory& category: categories) {
+        cluster::Json inside = cluster::Json::array();
+        for (std::size_t i = category.from; i < category.to; ++i) {
+            cluster::Json q = questions[i];
+            if (q.is_object()) {
+                q.erase("category");
+                q.erase("category_about");
+            }
+            inside.push_back(std::move(q));
+        }
+        out.push_back({{"name", category.name}, {"description", category.about}, {"questions", std::move(inside)}});
+    }
+    return out;
+}
+
+_cold std::string cluster::answers_text(const cluster::Json& answers)
+{
+    // "question" = "answer". one after the other; by category: [its name] first, a question left: (not answered)
+    const std::function<std::string(const cluster::Json&)> quoted = [](const cluster::Json& value) {
+        return value.is_null() ? std::string("(not answered)") : value.dump(-1, ' ', false, cluster::JSON_LENIENT);
+    };
+    std::string said;
+    if (answers.is_array()) {
+        for (const cluster::Json& category: answers) {
+            if (!category.is_object()) continue;
+            said += (said.empty() ? "[" : " [") + category.value("category", std::string()) + "]";
+            for (const cluster::Json& one: category.value("answers", cluster::Json::array()))
+                if (one.is_object()) said += " " + quoted(one.value("question", cluster::Json(""))) + " = " + quoted(one.value("answer", cluster::Json(nullptr))) + ".";
+        }
+        return said;
+    }
+    if (!answers.is_object()) return said;
+    for (const auto &[question, answer]: answers.items())
+        said += (said.empty() ? "" : " ") + quoted(cluster::Json(question)) + " = " + quoted(answer) + ".";
+    return said;
 }
 
 _cold std::string cluster::chat_thinking(const cluster::Ask& ask)
@@ -1301,7 +1667,7 @@ _cold std::string cluster::Asking::spoken(const std::string& sentence)
     }
     if (is_(key, words.send) || is_(key, words.next)) {
         const cluster::Json& shown = question_at_(ask->questions, ask->index);
-        if (!ask->review && !shown.value("multiSelect", false) && !ask->touched && !ask->answers.contains(shown.value("question", std::string())))
+        if (!ask->review && !ask->menu && !shown.value("multiSelect", false) && !ask->touched && !ask->answers.contains(shown.value("question", std::string())))
             return "choose an option first (a number, or its name)"; // the cursor alone is not an answer
         const std::string why = this->next();
         return why.empty() ? (this->current() ? "next question" : "answered") : why;
@@ -1343,6 +1709,7 @@ _cold cluster::Json cluster::Asking::json(void) const
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
         {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"adapted", ask->adapted}, {"notes", notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"menu", ask->menu}, {"whole", ask->whole}, {"confirm", ask->confirm},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)

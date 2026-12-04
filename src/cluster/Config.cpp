@@ -224,6 +224,7 @@ _cold void cluster::Config::load(void)
     if (this->questions != "claude") this->questions = "xcluster";
     this->questionOptions = std::clamp(table["agent"]["question_options"].value_or(this->questionOptions), 0, 99);
     this->questionCount = std::clamp(table["agent"]["question_count"].value_or(this->questionCount), 0, 50);
+    this->questionCategories = std::clamp(table["agent"]["question_categories"].value_or(this->questionCategories), 0, 50);
     this->keepAwake = table["service"]["keep_awake"].value_or(this->keepAwake);
     if (this->keepAwake != "off" && this->keepAwake != "always") this->keepAwake = "working";
     this->workMethod = table["agent"]["work_method"].value_or(this->workMethod);

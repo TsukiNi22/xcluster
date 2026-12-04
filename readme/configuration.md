@@ -118,7 +118,7 @@ agent never asked anything: nothing spent, delete it when done): *Show everythin
 metrics, heatmap, image, svg, Graphviz diagram, diff, json, tree, terminal output, checklist, steps, timeline, kanban,
 buttons, form, details, compare, math, audio, files - with a table of how this platform draws each one),
 *Questions popup* (a single choice, a multiple choice, Other, the chat about them, the review, answered here and sent
-to nobody), *Permission popup* (Allow / Always / Deny, nothing run), *Session states* (working, waiting, error, idle:
+to nobody), *Questions in categories* (the menu of the categories, a category, its review, Submit with questions left), *Permission popup* (Allow / Always / Deny, nothing run), *Session states* (working, waiting, error, idle:
 the icons, the titles, the face), *Progress popup*, *Failure popup* (OK / Retry), *Notifications* (the desktop or
 the phone, the notices). The buttons and forms of the showcase say what they would do instead of sending it. *Sounds* is
 a soundboard: each sound of the notifications (and all of them in a row) played on the computer of the core, whatever *With a

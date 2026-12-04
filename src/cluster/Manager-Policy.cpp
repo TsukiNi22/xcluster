@@ -81,14 +81,15 @@ _cold std::string cluster::Manager::askToolTell(const std::string& requestId, co
     try {
         this->send(session, "[the user writes to you about your questions still open in their popup (id " + requestId + ", the answers given so far: "
             + answers.dump(-1, ' ', false, cluster::JSON_LENIENT) + "): " + cluster::Json(text).dump(-1, ' ', false, cluster::JSON_LENIENT) + "]\nDo what it asks; to change "
-            "the questions call the tool ask with update: \"" + requestId + "\" and the questions as they should be now (see its description: was, answer, reply).", true, {}, "wake");
+            "the questions call the tool ask with update: \"" + requestId + "\" and the questions as they should be now - in categories again if they were (see its description: was, answer, reply).", true, {}, "wake");
     } catch (const std::exception& e) {
         return e.what();
     }
     return "";
 }
 
-_cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& wanted, const std::string& update, const std::string& reply)
+_cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& plain, const std::string& update, const std::string& reply,
+    const cluster::Json& categories)
 {
     // the MCP tool ask of xcluster (AskUserQuestion holds an agent to 4 questions of 2 to 4 options): any number, held to the
     // sizes the user chose for the popup; shown like a question of the agent, its answer waited for by the call (askToolWait)
@@ -96,6 +97,37 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
     const std::function<void(const std::string&)> refuse = [](const std::string& why) {
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
     };
+    // categories: their questions one after the other, each marked with its category (its name; the first one with its description too): the popup
+    // shows a menu of them, every other part of the popup (its answers, a rewrite, a restart) reads the questions as they are
+    cluster::Json wanted = plain;
+    const bool sorted = categories.is_array() && !categories.empty();
+    if (sorted) {
+        if (wanted.is_array() && !wanted.empty()) refuse("questions or categories, not both: with categories, every question goes in one of them");
+        if (config.questionCategories > 0 && static_cast<int>(categories.size()) > config.questionCategories)
+            refuse(std::to_string(categories.size()) + " categories: " + std::to_string(config.questionCategories) + " at most in one call (the user's choice for the popup, "
+                "[agent] question_categories): merge the closest ones, or ask the most important ones first and the others in a second call");
+        wanted = cluster::Json::array();
+        std::set<std::string> names;
+        for (const cluster::Json& category: categories) {
+            if (!category.is_object() || !category.contains("name") || !category["name"].is_string() || cluster::trim(category["name"].get<std::string>()).empty())
+                refuse("each category: an object with its \"name\", a \"description\" and its \"questions\"");
+            const std::string name = cluster::trim(category["name"].get<std::string>());
+            if (!names.insert(name).second) refuse("two categories named \"" + name + "\": each name once");
+            const cluster::Json inside = category.value("questions", cluster::Json());
+            if (!inside.is_array() || inside.empty()) refuse("category \"" + name + "\": its questions, one at least");
+            if (config.questionCount > 0 && static_cast<int>(inside.size()) > config.questionCount)
+                refuse("category \"" + name + "\": " + std::to_string(inside.size()) + " questions, " + std::to_string(config.questionCount) + " at most in one category (the "
+                    "user's choice for the popup, [agent] question_count): split it in two categories");
+            for (std::size_t i = 0; i < inside.size(); ++i) {
+                cluster::Json q = inside[i];
+                if (!q.is_object()) refuse("each question: an object with its text in \"question\"");
+                q["category"] = name;
+                if (i == 0 && category.contains("description") && category["description"].is_string() && !category["description"].get<std::string>().empty())
+                    q["category_about"] = category["description"];
+                wanted.push_back(std::move(q));
+            }
+        }
+    }
     // how each answer is carried over a rewrite (was: the question it replaces, answer: keep | adapt | reset): out of the questions shown
     cluster::Json questions = wanted;
     cluster::Json carry = cluster::Json::array();
@@ -110,10 +142,11 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
                     }
             carry.push_back(how);
         }
-    if (!questions.is_array() || questions.empty()) refuse("questions: [{question, header, options: [{label, description, preview}], multiSelect}], one at least");
-    if (config.questionCount > 0 && static_cast<int>(questions.size()) > config.questionCount)
+    if (!questions.is_array() || questions.empty())
+        refuse("questions: [{question, header, options: [{label, description, preview}], multiSelect}], one at least (or categories: [{name, description, questions}])");
+    if (!sorted && config.questionCount > 0 && static_cast<int>(questions.size()) > config.questionCount)
         refuse(std::to_string(questions.size()) + " questions: " + std::to_string(config.questionCount) + " at most in one call (the user's choice for the popup, [agent] question_count): "
-            "ask the most important ones first, the others in a second call");
+            "ask the most important ones first, the others in a second call - or sort them in categories (categories: [{name, description, questions}])");
     std::set<std::string> texts;
     for (const cluster::Json& q: questions) {
         if (!q.is_object() || !q.contains("question") || !q["question"].is_string() || cluster::trim(q["question"].get<std::string>()).empty())
@@ -247,13 +280,16 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
 {
     std::string orphan; // a question no call waits for (it died with the agent at a restart, it returned what the user told it): its answers given as a prompt
     bool restored = false;
+    cluster::Json grouped;
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
         const auto it = this->_toolAsks.find(requestId);
         if (it == this->_toolAsks.end()) return;
         it->second.done = true;
         it->second.declined = declined;
-        it->second.answers = answers.is_object() ? answers : cluster::Json::object();
+        // its questions sorted in categories: the answers by category, the questions left told (the user sent them partly answered)
+        it->second.answers = cluster::answers_grouped(it->second.questions, answers.is_object() ? answers : cluster::Json::object());
+        grouped = it->second.answers;
         if (cluster::now_ms() - it->second.polled > 8000) { // a call waiting asks every 2 s
             orphan = declined ? std::string() : it->second.session; // declined: nothing to go on with, no turn spent
             restored = it->second.restored;
@@ -262,10 +298,7 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
     }
     this->_toolAskDone.notify_all();
     if (orphan.empty()) return;
-    std::string said;
-    for (const auto &[question, answer]: answers.items())
-        said += (said.empty() ? "" : " ") + cluster::Json(question).dump(-1, ' ', false, cluster::JSON_LENIENT) + " = "
-            + (answer.is_string() ? cluster::Json(answer).dump(-1, ' ', false, cluster::JSON_LENIENT) : answer.dump(-1, ' ', false, cluster::JSON_LENIENT)) + ".";
+    const std::string said = cluster::answers_text(grouped);
     const std::string text = std::string(restored ? "[xcluster restarted while you were asking the user (an update, a crash): your questions were put on hold"
         : "[your call to the tool ask ended before the user answered (it returned what the user wrote to you, or it was dropped)") + "; they stayed open "
         "in their popup and the user answered them now: " + said + " Go on with these answers in mind - do not ask them again.]";

@@ -261,6 +261,37 @@ namespace {
         manager.showcasePermission(id, ask);
     }
 
+    void categories_(cluster::Manager& manager, const std::string& id)
+    {
+        // a big set of questions sorted in categories (the tool ask of xcluster): their menu (answered / partial / empty), Next, a category's
+        // review with Done, Submit with its confirmation, the chat on the menu too; answered: a line in the showcase, nothing sent
+        cluster::Permission ask;
+        ask.requestId = "showcase-c" + std::to_string(++showcaseNext);
+        ask.tool = "AskUserQuestion";
+        ask.description = "questions sorted in categories (showcase)";
+        ask.time = cluster::now();
+        const std::function<cluster::Json(const std::string&, const std::string&, const std::vector<std::string>&)> one
+            = [](const std::string& question, const std::string& header, const std::vector<std::string>& labels) {
+            cluster::Json options = cluster::Json::array();
+            for (const std::string& label: labels)
+                options.push_back({{"label", label}});
+            return cluster::Json{{"question", question}, {"header", header}, {"multiSelect", false}, {"options", options}};
+        };
+        cluster::Json questions = {
+            one("Which language for the core? (Enter answers, the next one of this category)", "Language", {"C++ (Recommended)", "Rust", "Go"}),
+            one("Which build system?", "Build", {"CMake (Recommended)", "Meson"}),
+            one("Which theme by default?", "Theme", {"Dark (Recommended)", "Light", "The system's"}),
+            one("Which font in the terminal?", "Font", {"Monospace (Recommended)", "Nerd Font"}),
+            one("Anything to add? (type on Other; Esc: back to the menu, Alt+C: the chat about all of them)", "Free", {"Nothing"})};
+        for (std::size_t i = 0; i < questions.size(); ++i)
+            questions[i]["category"] = i < 2 ? "Architecture" : i < 4 ? "Interface" : "Other";
+        questions[0]["category_about"] = "how it is built (Next, or Enter on it, goes into it)";
+        questions[2]["category_about"] = "what the user sees";
+        questions[4]["category_about"] = "a single question: answered, back to the menu";
+        ask.input = {{"questions", questions}};
+        manager.showcasePermission(id, ask);
+    }
+
     void previews_(cluster::Manager& manager, const std::string& id)
     {
         // options with a preview (Claude Desktop): markdown, a diff, a table with code, then a chart, a mock-up and a picture
@@ -316,9 +347,9 @@ namespace {
 _cold std::string cluster::showcase(cluster::Manager& manager, const std::string& what, const std::string& platform)
 {
     if (manager.replica()) return manager.call({{"cmd", "showcase"}, {"what", what}, {"platform", platform}}).value("message", std::string());
-    static const std::set<std::string> known = {"all", "displays", "questions", "previews", "upgrade", "permission", "states", "progress", "failure", "notify"};
+    static const std::set<std::string> known = {"all", "displays", "questions", "categories", "previews", "upgrade", "permission", "states", "progress", "failure", "notify"};
     if (!known.contains(what)) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "showcase: " + what
-        + " (all, displays, questions, previews, upgrade, permission, states, progress, failure, notify)");
+        + " (all, displays, questions, categories, previews, upgrade, permission, states, progress, failure, notify)");
     const std::string id = session_(manager);
     manager.requestFocus(id);
     const std::string shown = platform.empty() ? std::string("interface") : platform;
@@ -335,6 +366,10 @@ _cold std::string cluster::showcase(cluster::Manager& manager, const std::string
     if (what == "questions") {
         questions_(manager, id);
         return "the popup of the questions of an agent";
+    }
+    if (what == "categories") {
+        categories_(manager, id);
+        return "the questions sorted in categories: their menu";
     }
     if (what == "previews") {
         previews_(manager, id);

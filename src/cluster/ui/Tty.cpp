@@ -849,7 +849,7 @@ _cold static cluster::Json ask_question_(const cluster::Json& given)
         q["question"] = ask_text_(given);
         return q;
     }
-    for (const char* key: {"question", "header"})
+    for (const char* key: {"question", "header", "category", "category_about"}) // its category: the tool ask sorted them in categories (their menu)
         if (given.contains(key)) q[key] = ask_text_(given[key]);
     q["multiSelect"] = given.contains("multiSelect") && given["multiSelect"].is_boolean() && given["multiSelect"].get<bool>();
     if (!given.contains("options")) return q;
@@ -8057,14 +8057,29 @@ class TtyUi {
                 const cluster::Json& q = a.questions[a.index];
                 const cluster::Json options = q.value("options", cluster::Json::array());
                 const bool multi = q.value("multiSelect", false);
+                const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions);
+                const bool sorted = !categories.empty(); // sorted in categories: a menu of them, each question shown in its category
+                const cluster::AskCategory* within = sorted ? &categories[cluster::ask_category(categories, a.index)] : nullptr;
+                const std::size_t from = within ? within->from : 0;
+                const std::size_t to = within ? within->to : a.questions.size();
                 if (a.review) {
-                    // like Claude Code: every answer, then Submit / Cancel (back: the last question to edit)
+                    // like Claude Code: every answer, then Submit / Cancel (back: the last question to edit); a category: its answers, Done back
+                    // to the menu; the review of all: by category
+                    const bool scoped = sorted && !a.whole;
                     const std::size_t width = static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
-                    ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text("  · review your answers") | ftxui::color(this->_theme.accent),
+                    ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold,
+                        ftxui::text(scoped ? "  · review · " + within->name : sorted ? "  · review your answers, by category" : "  · review your answers") | ftxui::color(this->_theme.accent),
                         ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn)}), ftxui::text("")};
                     const std::size_t head = lines.size(); // the questions and their answers after it: scrolled when taller than their room
                     const cluster::Json sent = cluster::answers_noted(a, a.answers); // with the notes of their options
-                    for (std::size_t n = 0; n < a.questions.size(); ++n) {
+                    const std::size_t first = scoped ? from : 0, past = scoped ? to : a.questions.size(); // a category: its questions only
+                    for (std::size_t n = first; n < past; ++n) {
+                        for (const cluster::AskCategory& c: categories)
+                            if (!scoped && c.from == n) {
+                                const std::size_t given = cluster::ask_answered(a, c);
+                                lines.push_back(ftxui::hbox({ftxui::text(" " + c.name) | ftxui::bold | ftxui::color(this->_theme.accent),
+                                    ftxui::text("  " + std::to_string(given) + "/" + std::to_string(c.to - c.from) + " answered") | ftxui::color(this->_theme.muted)}));
+                            }
                         const cluster::Json& each = a.questions[n];
                         const std::string header = each.value("header", std::string());
                         for (const std::string& line: wrap_((header.empty() ? "" : header + " · ") + each.value("question", std::string()), width - 2))
@@ -8103,6 +8118,15 @@ class TtyUi {
                         }
                         lines.push_back(ftxui::text(""));
                     }
+                    if (sorted) { // a category: Done (back to the menu); all of them: Submit; Esc: the menu
+                        lines.push_back(ftxui::text(scoped ? " Done with " + within->name + "?" : " Ready to submit your answers?") | ftxui::bold);
+                        lines.push_back(ftxui::text(""));
+                        lines.push_back(ftxui::hbox({this->tap_(ftxui::text(scoped ? " 1. Done (Enter) " : " 1. Submit (Enter) ") | ftxui::color(this->_theme.ok), 1,
+                                [this]() {this->askNext_();}), ftxui::text("   "),
+                            this->tap_(ftxui::text(" Esc: the menu ") | ftxui::color(this->_theme.accent), 1, [this]() {this->_manager.asking().toMenu();}), ftxui::text("   "),
+                            this->tap_(ftxui::text(scoped ? " ← back to edit " : " ← back ") | ftxui::color(this->_theme.muted), 1, [this]() {this->_manager.asking().back();})}));
+                        return box(ftxui::vbox(std::move(lines)), 96);
+                    }
                     lines.push_back(ftxui::text(" Ready to submit your answers?") | ftxui::bold);
                     lines.push_back(ftxui::text(""));
                     lines.push_back(ftxui::hbox({this->tap_(ftxui::text(" 1. Submit (Enter) ") | ftxui::color(this->_theme.ok), 1,
@@ -8115,176 +8139,185 @@ class TtyUi {
                         this->tap_(ftxui::text(" ← back to edit ") | ftxui::color(this->_theme.muted), 1, [this]() {this->_manager.asking().back();})}));
                     return box(ftxui::vbox(std::move(lines)), 96);
                 }
-                ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold,
-                    ftxui::text(a.questions.size() > 1 ? "  (" + std::to_string(a.index + 1) + "/" + std::to_string(a.questions.size()) + ")" : "") | ftxui::color(this->_theme.muted),
-                    [&a, this]() { // the questions: ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite of the session
-                        ftxui::Elements marks = {ftxui::text(a.questions.size() > 1 ? "  " : "")};
-                        for (std::size_t i = 0; a.questions.size() > 1 && i < a.questions.size(); ++i)
-                            marks.push_back(i != a.index && a.adapted.contains(i) ? ftxui::text("⚠ ") | ftxui::color(this->_theme.warn)
-                                : ftxui::text(i == a.index ? "◉ " : a.answers.contains(a.questions[i].value("question", std::string())) ? "✔ " : "○ ") | ftxui::color(this->_theme.accent));
-                        return ftxui::hbox(std::move(marks));
-                    }(),
-                    ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn),
-                    ftxui::filler(), ftxui::text(q.value("header", std::string()) + " ") | ftxui::color(this->_theme.accent)}), ftxui::text(""),
-                    ftxui::paragraph(" " + q.value("question", std::string())) | ftxui::color(this->_theme.text), ftxui::text("")};
-                if (a.adapted.contains(a.index)) { // its answer carried over a rewrite of the session: the user checks it (Enter validates it as it is)
-                    lines.pop_back();
-                    lines.push_back(ftxui::paragraph(" ⚠ its answer was adapted to the rewritten question: check it (Enter keeps it)") | ftxui::color(this->_theme.warn));
-                    lines.push_back(ftxui::text(""));
-                }
-                // the options: the label, then its description, each wrapped on the width of the popup (never cut); Other: what
-                // is typed, wrapped too, the cursor at its end
-                const bool anyPreview = std::any_of(options.begin(), options.end(), [](const cluster::Json& o) {return o.is_object() && !o.value("preview", std::string()).empty();});
-                const bool sideBySide = anyPreview && this->_screen.dimx() >= 120;
-                const int boxWidth = anyPreview ? std::clamp(this->_screen.dimx() - 4, 96, 150) : 96;
-                const int leftWidth = 54; // the list of the options when the preview is beside it
-                const std::size_t inner = sideBySide ? static_cast<std::size_t>(leftWidth - 4) : static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
-                ftxui::Elements optionRows;
-                for (int i = 0; i <= static_cast<int>(options.size()); ++i) {
-                    const bool other = i == static_cast<int>(options.size());
-                    const bool recorded = !multi && !other && a.answers.value(q.value("question", std::string()), std::string()) == options[static_cast<std::size_t>(i)].value("label", std::string());
-                    const std::string mark = multi ? (a.picked.contains(i) ? "[x] " : "[ ] ") : (i == a.cursor ? "› " : "  "); // Other too: its tick, typed or not
-                    const std::string head = " " + mark + std::to_string(i + 1) + ". ";
-                    const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
-                    const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
-                    const std::string label = other ? "Other: " + a.other : options[static_cast<std::size_t>(i)].value("label", std::string()) + (recorded ? "  ✔" : "");
-                    const std::string description = other ? "" : options[static_cast<std::size_t>(i)].value("description", std::string());
-                    std::vector<std::string> labelLines = wrap_(label, inner - static_cast<std::size_t>(width_(head)));
-                    if (labelLines.empty()) labelLines.push_back("");
-                    ftxui::Elements rows;
-                    if (typing && this->_askEdit == "other") { // its field: the editor of the prompt (completion, blocks, pictures, colours), its list under it
-                        rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head)) - 7), true)
-                            | ftxui::flex}));
-                        rows.push_back(this->completion_(true));
-                    } else for (std::size_t l = 0; l < labelLines.size(); ++l)
-                        rows.push_back(ftxui::text((l == 0 ? head : indent) + labelLines[l]));
-                    const std::vector<std::string> descriptionLines = description.empty() ? std::vector<std::string>() : wrap_(description, inner - static_cast<std::size_t>(width_(head)) - 2);
-                    for (std::size_t l = 0; l < descriptionLines.size(); ++l)
-                        rows.push_back(ftxui::text(indent + (l == 0 ? "- " : "  ") + descriptionLines[l]) | ftxui::color(this->_theme.muted));
-                    const auto noted = a.notes.find(a.index);
-                    const auto note = noted == a.notes.end() ? std::map<int, std::string>::const_iterator() : noted->second.find(i);
-                    if (!other && this->_askNote == i && this->_askEdit == "note") { // its note written here: the editor of the prompt
-                        rows.push_back(ftxui::hbox({ftxui::text(indent + "✎ note: ") | ftxui::color(this->_theme.accent),
-                            this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(indent)) - 8), true) | ftxui::flex}));
-                        rows.push_back(ftxui::text(indent + "  Enter keep · Esc leave · sent with its answer") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                        rows.push_back(this->completion_(true));
-                    } else if (!other && noted != a.notes.end() && note != noted->second.end()) {
-                        const std::vector<std::string> noteLines = wrap_("✎ " + note->second, inner - static_cast<std::size_t>(width_(head)) - 2);
-                        for (const std::string& line: noteLines)
-                            rows.push_back(ftxui::text(indent + line) | ftxui::color(this->_theme.accent));
+                ftxui::Elements lines;
+                int boxWidth = 96;
+                std::size_t inner = static_cast<std::size_t>(std::max(30, std::min(92, this->_screen.dimx() - 8)));
+                if (a.menu) { // sorted in categories: the menu of them (the chat, the keys of the popup below it as on a question)
+                    lines = this->askMenu_(a, inner);
+                } else {
+                    lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text(sorted ? "  · " + within->name : "") | ftxui::color(this->_theme.accent),
+                        ftxui::text(to - from > 1 ? "  (" + std::to_string(a.index - from + 1) + "/" + std::to_string(to - from) + ")" : "") | ftxui::color(this->_theme.muted),
+                        [&a, from, to, this]() { // the questions (of its category): ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite
+                            ftxui::Elements marks = {ftxui::text(to - from > 1 ? "  " : "")};
+                            for (std::size_t i = from; to - from > 1 && i < to; ++i)
+                                marks.push_back(i != a.index && a.adapted.contains(i) ? ftxui::text("⚠ ") | ftxui::color(this->_theme.warn)
+                                    : ftxui::text(i == a.index ? "◉ " : a.answers.contains(a.questions[i].value("question", std::string())) ? "✔ " : "○ ") | ftxui::color(this->_theme.accent));
+                            return ftxui::hbox(std::move(marks));
+                        }(),
+                        ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn),
+                        ftxui::filler(), ftxui::text(q.value("header", std::string()) + " ") | ftxui::color(this->_theme.accent)}), ftxui::text(""),
+                        ftxui::paragraph(" " + q.value("question", std::string())) | ftxui::color(this->_theme.text), ftxui::text("")};
+                    if (a.adapted.contains(a.index)) { // its answer carried over a rewrite of the session: the user checks it (Enter validates it as it is)
+                        lines.pop_back();
+                        lines.push_back(ftxui::paragraph(" ⚠ its answer was adapted to the rewritten question: check it (Enter keeps it)") | ftxui::color(this->_theme.warn));
+                        lines.push_back(ftxui::text(""));
                     }
-                    ftxui::Element row = ftxui::vbox(std::move(rows));
-                    const int count = static_cast<int>(options.size());
-                    // clicked: chosen (one choice: answered; several: ticked; Other: typed on)
-                    optionRows.push_back(this->tap_(i == a.cursor ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row | ftxui::color(this->_theme.text), 1,
-                        [this, i, count, multi]() {
-                            this->_manager.asking().choose(i);
-                            if (!multi && i < count) this->askNext_();
+                    // the options: the label, then its description, each wrapped on the width of the popup (never cut); Other: what
+                    // is typed, wrapped too, the cursor at its end
+                    const bool anyPreview = std::any_of(options.begin(), options.end(), [](const cluster::Json& o) {return o.is_object() && !o.value("preview", std::string()).empty();});
+                    const bool sideBySide = anyPreview && this->_screen.dimx() >= 120;
+                    boxWidth = anyPreview ? std::clamp(this->_screen.dimx() - 4, 96, 150) : 96;
+                    const int leftWidth = 54; // the list of the options when the preview is beside it
+                    inner = sideBySide ? static_cast<std::size_t>(leftWidth - 4) : inner;
+                    ftxui::Elements optionRows;
+                    for (int i = 0; i <= static_cast<int>(options.size()); ++i) {
+                        const bool other = i == static_cast<int>(options.size());
+                        const bool recorded = !multi && !other && a.answers.value(q.value("question", std::string()), std::string()) == options[static_cast<std::size_t>(i)].value("label", std::string());
+                        const std::string mark = multi ? (a.picked.contains(i) ? "[x] " : "[ ] ") : (i == a.cursor ? "› " : "  "); // Other too: its tick, typed or not
+                        const std::string head = " " + mark + std::to_string(i + 1) + ". ";
+                        const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
+                        const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
+                        const std::string label = other ? "Other: " + a.other : options[static_cast<std::size_t>(i)].value("label", std::string()) + (recorded ? "  ✔" : "");
+                        const std::string description = other ? "" : options[static_cast<std::size_t>(i)].value("description", std::string());
+                        std::vector<std::string> labelLines = wrap_(label, inner - static_cast<std::size_t>(width_(head)));
+                        if (labelLines.empty()) labelLines.push_back("");
+                        ftxui::Elements rows;
+                        if (typing && this->_askEdit == "other") { // its field: the editor of the prompt (completion, blocks, pictures, colours), its list under it
+                            rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head)) - 7), true)
+                                | ftxui::flex}));
+                            rows.push_back(this->completion_(true));
+                        } else for (std::size_t l = 0; l < labelLines.size(); ++l)
+                            rows.push_back(ftxui::text((l == 0 ? head : indent) + labelLines[l]));
+                        const std::vector<std::string> descriptionLines = description.empty() ? std::vector<std::string>() : wrap_(description, inner - static_cast<std::size_t>(width_(head)) - 2);
+                        for (std::size_t l = 0; l < descriptionLines.size(); ++l)
+                            rows.push_back(ftxui::text(indent + (l == 0 ? "- " : "  ") + descriptionLines[l]) | ftxui::color(this->_theme.muted));
+                        const auto noted = a.notes.find(a.index);
+                        const auto note = noted == a.notes.end() ? std::map<int, std::string>::const_iterator() : noted->second.find(i);
+                        if (!other && this->_askNote == i && this->_askEdit == "note") { // its note written here: the editor of the prompt
+                            rows.push_back(ftxui::hbox({ftxui::text(indent + "✎ note: ") | ftxui::color(this->_theme.accent),
+                                this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(indent)) - 8), true) | ftxui::flex}));
+                            rows.push_back(ftxui::text(indent + "  Enter keep · Esc leave · sent with its answer") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                            rows.push_back(this->completion_(true));
+                        } else if (!other && noted != a.notes.end() && note != noted->second.end()) {
+                            const std::vector<std::string> noteLines = wrap_("✎ " + note->second, inner - static_cast<std::size_t>(width_(head)) - 2);
+                            for (const std::string& line: noteLines)
+                                rows.push_back(ftxui::text(indent + line) | ftxui::color(this->_theme.accent));
+                        }
+                        ftxui::Element row = ftxui::vbox(std::move(rows));
+                        const int count = static_cast<int>(options.size());
+                        // clicked: chosen (one choice: answered; several: ticked; Other: typed on)
+                        optionRows.push_back(this->tap_(i == a.cursor ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row | ftxui::color(this->_theme.text), 1,
+                            [this, i, count, multi]() {
+                                this->_manager.asking().choose(i);
+                                if (!multi && i < count) this->askNext_();
+                            }));
+                    }
+                    if (multi) { // like Claude Code: a row after Other to go on (the ticks kept): the next question, the review, or sent
+                        const int next = static_cast<int>(options.size()) + 1;
+                        const bool lastQuestion = a.index + 1 >= to; // of its category, with categories
+                        const std::string word = !lastQuestion ? "Next →" : to - from > 1 ? "Review →" : sorted ? "Done →" : "Submit →";
+                        ftxui::Element row = ftxui::text(std::string(" ") + (a.cursor == next ? "› " : "  ") + word) | ftxui::color(this->_theme.accent);
+                        optionRows.push_back(this->tap_(a.cursor == next ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row, 1, [this]() {
+                            if (!this->_manager.asking().forward()) this->status_("choose an option first (Enter)", true);
                         }));
-                }
-                if (multi) { // like Claude Code: a row after Other to go on (the ticks kept): the next question, the review, or sent
-                    const int next = static_cast<int>(options.size()) + 1;
-                    const bool lastQuestion = a.index + 1 >= a.questions.size();
-                    const std::string word = !lastQuestion ? "Next →" : a.questions.size() > 1 ? "Review →" : "Submit →";
-                    ftxui::Element row = ftxui::text(std::string(" ") + (a.cursor == next ? "› " : "  ") + word) | ftxui::color(this->_theme.accent);
-                    optionRows.push_back(this->tap_(a.cursor == next ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row, 1, [this]() {
-                        if (!this->_manager.asking().forward()) this->status_("choose an option first (Enter)", true);
-                    }));
-                }
-                {
-                    // any number of options (the agent is not held to 4): the list scrolled around the cursor when it is taller than
-                    // the room the screen leaves (the question, the hints and the frame counted), a mark of the ones above / below
-                    const int questionRows = static_cast<int>(wrap_(q.value("question", std::string()), static_cast<std::size_t>(std::max(30, boxWidth - 6))).size());
-                    const int listRoom = std::max(6, this->_screen.dimy() - 13 - questionRows - (anyPreview && !sideBySide ? std::clamp(this->_screen.dimy() / 3, 6, 14) : 0));
-                    std::vector<int> heights;
-                    int total = 0;
-                    for (const ftxui::Element& row: optionRows) {
-                        row->ComputeRequirement();
-                        heights.push_back(std::max(1, row->requirement().min_y));
-                        total += heights.back();
                     }
-                    if (total > listRoom && !optionRows.empty()) {
-                        const std::size_t focus = static_cast<std::size_t>(std::clamp(a.cursor, 0, static_cast<int>(optionRows.size()) - 1));
-                        const int room = std::max(heights[focus], listRoom - 2);
-                        std::size_t first = focus;
-                        std::size_t last = focus;
-                        int used = heights[focus];
-                        for (bool grew = true; grew;) {
-                            grew = false;
-                            if (last + 1 < optionRows.size() && used + heights[last + 1] <= room) {
-                                used += heights[++last];
-                                grew = true;
-                            }
-                            if (first > 0 && used + heights[first - 1] <= room) {
-                                used += heights[--first];
-                                grew = true;
-                            }
+                    {
+                        // any number of options (the agent is not held to 4): the list scrolled around the cursor when it is taller than
+                        // the room the screen leaves (the question, the hints and the frame counted), a mark of the ones above / below
+                        const int questionRows = static_cast<int>(wrap_(q.value("question", std::string()), static_cast<std::size_t>(std::max(30, boxWidth - 6))).size());
+                        const int listRoom = std::max(6, this->_screen.dimy() - 13 - questionRows - (anyPreview && !sideBySide ? std::clamp(this->_screen.dimy() / 3, 6, 14) : 0));
+                        std::vector<int> heights;
+                        int total = 0;
+                        for (const ftxui::Element& row: optionRows) {
+                            row->ComputeRequirement();
+                            heights.push_back(std::max(1, row->requirement().min_y));
+                            total += heights.back();
                         }
-                        ftxui::Elements shown;
-                        if (first > 0)
-                            shown.push_back(this->tap_(ftxui::text(" ↑ " + std::to_string(first) + " more option(s) above (↑)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
-                                [this]() {this->_manager.asking().move(-1);}));
-                        for (std::size_t i = first; i <= last; ++i)
-                            shown.push_back(std::move(optionRows[i]));
-                        if (last + 1 < optionRows.size())
-                            shown.push_back(this->tap_(ftxui::text(" ↓ " + std::to_string(optionRows.size() - last - 1) + " more option(s) below (↓)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
-                                [this]() {this->_manager.asking().move(1);}));
-                        optionRows = std::move(shown);
-                    }
-                }
-                if (anyPreview) {
-                    // the preview of the option under the cursor: beside the list, or under it on a narrow screen; an option without
-                    // one shows its label and its whole description there (every option has something to look at), Other what is typed
-                    const bool onOption = a.cursor >= 0 && a.cursor < static_cast<int>(options.size());
-                    const std::string previewText = onOption ? options[static_cast<std::size_t>(a.cursor)].value("preview", std::string()) : std::string();
-                    const int rowsRoom = std::clamp(this->_screen.dimy() - 14, 6, 26);
-                    const int paneWidth = sideBySide ? boxWidth - leftWidth - 6 : boxWidth - 6;
-                    ftxui::Element pane = ftxui::text(" (your own answer: type it on Other)") | ftxui::color(this->_theme.muted) | ftxui::dim;
-                    const std::string previewOn = a.requestId + ":" + std::to_string(a.index) + ":" + std::to_string(a.cursor);
-                    if (previewOn != this->_askPreviewOn) { // another option: its preview from its top
-                        this->_askPreviewOn = previewOn;
-                        this->_askPreviewScroll = 0;
-                    }
-                    this->_askPreviewMore = 0;
-                    if (onOption && previewText.empty()) {
-                        const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
-                        ftxui::Elements about = {ftxui::text(option.value("label", std::string())) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
-                        for (const std::string& line: wrap_(option.value("description", std::string()), static_cast<std::size_t>(std::max(10, paneWidth))))
-                            about.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
-                        about.push_back(ftxui::text(""));
-                        about.push_back(ftxui::text("(no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                        pane = ftxui::vbox(std::move(about));
-                    }
-                    if (!previewText.empty()) {
-                        try {
-                            pane = this->askPreview_(previewText, paneWidth, rowsRoom);
-                        } catch (const std::exception&) { // a block of a shape not expected: its text, the rest of the popup stays
-                            pane = ftxui::paragraph(cluster::one_line(previewText, 400)) | ftxui::color(this->_theme.muted);
+                        if (total > listRoom && !optionRows.empty()) {
+                            const std::size_t focus = static_cast<std::size_t>(std::clamp(a.cursor, 0, static_cast<int>(optionRows.size()) - 1));
+                            const int room = std::max(heights[focus], listRoom - 2);
+                            std::size_t first = focus;
+                            std::size_t last = focus;
+                            int used = heights[focus];
+                            for (bool grew = true; grew;) {
+                                grew = false;
+                                if (last + 1 < optionRows.size() && used + heights[last + 1] <= room) {
+                                    used += heights[++last];
+                                    grew = true;
+                                }
+                                if (first > 0 && used + heights[first - 1] <= room) {
+                                    used += heights[--first];
+                                    grew = true;
+                                }
+                            }
+                            ftxui::Elements shown;
+                            if (first > 0)
+                                shown.push_back(this->tap_(ftxui::text(" ↑ " + std::to_string(first) + " more option(s) above (↑)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
+                                    [this]() {this->_manager.asking().move(-1);}));
+                            for (std::size_t i = first; i <= last; ++i)
+                                shown.push_back(std::move(optionRows[i]));
+                            if (last + 1 < optionRows.size())
+                                shown.push_back(this->tap_(ftxui::text(" ↓ " + std::to_string(optionRows.size() - last - 1) + " more option(s) below (↓)") | ftxui::color(this->_theme.muted) | ftxui::dim, 1,
+                                    [this]() {this->_manager.asking().move(1);}));
+                            optionRows = std::move(shown);
                         }
                     }
-                    pane = pane | ftxui::reflect(this->_askPreviewBox);
-                    if (sideBySide) {
-                        lines.push_back(ftxui::hbox({ftxui::vbox(std::move(optionRows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, leftWidth), ftxui::separatorLight() | ftxui::color(this->_theme.border),
-                            ftxui::hbox({ftxui::text(" "), pane}) | ftxui::flex}));
+                    if (anyPreview) {
+                        // the preview of the option under the cursor: beside the list, or under it on a narrow screen; an option without
+                        // one shows its label and its whole description there (every option has something to look at), Other what is typed
+                        const bool onOption = a.cursor >= 0 && a.cursor < static_cast<int>(options.size());
+                        const std::string previewText = onOption ? options[static_cast<std::size_t>(a.cursor)].value("preview", std::string()) : std::string();
+                        const int rowsRoom = std::clamp(this->_screen.dimy() - 14, 6, 26);
+                        const int paneWidth = sideBySide ? boxWidth - leftWidth - 6 : boxWidth - 6;
+                        ftxui::Element pane = ftxui::text(" (your own answer: type it on Other)") | ftxui::color(this->_theme.muted) | ftxui::dim;
+                        const std::string previewOn = a.requestId + ":" + std::to_string(a.index) + ":" + std::to_string(a.cursor);
+                        if (previewOn != this->_askPreviewOn) { // another option: its preview from its top
+                            this->_askPreviewOn = previewOn;
+                            this->_askPreviewScroll = 0;
+                        }
+                        this->_askPreviewMore = 0;
+                        if (onOption && previewText.empty()) {
+                            const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
+                            ftxui::Elements about = {ftxui::text(option.value("label", std::string())) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
+                            for (const std::string& line: wrap_(option.value("description", std::string()), static_cast<std::size_t>(std::max(10, paneWidth))))
+                                about.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
+                            about.push_back(ftxui::text(""));
+                            about.push_back(ftxui::text("(no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                            pane = ftxui::vbox(std::move(about));
+                        }
+                        if (!previewText.empty()) {
+                            try {
+                                pane = this->askPreview_(previewText, paneWidth, rowsRoom);
+                            } catch (const std::exception&) { // a block of a shape not expected: its text, the rest of the popup stays
+                                pane = ftxui::paragraph(cluster::one_line(previewText, 400)) | ftxui::color(this->_theme.muted);
+                            }
+                        }
+                        pane = pane | ftxui::reflect(this->_askPreviewBox);
+                        if (sideBySide) {
+                            lines.push_back(ftxui::hbox({ftxui::vbox(std::move(optionRows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, leftWidth), ftxui::separatorLight() | ftxui::color(this->_theme.border),
+                                ftxui::hbox({ftxui::text(" "), pane}) | ftxui::flex}));
+                        } else {
+                            for (ftxui::Element& row: optionRows)
+                                lines.push_back(std::move(row));
+                            lines.push_back(ftxui::separatorLight() | ftxui::color(this->_theme.border));
+                            lines.push_back(ftxui::hbox({ftxui::text(" "), pane}));
+                        }
                     } else {
                         for (ftxui::Element& row: optionRows)
                             lines.push_back(std::move(row));
-                        lines.push_back(ftxui::separatorLight() | ftxui::color(this->_theme.border));
-                        lines.push_back(ftxui::hbox({ftxui::text(" "), pane}));
                     }
-                } else {
-                    for (ftxui::Element& row: optionRows)
-                        lines.push_back(std::move(row));
+                    lines.push_back(ftxui::text(""));
+                    const bool lastOne = a.index + 1 >= to;
+                    // the keys: wrapped between two hints (never cut at the border of the popup)
+                    lines.push_back(ftxui::flexbox({ftxui::text(" ↑↓ move · "), ftxui::text(std::string(options.size() > 9 ? "1-9 / 0" : "1-9") + (multi ? " tick · " : " choose · ")),
+                        multi ? ftxui::hbox({press(ftxui::text("Enter / Space tick"), ftxui::Event::Return), ftxui::text(" · ")}) : press(ftxui::text("Enter validates · "), ftxui::Event::Return),
+                        a.index > from ? press(ftxui::text("← / Shift+Tab back · "), ftxui::Event::ArrowLeft) : sorted ? press(ftxui::text("← the menu · "), ftxui::Event::ArrowLeft)
+                            : ftxui::emptyElement(),
+                        to - from > 1 || multi || sorted ? press(ftxui::text(lastOne ? (to - from > 1 ? "→ / Tab review · " : sorted ? "→ / Tab the menu · " : "→ / Tab send · ")
+                            : "→ / Tab next (the answer kept) · "), ftxui::Event::ArrowRight)
+                            : ftxui::emptyElement(), ftxui::text("type on Other · "), press(ftxui::text("n a note on the option · "), ftxui::Event::Character('n')),
+                        press(ftxui::text(sorted ? "Esc the menu" : "Esc decline"), ftxui::Event::Escape)}) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 }
-                lines.push_back(ftxui::text(""));
-                const bool lastOne = a.index + 1 >= a.questions.size();
-                // the keys: wrapped between two hints (never cut at the border of the popup)
-                lines.push_back(ftxui::flexbox({ftxui::text(" ↑↓ move · "), ftxui::text(std::string(options.size() > 9 ? "1-9 / 0" : "1-9") + (multi ? " tick · " : " choose · ")),
-                    multi ? ftxui::hbox({press(ftxui::text("Enter / Space tick"), ftxui::Event::Return), ftxui::text(" · ")}) : press(ftxui::text("Enter validates · "), ftxui::Event::Return),
-                    a.index > 0 ? press(ftxui::text("← / Shift+Tab back · "), ftxui::Event::ArrowLeft) : ftxui::emptyElement(),
-                    a.questions.size() > 1 || multi ? press(ftxui::text(lastOne ? (a.questions.size() > 1 ? "→ / Tab review · " : "→ / Tab send · ") : "→ / Tab next (the answer kept) · "), ftxui::Event::ArrowRight)
-                        : ftxui::emptyElement(), ftxui::text("type on Other · "), press(ftxui::text("n a note on the option · "), ftxui::Event::Character('n')),
-                    press(ftxui::text("Esc decline"), ftxui::Event::Escape)}) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 // "Chat about this": a side chat about the questions (the session untouched), in its own area: wrapped, within a
                 // height that keeps the popup inside the screen, scrolled (the newest at the bottom)
                 if (!a.chat.empty() || a.chatting || a.telling) {
@@ -8629,7 +8662,7 @@ class TtyUi {
                 } else if (this->_askNote >= 0) {
                     want = "note";
                     key = ask->requestId + ":note:" + std::to_string(ask->index) + ":" + std::to_string(this->_askNote);
-                } else if (ask->cursor == count) {
+                } else if (ask->cursor == count && !ask->menu) {
                     want = "other";
                     key = ask->requestId + ":" + std::to_string(ask->index);
                 }
@@ -8880,6 +8913,80 @@ class TtyUi {
                 this->status_(e.info(), true);
             }
             this->_webPicked.clear();
+        }
+
+        _nodiscard ftxui::Elements askMenu_(const cluster::Ask& a, const std::size_t inner)
+        {
+            // the questions sorted in categories: the menu of them, each answered / partial / empty (↑↓ or a click, Enter or its number goes into one),
+            // Next (the next one not finished; all answered: the review of all), Submit (its confirmation first: what is left told, sent as it is)
+            const std::function<ftxui::Element(ftxui::Element, const ftxui::Event&)> press = [this](ftxui::Element element, const ftxui::Event& key) {
+                return this->tap_(std::move(element), 1, [this, key]() {(void)this->event_(key);});
+            };
+            const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions);
+            const int rows = static_cast<int>(categories.size());
+            std::vector<std::size_t> given;
+            std::size_t answered = 0;
+            for (const cluster::AskCategory& c: categories) {
+                given.push_back(cluster::ask_answered(a, c));
+                answered += given.back();
+            }
+            const bool all = answered == a.questions.size();
+            ftxui::Elements lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold,
+                ftxui::text("  · " + std::to_string(rows) + " categories · " + std::to_string(answered) + "/" + std::to_string(a.questions.size()) + " answered")
+                | ftxui::color(this->_theme.muted), ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn)}), ftxui::text("")};
+            for (int c = 0; c < rows; ++c) {
+                const cluster::AskCategory& category = categories[static_cast<std::size_t>(c)];
+                const std::size_t total = category.to - category.from;
+                const std::size_t done = given[static_cast<std::size_t>(c)];
+                const bool adapted = std::any_of(a.adapted.begin(), a.adapted.end(), [&category](const std::size_t i) {return i >= category.from && i < category.to;});
+                const ftxui::Color ink = done == total ? this->_theme.ok : done == 0 ? this->_theme.muted : this->_theme.warn;
+                const bool here = c == a.cursor && !a.confirm;
+                const std::string head = std::string(" ") + (here ? "› " : "  ") + std::to_string(c + 1) + ". ";
+                ftxui::Elements row = {ftxui::hbox({ftxui::text(head), ftxui::text(std::string(done == total ? "✓ " : done == 0 ? "○ " : "◐ ")) | ftxui::color(ink),
+                    ftxui::text(category.name) | ftxui::bold, ftxui::filler(),
+                    ftxui::text(std::string(adapted ? "⚠ " : "") + std::to_string(done) + "/" + std::to_string(total) + "  " + (done == total ? "answered" : done == 0 ? "empty" : "partial") + " ")
+                    | ftxui::color(adapted ? this->_theme.warn : ink)})};
+                const std::size_t indent = static_cast<std::size_t>(width_(head)) + 2;
+                const std::size_t room = inner > indent + 10 ? inner - indent : 10;
+                for (const std::string& line: wrap_(category.about, room))
+                    row.push_back(ftxui::text(std::string(indent, ' ') + line) | ftxui::color(this->_theme.muted));
+                ftxui::Element element = ftxui::vbox(std::move(row));
+                lines.push_back(this->tap_(here ? element | ftxui::bgcolor(this->_theme.border) : element | ftxui::color(this->_theme.text), 1,
+                    [this, c]() {this->_manager.asking().enter(c);}));
+            }
+            lines.push_back(ftxui::text(""));
+            const bool onNext = a.cursor == rows && !a.confirm;
+            const bool onSubmit = a.cursor == rows + 1 && !a.confirm;
+            ftxui::Element next = ftxui::text(std::string(" ") + (onNext ? "› " : "  ") + (all ? "Review all →" : "Next →  the next category not finished")) | ftxui::color(this->_theme.accent);
+            ftxui::Element send = ftxui::text(std::string(" ") + (onSubmit ? "› " : "  ") + "Submit" + (all ? "" : "  (" + std::to_string(a.questions.size() - answered) + " left)"))
+                | ftxui::color(all ? this->_theme.ok : this->_theme.warn);
+            lines.push_back(this->tap_(onNext ? next | ftxui::bold | ftxui::bgcolor(this->_theme.border) : next, 1, [this]() {this->_manager.asking().enter(-1);}));
+            lines.push_back(this->tap_(onSubmit ? send | ftxui::bold | ftxui::bgcolor(this->_theme.border) : send, 1, [this]() {this->status_(this->_manager.asking().submit(false));}));
+            if (a.confirm) { // Submit: what is left told first (sent as it is: the questions left told to the agent), Submit / Cancel
+                ftxui::Elements window = {ftxui::text(all ? " Submit every answer?" : " Submit with questions left?") | ftxui::bold};
+                for (int c = 0; c < rows; ++c) {
+                    const cluster::AskCategory& category = categories[static_cast<std::size_t>(c)];
+                    const std::size_t done = given[static_cast<std::size_t>(c)];
+                    if (done < category.to - category.from)
+                        window.push_back(ftxui::text(std::string(done == 0 ? "   ○ " : "   ◐ ") + category.name + ": " + (done == 0 ? "empty" : std::to_string(done) + "/"
+                            + std::to_string(category.to - category.from) + " answered")) | ftxui::color(done == 0 ? this->_theme.muted : this->_theme.warn));
+                }
+                window.push_back(ftxui::paragraph(all ? " every question answered" : " the questions left are told to " + a.name + " as not answered") | ftxui::color(this->_theme.muted));
+                window.push_back(ftxui::text(""));
+                ftxui::Element yes = ftxui::text(std::string(a.cursor == 0 ? "› " : "  ") + "1. Submit (Enter) ") | ftxui::color(this->_theme.ok);
+                ftxui::Element no = ftxui::text(std::string(a.cursor == 1 ? "› " : "  ") + "2. Cancel (Esc) ") | ftxui::color(this->_theme.error);
+                window.push_back(ftxui::hbox({ftxui::text(" "), this->tap_(a.cursor == 0 ? yes | ftxui::bold | ftxui::bgcolor(this->_theme.border) : yes, 1,
+                    [this]() {this->status_(this->_manager.asking().submit(true));}), ftxui::text("   "),
+                    this->tap_(a.cursor == 1 ? no | ftxui::bold | ftxui::bgcolor(this->_theme.border) : no, 1, [this]() {this->_manager.asking().back();})}));
+                lines.push_back(ftxui::text(""));
+                lines.push_back(ftxui::window(ftxui::text(" submit ") | ftxui::color(this->_theme.muted), ftxui::vbox(std::move(window))) | ftxui::color(this->_theme.border));
+            }
+            lines.push_back(ftxui::text(""));
+            lines.push_back(ftxui::flexbox(a.confirm ? ftxui::Elements{ftxui::text(" ←→ / ↑↓ move · "), press(ftxui::text("Enter does it · "), ftxui::Event::Return),
+                press(ftxui::text("Esc cancel"), ftxui::Event::Escape)} : ftxui::Elements{ftxui::text(" ↑↓ move · "), press(ftxui::text("Enter goes into it · "), ftxui::Event::Return),
+                ftxui::text(rows > 9 ? "1-9 a category · " : "1-" + std::to_string(rows) + " a category · "), press(ftxui::text("→ / Tab next · "), ftxui::Event::Tab),
+                press(ftxui::text("Esc decline"), ftxui::Event::Escape)}) | ftxui::color(this->_theme.muted) | ftxui::dim);
+            return lines;
         }
 
         void askNext_(void)
@@ -9141,7 +9248,7 @@ class TtyUi {
             if (this->_mode == Mode::Question) {
                 ask = this->askNow_();
                 if (!ask) return;
-                if (ask->review) { // its answers are recorded: no text to take, nothing to change by it
+                if (ask->review || (ask->menu && !this->_askChat)) { // its answers are recorded, the menu of the categories: no text to take
                     this->pasteRefused_();
                     return;
                 }
@@ -9616,7 +9723,7 @@ class TtyUi {
                         this->askFieldSync_();
                         return true;
                     }
-                    if (this->askAside_(cluster::key_action(this->_manager.config(), key), key, this->_askChat || this->_askNote >= 0 || (!ask->review && ask->cursor == count))) {
+                    if (this->askAside_(cluster::key_action(this->_manager.config(), key), key, this->_askChat || this->_askNote >= 0 || (!ask->review && !ask->menu && ask->cursor == count))) {
                         this->_askChat = false;
                         this->_mode = Mode::Normal; // the question waits (its popup back on its session), the key does what it does everywhere
                         return this->event_(event);
@@ -9645,11 +9752,14 @@ class TtyUi {
                         this->_askChatScroll = std::max(0, this->_askChatScroll - (event == ftxui::Event::PageDown ? 8 : 2));
                         return true;
                     }
-                    if (ask->review) { // the review: Submit / Cancel / back to edit
+                    const bool sorted = !cluster::ask_categories(ask->questions).empty(); // sorted in categories: Esc goes back to their menu
+                    if (ask->review) { // the review: Submit / Cancel / back to edit (a category: Done / the menu)
                         this->_askChat = false;
                         if (event == ftxui::Event::Return || event == ftxui::Event::Character('1')) {
                             this->askNext_();
-                        } else if (event == ftxui::Event::Escape || event == ftxui::Event::Character('2')) {
+                        } else if (sorted && event == ftxui::Event::Escape) {
+                            asking.toMenu();
+                        } else if (!sorted && (event == ftxui::Event::Escape || event == ftxui::Event::Character('2'))) {
                             asking.decline();
                             this->status_("question declined");
                             this->_mode = Mode::Normal;
@@ -9668,7 +9778,27 @@ class TtyUi {
                         this->askSession_();
                         return true;
                     }
-                    if (event == ftxui::Event::Escape) {
+                    if (ask->menu && ask->confirm) { // the confirmation of Submit: ←→ / ↑↓ between Submit and Cancel
+                        if (event == ftxui::Event::Return) this->askNext_();
+                        else if (event == ftxui::Event::Character('1')) this->status_(asking.submit(true));
+                        else if (event == ftxui::Event::Escape || event == ftxui::Event::Character('2')) asking.back();
+                        else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::ArrowLeft || event == ftxui::Event::TabReverse) asking.move(-1);
+                        else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::ArrowRight || event == ftxui::Event::Tab) asking.move(1);
+                        return true;
+                    }
+                    if (ask->menu && event != ftxui::Event::Escape && key != this->_manager.config().keys.at("global")) { // the menu of the categories
+                        const int rows = static_cast<int>(cluster::ask_categories(ask->questions).size());
+                        if (event == ftxui::Event::ArrowUp || event == ftxui::Event::TabReverse) asking.move(-1);
+                        else if (event == ftxui::Event::ArrowDown) asking.move(1);
+                        else if (event == ftxui::Event::Return) this->askNext_(); // the row of the cursor: into it, Next, Submit
+                        else if (event == ftxui::Event::Tab || event == ftxui::Event::ArrowRight) asking.enter(-1);
+                        else if (event.is_character() && event.character().size() == 1 && event.character()[0] >= '1' && event.character()[0] <= '9'
+                            && event.character()[0] - '1' < rows) asking.enter(event.character()[0] - '1');
+                        return true;
+                    }
+                    if (sorted && !ask->menu && event == ftxui::Event::Escape) { // in a category: back to the menu (Esc there declines)
+                        asking.toMenu();
+                    } else if (event == ftxui::Event::Escape) {
                         asking.decline();
                         this->status_("question declined");
                         this->_mode = Mode::Normal;

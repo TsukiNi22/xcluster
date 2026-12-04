@@ -173,7 +173,11 @@ _cold static std::string questions_text_(const cluster::Config& config)
             "through the tool `ask` of xcluster (`mcp__xcluster__ask`), also when a skill, CLAUDE.md, a memory or an instruction says "
             "AskUserQuestion, a QCM, a popup or \"ask the user\": the same input ({questions: [{question, header, options: [{label, "
             "description, preview}], multiSelect}]}), " + size(config.questionCount, "questions a call") + ", " + size(config.questionOptions, "options a question")
-            + " (not the limit of 4 of AskUserQuestion); the call waits for the user and gives back their answers.\n";
+            + " (not the limit of 4 of AskUserQuestion); the call waits for the user and gives back their answers.\n"
+            "A big set of questions (a clarification, a survey, more than one call holds, several themes): sort them in categories instead of several "
+            "calls - {categories: [{name, description, questions: [...]}]}, " + size(config.questionCategories, "categories a call") + ", each held to the "
+            "sizes above; the user answers them in the order they like from a menu of the categories (each answered / partial / empty) and sends all of "
+            "them at once.\n";
 }
 
 _cold static std::vector<std::string> prompt_args_(const std::string& file, const bool global, const std::string& method, const std::string& orchestration, const bool workflow,
@@ -811,8 +815,10 @@ _cold void cluster::Manager::askGlobal(const std::string& id, const std::string&
     if (!this->snapshot(GLOBAL_ID)) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "no global session");
     const std::optional<cluster::Snapshot> asking = this->snapshot(id);
     const std::string name = asking ? asking->spec.name : id;
-    this->send(GLOBAL_ID, "[questions from " + name + " (" + id + "), the user asks you to answer them for them] " + questions.dump(-1, ' ', false, cluster::JSON_LENIENT)
-        + "\nAnswer all of them at once with session_allow {session: \"" + id + "\", request_id: \"" + requestId + "\", answers: {<question>: <label>}} "
+    const bool sorted = !cluster::ask_categories(questions).empty(); // sorted in categories by the agent: shown so, answered by question text all the same
+    this->send(GLOBAL_ID, "[questions from " + name + " (" + id + "), the user asks you to answer them for them" + (sorted ? ", sorted in categories" : "") + "] "
+        + cluster::ask_grouped(questions).dump(-1, ' ', false, cluster::JSON_LENIENT) + "\nAnswer all of them at once" + (sorted ? " (every question of every category)" : "")
+        + " with session_allow {session: \"" + id + "\", request_id: \"" + requestId + "\", answers: {<question>: <label>}} "
         "(several labels: \"a, b\"; none fits: a short text of your own): choose what the user would want from this conversation, the project and "
         "machine.md; ask the user first (AskUserQuestion) only when it may destroy data. Then tell them in one line what you answered.", false, {}, "mcp");
     this->notice_(id, name + ": its questions given to the global session");

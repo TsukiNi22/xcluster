@@ -802,7 +802,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (from_sub || from_web || from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the profile of the code mode is reset by the user (Settings > MCP)");
             manager.codeMode().reset();
         } else if (cmd == "question_sizes") { // the sizes of the popup the user allows (told in the description of the tool ask)
-            data = {{"questions", manager.config().questionCount}, {"options", manager.config().questionOptions}};
+            data = {{"questions", manager.config().questionCount}, {"options", manager.config().questionOptions}, {"categories", manager.config().questionCategories}};
         } else if ((cmd == "question_ask" || cmd == "question_wait" || cmd == "question_cancel") && !from_sub && !from_global) {
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool ask is for the agents of the sessions (their MCP) only");
         } else if (cmd == "question_ask") {
@@ -810,7 +810,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (manager.config().questions != "xcluster")
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool ask is off ([agent] questions = claude): use AskUserQuestion");
             data = {{"id", manager.askTool(from_sub ? owner : std::string(GLOBAL_ID), request.value("questions", cluster::Json()), request.value("update", std::string()),
-                request.value("reply", std::string()))}};
+                request.value("reply", std::string()), request.value("categories", cluster::Json()))}};
         } else if (cmd == "question_wait") {
             data = manager.askToolWait(arg_(request, "id"), static_cast<int>(request.value("seconds", 50)), from_sub ? owner : std::string(GLOBAL_ID));
         } else if (cmd == "question_cancel") {
@@ -1482,7 +1482,12 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             else if (action == "back") asking.back();
             else if (action == "forward") data = {{"moved", asking.forward()}};
             else if (action == "decline") asking.decline();
-            else if (action == "global") data = {{"done", asking.toGlobal()}};
+            else if (action == "category") asking.enter(request.value("option", -1)); // categories: one shown from the menu (-1: Next)
+            else if (action == "menu") asking.toMenu();
+            else if (action == "submit") { // categories: Submit from the menu (now: sent at once, else its confirmation)
+                const std::string why = asking.submit(request.value("now", false));
+                if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
+            } else if (action == "global") data = {{"done", asking.toGlobal()}};
             else if (action == "chat") data = {{"done", asking.chat(arg_(request, "text"))}}; // "Chat about this": its answer in the question
             else if (action == "session") { // a whole session about the questions
                 std::string id;
@@ -1497,7 +1502,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "ask: choose | toggle | other | next | back | decline | global | chat | session | fill | tell | note");
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
+                    "ask: choose | toggle | other | next | back | decline | category | menu | submit | global | chat | session | fill | tell | note");
             }
             if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
         } else if (cmd == "external") {

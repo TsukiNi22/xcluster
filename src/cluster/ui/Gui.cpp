@@ -5330,16 +5330,40 @@ class Window: public QMainWindow {
             // buttons always under it
             QScrollArea* askScroll = new QScrollArea(&dialog);
             QWidget* questions = new QWidget(askScroll);
-            QVBoxLayout* askList = new QVBoxLayout(questions);
+            QVBoxLayout* plainList = new QVBoxLayout(questions);
             askScroll->setWidgetResizable(true);
             askScroll->setFrameShape(QFrame::NoFrame);
-            layout->addWidget(askScroll, 1);
+            // sorted in categories (the tool ask of xcluster): a tab each (✓ answered, ◐ partial, ○ empty, its count), its description on top; Answer
+            // sends all of them, the review tells the ones left
+            const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions);
+            QTabWidget* askTabs = categories.empty() ? nullptr : new QTabWidget(&dialog);
+            std::vector<QVBoxLayout*> lists;
+            std::vector<QWidget*> pages;
+            for (const cluster::AskCategory& category: categories) {
+                QScrollArea* scroll = new QScrollArea(askTabs);
+                QWidget* page = new QWidget(scroll);
+                QVBoxLayout* pageList = new QVBoxLayout(page);
+                if (!category.about.empty()) {
+                    QLabel* about = new QLabel(q_(category.about), page);
+                    about->setWordWrap(true);
+                    about->setStyleSheet("color: gray;");
+                    pageList->addWidget(about);
+                }
+                scroll->setWidgetResizable(true);
+                scroll->setFrameShape(QFrame::NoFrame);
+                askTabs->addTab(scroll, q_(category.name));
+                lists.push_back(pageList);
+                pages.push_back(page);
+            }
+            if (askTabs) askScroll->hide();
+            layout->addWidget(askTabs ? static_cast<QWidget*>(askTabs) : askScroll, 1);
             std::vector<Row> rows;
             bool syncing = false;
             std::size_t lastIndex = ask.index; // the cursor of the model followed only when it moves (the voice), never as a default answer
             int lastCursor = ask.cursor;
             for (std::size_t n = 0; n < ask.questions.size(); ++n) {
                 const cluster::Json& q = ask.questions[n];
+                QVBoxLayout* askList = askTabs ? lists[cluster::ask_category(categories, n)] : plainList; // its category: its tab
                 const bool multi = q.value("multiSelect", false);
                 const bool adapted = ask.adapted.contains(n); // its answer carried over a rewrite of the session: to check
                 QLabel* title = new QLabel(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")
@@ -5425,8 +5449,32 @@ class Window: public QMainWindow {
                 rows.push_back(row);
             }
             askScroll->setWidget(questions);
+            int tallest = questions->sizeHint().height();
+            for (std::size_t c = 0; askTabs && c < pages.size(); ++c) {
+                lists[c]->addStretch(1);
+                static_cast<QScrollArea*>(askTabs->widget(static_cast<int>(c)))->setWidget(pages[c]);
+                tallest = std::max(tallest, pages[c]->sizeHint().height() + askTabs->tabBar()->sizeHint().height());
+            }
             if (const QScreen* screen = this->screen(); screen != nullptr)
-                askScroll->setMinimumHeight(std::min(questions->sizeHint().height() + 8, static_cast<int>(screen->availableGeometry().height() * 0.6)));
+                (askTabs ? static_cast<QWidget*>(askTabs) : askScroll)->setMinimumHeight(std::min(tallest + 8, static_cast<int>(screen->availableGeometry().height() * 0.6)));
+            // a question answered here: what is chosen or typed (a category answered / partial / empty from it)
+            const std::function<bool(const Row&)> rowAnswered = [](const Row& row) {
+                for (const QAbstractButton* option: row.options)
+                    if (option->isChecked()) return true;
+                return row.other->isChecked() && !row.text->text().trimmed().isEmpty();
+            };
+            const std::function<void(void)> tabMarks = [&askTabs, &categories, &rows, &rowAnswered]() {
+                for (std::size_t c = 0; askTabs && c < categories.size(); ++c) {
+                    std::size_t done = 0;
+                    for (std::size_t i = categories[c].from; i < categories[c].to && i < rows.size(); ++i)
+                        if (rowAnswered(rows[i])) ++done;
+                    const std::size_t total = categories[c].to - categories[c].from;
+                    const QString title = q_((done == total ? "✓ " : done == 0 ? "○ " : "◐ ") + categories[c].name + "  " + std::to_string(done) + "/" + std::to_string(total));
+                    if (askTabs->tabText(static_cast<int>(c)) != title) askTabs->setTabText(static_cast<int>(c), title);
+                }
+            };
+            tabMarks();
+            if (askTabs) askTabs->setCurrentIndex(static_cast<int>(cluster::ask_category(categories, ask.index)));
             // a click on the question being answered: the shared model too (the voice goes on from it)
             for (std::size_t k = 0; k < rows.size(); ++k) {
                 for (std::size_t i = 0; i < rows[k].options.size(); ++i)
@@ -5615,10 +5663,14 @@ class Window: public QMainWindow {
                         if (!rows[k].text->hasFocus() && !now->other.empty() && rows[k].text->text().toStdString() != now->other) rows[k].text->setText(q_(now->other));
                     }
                 }
+                if (askTabs && now->index != lastIndex && !now->menu) askTabs->setCurrentIndex(static_cast<int>(cluster::ask_category(categories, now->index)));
                 lastIndex = now->index;
                 lastCursor = now->cursor;
                 syncing = false;
             });
+            QTimer marks(&dialog); // the marks of the askTabs, as the boxes are ticked and typed
+            QObject::connect(&marks, &QTimer::timeout, &dialog, [&tabMarks]() {tabMarks();});
+            if (askTabs) marks.start(300);
             timer.start(200);
             int result = 0;
             cluster::Json answers = cluster::Json::object();
@@ -5640,9 +5692,22 @@ class Window: public QMainWindow {
                 if (const std::optional<cluster::Ask> noted = this->manager.asking().current(); noted && noted->requestId == ask.requestId)
                     answers = cluster::answers_noted(*noted, answers); // each option chosen with its note
                 if (rows.size() < 2) break;
-                // like Claude Code: every answer reviewed, Submit / Back (to the questions) / Cancel
+                // like Claude Code: every answer reviewed, Submit / Back (to the questions) / Cancel; by category, the ones left told first
                 QString summary;
-                for (const Row& row: rows) {
+                std::string left;
+                for (const cluster::AskCategory& category: categories) {
+                    std::size_t done = 0;
+                    for (std::size_t i = category.from; i < category.to && i < rows.size(); ++i)
+                        if (!cluster::trim(answers.value(rows[i].question.value("question", std::string()), std::string())).empty()) ++done;
+                    if (done < category.to - category.from)
+                        left += (left.empty() ? "" : ", ") + category.name + (done == 0 ? " (empty)" : " (" + std::to_string(done) + "/" + std::to_string(category.to - category.from) + ")");
+                }
+                if (!left.empty())
+                    summary += "<p style=\"color:#b7791f\">" + q_("⚠ questions left in " + left + ": told to " + ask.name + " as not answered").toHtmlEscaped() + "</p>";
+                for (std::size_t r = 0; r < rows.size(); ++r) {
+                    const Row& row = rows[r];
+                    for (const cluster::AskCategory& category: categories)
+                        if (category.from == r) summary += "<h3>" + q_(category.name).toHtmlEscaped() + "</h3>";
                     const std::string answer = answers.value(row.question.value("question", std::string()), std::string());
                     summary += "<p>" + q_(row.question.value("question", std::string())).toHtmlEscaped() + "<br><b>→ "
                         + (answer.empty() ? QString("(no answer)") : q_(answer).toHtmlEscaped()) + "</b></p>";
@@ -5664,7 +5729,7 @@ class Window: public QMainWindow {
                 pane->setMinimumHeight(std::min(most, answered->heightForWidth(500) + 8));
                 pane->setMaximumHeight(most);
                 reviewLayout->addWidget(pane);
-                reviewLayout->addWidget(new QLabel("<b>Ready to submit your answers?</b>"));
+                reviewLayout->addWidget(new QLabel(left.empty() ? "<b>Ready to submit your answers?</b>" : "<b>Submit with questions left?</b>"));
                 QDialogButtonBox* choices = new QDialogButtonBox;
                 QPushButton* submit = choices->addButton("Submit", QDialogButtonBox::AcceptRole);
                 QPushButton* back = choices->addButton("Back", QDialogButtonBox::RejectRole);

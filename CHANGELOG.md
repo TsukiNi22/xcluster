@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.6.0 - 2026-12-04
+### Added
+- **Questions in categories**: the tool `ask` of the MCP of xcluster takes `categories: [{name, description, questions}]` instead of `questions`, for the big rounds of questions (a `/clarify` of dozens of them): the popup opens on a **menu** of the categories, each marked ✓ answered, ◐ partial (k/K) or ○ empty with its description; the arrows go through the categories, *Next* and *Submit*, Enter (a click, a digit) goes into a category, *Next* into the next one not finished (all answered: *Review all*, every answer by category). A category is answered like the questions were, its last one leading to its review with *Done* (one question: straight back to the menu), Esc or *Menu* back to the menu from anywhere in it
+- *Submit* sends every answer at once, after a confirmation that lists the categories left (partial, empty); the agent gets the answers grouped by category, a question left told as `(not answered)` for it to decide or ask again
+- Every limit holds per category (`question_count`, `question_options`), and a new setting `[agent] question_categories` (8, 0: no limit, 50 at most) caps the categories of a call; they are told to the agent in the description of the tool and its system prompt, a bigger call refused with the reason
+- The three interfaces: the terminal (the menu, the confirmation window, the scoped reviews), the window (a tab per category, ✓ / ◐ / ○ and its count updated as you answer, the review by category with what is left), the page and the app (the menu, the confirmation, the reviews); the control actions `ask category` (`option`, -1: Next), `ask menu` and `ask submit` (`now`); the showcase has *Questions in categories*
+- The chat about the questions (Alt+C, Alt+R), the whole session about them (Alt+S) and the global answers (Ctrl+G) see the categories: the questions sorted as the agent gave them, where you are (the menu, a category and its question k/K, a review, the confirmation) and what each category holds; the chat can open the menu (`show: "menu"`) and fill any question by its number across the categories, the global session answers every question of every category with `session_allow`
+- A rewrite of the questions by the agent (*Tell*) keeps the categories, the menu and the answers in place; an update or a restart keeps the popup where it was (menu, category, confirmation)
+
 ## v2.5.4 - 2026-12-04
 ### Fixed
 - The boxes of the terminal transcript are one colour all around: a code block has its sides the colour of its top (with its language) and bottom (they took the colour of the comments), a table its `│` the colour of its rules (they took the colour of the text, the accent on the header row), its cells keeping theirs

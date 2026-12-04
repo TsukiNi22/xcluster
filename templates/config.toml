@@ -78,7 +78,8 @@ workflow = false           # the multi-agent workflows of the model itself, when
 questions = "xcluster"     # the tool the agents ask you with: xcluster (its MCP tool ask: any number of questions / options, held to the sizes
                            # below, the popup scrolls) | claude (AskUserQuestion of Claude Code: 4 questions, 2 to 4 options at most)
 question_options = 12      # the options of one question at most (0: no limit)
-question_count = 8         # the questions of one call at most (0: no limit)
+question_count = 8         # the questions of one call at most, of one category with categories (0: no limit)
+question_categories = 8    # a big set of questions sorted in categories (a menu of them in the popup): the categories of one call at most (0: no limit)
 work_method = "free"
 work_method_text = ""      # your own words, added to the preset (400 characters at most)
 work_method_detect = false # the global session may PROPOSE a method from how you phrase requests (a small sample of your prompts, no model):

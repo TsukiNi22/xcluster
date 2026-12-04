@@ -59,6 +59,6 @@ The **Plugins** page (`/plugins`, the palette *Plugins*, in every interface) lis
 
 ## Debug and the showcase {#debug}
 
-*Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.
+*Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, questions in categories, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.
 
 Below it, a **soundboard**: each sound of the notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) and all of them in a row, played on the computer of the core whatever *With a sound* says. The settings stay open, from any interface.

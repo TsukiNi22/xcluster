@@ -323,7 +323,8 @@ class Config {
         bool workflow = false;          // the model may (and should, on a big task) use its own multi-agent workflows (Claude Code: its Workflow tool, ultracode); off: never
         std::string questions = "xcluster";   // the questions of the agents: xcluster (its MCP tool ask, any number of options / questions) | claude (AskUserQuestion: 4 at most)
         int questionOptions = 12;       // the options of one question at most (0: no limit, the popup scrolls)
-        int questionCount = 8;          // the questions of one call at most (0: no limit)
+        int questionCount = 8;          // the questions of one call at most, of one category with categories (0: no limit)
+        int questionCategories = 8;     // the categories of one call at most (0: no limit): their questions held to questionCount each
         std::string keepAwake = "working";    // the computer kept from sleeping by itself (idle) : off | working (a turn runs) | always
         std::string workMethod = "free";    // the work method: free | list-review | one-task | plan-first | custom (Method.hpp)
         std::string workMethodText;         // what the user adds to it (short: injected in the prompts of the sessions)

@@ -289,8 +289,12 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "question_options", "Options of a question at most", SettingKind::Int, {}, "the options one question may offer with the tool ask of xcluster (0: no limit; "
                 "past what the screen shows, the list scrolls); a bigger list is refused with the limit told to the agent", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.questionOptions);}},
-            {"agent", "question_count", "Questions of a call at most", SettingKind::Int, {}, "the questions one call of the tool ask may hold (0: no limit)", false,
+            {"agent", "question_count", "Questions of a call at most", SettingKind::Int, {}, "the questions one call of the tool ask may hold, one category of it when "
+                "the agent sorts them in categories (0: no limit)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.questionCount);}},
+            {"agent", "question_categories", "Categories of a call at most", SettingKind::Int, {}, "a big set of questions (a clarification, a survey): the agent may sort "
+                "them in categories, a menu of them in the popup (each answered / partial / empty), the questions of each held to the size above (0: no limit)", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.questionCategories);}},
             {"service", "keep_awake", "Keep the computer awake", SettingKind::Choice, {"off", "working", "always"},
                 "the computer does not go to sleep by itself (idle suspend; a locked screen never stops xcluster, only a suspend does): off - never; working - while a "
                 "session works on a turn; always - while xcluster runs. The lid and the suspend menu still work (systemd-inhibit, idle only)", false,
@@ -670,6 +674,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"debug", "showcase_questions", "Questions popup", SettingKind::Action, {}, "the questions of an agent: a single choice, a multiple choice, "
                 "a free answer (Other), the chat about them, back / next, the review before Submit / Cancel - answered here, sent to nobody", false,
                 [](const cluster::Config&) {return std::string("show");}},
+            {"debug", "showcase_categories", "Questions in categories", SettingKind::Action, {}, "a big set of questions sorted in categories (the tool ask of "
+                "xcluster): the menu of them (answered / partial / empty), Next, the review of a category with Done, Submit and its confirmation - answered here, "
+                "sent to nobody", false, [](const cluster::Config&) {return std::string("show");}},
             {"debug", "showcase_previews", "Questions with previews", SettingKind::Action, {}, "a question whose options carry a preview beside the list: markdown, "
                 "a coloured diff, a table, a chart, a mock-up and a picture - answered here, sent to nobody", false, [](const cluster::Config&) {return std::string("show");}},
             {"debug", "showcase_upgrade", "Update popup", SettingKind::Action, {}, "the popup of a newer xcluster installed (Update / Ignore / Quit with the arrows "

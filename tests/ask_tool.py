@@ -121,7 +121,7 @@ try:
     tools = mcp.wait(mcp.call("tools/list", {})).get("result", {}).get("tools", [])
     tool = next((t for t in tools if t.get("name") == "ask"), {})
     check("the tool ask offered to a sub-session", bool(tool), json.dumps([t.get("name") for t in tools])[:300])
-    check("its description tells the sizes of the user", "3 questions per call, 6 options per question" in tool.get("description", ""), tool.get("description", "")[-200:])
+    check("its description tells the sizes of the user", "3 questions per call (per category with categories), 6 options per question, 8 categories per call" in tool.get("description", ""), tool.get("description", "")[-200:])
     argv = [line for line in open(f"{T}/fake.log", encoding="utf-8") if line.startswith("ARGV") and "--append-system-prompt" in line]
     check("its system prompt: never AskUserQuestion, the tool ask with the sizes", bool(argv) and "Questions to the user: the tool ask of xcluster" in argv[-1]
           and "never call it" in argv[-1] and "3 questions a call at most, 6 options a question at most" in argv[-1], argv[-1][-600:] if argv else "no ARGV")

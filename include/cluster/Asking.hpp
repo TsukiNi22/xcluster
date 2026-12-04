@@ -38,6 +38,13 @@ class Manager;
 //----------------------------------------------------------------//
 /* STRUCT */
 
+struct AskCategory {                // the questions of an agent sorted in categories (the tool ask): each in a run of them
+    std::string name;
+    std::string about;              // its description
+    std::size_t from = 0;           // its questions [from, to)
+    std::size_t to = 0;
+};
+
 struct Ask {
     std::string session;            // the session of the agent asking
     std::string name;               // its name
@@ -61,7 +68,11 @@ struct Ask {
     bool telling = false;           // told to its session (Alt+R): it rewrites the questions, the popup open meanwhile
     std::set<std::size_t> adapted;  // the questions whose answer was carried over a rewrite and adapted to it (a yellow ⚠): checked by the user
     bool fix = false;               // taken from the review to a question not answered: once answered, back to the review
-    bool review = false;            // several questions, all answered: the review (Submit sends, Cancel declines, back edits the last one)
+    bool review = false;            // several questions, all answered: the review (Submit sends, Cancel declines, back edits the last one); categories: the review of
+                                    // the category shown (Done: back to the menu), or of every answer with whole
+    bool menu = false;              // categories: their menu shown (each answered / partial / empty), the cursor on its rows: the categories, Next, Submit
+    bool whole = false;             // categories: the review of every answer, by category (Submit sends them)
+    bool confirm = false;           // categories: Submit asked from the menu, sent once confirmed (the cursor: 0 Submit, 1 Cancel)
     struct Given {                  // what was chosen on a question (back shows it again, Enter goes on with it)
         int cursor = 0;
         std::set<int> picked;
@@ -78,6 +89,12 @@ struct Ask {
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
 _cold _nodiscard std::string ask_state(const cluster::Ask& ask); // where the user is and what each question holds (answered, ticked, typed, empty): told to the chat
+_cold _nodiscard std::vector<cluster::AskCategory> ask_categories(const cluster::Json& questions); // their categories, in order (none: a plain set of questions)
+_cold _nodiscard std::size_t ask_category(const std::vector<cluster::AskCategory>& categories, const std::size_t index); // the category of a question
+_cold _nodiscard std::size_t ask_answered(const cluster::Ask& ask, const cluster::AskCategory& category); // its questions answered
+_cold _nodiscard cluster::Json answers_grouped(const cluster::Json& questions, const cluster::Json& answers); // categories: [{category, answers}], the ones left told
+_cold _nodiscard std::string answers_text(const cluster::Json& answers); // the answers for the agent: "question" = "answer". (by category: [name] first)
+_cold _nodiscard cluster::Json ask_grouped(const cluster::Json& questions); // to read by a model: [{name, description, questions}] with categories, else as they are
 
 // the commands of the chat about a question (/clear...): this chat only, never sent to its model nor to the session
 inline const std::vector<std::pair<std::string, std::string>> CHAT_COMMANDS = {
@@ -114,6 +131,7 @@ class Asking {
 
         // ---------- Pre-Function -------- //
         _cold _nodiscard std::string next_(void);    // under the lock
+        _cold _nodiscard std::string send_(void);    // under the lock: every answer given sent, the popup closed ("" or why not)
         _cold void flush_(void);                     // an interface: the commands sent in the background are done
         _cold void post_(cluster::Json request);     // an interface: sent to the core by a worker, in order
         _cold void local_(const std::function<void(cluster::Ask&)>& change); // an interface: the selection changed here at once
@@ -133,6 +151,9 @@ class Asking {
         _cold void back(void);                  // the previous question
         _cold bool forward(void);               // the next one (answered or not), no answer touched; the only question: sent once answered
         _cold void decline(void);
+        _cold void enter(const int category);   // categories: that one shown from the menu (-1: Next - the next one not finished, all answered: the review of all)
+        _cold void toMenu(void);                // categories: back to their menu (the category shown, a review, the confirmation)
+        _cold _nodiscard std::string submit(const bool now); // categories: Submit from the menu (false: its confirmation; true: every answer sent now)
         _cold void adopt(const std::string& from, const std::string& to); // the same questions asked again (the earlier call dead): its popup goes on under the new one
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)

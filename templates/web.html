@@ -449,6 +449,17 @@ pre { position: relative; } pre.copyable { cursor: copy; } pre.copyable:hover::a
 .review-answer.none { color: var(--warn, #d29922); }
 .review-ready { font-weight: 600; margin: 12px 0 6px; }
 .review-list { max-height: 60vh; overflow-y: auto; }
+.review-category { font-weight: 600; color: var(--accent); margin-top: 12px; }
+.ask-menu { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; max-height: 60vh; overflow-y: auto; }
+.ask-category { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: baseline; text-align: left; padding: 8px 10px; }
+.ask-category.here { border-color: var(--accent); }
+.ask-category small { grid-column: 2 / 4; color: var(--muted); }
+.ask-mark.done, .ask-count.done { color: var(--ok, #3fb950); }
+.ask-mark.partial, .ask-count.partial { color: var(--warn, #d29922); }
+.ask-mark.empty, .ask-count.empty { color: var(--muted); }
+.ask-confirm { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.ask-confirm .partial { color: var(--warn, #d29922); }
+.ask-confirm .empty { color: var(--muted); }
 .bar-ok { color: var(--ok); } .bar-warn { color: var(--warn); } .bar-error { color: var(--error); } .bar-share { color: var(--accent); } .bar-rest { color: var(--line); }
 .link-lost { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 9999; }
 .link-card { background: var(--surface, #1b1e24); border: 1px solid var(--warn, #d29922); border-radius: 10px; padding: 16px 18px; max-width: 90vw; display: flex; flex-direction: column; gap: 8px; }
@@ -2787,6 +2798,100 @@ function chatThinking(line) {
     line.textContent = "✻ thinking… " + seconds + "s" + (tokens > 0 ? " · ↓ " + (tokens < 1000 ? tokens : (tokens / 1000).toFixed(1) + "k") + " tokens" : "");
 }
 setInterval(() => document.querySelectorAll(".ask-thinking").forEach(chatThinking), 1000);
+function askChat(a) {
+    // "Chat about this": a side chat about the questions, in the popup (the session untouched)
+    const chat = el("div", "ask-chat");
+    const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › ", xcluster: "· "};
+    for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (said[m.role] || "✻ ") + m.text));
+    if (a.telling) chat.append(el("div", "ask-chat-session", "⟲ " + a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)"));
+    if (a.chatting) { // its line: its time (going on here), its tokens as they come
+        const thinking = el("div", "ask-chat-assistant ask-thinking");
+        thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
+        thinking.dataset.tokens = String(a.chat_tokens || 0);
+        chatThinking(thinking);
+        chat.append(thinking);
+    }
+    const chatInput = document.createElement("input");
+    chatInput.placeholder = "Chat about this: a small model, short answers (Enter)";
+    const chatKey = a.request_id + ":chat";
+    chatInput.value = askTyped[chatKey] || "";
+    chatInput.dataset.askField = "chat";
+    chatInput.addEventListener("input", () => { askTyped[chatKey] = chatInput.value; });
+    chatInput.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || !chatInput.value.trim()) return;
+        e.preventDefault();
+        const text = chatInput.value;
+        chatInput.value = "";
+        askTyped[chatKey] = "";
+        act({cmd: "ask", action: "chat", text}).then((d) => { if (d && d.done) toast(d.done); });
+    });
+    if (a.fill_pending) { // what the chat would fill: allowed once for these questions (then without asking), or ignored (asked again next time)
+        const fill = el("div", "ask-fill");
+        fill.append(el("span", "", "⚠ the chat would fill: " + a.fill_pending + " (never sent: you send them) "));
+        const allow = el("button", "primary", "Allow");
+        allow.title = "Fill them, and let the chat fill these questions from now on without asking";
+        allow.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: true}).then((d) => { if (d && d.done) toast(d.done); }));
+        const ignore = el("button", "", "Ignore");
+        ignore.title = "Not filled: the chat asks again next time";
+        ignore.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: false}).then((d) => { if (d && d.done) toast(d.done); }));
+        fill.append(allow, ignore);
+        chat.append(fill);
+    }
+    chat.append(chatInput);
+    let tellInput = null;
+    if (a.request_id.startsWith("core-ask-")) { // told to the session asking, in its own conversation: it rewrites the questions here
+        tellInput = document.createElement("input");
+        tellInput.placeholder = "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)";
+        const tellKey = a.request_id + ":tell";
+        tellInput.value = askTyped[tellKey] || "";
+        tellInput.dataset.askField = "tell";
+        tellInput.disabled = !!a.telling;
+        tellInput.addEventListener("input", () => { askTyped[tellKey] = tellInput.value; });
+        tellInput.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" || !tellInput.value.trim()) return;
+            e.preventDefault();
+            const text = tellInput.value;
+            tellInput.value = "";
+            askTyped[tellKey] = "";
+            act({cmd: "ask", action: "tell", text}).then((d) => { if (d && d.done) toast(d.done); });
+        });
+        chat.append(tellInput);
+    }
+    return {chat, chatInput, tellInput};
+}
+function askCategories(questions) {
+    // the questions sorted in categories by the tool ask (a run of the same "category"): [{name, about, from, to}]; none: [] (no menu)
+    const out = [];
+    if (!questions.some((q) => q && typeof q.category === "string")) return out;
+    questions.forEach((q, i) => {
+        const name = q && typeof q.category === "string" ? q.category : "Other";
+        if (!out.length || out[out.length - 1].name !== name) out.push({name, about: (q && q.category_about) || "", from: i, to: i});
+        out[out.length - 1].to = i + 1;
+    });
+    return out;
+}
+function askCount(a, c) {
+    let done = 0;
+    for (let i = c.from; i < c.to; ++i) if ((a.answers || {})[a.questions[i].question] !== undefined) ++done;
+    return done;
+}
+function askMore(a) {
+    // the buttons of every page of the popup: the global session answers, a whole session about the questions
+    const more = [];
+    const make = (text, request) => { const b = el("button", "", text); b.type = "button"; b.addEventListener("click", request); return b; };
+    if (a.session !== "g") more.push(make("Global answers", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
+    // a whole session about the questions (the model of its session, tables, pictures, no length): shown, the question waiting like Later
+    const about = make("Session", () => cmd({cmd: "ask", action: "session"}).then((d) => {
+        if (d && d.done) toast(d.done);
+        if (!d || !d.session) return;
+        askAside(a);
+        askLaterOn = d.session;
+        openSession(d.session);
+    }).catch((e) => toast(String(e && e.message || e))));
+    about.title = "A whole session about these questions: the model of its session, tables, pictures, no length; the question waits";
+    more.push(about);
+    return more;
+}
 function renderQuestion(a) {
     // the question of an agent (one at a time, shared with the computer and its voice): choose, Other, next / answer, back, decline
     const box = $("ask");
@@ -2800,12 +2905,68 @@ function renderQuestion(a) {
     const caret = focusKind ? [focused.selectionStart, focused.selectionEnd] : null;
     box.textContent = "";
     box.classList.remove("hidden");
+    const make = (text, cls, request) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", request); return b; };
+    const categories = askCategories(a.questions || []); // sorted in categories: a menu of them, each question in its category
+    const within = categories.find((c) => a.index >= c.from && a.index < c.to) || {name: "", from: 0, to: a.questions.length};
+    if (a.menu && categories.length) {
+        // the menu: each category answered / partial / empty (a click goes into it), Next (the next one not finished; all answered: the review of
+        // all), Submit (its confirmation first: what is left told, sent as it is)
+        const given = categories.map((c) => askCount(a, c));
+        const answered = given.reduce((x, y) => x + y, 0);
+        const all = answered === a.questions.length;
+        box.append(el("div", "what", a.name + " asks · " + categories.length + " categories · " + answered + "/" + a.questions.length + " answered"
+            + (a.session !== current ? " - it waits for your answer" : "")));
+        const menu = el("div", "ask-menu");
+        categories.forEach((c, k) => {
+            const total = c.to - c.from;
+            const state = given[k] === total ? "done" : given[k] === 0 ? "empty" : "partial";
+            const item = make("", "ask-category" + (a.cursor === k && !a.confirm ? " here" : ""), () => act({cmd: "ask", action: "category", option: k}));
+            item.append(el("span", "ask-mark " + state, state === "done" ? "✓" : state === "empty" ? "○" : "◐"), el("b", "", (k + 1) + ". " + c.name),
+                el("span", "ask-count " + state, given[k] + "/" + total + " " + (state === "done" ? "answered" : state)));
+            if (c.about) item.append(el("small", "", c.about));
+            menu.append(item);
+        });
+        box.append(menu);
+        if (a.confirm) {
+            const confirm = el("div", "ask-confirm");
+            confirm.append(el("b", "", all ? "Submit every answer?" : "Submit with questions left?"));
+            categories.forEach((c, k) => {
+                if (given[k] < c.to - c.from) confirm.append(el("div", given[k] ? "partial" : "empty", (given[k] ? "◐ " : "○ ") + c.name + ": "
+                    + (given[k] ? given[k] + "/" + (c.to - c.from) + " answered" : "empty")));
+            });
+            if (!all) confirm.append(el("small", "", "the questions left are told to " + a.name + " as not answered"));
+            const yes = el("div", "row");
+            yes.append(make("Submit", "primary", () => act({cmd: "ask", action: "submit", now: true})), make("Cancel", "", () => act({cmd: "ask", action: "back"})));
+            confirm.append(yes);
+            box.append(confirm);
+        }
+        const row = el("div", "row");
+        row.append(make(all ? "Review all" : "Next", "primary", () => act({cmd: "ask", action: "category", option: -1})),
+            make("Submit" + (all ? "" : " (" + (a.questions.length - answered) + " left)"), "", () => act({cmd: "ask", action: "submit"})),
+            make("Decline", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)), ...askMore(a));
+        const {chat, chatInput, tellInput} = askChat(a);
+        const hint = el("small", "", "a category: answer its questions, Done brings you back here · Next: the next one not finished · Submit sends every answer at once");
+        hint.style.color = "var(--muted)";
+        box.append(row, chat, hint);
+        const back = focusKind === "chat" ? chatInput : focusKind === "tell" ? tellInput : null;
+        if (back) {
+            back.focus();
+            if (back.setSelectionRange && caret[0] !== null) back.setSelectionRange(caret[0], caret[1]);
+        }
+        return;
+    }
     if (a.review) {
-        // like Claude Code: every answer, then Submit / Cancel (Back: the last question to edit)
-        box.append(el("div", "what", a.name + " asks · review your answers" + (a.session !== current ? " - it waits for your answer" : "")));
+        // like Claude Code: every answer, then Submit / Cancel (Back: the last question to edit); a category: its answers, Done back to the menu;
+        // the review of all: by category
+        const scoped = categories.length > 0 && !a.whole;
+        box.append(el("div", "what", a.name + " asks · " + (scoped ? "review · " + within.name : "review your answers" + (categories.length ? ", by category" : ""))
+            + (a.session !== current ? " - it waits for your answer" : "")));
         const list = el("div", "review-list"); // taller than 3/5 of the screen: scrolled, the buttons always in sight
         box.append(list);
         a.questions.forEach((each, n) => {
+            if (scoped && (n < within.from || n >= within.to)) return;
+            const heading = categories.find((c) => c.from === n);
+            if (heading && !scoped) list.append(el("div", "review-category", heading.name + "  " + askCount(a, heading) + "/" + (heading.to - heading.from) + " answered"));
             list.append(el("div", "review-question", (each.header ? each.header + " · " : "") + each.question));
             let answer = (a.answers || {})[each.question] || "";
             for (const note of (a.notes || []).filter((x) => x.question === n)) { // each option chosen with its note, as sent
@@ -2816,11 +2977,14 @@ function renderQuestion(a) {
             list.append(el("div", "review-answer" + (answer ? "" : " none") + (adapted ? " ask-adapted" : ""),
                 (adapted ? "⚠ → " : "→ ") + (answer || "(no answer)") + (adapted ? "  (adapted by the session: check it)" : "")));
         });
-        box.append(el("div", "review-ready", "Ready to submit your answers?"));
+        box.append(el("div", "review-ready", categories.length && !a.whole ? "Done with " + within.name + "?" : "Ready to submit your answers?"));
         const actions = el("div", "row");
-        const make = (text, cls, request) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", request); return b; };
-        actions.append(make("Submit", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
-            make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)));
+        if (categories.length) // a category: Done (back to the menu); all of them: Submit; the menu either way
+            actions.append(make(a.whole ? "Submit" : "Done", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
+                make("Menu", "", () => act({cmd: "ask", action: "menu"})), make("Later", "", () => askAside(a)));
+        else
+            actions.append(make("Submit", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
+                make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)));
         box.append(actions);
         return;
     }
@@ -2829,7 +2993,8 @@ function renderQuestion(a) {
     const multi = !!q.multiSelect;
     const what = document.createElement("div");
     what.className = "what";
-    what.textContent = a.name + " asks" + (a.questions.length > 1 ? " (" + (a.index + 1) + "/" + a.questions.length + ")" : "")
+    const count = within.to - within.from; // the questions of its category (all of them without categories)
+    what.textContent = a.name + " asks" + (categories.length ? " · " + within.name : "") + (count > 1 ? " (" + (a.index - within.from + 1) + "/" + count + ")" : "")
         + (a.session !== current ? " - it waits for your answer" : "");
     const question = document.createElement("div");
     question.textContent = q.question;
@@ -2929,86 +3094,20 @@ function renderQuestion(a) {
         b.addEventListener("click", request);
         return b;
     };
-    if (a.index > 0) row.append(button("Back", "", () => act({cmd: "ask", action: "back"})));
+    if (a.index > within.from) row.append(button("Back", "", () => act({cmd: "ask", action: "back"})));
+    if (categories.length) row.append(button("Menu", "", () => act({cmd: "ask", action: "menu"}))); // the menu of the categories
     // one choice: Validate records the option under the cursor (or the Other text); Next only goes on (the answer kept as it is)
-    const last = a.index + 1 >= a.questions.length;
+    const last = a.index + 1 >= within.to; // of its category, with categories
     if (!multi) row.append(button(last && a.questions.length === 1 ? "Answer" : "Validate", "primary", async () => {
         if (other.value && other.value !== (a.other || "")) await cmd({cmd: "ask", action: "other", text: other.value});
         act({cmd: "ask", action: "next"});
     }));
-    row.append(...(a.questions.length > 1 || multi ? [button(last ? (a.questions.length > 1 ? "Review" : "Answer") : "Next", multi ? "primary" : "", async () => {
+    row.append(...(count > 1 || multi || categories.length ? [button(last ? (count > 1 ? "Review" : categories.length ? "Done" : "Answer") : "Next", multi ? "primary" : "", async () => {
         if (multi && other.value && other.value !== (a.other || "")) await cmd({cmd: "ask", action: "other", text: other.value});
         act({cmd: "ask", action: "forward"});
     })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})), button("Later", "", () => askAside(a)));
-    if (a.session !== "g") row.append(button("Global answers", "", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
-    // a whole session about the questions (the model of its session, tables, pictures, no length): shown, the question waiting like Later
-    const about = button("Session", "", () => cmd({cmd: "ask", action: "session"}).then((d) => {
-        if (d && d.done) toast(d.done);
-        if (!d || !d.session) return;
-        askAside(a);
-        askLaterOn = d.session;
-        openSession(d.session);
-    }).catch((e) => toast(String(e && e.message || e))));
-    about.title = "A whole session about these questions: the model of its session, tables, pictures, no length; the question waits";
-    row.append(about);
-    // "Chat about this": a side chat about the questions, in the popup (the session untouched)
-    const chat = el("div", "ask-chat");
-    const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › ", xcluster: "· "};
-    for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (said[m.role] || "✻ ") + m.text));
-    if (a.telling) chat.append(el("div", "ask-chat-session", "⟲ " + a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)"));
-    if (a.chatting) { // its line: its time (going on here), its tokens as they come
-        const thinking = el("div", "ask-chat-assistant ask-thinking");
-        thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
-        thinking.dataset.tokens = String(a.chat_tokens || 0);
-        chatThinking(thinking);
-        chat.append(thinking);
-    }
-    const chatInput = document.createElement("input");
-    chatInput.placeholder = "Chat about this: a small model, short answers (Enter)";
-    const chatKey = a.request_id + ":chat";
-    chatInput.value = askTyped[chatKey] || "";
-    chatInput.dataset.askField = "chat";
-    chatInput.addEventListener("input", () => { askTyped[chatKey] = chatInput.value; });
-    chatInput.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" || !chatInput.value.trim()) return;
-        e.preventDefault();
-        const text = chatInput.value;
-        chatInput.value = "";
-        askTyped[chatKey] = "";
-        act({cmd: "ask", action: "chat", text}).then((d) => { if (d && d.done) toast(d.done); });
-    });
-    if (a.fill_pending) { // what the chat would fill: allowed once for these questions (then without asking), or ignored (asked again next time)
-        const fill = el("div", "ask-fill");
-        fill.append(el("span", "", "⚠ the chat would fill: " + a.fill_pending + " (never sent: you send them) "));
-        const allow = el("button", "primary", "Allow");
-        allow.title = "Fill them, and let the chat fill these questions from now on without asking";
-        allow.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: true}).then((d) => { if (d && d.done) toast(d.done); }));
-        const ignore = el("button", "", "Ignore");
-        ignore.title = "Not filled: the chat asks again next time";
-        ignore.addEventListener("click", () => act({cmd: "ask", action: "fill", allow: false}).then((d) => { if (d && d.done) toast(d.done); }));
-        fill.append(allow, ignore);
-        chat.append(fill);
-    }
-    chat.append(chatInput);
-    let tellInput = null;
-    if (a.request_id.startsWith("core-ask-")) { // told to the session asking, in its own conversation: it rewrites the questions here
-        tellInput = document.createElement("input");
-        tellInput.placeholder = "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)";
-        const tellKey = a.request_id + ":tell";
-        tellInput.value = askTyped[tellKey] || "";
-        tellInput.dataset.askField = "tell";
-        tellInput.disabled = !!a.telling;
-        tellInput.addEventListener("input", () => { askTyped[tellKey] = tellInput.value; });
-        tellInput.addEventListener("keydown", (e) => {
-            if (e.key !== "Enter" || !tellInput.value.trim()) return;
-            e.preventDefault();
-            const text = tellInput.value;
-            tellInput.value = "";
-            askTyped[tellKey] = "";
-            act({cmd: "ask", action: "tell", text}).then((d) => { if (d && d.done) toast(d.done); });
-        });
-        chat.append(tellInput);
-    }
+    row.append(...askMore(a));
+    const {chat, chatInput, tellInput} = askChat(a);
     const hint = document.createElement("small");
     hint.textContent = (multi ? "tick the options, then Next · " : "a click or Validate records the answer, Next keeps it as it is · ") + "voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule";
     hint.style.color = "var(--muted)";

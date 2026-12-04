@@ -59,6 +59,6 @@ La page **Plugins** (`/plugins`, la palette *Plugins*, dans chaque interface) li
 
 ## Debug et la vitrine {#debug}
 
-*Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.
+*Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, questions en catégories, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.
 
 En dessous, un **soundboard** : chaque son des notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) et tous à la suite, joués sur l'ordinateur du cœur quoi que dise *With a sound*. Les réglages restent ouverts, depuis n'importe quelle interface.

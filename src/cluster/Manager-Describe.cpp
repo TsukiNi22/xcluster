@@ -96,8 +96,10 @@ static const std::string CHAT_SYSTEM = "You are the chat about a question in xcl
     "(Tell the session) asks the agent to rewrite them in the popup. When the user asks you to answer, tick, choose or fill questions for them, and only then, say in one line what you chose and end "
     "your answer with one block <fill>{\"answers\": [{\"question\": 1, \"pick\": [\"an exact label\"]}, {\"question\": 2, \"other\": \"a text of "
     "its own\"}], \"show\": 2}</fill>: the questions numbered from 1 in their order, the labels exactly as given, pick and other together on a "
-    "multiple choice, show the question to open or \"review\" (the page of every answer) and left out to stay where the user is. It only fills "
-    "the popup: the user checks the answers and sends them, never say they are sent.";
+    "multiple choice, show the question to open or \"review\" (the page of every answer) and left out to stay where the user is. Questions sorted in "
+    "categories (a menu of them in the popup, each answered / partial / empty): still numbered from 1 across all the categories in their order (Q1, "
+    "Q2... in the state you are told), show also takes \"menu\" (the menu of the categories). It only fills the popup: the user checks the answers "
+    "and sends them, never say they are sent.";
 
 _cold static std::string model_spec_(const cluster::Auth& auth, const std::string& chosen, const std::string& sessionBackend)
 {
@@ -489,7 +491,7 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
         chat = who + (told == 0 ? cluster::head_utf8(it->second, 8000) : cluster::one_line(it->second, 1500)) + "\n" + chat;
         ++told;
     }
-    const std::string prompt = asker_(ask, *snap) + ": " + ask.questions.dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe popup now:\n"
+    const std::string prompt = asker_(ask, *snap) + ": " + cluster::ask_grouped(ask.questions).dump(-1, ' ', false, cluster::JSON_LENIENT) + "\n\nThe popup now:\n"
         + cluster::ask_state(ask) + "\nThe last messages of that session:\n" + context + "\nThe chat so far (answer the last message of the user):\n" + chat;
     const std::filesystem::path file = cluster::data_dir() / ("chat-" + ask.requestId + ".txt");
     const std::string chosen = ask.chatModel.empty() ? this->config().chatModel : ask.chatModel; // /model in the chat: this chat only
@@ -533,8 +535,9 @@ _cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
         "its agent: never answer its questions yourself (I answer them in its popup), and change no file (read the code when it helps). Help me "
         "choose: explain each option, its consequences and costs, compare them, say what you would pick and why, and answer my other questions. "
         "Take the room it needs: markdown tables, code blocks, diagrams and pictures (a file path as ![title](/absolute/path.png) on its own line) "
-        "are all shown.\n\n" + asker_(ask, *snap) + ":\n" + ask.questions.dump(2, ' ', false, cluster::JSON_LENIENT) + "\n\nThe last messages of "
-        "that session:\n" + context + (chat.empty() ? std::string() : "The chat about these questions so far (with a small model):\n" + chat + "\n")
+        "are all shown.\n\n" + asker_(ask, *snap) + (cluster::ask_categories(ask.questions).empty() ? "" : " (sorted in categories: the user answers them "
+        "in the order they like from a menu of them)") + ":\n" + cluster::ask_grouped(ask.questions).dump(2, ' ', false, cluster::JSON_LENIENT) + "\n\nWhere the user "
+        "is in its popup:\n" + cluster::ask_state(ask) + "\nThe last messages of that session:\n" + context + (chat.empty() ? std::string() : "The chat about these questions so far (with a small model):\n" + chat + "\n")
         + "Start with the options side by side and what you would pick, briefly; then wait for my questions.";
     cluster::SpawnRequest request;
     request.cwd = snap->spec.cwd;
