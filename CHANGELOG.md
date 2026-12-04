@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.11.0 - 2026-12-04
+### Added
+- The sessions told when a setting that drives them changes: the model policy, the orchestration, the work method, the questions, the rights of the sub-sessions, the MCP servers, the system prompts and their files, changed from the settings page, `config.toml` or the global session. Each session it concerns gets a hidden note (`<xcluster-settings-change>`: what changed, before -> after, the regenerated part of its system prompt) with its next prompt or at the next step of a turn running; the global session is never told its own change. `[agent] change_notes` = `hidden` (default) | `line` | `full` says how it shows in their transcript.
+- A setting taken at the start of an agent only leaves the session behind: an idle one is started again on it (same conversation) once its prompt cache is cold; *Settings > Overview > Restart the sessions behind* (control `restart_behind`) does it now, the tokens read again told first.
+- The **Overview** settings page, apart at the end with *Debug* (their tabs on a line of their own, a group of its own on the web page, marked ◆ in the window): every setting that drives the agents by theme, its value and its default when it differs (✱), opened on its page by Enter / a click; the state of each session (up to date, a note waiting, behind); the last notes given, in full.
+
+### Fixed
+- `queue_given = auto`: a long prompt already given and not taken yet counts in the choice, so the next one waits for the next step instead of going with it.
+
 ## v2.10.0 - 2026-12-04
 ### Added
 - Two work methods (`[agent] work_method`): `plan-verify` - a plan validated by you first for a large request, every task done or dispatched, then ONE global check of the whole (build, every test, style, audits together, never a check per task), the problems fixed and the whole check run again, in passes until one finds nothing - and `tasks-verify`, the same without the plan.

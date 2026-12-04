@@ -69,6 +69,13 @@ struct Requirement {
     std::string package;            // the package installing it, empty: done by hand (told in problem)
 };
 
+struct Behaviour {                      // a setting that changes what an agent does: its change told to the sessions it concerns
+    std::string key;                    // section.key; file.global_prompt / file.sessions_prompt: the text of a system prompt file
+    std::string audience;               // global | subs | all
+    bool restart = false;               // taken by an agent at its start only (its tools, its system prompt): told, then started again
+    std::string theme;                  // its group on the Overview page
+};
+
 struct SettingHit {
     std::size_t page = 0;       // in the pages searched
     std::size_t item = 0;       // in its page
@@ -106,6 +113,15 @@ _cold _nodiscard bool setting_protected(const std::string& section, const std::s
 _cold _nodiscard bool web_may(const cluster::Config& config, const std::string& section);   // a device of the web page may change this section ([web] settings)
 _cold _nodiscard std::vector<std::string> protected_changes(const std::string& oldToml, const std::string& newToml); // "section.key" changed
 _cold void settings_write(const cluster::Config& config, const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes);
+
+// A special page of the settings (Overview, Debug): at the end, its tabs on a line of their own (the web page: a group of its own)
+_nodiscard inline bool settings_special(const std::string& section) {return section == "overview" || section == "debug";};
+// The settings that change what an agent does, in the order of the Overview page; one of them (null: not one)
+_cold _nodiscard const std::vector<cluster::Behaviour>& behaviour_settings(void);
+_cold _nodiscard const cluster::Behaviour* setting_behaviour(const std::string& key);
+// The state the Overview page shows (computed by the core: the sessions told or behind, the notes given), read by every interface
+_cold void overview_status_set(const cluster::Json& status);
+_cold _nodiscard cluster::Json overview_status_get(void);
 
 // The state of the providers and the spending (computed by the core, read by every interface: the Accounts page)
 _cold void accounts_status_set(const cluster::Json& status);

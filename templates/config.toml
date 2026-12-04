@@ -66,7 +66,7 @@ effort = ""                # thinking / reasoning effort of the new sessions (em
 allow_bypass = true        # claude: launched with --allow-dangerously-skip-permissions, so bypassPermissions can be chosen
 extra_args = []
 # Work method: how the work is organised, injected (short) in the system prompt of the sub-sessions and of the global session, which
-# splits the requests accordingly (a session takes it at its next start). Only you change it (never the global session).
+# splits the requests accordingly (a change is told to every session at once: change_notes below). Only you change it (never the global session).
 sub_pin = true             # a sub-session may pin an item on its own view (never on another one); you always may, by hand
 global_pin = true          # the global session may pin a message / display block at the bottom of any session (MCP session_pin)
 taxonomy_edit = true       # the global session may edit the taxonomy of the categories / tags (MCP taxonomy: parent, rename, delete, merge)
@@ -86,6 +86,10 @@ work_method_text = ""      # your own words, added to the preset (400 characters
 work_method_detect = false # the global session may PROPOSE a method from how you phrase requests (a small sample of your prompts, no model):
                            # a popup you answer Allow / Deny, never applied alone
 work_method_every = 20     # sessions started by the global session between two checks (0: only when asked)
+change_notes = "hidden"    # a setting that changes what an agent does (policy, work method, questions, MCP servers, system prompts...),
+                           # changed by you, the file or the global session: told to each session it concerns with its next prompt, or at
+                           # the next step of its turn; one taken at the start only (tools, system prompt) also starts the idle ones again
+                           # once their cache is cold (Settings > Overview > Restart: now). In their transcript: hidden | line | full
 
 [commands]                 # programs of the drivers
 sub_read = true            # a sub-session lists its own tasks / schedules (MCP task_list, schedule_list)

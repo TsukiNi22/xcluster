@@ -1155,10 +1155,14 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                     }
                 }
             }
+            if (from_global) manager.changedBy(GLOBAL_ID); // its own change: never told to it
             cluster::write_text(file.path, content); // whole or not at all (a config read half written: its defaults)
             if (file.name == "global_prompt") manager.restartGlobalAfterTurn();
             manager.notice(GLOBAL_ID, cluster::short_path(file.path.string()) + " written by the global session");
             data = {{"name", file.name}, {"path", file.path.string()}, {"applied", file.applied}};
+        } else if (cmd == "restart_behind") { // Settings > Overview > Restart: the sessions behind a change taken at the start
+            if (from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the user restarts the sessions (Settings > Overview)");
+            data = manager.restartBehind(request.value("apply", true));
         } else if (cmd == "machine_sync") {
             if (from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the computer is mapped from the computer only");
             manager.requestMachineSync();
@@ -1395,6 +1399,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                     if (setting.section == section && setting.key == key && value != setting.value(manager.config()) && !confirmed)
                         if (const std::string warning = cluster::setting_danger(setting, value); !warning.empty())
                             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "confirm: " + warning);
+            if (from_global) manager.changedBy(GLOBAL_ID); // its own change: never told to it
             const bool restart = cluster::settings_set(manager.config(), section, key, value);
             if (section == "ui" && (key == "layout" || key == "style" || key == "vim" || key == "group_by_category")) manager.setUi(key, value);
             (void)manager.config().reload();

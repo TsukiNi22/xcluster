@@ -112,6 +112,10 @@ class Session {
         std::string _stderr;                // tail of the error output
         std::string _lastText;              // last assistant text of the turn
         std::string _context;               // given with the next prompt (the !commands run since the last one)
+        std::string _note;                  // a change of settings to tell its agent (hidden): with its next prompt, or at a step of its turn
+        std::string _noteLine;              // what the transcript shows of it: [agent] change_notes line (full: the note itself)
+        std::string _noteShow = "hidden";   // [agent] change_notes: hidden | line | full
+        std::int64_t _made = 0;             // when this object was made (ms): its launch (args, system prompt) is the settings of then
         std::string _heldContext;           // a !command waiting for its choice (given or not)
         bool _interrupted = false;          // an interrupt was asked: the end of the turn is not an error
         struct LateWake {                   // the end of a task never seen starting (a Monitor?): claude may start a turn by itself; if not, woken
@@ -163,6 +167,7 @@ class Session {
         _cold void opencode_(const cluster::Json& event);
         _cold void codex_(const cluster::Json& event);
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
+        _cold void noteGiven_(void);    // the note handed to its agent: shown as [agent] change_notes says, then cleared (the lock held)
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
         _cold void giveQueued_(void);   // giveQueued, the lock held
         _cold void taken_(void);        // the prompts given during the turn that claude took (its transcript): out of the queue, the lock held
@@ -211,6 +216,10 @@ class Session {
         _cold void giveQueued(const int delayMs, const std::string& mode); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
                                                                            // them, one, or auto); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
+        // A change of settings told to its agent (replaces the one not given yet; empty: none): with its next prompt, or at the next step of
+        // a claude turn running (a tool running); line: what the transcript shows (show: hidden | line | full)
+        _cold void setNote(const std::string& text, const std::string& line, const std::string& show);
+        _cold _nodiscard bool notePending(void) const;
         _cold void stop(void);
         _cold void rename(const std::string& name);
         _cold void describe(const std::string& text, const bool given);     // its short description (written by xcluster: not over one given)
@@ -253,6 +262,7 @@ class Session {
         _nodiscard inline std::uint64_t version(void) const {return this->_version;};
         _nodiscard inline bool persistent(void) const       {return this->_launch.backend.provider.driver == "claude";};   // claude driver: one process for the whole session
         _nodiscard inline const std::string& id(void) const {return this->_launch.spec.id;};
+        _nodiscard inline std::int64_t madeAt(void) const   {return this->_made;};                 // when this object was made (its launch: the settings of then)
 
         // ------------ Operator ---------- //
         Session& operator=(const Session&) = delete;

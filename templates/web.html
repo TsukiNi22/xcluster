@@ -380,6 +380,11 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 #drawerBody, #alertsList, #viewPane { scrollbar-color: var(--line) transparent; }
 .tabs button { white-space: nowrap; font-size: 13px; padding: 5px 10px; border-radius: 8px; }
 .tabs button.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border-color: var(--accent); color: var(--accent); }
+.tabs .tabs-sep { flex: none; align-self: stretch; border-left: 2px solid var(--line); margin: 0 6px; }
+.setting.overview { cursor: pointer; }
+.setting.overview .gap { color: var(--warn); }
+.overview-theme { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.setting details pre { white-space: pre-wrap; font-size: 12px; margin: 6px 0 0; }
 #drawerBody { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }
 #drawerFind { margin: 8px 12px 4px; width: calc(100% - 24px); box-sizing: border-box; }
 .hit { display: flex; gap: 8px; align-items: baseline; padding: 9px 8px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 6px; }
@@ -5342,6 +5347,7 @@ document.addEventListener("keydown", (e) => { // Ctrl+K: the documentation (the 
 // ---- the settings: every page of xcluster, and this device ----
 let settingsData = [];
 let settingsTab = store.get("xc-settings-tab", "This device");
+let overviewTheme = ""; // Settings > Overview: the theme of the last row drawn (a heading when it changes)
 const settingsChanged = new Map();
 async function openDrawer() {
     closePanels();
@@ -5494,7 +5500,10 @@ function drawDrawer() {
     tabs.textContent = "";
     const clashes = keyClashes();
     const keysPage = (settingsData.find((s) => s.section === "keys") || {}).page;
+    const special = (p) => ["overview", "debug"].includes((settingsData.find((s) => s.page === p) || {}).section); // Overview, Debug: a group apart
+    let apart = false;
     for (const p of pages) {
+        if (!apart && special(p)) { apart = true; const sep = el("span", "tabs-sep"); sep.title = "special pages"; tabs.append(sep); }
         const b = el("button", p === settingsTab ? "on" : "", p);
         if (p === keysPage && clashes.size) { const mark = el("span", "twice-mark", " !"); mark.title = "a key is used twice"; b.append(mark); }
         b.type = "button";
@@ -5505,6 +5514,7 @@ function drawDrawer() {
     body.textContent = "";
     $("drawerNote").textContent = settingsChanged.size ? settingsChanged.size + " change(s) not saved" : "";
     if (settingsTab === "This device") return drawDevice(body);
+    overviewTheme = "";
     if (settingsTab === "Services" || settingsTab === "Profiles") servicesAt = 0; // its cards read at once
     if (settingsData.some((s) => s.page === settingsTab && s.web_editable === false))
         body.append(el("div", "readonly-note", "Read only from this page: the computer allows it in its settings (Web › Settings from the page)."));
@@ -5540,6 +5550,48 @@ function drawDrawer() {
             const row = el("div", "setting");
             row.append(el("label", "", s.label.trim()), el("div", "setting-help", String(s.value || "")));
             if (s.key.startsWith("account_") && !s.key.startsWith("account_rm_")) row.append(el("div", "setting-help", "Store or remove its key from the terminal or the window (Settings > Accounts & limits)."));
+            body.append(row);
+            continue;
+        }
+        if (s.kind === "action" && s.section === "overview") {
+            // Overview: what drives the agents (a click opens the setting), the sessions told or behind, the notes given in full, Restart
+            const row = el("div", "setting overview");
+            const [theme, label] = s.label.includes(" · ") ? [s.label.slice(0, s.label.indexOf(" · ")), s.label.slice(s.label.indexOf(" · ") + 3)] : ["", s.label];
+            if (theme && theme !== overviewTheme) { overviewTheme = theme; body.append(el("div", "overview-theme", theme)); }
+            const value = String(s.value || "");
+            if (s.key === "ov_restart") {
+                const go = el("button", "", "Restart…");
+                go.type = "button";
+                go.addEventListener("click", async () => {
+                    if (value.startsWith("none") || !confirm(value + "\n\nStart them again now (the working ones once idle)?")) return;
+                    await act({cmd: "restart_behind", apply: true});
+                    settingsData = await cmd({cmd: "settings_get"});
+                    drawDrawer();
+                });
+                row.append(el("label", "", label.trim()), el("div", "setting-help", value), go, el("div", "setting-help", s.help || ""));
+            } else if (s.key.startsWith("ovn:")) {
+                const more = el("details");
+                more.append(el("summary", "", value), el("pre", "", s.help || ""));
+                row.append(el("label", "", label.trim()), more);
+            } else {
+                const gap = value.indexOf("   ✱ ");
+                const shown = el("div", "setting-help", gap < 0 ? value : value.slice(0, gap));
+                if (gap >= 0) shown.append(el("span", "gap", " ✱ " + value.slice(gap + 5)));
+                row.append(el("label", "", label.trim()), shown, el("div", "setting-help", s.help || ""));
+                if (s.key.startsWith("ov:")) {
+                    row.tabIndex = 0;
+                    row.title = "open this setting";
+                    const open = () => {
+                        const target = settingsData.find((x) => x.section + "." + x.key === s.key.slice(3) && x.section !== "overview");
+                        if (!target) return;
+                        settingsTab = target.page;
+                        settingsLit = s.key.slice(3);
+                        drawDrawer();
+                    };
+                    row.addEventListener("click", open);
+                    row.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+                }
+            }
             body.append(row);
             continue;
         }

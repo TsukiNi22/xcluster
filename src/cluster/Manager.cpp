@@ -199,6 +199,20 @@ _cold static std::vector<std::string> prompt_args_(const std::string& file, cons
     return {"--append-system-prompt", text};
 }
 
+_cold std::string cluster::Manager::promptPart_(const std::string& key, const bool global) const
+{
+    // a change of settings told to a session: the part of its system prompt this setting writes, as it reads now (empty: no part)
+    const cluster::Config& config = this->config();
+    if (key == "agent.orchestration") return global ? orchestration_text_(config.orchestration) : std::string();
+    if (key == "agent.workflow") return workflow_text_(config.workflow);
+    if (key == "agent.questions") return questions_text_(config);
+    if (key == "agent.work_method") {
+        const std::string method = cluster::method_text(config, global);
+        return method.empty() ? std::string("## Work method: none\nThe user removed the work method: work as you judge best.\n") : method;
+    }
+    return "";
+}
+
 /* constructor */
 _cold cluster::Manager::Manager(cluster::Config& config)
     : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
@@ -1818,6 +1832,7 @@ _cold void cluster::Manager::tick(void)
         if (this->config().error().empty()) this->notice_("", "config reloaded");
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
+    this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();
     if (const std::string name = this->config().uiName; name != *this->_nameApplied) { // ui.name changed (the settings, the file): its command made
         this->_nameApplied = name;

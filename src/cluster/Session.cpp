@@ -310,6 +310,7 @@ _cold static std::optional<std::string> rewind_point_(const std::string& claudeI
 _cold cluster::Session::Session(cluster::Launch launch)
     : _launch(std::move(launch))
 {
+    this->_made = cluster::now_ms();
     this->_data.spec = this->_launch.spec;
     this->_data.state = cluster::State::Idle;
     this->_data.metrics.cost = this->_launch.spec.cost;
@@ -1746,7 +1747,11 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
 {
     // the !commands run since the last prompt: given with it (like Claude Code), never with a wake-up (taken back, they would be lost for the agent)
     const std::function<void(void)> context = [this, &prompt]() {
-        if (!prompt.warm) prompt.context.swap(this->_context);
+        if (prompt.warm) return;
+        prompt.context.swap(this->_context);
+        if (this->_note.empty()) return; // a change of settings not told yet: before it, hidden from the transcript
+        prompt.context = this->_note + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
+        this->noteGiven_();
     };
     if (this->persistent()) {
         {
@@ -1908,14 +1913,45 @@ _cold void cluster::Session::giveQueued(const int delayMs, const std::string& mo
     this->giveQueued_();
 }
 
+_cold void cluster::Session::setNote(const std::string& text, const std::string& line, const std::string& show)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_note = text;
+    this->_noteLine = line;
+    this->_noteShow = show;
+    this->giveQueued_(); // a tool running: at its next step
+}
+
+_cold bool cluster::Session::notePending(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return !this->_note.empty();
+}
+
+_cold void cluster::Session::noteGiven_(void)
+{
+    if (this->_noteShow != "hidden") this->entry_(cluster::EntryKind::System, this->_noteShow == "full" ? this->_note : this->_noteLine);
+    this->_note.clear();
+    this->_noteLine.clear();
+}
+
 _cold void cluster::Session::giveQueued_(void)
 {
     // like the queue of Claude Code: a prompt typed while the turn runs is given to claude (its stdin) once a tool of the turn runs
     // (at its start, or a moment after it was typed), claude takes it at its next step - the request after the tool; editable here
     // until then (a turn that only writes: sent at its end, as a turn of its own)
-    if (this->_giveDelay < 0 || !this->persistent() || this->_launch.backend.provider.driver != "claude") return;
+    if (!this->persistent() || this->_launch.backend.provider.driver != "claude") return;
     if (this->_in == -1 || (this->_data.state != cluster::State::Working && this->_data.state != cluster::State::Waiting)) return;
     if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
+    if (!this->_note.empty() && !this->_data.warming) { // a change of settings: taken at its next step too (every mode, never into a wake-up)
+        const std::string uuid = uuid_();
+        try {
+            this->write_({{"type", "user"}, {"uuid", uuid}, {"message", {{"role", "user"}, {"content", this->_note}}}});
+            this->_sent.insert(uuid); // its replay never shown
+            this->noteGiven_();
+        } catch (const utils::exception::IException&) {} // not written: with the next prompt
+    }
+    if (this->_giveDelay < 0) return;
     const std::int64_t delayMs = this->_giveDelay;
     // how many at a step: step - every one ready; one - the next only once claude took the previous one; auto - every one when they go
     // together (one origin, 2000 characters at most, its context under 70 %, no compaction running), else one a step
@@ -1924,8 +1960,8 @@ _cold void cluster::Session::giveQueued_(void)
         std::size_t chars = 0;
         std::set<std::string> origins;
         int ready = 0;
-        for (const cluster::Queued& queued: this->_pending)
-            if (!queued.given && cluster::now_ms() - queued.at >= delayMs) {
+        for (const cluster::Queued& queued: this->_pending) // the ones given and not taken yet count too (a long one given: the next waits for it)
+            if (queued.given || cluster::now_ms() - queued.at >= delayMs) {
                 chars += queued.text.size();
                 origins.insert(queued.origin);
                 ++ready;

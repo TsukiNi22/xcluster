@@ -18,7 +18,7 @@ The core listens on a unix socket, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`XC
 
 | Field | Meaning |
 |---|---|
-| `cmd` | the command: `list`, `status`, `send`, `spawn`, `allow`, `mode`, `model`, `task_add`, `schedule_add`, `web`, `usage`, `taxonomy`, `settings_get`, `settings_set`, `heavy_run`, `job_*`... (the headless commands of the CLI, plus the ones of the interfaces and the MCP tools) |
+| `cmd` | the command: `list`, `status`, `send`, `spawn`, `allow`, `mode`, `model`, `task_add`, `schedule_add`, `web`, `usage`, `taxonomy`, `settings_get`, `settings_set`, `restart_behind`, `heavy_run`, `job_*`... (the headless commands of the CLI, plus the ones of the interfaces and the MCP tools) |
 | `session` | id (`s1`, `g`), name or name prefix |
 | `origin` | set by the transport: `mcp` (the global session: its limits and its `[mcp_tools]` switches apply), `sub` (the small MCP of a sub-session, with `owner`: its own tasks and schedules only), `web` (a web device: read only for what the settings do not open) |
 | `client`, `v`, `build` | an interface of another process: its id, the version of the state it has, its build id |

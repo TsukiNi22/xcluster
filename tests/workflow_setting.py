@@ -79,7 +79,7 @@ try:
     ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "on"})
     time.sleep(1.5)
     args = last_args()
-    check("on: the tool given", "--disallowedTools" not in args, str(args)[:300])
+    check("on: the tool given", "Workflow" not in args, str(args)[:300])
     check("on: asked in its system prompt", "Workflows of the model: asked" in " ".join(args))
 finally:
     core.terminate()

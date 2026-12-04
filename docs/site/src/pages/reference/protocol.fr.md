@@ -18,7 +18,7 @@ Le cœur écoute sur un socket unix, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`
 
 | Champ | Sens |
 |---|---|
-| `cmd` | la commande : `list`, `status`, `send`, `spawn`, `allow`, `mode`, `model`, `task_add`, `schedule_add`, `web`, `usage`, `taxonomy`, `settings_get`, `settings_set`, `heavy_run`, `job_*`... (les commandes headless de la CLI, plus celles des interfaces et des outils MCP) |
+| `cmd` | la commande : `list`, `status`, `send`, `spawn`, `allow`, `mode`, `model`, `task_add`, `schedule_add`, `web`, `usage`, `taxonomy`, `settings_get`, `settings_set`, `restart_behind`, `heavy_run`, `job_*`... (les commandes headless de la CLI, plus celles des interfaces et des outils MCP) |
 | `session` | identifiant (`s1`, `g`), nom ou préfixe de nom |
 | `origin` | posé par le transport : `mcp` (la session globale : ses limites et ses interrupteurs `[mcp_tools]` s'appliquent), `sub` (le petit MCP d'une sous-session, avec `owner` : ses propres tâches et planifications seulement), `web` (un appareil web : lecture seule pour ce que les réglages n'ouvrent pas) |
 | `client`, `v`, `build` | une interface d'un autre processus : son identifiant, la version de l'état qu'elle a, son identifiant de build |

@@ -209,3 +209,13 @@ fr = "La façon dont vous aimez organiser le travail (list-review, one-task, pla
 name = "Showcase"
 en = "The Debug session that shows everything xcluster can draw, without spending anything."
 fr = "La session Debug qui montre tout ce que xcluster sait dessiner, sans rien dépenser."
+
+[[term]]
+name = "Settings change note"
+en = "A hidden note (`<xcluster-settings-change>`) telling a session that a setting driving it changed, with its next prompt or at the next step of its turn (`[agent] change_notes`)."
+fr = "Une note cachée (`<xcluster-settings-change>`) qui dit à une session qu'un réglage qui la pilote a changé, avec son prochain prompt ou à l'étape suivante de son tour (`[agent] change_notes`)."
+
+[[term]]
+name = "Overview"
+en = "The settings page apart at the end: every setting that drives the agents by theme, the state of each session and the notes given."
+fr = "La page de réglages à part à la fin : chaque réglage qui pilote les agents par thème, l'état de chaque session et les notes données."

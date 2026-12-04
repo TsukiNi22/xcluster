@@ -1221,6 +1221,54 @@ class TtyUi {
                 this->run_({"code_mode", "", "", "", false}, "");
                 return;
             }
+            if (key.starts_with("ov:")) { // Settings > Overview: the setting on its own page
+                for (std::size_t p = 0; p < this->_pages.size(); ++p)
+                    for (std::size_t i = 0; i < this->_pages[p].settings.size(); ++i)
+                        if (this->_pages[p].section != "overview" && this->_pages[p].settings[i].section + "." + this->_pages[p].settings[i].key == key.substr(3)) {
+                            this->_page = static_cast<int>(p);
+                            this->_item = static_cast<int>(i);
+                            return;
+                        }
+                this->_note = "this setting is in the configuration file only (Ctrl+K: edit the config)";
+                return;
+            }
+            if (key.starts_with("ovs:")) { // a session: its view
+                if (!this->_manager.snapshot(key.substr(4))) return;
+                this->_active = key.substr(4);
+                this->_mode = Mode::Normal;
+                return;
+            }
+            if (key.starts_with("ovn:")) { // a note given: in full
+                for (const cluster::SettingsPage& page: this->_pages)
+                    for (const cluster::Setting& s: page.settings)
+                        if (s.key == key) {
+                            this->_message = "# " + s.label + "\n\n" + s.description;
+                            this->_messageError = false;
+                            this->_messageScroll = 0;
+                            this->_messageReturn = Mode::Settings;
+                            this->_mode = Mode::Message;
+                        }
+                return;
+            }
+            if (key == "ov_restart") { // the sessions behind started again (the cost told, asked once)
+                try {
+                    const cluster::Json plan = this->_manager.restartBehind(false);
+                    if (plan.value("sessions", 0) == 0) {
+                        this->_note = plan.value("message", std::string());
+                        return;
+                    }
+                    if (this->_restartAsked + 5 < cluster::now()) {
+                        this->_restartAsked = cluster::now();
+                        this->_note = plan.value("message", std::string()) + " - Enter again to start them";
+                        return;
+                    }
+                    this->_restartAsked = 0;
+                    this->_note = this->_manager.restartBehind(true).value("message", std::string());
+                } catch (const utils::exception::IException& e) {
+                    this->_note = e.info();
+                }
+                return;
+            }
             if (key.starts_with("account_")) {
                 // a provider: its key stored / removed, its login run (the settings left for the prompt, the key asked without echo)
                 if (!this->_changes.empty()) {
@@ -1560,6 +1608,8 @@ class TtyUi {
         std::string _prompt;
         std::string _message;
         bool _messageError = false;
+        Mode _messageReturn = Mode::Normal;
+        std::int64_t _restartAsked = 0;        // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them    // where a message closes to (the settings page: an Overview note read)
         std::string _messageShown;                  // the message drawn last (another one: its scroll back to the top)
         int _messageScroll = 0;                     // its first row shown (a message taller than the screen)
         int _selected = 0;
@@ -5337,12 +5387,21 @@ class TtyUi {
                 popup = ftxui::vbox(std::move(lines)) | ftxui::borderRounded | ftxui::color(t.warn) | ftxui::bgcolor(t.bg) | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, 80)
                     | ftxui::center;
             }
-            // the tabs: on as many rows as the width needs (none cut off on the right when the pages are many)
+            // the tabs: on as many rows as the width needs (none cut off on the right when the pages are many); the special pages (Overview,
+            // Debug) on a row of their own, after the others
             ftxui::Elements tabRows;
             {
                 ftxui::Elements current;
                 int used = 0;
+                bool special = false;
                 for (std::size_t i = 0; i < tabs.size(); ++i) {
+                    if (!special && cluster::settings_special(this->_pages[i].section)) {
+                        special = true;
+                        if (!current.empty()) tabRows.push_back(ftxui::hbox(std::move(current)) | ftxui::bgcolor(t.surface));
+                        current.clear();
+                        current.push_back(ftxui::text(" ◆") | ftxui::color(t.muted));
+                        used = 2;
+                    }
                     if (!current.empty() && used + tabWidths[i] > size.dimx) {
                         tabRows.push_back(ftxui::hbox(std::move(current)) | ftxui::bgcolor(t.surface));
                         current.clear();
@@ -9728,7 +9787,10 @@ class TtyUi {
                     this->_mode = this->_machineReturn == Mode::Machine ? Mode::Normal : this->_machineReturn;
                     return true;
                 case Mode::Message:
-                    if (event == ftxui::Event::Escape || event == ftxui::Event::Return) this->_mode = Mode::Normal;
+                    if (event == ftxui::Event::Escape || event == ftxui::Event::Return) {
+                        this->_mode = this->_messageReturn;
+                        this->_messageReturn = Mode::Normal;
+                    }
                     else if (event == ftxui::Event::ArrowDown) ++this->_messageScroll; // clamped at the drawing
                     else if (event == ftxui::Event::ArrowUp) this->_messageScroll = std::max(0, this->_messageScroll - 1);
                     else if (event == ftxui::Event::PageDown) this->_messageScroll += std::max(4, this->_screen.dimy() - 8);

@@ -3139,6 +3139,7 @@ class Window: public QMainWindow {
                 QWidget* profiles = nullptr;    // the Profiles tab (the same cards)
             };
             const std::shared_ptr<ServicesView> svc = std::make_shared<ServicesView>();
+            std::function<void(const std::string&)> jump; // Settings > Overview: a setting shown on its own page (set once showAt is made)
 
             for (const cluster::SettingsPage& page: pages) {
                 QWidget* tab = new QWidget(sections);
@@ -3268,6 +3269,39 @@ class Window: public QMainWindow {
                         svc->fills.back()(cluster::Json()); // "reading…"
                         read = [current]() {return current;}; // not an option: never a change
                         widget = card;
+                    } else if (setting.kind == cluster::SettingKind::Action && page.section == "overview") {
+                        // Overview: a setting (opened on its page), a session (its view), a note (in full), Restart (the cost asked first)
+                        QPushButton* button = new QPushButton(q_(current), tab);
+                        button->setStyleSheet("text-align:left;");
+                        const std::string key = setting.key;
+                        const std::string full = setting.description;
+                        const std::string title = setting.label;
+                        QObject::connect(button, &QPushButton::clicked, [this, key, full, title, button, &jump]() {
+                            if (key.starts_with("ov:")) {
+                                jump(key.substr(3));
+                            } else if (key.starts_with("ovs:")) {
+                                this->active = key.substr(4);
+                                button->window()->close();
+                                this->refresh(true);
+                            } else if (key.starts_with("ovn:")) {
+                                QMessageBox::information(button->window(), q_(title), q_(full));
+                            } else if (key == "ov_restart") {
+                                try {
+                                    const cluster::Json plan = this->manager.restartBehind(false);
+                                    if (plan.value("sessions", 0) == 0) {
+                                        this->message(plan.value("message", std::string()), false);
+                                        return;
+                                    }
+                                    if (QMessageBox::question(button->window(), "Restart the sessions behind", q_(plan.value("message", std::string()) + "\n\nStart them again now?"))
+                                        != QMessageBox::Yes) return;
+                                    this->message(this->manager.restartBehind(true).value("message", std::string()), false);
+                                } catch (const utils::exception::IException& e) {
+                                    this->message(e.info(), true);
+                                }
+                            }
+                        });
+                        read = [current]() {return current;}; // not an option: never a change
+                        widget = button;
                     } else if (setting.kind == cluster::SettingKind::Action) {
                         QPushButton* button = new QPushButton(q_("▶ " + current), tab);
                         const std::string key = setting.key;
@@ -3381,7 +3415,7 @@ class Window: public QMainWindow {
                 scroll->setWidget(tab);
                 scroll->setWidgetResizable(true);
                 scroll->setFrameShape(QFrame::NoFrame);
-                sections->addTab(scroll, q_(page.title));
+                sections->addTab(scroll, q_((cluster::settings_special(page.section) ? "◆ " : "") + page.title)); // Overview, Debug: marked, at the end
             }
             for (std::size_t p = 0; p < pages.size(); ++p)
                 if (pages[p].section == "keys") // its tab marked ! (warning colour) while a key is used twice
@@ -3446,6 +3480,14 @@ class Window: public QMainWindow {
                 widget->setFocus();
                 label->setStyleSheet("background:" + q_(this->theme().accent) + ";color:" + q_(this->theme().bg) + ";border-radius:4px;padding:1px 4px;");
                 QTimer::singleShot(2500, label, [label]() {label->setStyleSheet("");});
+            };
+            jump = [&pages, &showAt](const std::string& where) {
+                for (std::size_t p = 0; p < pages.size(); ++p)
+                    for (std::size_t i = 0; i < pages[p].settings.size(); ++i)
+                        if (pages[p].section != "overview" && pages[p].settings[i].section + "." + pages[p].settings[i].key == where) {
+                            showAt(p, i);
+                            return;
+                        }
             };
             // the search: every page, by its name (c2dmp-hsm) far before its description; each hit says where it matched
             QLineEdit* find = new QLineEdit(&dialog);

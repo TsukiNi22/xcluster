@@ -119,6 +119,101 @@ _cold static std::size_t comment_start_(const std::string& line)
 }
 
 /* pages */
+_cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
+{
+    // the settings that change what an agent does: who is told of a change (global | subs | all), taken at the start of an agent only
+    // (its tools, its system prompt: started again once idle), the theme of its row on the Overview page; a default for the sessions to
+    // come (provider, mode, effort, context) is not one: a session running keeps its own
+    static const std::vector<cluster::Behaviour> list = {
+        {"policy.default_model", "global", false, "Models"}, {"policy.model_mode", "global", false, "Models"},
+        {"policy.default_effort", "global", false, "Models"}, {"policy.effort_mode", "global", false, "Models"},
+        {"policy.allowed_models", "global", false, "Models"}, {"policy.allowed_efforts", "global", false, "Models"},
+        {"policy.ask_costly", "global", false, "Models"}, {"policy.costly_models", "global", false, "Models"},
+        {"policy.costly_efforts", "global", false, "Models"}, {"sessions.budget_usd", "global", false, "Models"},
+        {"agent.orchestration", "global", false, "Orchestration"}, {"sessions.max_parallel", "global", false, "Orchestration"},
+        {"agent.sub_spawn_cap", "all", false, "Orchestration"}, {"sessions.questions_to_global", "global", false, "Orchestration"},
+        {"sessions.global_answers", "global", false, "Orchestration"}, {"sessions.bypass_to_global", "global", false, "Orchestration"},
+        {"sessions.global_fork", "global", false, "Orchestration"}, {"sessions.global_edit", "global", false, "Orchestration"},
+        {"sessions.archive_one_shot", "global", false, "Orchestration"}, {"agent.global_pin", "global", false, "Orchestration"},
+        {"agent.taxonomy_edit", "global", false, "Orchestration"}, {"sessions.rewrite_global_prompt", "global", false, "Orchestration"},
+        {"sessions.rewrite_sessions_prompt", "global", false, "Orchestration"}, {"agent.allow_bypass", "global", false, "Orchestration"},
+        {"agent.work_method", "all", false, "Work method"}, {"agent.work_method_text", "all", false, "Work method"},
+        {"agent.work_method_detect", "global", false, "Work method"},
+        {"agent.questions", "all", true, "Questions"}, {"agent.question_options", "all", false, "Questions"},
+        {"agent.question_count", "all", false, "Questions"}, {"agent.question_categories", "all", false, "Questions"},
+        {"agent.workflow", "all", true, "Agent"}, {"agent.extra_args", "subs", true, "Agent"},
+        {"agent.sub_read", "subs", false, "Sub-sessions"}, {"agent.sub_tasks", "subs", false, "Sub-sessions"},
+        {"agent.sub_schedules", "subs", false, "Sub-sessions"}, {"agent.sub_spawn", "subs", false, "Sub-sessions"},
+        {"agent.sub_pin", "subs", false, "Sub-sessions"},
+        {"global.prompt", "global", true, "Prompts"}, {"sessions.prompt", "subs", true, "Prompts"},
+        {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
+        {"mcp.servers", "global", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
+        {"mcp.code_external", "global", true, "MCP"}, {"mcp.direct_servers", "global", true, "MCP"},
+    };
+    return list;
+}
+
+_cold const cluster::Behaviour* cluster::setting_behaviour(const std::string& key)
+{
+    for (const cluster::Behaviour& b: cluster::behaviour_settings())
+        if (b.key == key) return &b;
+    return nullptr;
+}
+
+_cold static cluster::SettingsPage overview_page_(const std::vector<cluster::SettingsPage>& pages)
+{
+    // Overview: what drives the agents in one place, gathered from every page (ov:<section.key> opens it; a value that is not the default
+    // marked ✱), how far each session follows it (ovs:<id>: told, a note waiting, behind until its next start), the notes given (ovn:<n>, in full)
+    static const cluster::Config defaults; // a bare config: every default
+    cluster::SettingsPage page{"overview", "Overview", {}};
+    const cluster::Json status = cluster::overview_status_get();
+    page.settings.push_back({"overview", "ov_restart", "Restart the sessions behind", cluster::SettingKind::Action, {}, "the sessions whose agent misses a change it takes at its start "
+        "only (its tools, its system prompt): the idle ones started again now, the others once their turn is over. Each one reads its whole context again at its "
+        "next turn (cached again: the cost shown); without it, an idle one starts again by itself once its cache is cold (free)", false,
+        [](const cluster::Config&) {
+            const std::string behind = cluster::overview_status_get().value("behind", std::string());
+            return behind.empty() ? std::string("none: every session has every setting") : behind;
+        }});
+    for (const cluster::Behaviour& b: cluster::behaviour_settings()) {
+        const std::size_t dot = b.key.find('.');
+        const std::string section = b.key.substr(0, dot);
+        const std::string key = b.key.substr(dot + 1);
+        const cluster::Setting* found = nullptr;
+        std::string where;
+        for (const cluster::SettingsPage& p: pages)
+            for (const cluster::Setting& s: p.settings)
+                if (found == nullptr && s.section == section && s.key == key && s.kind != cluster::SettingKind::Action) {
+                    found = &s;
+                    where = p.title;
+                }
+        if (found == nullptr) continue;
+        const std::string who = b.audience == "global" ? "told to the global session" : b.audience == "subs" ? "told to the sub-sessions" : "told to every session";
+        page.settings.push_back({"overview", "ov:" + b.key, b.theme + " · " + found->label, cluster::SettingKind::Action, {}, where + " > " + found->label + " (" + who
+            + (b.restart ? ", taken at the start of an agent" : "") + "): " + found->description, false, [read = found->value](const cluster::Config& cf) {
+                const std::string value = read(cf);
+                const std::string original = read(defaults);
+                return (value.empty() ? std::string("(none)") : value) + (value != original ? "   ✱ default " + (original.empty() ? std::string("(none)") : original) : std::string());
+            }});
+    }
+    for (const cluster::Json& s: status.value("sessions", cluster::Json::array())) {
+        const std::string id = s.value("id", std::string());
+        page.settings.push_back({"overview", "ovs:" + id, "Session · " + s.value("name", std::string()), cluster::SettingKind::Action, {},
+            s.value("detail", std::string()), false, [id](const cluster::Config&) {
+                for (const cluster::Json& now: cluster::overview_status_get().value("sessions", cluster::Json::array()))
+                    if (now.value("id", std::string()) == id) return now.value("state", std::string());
+                return std::string("closed");
+            }});
+    }
+    const cluster::Json notes = status.value("notes", cluster::Json::array());
+    for (std::size_t i = notes.size(); i > 0 && notes.size() - i < 20; --i) { // the newest first, 20
+        const cluster::Json& n = notes[i - 1];
+        const std::string line = cluster::one_line(n.value("line", std::string()), 120);
+        page.settings.push_back({"overview", "ovn:" + std::to_string(i - 1), "Note · " + n.value("when", std::string()) + " · " + n.value("name", std::string()),
+            cluster::SettingKind::Action, {}, n.value("text", std::string()), false, [line](const cluster::Config&) {return line;}});
+    }
+    return page;
+}
+
 _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::Config& config)
 {
     using cluster::SettingKind;
@@ -268,7 +363,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "allow_bypass", "bypassPermissions possible", SettingKind::Bool, {}, "claude launched with --allow-dangerously-skip-permissions (needed to switch to bypass)", true,
                 [](const cluster::Config& cf) {return cf.allowBypass ? std::string("true") : std::string("false");}},
             {"agent", "orchestration", "Orchestration mode", SettingKind::Choice, {"compact", "hybrid", "ultra"},
-                "how readily the global session splits work into sub-sessions (told to it in its system prompt, taken at its next start): compact - the fewest tokens, "
+                "how readily the global session splits work into sub-sessions (told to it in its system prompt; a change told to it at once): compact - the fewest tokens, "
                 "medium tasks go in ONE session (one per project), it asks you before splitting; hybrid - several sub-sessions when it pays, sub-globals rarely; ultra - "
                 "a sub-session (and sub-globals) for each different task", false,
                 [](const cluster::Config& cf) {return cf.orchestration;},
@@ -305,7 +400,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 }},
             {"agent", "work_method", "Work method", SettingKind::Choice, {"free", "list-review", "one-task", "plan-first", "plan-verify", "tasks-verify", "custom"},
                 "how the work is organised: injected, short, in the system prompt of the sub-sessions and of the global session, which splits the requests accordingly; "
-                "taken by each session at its next start", false,
+                "a change told to each session at once (Agent > Tell the sessions of a change)", false,
                 [](const cluster::Config& cf) {return cf.workMethod;},
                 [](const std::string& value) {
                     const cluster::MethodPreset* preset = cluster::method_preset(value);
@@ -319,6 +414,16 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.workMethodDetect ? std::string("true") : std::string("false");}},
             {"agent", "work_method_every", "Detection: every N sessions", SettingKind::Int, {}, "sessions started by the global session between two checks (0: only when asked)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.workMethodEvery);}},
+            {"agent", "change_notes", "Tell the sessions of a change", SettingKind::Choice, {"hidden", "line", "full"}, "a setting that changes what an agent does (the "
+                "policy, the work method, the questions, the MCP servers, the system prompts... the Overview page lists them), changed here, in the file or by the "
+                "global session: told to each session it concerns with its next prompt, or at the next step of a turn running (never to the global session for "
+                "its own change); one taken at the start of an agent only (its tools, its system prompt) also starts the idle ones again once their cache is cold "
+                "(Overview > Restart: all of them now). How it shows in their transcript:", false,
+                [](const cluster::Config& cf) {return cf.changeNotes;},
+                [](const std::string& value) {
+                    return value == "line" ? std::string("one dim line: what it was told") : value == "full" ? std::string("the note itself, as the agent reads it")
+                        : std::string("nothing: the agent alone sees it (Overview: every note in full)");
+                }},
             {"agent", "sub_read", "Sub-sessions: see their tasks", SettingKind::Bool, {}, "a sub-session lists its own tasks and schedules (MCP task_list, "
                 "schedule_list: the ones it made; never the others). Off: it has no such tool", false, [](const cluster::Config& cf) {return cf.subRead ? std::string("true") : std::string("false");}},
             {"agent", "sub_tasks", "Sub-sessions: queue tasks", SettingKind::Bool, {}, "a sub-session queues tasks for itself or another session (MCP "
@@ -455,12 +560,13 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "its own system prompt (MCP config_write global_prompt): what it obeys at every start, it is started again on it. Off: it asks you (Ctrl+K: edit the system prompt)",
                 false, [](const cluster::Config& cf) {return cf.globalPromptWrite ? std::string("true") : std::string("false");}},
             {"sessions", "rewrite_sessions_prompt", "Global session can rewrite the system prompt of the sub-sessions", SettingKind::Bool, {}, "the global session may "
-                "rewrite the system prompt of the sub-sessions (MCP config_write sessions_prompt): each one takes it at its next start. Off: it asks you (Ctrl+K: edit the system prompt)",
+                "rewrite the system prompt of the sub-sessions (MCP config_write sessions_prompt): each one is told to read it again, and starts again on it once idle. Off: it asks you (Ctrl+K: edit the system prompt)",
                 false, [](const cluster::Config& cf) {return cf.sessionsPromptWrite ? std::string("true") : std::string("false");}},
             {"sessions", "prompt", "System prompt file", SettingKind::Text, {}, "system prompt of every sub-session (claude driver), added to CLAUDE.md; empty file: none", false,
                 [](const cluster::Config& cf) {return cf.sessionsPrompt;}},
             {"sessions", "edit_sessions_prompt", "System prompt (edit)", SettingKind::Action, {},
-                "opens it in the editor ([ui] editor, else nvim, vim, vi, $VISUAL, $EDITOR...); taken by each sub-session at its next start", false,
+                "opens it in the editor ([ui] editor, else nvim, vim, vi, $VISUAL, $EDITOR...); each sub-session is told to read it again, and starts again on it once idle",
+                false,
                 [](const cluster::Config& cf) {return cluster::short_path(cluster::expand_home(cf.sessionsPrompt).string());}},
         }},
         {"voice", "Voice", {
@@ -969,6 +1075,13 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [name](const cluster::Config& cf) {return cf.keys.contains(name) ? cf.keys.at(name) : std::string();}});
     }
     pages.push_back(cluster::orchestrator_settings_page()); // Orchestrator-Settings.cpp
+    // the special pages at the end (a line of tabs of their own): the Overview, then Debug
+    pages.push_back(overview_page_(pages));
+    if (const auto debug = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "debug";}); debug != pages.end()) {
+        cluster::SettingsPage moved = std::move(*debug);
+        pages.erase(debug);
+        pages.push_back(std::move(moved));
+    }
     for (cluster::SettingsPage& page: pages) { // the name of xcluster on this computer in what is shown
         page.title = cluster::display_named(page.title);
         for (cluster::Setting& s: page.settings) {
@@ -1129,6 +1242,22 @@ _cold void cluster::settings_write(const cluster::Config& config,
     if (const std::string why = cluster::Config::check(text); !why.empty())
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "config.toml not written: " + why);
     cluster::write_text(config.path(), text);
+}
+
+/* the overview */
+static std::mutex overview_mutex_;     // NOLINT: the state the core computed
+static cluster::Json overview_json_;   // NOLINT
+
+_cold void cluster::overview_status_set(const cluster::Json& status)
+{
+    std::lock_guard<std::mutex> lock(overview_mutex_);
+    overview_json_ = status;
+}
+
+_cold cluster::Json cluster::overview_status_get(void)
+{
+    std::lock_guard<std::mutex> lock(overview_mutex_);
+    return overview_json_.is_object() ? overview_json_ : cluster::Json::object();
 }
 
 /* the accounts */

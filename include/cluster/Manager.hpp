@@ -259,6 +259,15 @@ class Manager {
         std::set<std::string> _waking;                               // the sessions being woken up now (out of the tick: a take-back takes seconds)
         mutable std::mutex _saveMutex;                               // one save at a time, the last state last
         std::map<std::string, std::int64_t> _reported;  // the last status told by each session (report_status)
+        // the changes of settings told to the sessions (Manager-Notes.cpp): what they were, who changed them, what each one is still to be told
+        const cluster::Config* _notedConfig = nullptr;  // the version of the settings last compared
+        std::map<std::string, std::string> _behaviour;  // section.key -> its value then (the settings that change what an agent does)
+        std::pair<std::string, std::int64_t> _changedBy;    // the session whose tool changed the settings (ms): never told its own change
+        std::map<std::string, std::map<std::string, cluster::Json>> _notes;     // session -> section.key -> {label, before, after, text, restart}
+        std::map<std::string, std::map<std::string, std::int64_t>> _stale;     // session -> section.key -> when (ms): taken at its next start only
+        std::set<std::string> _restarting;              // started again now (out of the tick): not twice
+        std::set<std::string> _restartIdle;             // asked to start again (Restart): as soon as it is idle, whatever its cache
+        std::deque<cluster::Json> _noteLog;             // the notes given (50, the newest last): {at, session, name, text}
         std::atomic<pid_t> _notifyMonitorPid{0};        // its process: stopped with this manager (it never ends by itself: it only writes when a signal comes)
         std::string _raiseToken;                        // the activation token of the last click (XDG_ACTIVATION_TOKEN: the window to the front)
         std::map<std::string, std::string> _origin;     // who sent the last prompt of a session: "host" or "web:<device>" (notified)
@@ -362,6 +371,8 @@ class Manager {
         _cold void scanTranscripts_(void);                  // in a thread: what grew
         _cold void refreshAccount_(void);                   // in a thread: the windows of the account
         _cold void limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions);
+        _cold void notesTick_(void);                        // Manager-Notes.cpp: the settings changed told, the sessions behind started again, the Overview
+        _cold _nodiscard std::string promptPart_(const std::string& key, const bool global) const; // the part of the system prompt a setting writes (empty: none)
         _cold void restartYoung_(std::set<std::string>& restarted);  // an update: the young safe background items stopped (run again after it), noted
         _cold void wake_(const std::string& id);                     // a keep-warm wake-up: the previous one taken back first if it is still the last prompt
         _cold void keepWarm_(void);                                  // the idle sessions kept warm woken up before their prompt cache expires // the transcripts in memory: each within its budget, all within the global one
@@ -450,6 +461,10 @@ class Manager {
         _cold void startGlobal(void);
         _cold void shutdown(void);                          // stop every session (kept for the next run)
         _cold void tick(void);                              // every second: config reload, tasks, schedules, purge of the trash
+        _cold void changedBy(const std::string& session);   // the next change of settings made by the tool of this session (never told to it)
+        // the sessions whose agent misses a change taken at its start only: started again (the idle ones now, the others once idle); apply false:
+        // what it would do. {sessions, now, later, tokens (re-read at their next turn), message}
+        _cold cluster::Json restartBehind(const bool apply);
 
         /* sessions */
         _cold _nodiscard std::string spawn(const cluster::SpawnRequest& request);

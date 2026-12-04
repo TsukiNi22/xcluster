@@ -30,13 +30,27 @@ def text_of(message: dict) -> str:
 def say(text: str) -> None:
     out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": text}], "usage": usage}})
 
+PENDING = [b""]  # what was read from stdin and not used yet (select never sees what a buffered readline already took)
+
+def read_line(timeout: float | None) -> str | None:
+    """The next line of stdin within timeout (None: blocking), "" at its end, None: none yet."""
+    while b"\n" not in PENDING[0]:
+        if timeout is not None and not select.select([sys.stdin.fileno()], [], [], timeout)[0]:
+            return None
+        chunk = os.read(sys.stdin.fileno(), 65536)
+        if not chunk:
+            return ""
+        PENDING[0] += chunk
+    line, PENDING[0] = PENDING[0].split(b"\n", 1)
+    return line.decode("utf-8", "replace") + "\n"
+
 def during(seconds: float, taken: list) -> None:
     # the time of a tool: the user messages written meanwhile, taken (the ones before it stay for the next turn: never read here)
     end = time.time() + seconds
     while time.time() < end:
-        if not select.select([sys.stdin], [], [], 0.1)[0]:
+        line = read_line(0.1)
+        if line is None:
             continue
-        line = sys.stdin.readline()
         if not line:
             return
         try:
@@ -51,7 +65,7 @@ def during(seconds: float, taken: list) -> None:
             log.flush()
 
 out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd(), "skills": [], "slash_commands": []})
-for line in sys.stdin:
+while line := read_line(None):
     try:
         msg = json.loads(line)
     except ValueError:

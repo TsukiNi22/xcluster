@@ -329,6 +329,7 @@ class Config {
         std::string keepAwake = "working";    // the computer kept from sleeping by itself (idle) : off | working (a turn runs) | always
         std::string workMethod = "free";    // the work method: free | list-review | one-task | plan-first | plan-verify | tasks-verify | custom (Method.hpp)
         std::string workMethodText;         // what the user adds to it (short: injected in the prompts of the sessions)
+        std::string changeNotes = "hidden"; // a change of settings told to the sessions it concerns: hidden | line (a line in their transcript) | full (the note shown)
         bool workMethodDetect = false;      // the global session may propose a method from the habits of the user (the user answers Allow / Deny)
         int workMethodEvery = 20;           // sessions started between two checks of the detection (0: only when asked)
         std::map<std::string, std::vector<std::string>> models; // [models] <provider> = [...]: offered in the palette, /model

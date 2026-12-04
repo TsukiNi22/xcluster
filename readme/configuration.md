@@ -54,6 +54,21 @@ then removed with its file. Applied, every xcluster of the computer follows it a
 `profiles` and `profile` (`action` save | apply | undo | rename | note | archive | unarchive | delete | restore | purge,
 `name`, `arg`) do the same from a script; the global session never changes them.
 
+**Settings told to the sessions, Overview.** A setting that changes what an agent does (the model policy, the
+orchestration, the work method, the questions, the rights of the sub-sessions, the MCP servers, the system prompts and
+their files...) changed anywhere - the page, the file, `settings_set` / `config_write` of the global session - is told
+to each session it concerns: a hidden note (`<xcluster-settings-change>`: what changed, before -> after, the part of the
+system prompt it writes, as it reads now) given with its next prompt, or at the next step of a turn running. The global
+session is never told its own change. `[agent] change_notes` says how it shows in their transcript: `hidden` (default),
+`line` (one dim line, *⚙ told: ...*) or `full` (the note itself). A setting taken at the start of an agent only (its
+tools, its system prompt: `mcp.servers`, `agent.questions`, `agent.workflow`, the prompt files...) leaves the session
+*behind*: an idle one is started again on it (the same conversation) once its prompt cache is cold, for free; **Settings >
+Overview > Restart the sessions behind** starts them now (the idle ones at once, the working ones after their turn), the
+tokens they read again told first. The **Overview** page, apart at the end with *Debug* (their tabs on a line of their own,
+a group of its own on the web page), gathers every such setting by theme with its value and its default when it differs
+(`✱`; Enter / a click opens it on its page), the state of each session (up to date, a note waiting, behind until its next
+start) and the last notes given, in full. The control command `restart_behind` (`apply`) does the same from a script.
+
 **The Services tab** of the settings drives the sub services of xcluster, a card each (its state on the right
 of its name, its details, its buttons; the terminal: ↑↓ a service, ←→ a button, Enter runs it, a click too; R reads
 it again; the window, the web page: its buttons):

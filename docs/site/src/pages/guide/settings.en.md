@@ -3,7 +3,7 @@ title = "Settings"
 summary = "The settings page, config.toml, dangerous values, protected settings, the Services tab and searching a setting."
 section = "guide"
 order = 60
-keywords = "profiles profils sync shared partagés settings config.toml f9 dangerous protected services service systemd search profiles providers styles context window compact keep warm wake-up"
+keywords = "overview change notes told restart behind profiles profils sync shared partagés settings config.toml f9 dangerous protected services service systemd search profiles providers styles context window compact keep warm wake-up"
 +++
 
 ## The settings page {#page}
@@ -56,6 +56,14 @@ The **Plugins** page (`/plugins`, the palette *Plugins*, in every interface) lis
 - **Context at most** (`[global] context` for the global session, `[sessions] context` for the others; `auto` by default, `100k` to `1M`): the conversation is compacted once it reaches this size (Claude Code `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, given at every start). Every turn costs less, and a wake-up after its cache expired reloads that much, not 1M tokens. The global session may give a sub-session its own when it starts it (`session_spawn` `context`); a value out of 100k..1M is refused.
 - **Workflows of the model** (`[agent] workflow`, off by default, under the orchestration mode): the multi-agent workflows of the model itself, when it has them (Claude Code: its `Workflow` tool, ultracode; dozens of agents, a lot of tokens). Off: never, the tool is taken away from it. On: allowed and asked, it uses them on a big task. For the sessions started from then on.
 - **Keep warm** (`[sessions] keep_warm`: `off`, `chosen`, `all`, `background`): an idle session woken up a little before its prompt cache expires (`keep_warm_ttl`, `keep_warm_margin`), counted from the **last request** of its agent, so a session taken back (Esc) stays warm. A wake-up never piles up: when the last prompt is still a wake-up, it is taken back first and the same prompt sent again on the same cached prefix (one in the conversation at most). A wake-up is silent: no notification (desktop, page, app), sound, face nor notice. Its background running (shells / agents) changes nothing: an idle session waiting on a long compilation is woken up like any other (the `background` mode keeps warm only those). The sessions marked (`/keepwarm`) stay marked over a restart or an update, and the wake-ups go on while an update waits for the turns running. The cache counts from the last request the agent answered: a wake-up that failed is tried again until it really expires, and a refused wake-up, an expired cache or the `keep_warm_hours` stop are told in a notice (debug topic `keepwarm`). A wake-up never takes back the previous one while the background of the session runs: that would restart its agent and stop its background. Kept warm `keep_warm_hours` after the last real use (a prompt, a take-back, `/keepwarm`; 0: never stops): past it the session is no longer kept warm and its ♨ goes away, told once in a notice; a prompt or `/keepwarm` warms it again.
+
+## Overview and the changes told to the sessions {#overview}
+
+A setting that changes what an agent does (model policy, orchestration, work method, questions, rights of the sub-sessions, MCP servers, system prompts and their files...) changed anywhere - this page, `config.toml`, the global session - is **told to each session it concerns**: a hidden note with its next prompt, or at the next step of a turn running, with the regenerated part of its system prompt. The global session is never told its own change.
+
+- **Tell the sessions of a change** (`[agent] change_notes`): `hidden` (default), `line` (one dim *⚙ told: ...* line in the transcript) or `full` (the note itself).
+- A setting taken at the **start** of an agent only (its tools, its system prompt) leaves the session *behind*: an idle one starts again on it (same conversation) once its prompt cache is cold, for free. **Restart the sessions behind** does it now, the tokens read again told first.
+- The **Overview** page (at the end with *Debug*, their tabs on a line of their own) gathers these settings by theme with their value and their default when it differs (`✱`): Enter or a click opens the setting on its page. Below, the state of each session (up to date, a note waiting, behind) and the last notes given, in full.
 
 ## Debug and the showcase {#debug}
 

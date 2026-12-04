@@ -229,6 +229,8 @@ _cold void cluster::Config::load(void)
     if (this->keepAwake != "off" && this->keepAwake != "always") this->keepAwake = "working";
     this->workMethod = table["agent"]["work_method"].value_or(this->workMethod);
     this->workMethodText = table["agent"]["work_method_text"].value_or(this->workMethodText);
+    this->changeNotes = table["agent"]["change_notes"].value_or(this->changeNotes);
+    if (this->changeNotes != "line" && this->changeNotes != "full") this->changeNotes = "hidden";
     this->workMethodDetect = table["agent"]["work_method_detect"].value_or(this->workMethodDetect);
     this->workMethodEvery = std::max(0, table["agent"]["work_method_every"].value_or(this->workMethodEvery));
     this->extraArgs = strings_(table["agent"]["extra_args"], {});
