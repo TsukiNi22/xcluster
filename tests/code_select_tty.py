@@ -9,7 +9,7 @@ import pyte
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = tempfile.mkdtemp(prefix="xc-codesel-")
-REPLY = "before text\n```python\ndef f(x):\n    return x  \n\n\tvalue = 1\n```\nafter text\n"
+REPLY = "before text\n```python\ndef f(x):\n    return x  \n\n\tvalue = 1\n```\nafter text\n\n| name | size |\n|---|---|\n| one | 1 |\n"
 for d in ("cfg", "data", "proj", "bin"):
     os.makedirs(WORK + "/" + d)
 with open(WORK + "/bin/wl-copy", "w", encoding="utf-8") as f:
@@ -77,6 +77,25 @@ try:
     pump(3)
     send("n", 1.0)  # the first-start question (map this computer): no
     check("the code block is drawn boxed", where("╭─ python") is not None and where("⧉ copy") is not None)
+
+    def frame(top: tuple[int, int] | None) -> tuple:
+        # the colours of a box: its top corner, its side on the next row, its bottom corner (the same column)
+        if top is None:
+            return ()
+        x, y = top
+        bottom = next((r for r in range(y + 1, ROWS) if screen.buffer[r][x].data == "╰"), None)
+        return (screen.buffer[y][x].fg, screen.buffer[y + 1][x].fg if screen.buffer[y + 1][x].data == "│" else "no side",
+                screen.buffer[bottom][x].fg if bottom is not None else "no bottom")
+    code = frame(where("╭─ python"))
+    check("the code box: its top, sides and bottom one colour", len(code) == 3 and len(set(code)) == 1)
+    label = where("python")
+    check("     its language the colour of its top", label is not None and screen.buffer[label[1]][label[0]].fg == code[0])
+    table = next(((line.find("╭"), y) for y, line in enumerate(screen.display) if "╭" in line and "┬" in line), None)
+    sides = frame(table)
+    check("a table: its top, sides and bottom one colour", len(sides) == 3 and len(set(sides)) == 1)
+    head = where("name")
+    check("     its cells the colour of their text (the header: the accent)", head is not None and screen.buffer[head[1]][head[0]].fg != sides[0])
+    if os.environ.get("DEBUG"): print(code, sides)
     if os.environ.get("DEBUG"): print("\n".join(l.rstrip() for l in screen.display if l.strip()))
     ret = where("return x")
     ctop = where("def f")

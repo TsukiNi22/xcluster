@@ -131,6 +131,7 @@ struct CodePalette {                  // the colours of the code boxes (from the
     std::uint32_t type = 0xe0af68;
     std::uint32_t function = 0x7dcfff;
     std::uint32_t surface = 0x24283b;   // the slots of a form
+    std::uint32_t border = 0x3b4261;    // the box: its sides like its top and bottom
 };
 
 _cold std::uint32_t rgb_(const std::string& hex, const std::uint32_t fallback)
@@ -3861,7 +3862,7 @@ class TtyUi {
             const cluster::Style& style = it != config.styles.end() ? it->second : config.currentStyle();
             this->_theme = make_theme_(style);
             this->_code = {rgb_(style.text, 0xe6e7ea), rgb_(style.muted, 0x7f848e), rgb_(style.accent, 0x7aa2f7), rgb_(style.ok, 0x9ece6a),
-                rgb_(style.warn, 0xe0af68), rgb_(style.warn, 0xe0af68), rgb_(style.accent, 0x7dcfff), rgb_(style.surface, 0x24283b)};
+                rgb_(style.warn, 0xe0af68), rgb_(style.warn, 0xe0af68), rgb_(style.accent, 0x7dcfff), rgb_(style.surface, 0x24283b), rgb_(style.border, 0x3b4261)};
         }
 
         /* settings page */
@@ -5816,11 +5817,11 @@ class TtyUi {
                             std::string line = parts[n];
                             for (std::size_t tab = line.find('\t'); tab != std::string::npos; tab = line.find('\t'))
                                 line.replace(tab, 1, "    ");
-                            std::vector<cluster::Cell> cells = {{indent + "│ ", this->_code.comment, 0, true, false}};
+                            std::vector<cluster::Cell> cells = {{indent + "│ ", this->_code.border, 0, true, false}}; // the colour of its top and bottom
                             for (const cluster::Cell& cell: highlight_(line, language, this->_code, comment))
                                 cells.push_back(cell);
                             const std::size_t drawn = width_(line);
-                            cells.push_back({std::string(inner > drawn ? inner - drawn : 0, ' ') + " │", this->_code.comment, 0, true, false});
+                            cells.push_back({std::string(inner > drawn ? inner - drawn : 0, ' ') + " │", this->_code.border, 0, true, false});
                             lines.push_back({indent + "│ " + line, ftxui::color(this->_theme.text), n == 0 ? "\n" : "", cells});
                             lines.back().code = {block, true, false, textFrom, textFrom + static_cast<int>(drawn), parts[n]};
                         }
@@ -5920,13 +5921,18 @@ class TtyUi {
                     const std::vector<bool> numeric = cluster::numeric_columns(rows, header); // a column of numbers: to the right
                     lines.push_back({rule("╭", "┬", "╮"), ftxui::color(th.border), "\n"});
                     for (std::size_t r = 0; r < rows.size(); ++r) {
+                        // its │ the colour of its top and bottom, its cells the text (the header: the accent)
+                        const ftxui::Decorator look = header && r == 0 ? ftxui::color(th.accent) | ftxui::bold : ftxui::color(th.text);
                         std::string line = "  │";
+                        std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans;
                         for (std::size_t c = 0; c < columns; ++c) {
                             const std::string text = c < rows[r].size() ? rows[r][c] : "";
-                            const std::string shown = pad(text, widths[c]);
-                            line += " " + (numeric[c] && width_(text) < widths[c] ? std::string(widths[c] - width_(text), ' ') + text : shown) + " │";
+                            const std::string shown = " " + (numeric[c] && width_(text) < widths[c] ? std::string(widths[c] - width_(text), ' ') + text : pad(text, widths[c])) + " ";
+                            spans.emplace_back(line.size(), line.size() + shown.size(), look);
+                            line += shown + "│";
                         }
-                        lines.push_back({line, header && r == 0 ? ftxui::color(th.accent) | ftxui::bold : ftxui::color(th.text), "\n"});
+                        lines.push_back({line, ftxui::color(th.border), "\n"});
+                        lines.back().spans = std::move(spans);
                         if (header && r == 0) lines.push_back({rule("├", "┼", "┤"), ftxui::color(th.border), "\n"});
                     }
                     lines.push_back({rule("╰", "┴", "╯"), ftxui::color(th.border), "\n"});

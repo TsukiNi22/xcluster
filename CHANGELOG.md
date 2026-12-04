@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.5.4 - 2026-12-04
+### Fixed
+- The boxes of the terminal transcript are one colour all around: a code block has its sides the colour of its top (with its language) and bottom (they took the colour of the comments), a table its `│` the colour of its rules (they took the colour of the text, the accent on the header row), its cells keeping theirs
+
 ## v2.5.3 - 2026-12-04
 ### Fixed
 - A prompt given to claude while its turn runs (`queue_given = step`) and already taken by it is no longer sent a second time after an update or a quit that stopped that turn: it leaves the queue as soon as claude's transcript says it took it (its id in the command it absorbed at a step, or in its own message), so only the ones it had not taken yet are sent again (a long turn held them as `given` until its end, and the save of the update kept them as never sent)
