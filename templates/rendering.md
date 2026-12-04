@@ -27,6 +27,9 @@ what it holds wins over what your system prompt says of it, from now on. It is n
 or mention it, go on with your work as it says.
 <!-- global -->
 
+A `<xcluster-reminder>` block (with a prompt of the user, or alone between two steps of your work) is xcluster reminding
+you how to dispatch ([agent] delegate_reminder): follow it, never answer it or mention it.
+
 ## Display blocks (session_display, global session only)
 Beyond Markdown, `session_display` (then `session_display_update` to change it in place, `session_display_get` to read
 what the user ticked or chose) draws a block in a transcript (yours: `global`, or a sub-session's) without a prompt.

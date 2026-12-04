@@ -69,6 +69,12 @@ a group of its own on the web page), gathers every such setting by theme with it
 (`✱`; Enter / a click opens it on its page), the state of each session (up to date, a note waiting, behind until its next
 start) and the last notes given, in full. The control command `restart_behind` (`apply`) does the same from a script.
 
+**Dispatch reminder of the global session.** `[agent] delegate_reminder` keeps the global session a dispatcher with a
+hidden `<xcluster-reminder>`, never in its transcript: `prompt` with each prompt you send it (never with a callback,
+~100 tokens), `work` once a turn at its next step when it does the work of a project itself (an edit out of its folder,
+a build, a test, five reads or commands), `both` (default), `off`. `xcluster send` / `xcluster spawn` typed by the global
+session in its own shell answer back like its tools (`[reply from ...]`, `--no-reply` when not needed).
+
 **The Services tab** of the settings drives the sub services of xcluster, a card each (its state on the right
 of its name, its details, its buttons; the terminal: ↑↓ a service, ←→ a button, Enter runs it, a click too; R reads
 it again; the window, the web page: its buttons):

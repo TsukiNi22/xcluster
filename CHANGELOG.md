@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.12.0 - 2026-12-04
+### Added
+- The global session reminded to dispatch (`[agent] delegate_reminder` = `both` (default) | `prompt` | `work` | `off`, *Agent > Global session: dispatch reminder*): a hidden `<xcluster-reminder>` with each prompt you send it (never with a callback) - the work of a project goes to the sub-session of that project and it ends its turn while the answer comes back - and, once a turn at its next step, when it does the work itself (an edit out of its folder, a build, a test, five reads or commands): send the rest with what it found. Never in its transcript.
+- `xcluster send` and `xcluster spawn` typed by the global session in its own shell work like its tools `session_send` / `session_spawn`: the answer comes back to it as `[reply from ...]` (also the turns its background wakes up), its limits apply, its prompt is marked `[from the global session]`; `--no-reply` when it does not need the answer.
+
+### Changed
+- The system prompt of the global session: the work of a project it notices doing itself is handed over with what it found; it never writes a script that watches sessions, uses its MCP tools (loaded with ToolSearch when deferred) rather than the command in its shell. The orchestration modes no longer speak of sub-globals, not there yet: work across several sessions goes in one `session_fanout`.
+
+### Fixed
+- The answers of the sub-sessions never came back to a global session that sent its prompts with `xcluster send` in its shell instead of its tool (nothing followed them, their background ends neither): it wrote its own watcher script.
+
 ## v2.11.0 - 2026-12-04
 ### Added
 - The sessions told when a setting that drives them changes: the model policy, the orchestration, the work method, the questions, the rights of the sub-sessions, the MCP servers, the system prompts and their files, changed from the settings page, `config.toml` or the global session. Each session it concerns gets a hidden note (`<xcluster-settings-change>`: what changed, before -> after, the regenerated part of its system prompt) with its next prompt or at the next step of a turn running; the global session is never told its own change. `[agent] change_notes` = `hidden` (default) | `line` | `full` says how it shows in their transcript.

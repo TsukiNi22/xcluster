@@ -211,6 +211,7 @@ _cold void cluster::Core::setup_(void)
     this->_parser.setFlag("tag", {"", "", "tag", ""}, {{"a,b", true, any}}, "list: only the sessions with these tags; label: the tags of the session (empty: removed)");
     this->_parser.setFlag("state", {"", "", "state", ""}, {{"state", true, any}}, "list: open (default) | archived | all | working | idle...");
     this->_parser.setFlag("force", {"f", "", "force", ""}, {}, "send: ignore the budget");
+    this->_parser.setFlag("noreply", {"", "", "no-reply", ""}, {}, "send / spawn typed by the global session in its shell: its answer not sent back to it");
     this->_parser.setFlag("demo", {"", "", "demo", ""}, {}, "A demo: fictional projects, sessions, tasks and schedules in an instance of its own (nothing real is touched or spent; with --web: read only)");
     this->_parser.setFlag("rtk", {"", "", "rtk", "XCLUSTER_RTK"}, {}, "Compact output for an AI (headless commands)");
     this->_parser.setFlag("json", {"j", "", "json", ""}, {}, "Raw JSON output (headless commands)");
@@ -926,12 +927,18 @@ _cold int cluster::Core::headless_(void)
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command '" + cmd + cluster::display_named("' (xcluster --help)"));
     }
 
+    // typed by the global session in its own shell (Bash): the same as its tools session_send / session_spawn - its answer comes back to it, its limits
+    const char* by = std::getenv("CLUSTER_RUN_SESSION");
+    const bool global = (cmd == "send" || cmd == "spawn") && by != nullptr && std::string(by) == GLOBAL_ID && request.value("session", std::string()) != GLOBAL_ID;
+    if (global) request.update({{"origin", "mcp"}, {"from", "global"}, {"reply", !v.contains("noreply")}});
     const cluster::Json response = cluster::Control::request(request);
     if (!response.value("ok", false)) {
         std::cerr << cluster::display_named("xcluster: ") << cmd << ": " << response.value("error", std::string("error")) << std::endl;
         return 1;
     }
     this->print_(shown, response.value("data", cluster::Json()));
+    if (global && request["reply"].get<bool>() && !response["data"].value("local", false))
+        std::cout << "its answer comes back to you as a message [reply from ...] when it is done (also the turns its background wakes up): end your turn, never poll it" << std::endl;
     return 0;
 }
 

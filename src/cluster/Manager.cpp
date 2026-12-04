@@ -136,15 +136,15 @@ _cold static std::string orchestration_text_(const std::string& mode)
     if (mode == "compact")
         return "## Orchestration mode: compact\n"
                 "The user wants the fewest tokens and the fewest sessions. Put several tasks of the same project in ONE session (one session per "
-                "project, reusing the one that already has the context; `task_add` to it). Never spawn a sub-session for a medium task, and never a sub-global. "
+                "project, reusing the one that already has the context; `task_add` to it). Never spawn a sub-session for a medium task. "
                 "When splitting would clearly help (very large or independent jobs), ask the user with an `AskUserQuestion` popup first and do not do it yourself.\n";
     if (mode == "ultra")
         return "## Orchestration mode: ultra\n"
-                "The user wants maximum parallelism: use a separate sub-session for each different task, and sub-globals to coordinate big pieces of work, "
-                "without asking, whenever it makes the work faster or the contexts cleaner.\n";
+                "The user wants maximum parallelism: use a separate sub-session for each different task, and one `session_fanout` group for work across "
+                "several sessions, without asking, whenever it makes the work faster or the contexts cleaner.\n";
     return "## Orchestration mode: hybrid\n"
             "Balance tokens and speed: reuse a session for follow-ups and small or medium tasks of the same project; spawn several sub-sessions only when the jobs are "
-            "independent and large enough to pay for a new context; use a sub-global rarely (a big multi-session job), and tell the user when you do.\n";
+            "independent and large enough to pay for a new context (tell the user when you split); work across several projects goes in one `session_fanout`.\n";
 }
 
 _cold static std::string workflow_text_(const bool allowed)
@@ -296,7 +296,9 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
     launch.memoryBytes = static_cast<std::uintmax_t>(std::max(1, config.memoryMb)) * 1024 * 1024;
     launch.memoryEntries = static_cast<std::size_t>(std::max(0, config.memoryEntries));
     launch.listener = [this](const cluster::Event& event) {this->event_(event);};
-    return std::make_shared<cluster::Session>(std::move(launch));
+    const std::shared_ptr<cluster::Session> session = std::make_shared<cluster::Session>(std::move(launch));
+    session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder); // its first prompt already under them (then each second)
+    return session;
 }
 
 _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
@@ -1886,7 +1888,7 @@ _cold void cluster::Manager::tick(void)
                 sessions.push_back(session);
         }
         for (const std::shared_ptr<cluster::Session>& session: sessions) {
-            session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven);
+            session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }
         if (seconds % 60 == 19) this->limitMemory_(sessions);

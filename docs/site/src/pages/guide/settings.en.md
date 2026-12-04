@@ -62,6 +62,7 @@ The **Plugins** page (`/plugins`, the palette *Plugins*, in every interface) lis
 A setting that changes what an agent does (model policy, orchestration, work method, questions, rights of the sub-sessions, MCP servers, system prompts and their files...) changed anywhere - this page, `config.toml`, the global session - is **told to each session it concerns**: a hidden note with its next prompt, or at the next step of a turn running, with the regenerated part of its system prompt. The global session is never told its own change.
 
 - **Tell the sessions of a change** (`[agent] change_notes`): `hidden` (default), `line` (one dim *⚙ told: ...* line in the transcript) or `full` (the note itself).
+- **Global session: dispatch reminder** (`[agent] delegate_reminder`): `both` (default), `prompt`, `work` or `off` - see [the global session](page:global-session#dispatch).
 - A setting taken at the **start** of an agent only (its tools, its system prompt) leaves the session *behind*: an idle one starts again on it (same conversation) once its prompt cache is cold, for free. **Restart the sessions behind** does it now, the tokens read again told first.
 - The **Overview** page (at the end with *Debug*, their tabs on a line of their own) gathers these settings by theme with their value and their default when it differs (`✱`): Enter or a click opens the setting on its page. Below, the state of each session (up to date, a note waiting, behind) and the last notes given, in full.
 

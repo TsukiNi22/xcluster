@@ -239,9 +239,11 @@ global session. Never applied silently. State: `method.json` in the data folder 
 ## Orchestration mode and background jobs
 
 `[agent] orchestration` (Settings > Agent) tells the global session how readily to split work: `compact` (the fewest tokens: several
-tasks of a project go in ONE session, it asks you before splitting, no sub-global), `hybrid` (default: several sub-sessions when
-they pay, sub-globals rarely) or `ultra` (a sub-session or sub-global per task). Both system prompts also say to prefer ONE call or
-ONE background task read once at the end over many wake-ups that each reload the context.
+tasks of a project go in ONE session, it asks you before splitting), `hybrid` (default: several sub-sessions when they pay)
+or `ultra` (a sub-session per task); work across several sessions goes in one `session_fanout`. Both system prompts also say
+to prefer ONE call or ONE background task read once at the end over many wake-ups that each reload the context.
+`[agent] delegate_reminder` (`both` by default, `prompt`, `work`, `off`) reminds it, hidden, to send the work of a project to
+its sub-session: with each of your prompts, and once a turn when it starts doing that work itself.
 
 `[agent] workflow` (Settings > Agent > *Workflows of the model*, right under it, off by default) decides about the multi-agent workflows of the model
 itself when it has them (Claude Code: its `Workflow` tool, ultracode; dozens of agents, a lot of tokens). Off: never, the tool taken away from it

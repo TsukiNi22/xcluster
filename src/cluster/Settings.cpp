@@ -364,12 +364,12 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.allowBypass ? std::string("true") : std::string("false");}},
             {"agent", "orchestration", "Orchestration mode", SettingKind::Choice, {"compact", "hybrid", "ultra"},
                 "how readily the global session splits work into sub-sessions (told to it in its system prompt; a change told to it at once): compact - the fewest tokens, "
-                "medium tasks go in ONE session (one per project), it asks you before splitting; hybrid - several sub-sessions when it pays, sub-globals rarely; ultra - "
-                "a sub-session (and sub-globals) for each different task", false,
+                "medium tasks go in ONE session (one per project), it asks you before splitting; hybrid - several sub-sessions when it pays; ultra - "
+                "a sub-session for each different task", false,
                 [](const cluster::Config& cf) {return cf.orchestration;},
                 [](const std::string& value) {
-                    return value == "compact" ? std::string("one session per project, asks before splitting") : value == "ultra" ? std::string("a sub-session or sub-global per task")
-                        : std::string("several sub-sessions when it pays, sub-globals rarely");
+                    return value == "compact" ? std::string("one session per project, asks before splitting") : value == "ultra" ? std::string("a sub-session per task")
+                        : std::string("several sub-sessions when it pays");
                 }},
             {"agent", "workflow", "Workflows of the model", SettingKind::Bool, {}, "the multi-agent workflows of the model itself, when it has them (Claude Code: its Workflow tool, ultracode: "
                 "dozens of agents, a lot of tokens): on - allowed and asked, it uses them on a big task; off - never (the tool taken away from it). For the sessions started from now", true,
@@ -423,6 +423,15 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const std::string& value) {
                     return value == "line" ? std::string("one dim line: what it was told") : value == "full" ? std::string("the note itself, as the agent reads it")
                         : std::string("nothing: the agent alone sees it (Overview: every note in full)");
+                }},
+            {"agent", "delegate_reminder", "Global session: dispatch reminder", SettingKind::Choice, {"both", "prompt", "work", "off"}, "the global session reminded (hidden, "
+                "never in its transcript) that the work of a project goes to the sub-session of that project and that it ends its turn while the answer comes back: "
+                "prompt - with each prompt you send it (~100 tokens); work - once a turn, at its next step, when it does the work itself (an edit out of its folder, a "
+                "build, a test, five reads or commands); both - the two", false,
+                [](const cluster::Config& cf) {return cf.delegateReminder;},
+                [](const std::string& value) {
+                    return value == "prompt" ? std::string("with each of your prompts") : value == "work" ? std::string("when it works on a project itself")
+                        : value == "off" ? std::string("never") : std::string("with each of your prompts and when it works itself");
                 }},
             {"agent", "sub_read", "Sub-sessions: see their tasks", SettingKind::Bool, {}, "a sub-session lists its own tasks and schedules (MCP task_list, "
                 "schedule_list: the ones it made; never the others). Off: it has no such tool", false, [](const cluster::Config& cf) {return cf.subRead ? std::string("true") : std::string("false");}},

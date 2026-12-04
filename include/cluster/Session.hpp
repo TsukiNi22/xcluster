@@ -116,6 +116,10 @@ class Session {
         std::string _noteLine;              // what the transcript shows of it: [agent] change_notes line (full: the note itself)
         std::string _noteShow = "hidden";   // [agent] change_notes: hidden | line | full
         std::int64_t _made = 0;             // when this object was made (ms): its launch (args, system prompt) is the settings of then
+        std::string _delegate = "off";      // [agent] delegate_reminder (the global session): off | prompt | work | both
+        std::string _remind;                // a reminder to give its agent at the next step of its turn (hidden)
+        int _worked = 0;                    // the global session: the project work it did itself this turn (edits, builds, reads)
+        bool _reminded = false;             // its reminder of this turn given (once a turn)
         std::string _heldContext;           // a !command waiting for its choice (given or not)
         bool _interrupted = false;          // an interrupt was asked: the end of the turn is not an error
         struct LateWake {                   // the end of a task never seen starting (a Monitor?): claude may start a turn by itself; if not, woken
@@ -168,6 +172,8 @@ class Session {
         _cold void codex_(const cluster::Json& event);
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void noteGiven_(void);    // the note handed to its agent: shown as [agent] change_notes says, then cleared (the lock held)
+        _cold bool hidden_(const std::string& text);    // a message of the user claude takes at its next step, its replay never shown (the lock held)
+        _cold void delegateWork_(const std::string& name, const cluster::Json& input); // the global session working on a project itself: reminded once a turn
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
         _cold void giveQueued_(void);   // giveQueued, the lock held
         _cold void taken_(void);        // the prompts given during the turn that claude took (its transcript): out of the queue, the lock held
@@ -213,7 +219,7 @@ class Session {
         _cold void sendNext(void);                                         // the next queued prompt now: the turn interrupted, it sent
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)
-        _cold void giveQueued(const int delayMs, const std::string& mode); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
+        _cold void giveQueued(const int delayMs, const std::string& mode, const std::string& delegate = "off"); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
                                                                            // them, one, or auto); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
         // A change of settings told to its agent (replaces the one not given yet; empty: none): with its next prompt, or at the next step of

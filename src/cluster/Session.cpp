@@ -212,6 +212,16 @@ _cold static bool wake_content_(const cluster::Json& content)
 }
 
 static constexpr std::int64_t LATE_WAKE_MS = 8000; // the end of a task never seen starting: a moment for claude to start a turn by itself
+static constexpr int DELEGATE_WORK = 5; // the global session: an edit or a build, or this many reads / commands in a turn = the work of a project done by itself
+// [agent] delegate_reminder: with each prompt of the user (prompt), at the next step once it works on a project itself (work); hidden, never in its transcript
+static constexpr const char* REMIND_PROMPT = "<xcluster-reminder>You are the dispatcher: the work of a project (reading its code, edits, builds, tests, research, "
+    "several commands) goes to the sub-session of that project (session_send / task_add; several projects: one session_fanout; none yet: session_spawn), then "
+    "end your turn: its answer comes back by itself as [reply from ...]. Do it yourself only for an answer you already have, one or two basic commands on a known "
+    "path, or when the user asked you to. Say you will come back later only when something will wake you (a reply owed, task_add on_event, a schedule)."
+    "</xcluster-reminder>";
+static constexpr const char* REMIND_WORK = "<xcluster-reminder>You are doing the work of a project yourself (edits, builds or many reads). Unless the user asked "
+    "you to do it yourself: stop here, send the rest to the sub-session of that project (session_send / task_add, session_spawn when there is none) with what "
+    "you found so far, and end your turn - its answer comes back as [reply from ...].</xcluster-reminder>";
 
 _nodiscard static bool own_turn_(const cluster::Queued& prompt)
 {
@@ -862,6 +872,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 this->_data.thinking.clear();
             } else if (kind == "tool_use") {
                 this->tool_(block.value("id", std::string()), block.value("name", std::string()), block.value("input", cluster::Json::object()));
+                this->delegateWork_(block.value("name", std::string()), block.value("input", cluster::Json::object()));
                 this->step_("tools");
                 this->giveQueued_(); // its next step: after this tool
                 if (this->_inputs.size() > 200) this->_inputs.erase(this->_inputs.begin());
@@ -1749,6 +1760,10 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
     const std::function<void(void)> context = [this, &prompt]() {
         if (prompt.warm) return;
         prompt.context.swap(this->_context);
+        // the global session: what it is for, with each prompt of the user (hidden) - [agent] delegate_reminder prompt | both
+        const bool typed = prompt.origin != "mcp" && prompt.origin != "task" && prompt.origin != "wake" && prompt.origin != "schedule";
+        if (this->_data.spec.global && typed && (this->_delegate == "prompt" || this->_delegate == "both"))
+            prompt.context += (prompt.context.empty() ? "" : "\n\n") + std::string(REMIND_PROMPT);
         if (this->_note.empty()) return; // a change of settings not told yet: before it, hidden from the transcript
         prompt.context = this->_note + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
         this->noteGiven_();
@@ -1835,6 +1850,9 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_data.turnOrigin = prompt.warm ? "warm" : !prompt.origin.empty() ? prompt.origin : prompt.text.starts_with("/compact") ? "compact" : "user";
     this->_data.turnTools.clear();
     this->_data.turnCompacted = 0;
+    this->_worked = 0; // the work it does itself: counted again this turn
+    this->_reminded = false;
+    this->_remind.clear();
     this->_turnDispatched = true;
     this->_turnAsked = asked_(prompt);
     this->_data.state = cluster::State::Working;
@@ -1904,11 +1922,42 @@ _cold void cluster::Session::askContext_(const std::int64_t every)
     } catch (const utils::exception::IException&) {}
 }
 
-_cold void cluster::Session::giveQueued(const int delayMs, const std::string& mode)
+_cold bool cluster::Session::hidden_(const std::string& text)
+{
+    // (locked) a message of the user written to claude while a tool runs: taken at its next step; its replay never shown; not written: false (with the next prompt)
+    const std::string uuid = uuid_();
+    try {
+        this->write_({{"type", "user"}, {"uuid", uuid}, {"message", {{"role", "user"}, {"content", text}}}});
+    } catch (const utils::exception::IException&) {
+        return false;
+    }
+    this->_sent.insert(uuid);
+    return true;
+}
+
+_cold void cluster::Session::delegateWork_(const std::string& name, const cluster::Json& input)
+{
+    // (locked) the global session doing the work of a project itself - an edit out of its folder, a build or a test, many reads or commands: reminded once a
+    // turn at its next step ([agent] delegate_reminder work | both); its own commands of xcluster never count
+    if (!this->_data.spec.global || (this->_delegate != "work" && this->_delegate != "both") || this->_reminded || this->_data.warming) return;
+    static const std::regex build(R"((^|[\s;&|(])(cmake|make|ninja|meson|cargo|npm|pnpm|yarn|pytest|tox|gradle|mvn|go (build|test|run))\b)");
+    const cluster::Json path = input.value("file_path", input.value("notebook_path", cluster::Json()));
+    const std::string command = name == "Bash" && input.value("command", cluster::Json()).is_string() ? input["command"].get<std::string>() : std::string();
+    const bool edit = name == "Edit" || name == "Write" || name == "MultiEdit" || name == "NotebookEdit";
+    if (edit && path.is_string() && !path.get<std::string>().starts_with(this->_data.spec.cwd)) this->_worked += DELEGATE_WORK;
+    else if (!command.empty() && std::regex_search(command, build)) this->_worked += DELEGATE_WORK;
+    else if ((name == "Read" || name == "Grep" || name == "Glob" || name == "Bash") && command.find("xcluster") == std::string::npos) ++this->_worked;
+    if (this->_worked < DELEGATE_WORK) return;
+    this->_reminded = true;
+    this->_remind = REMIND_WORK;
+}
+
+_cold void cluster::Session::giveQueued(const int delayMs, const std::string& mode, const std::string& delegate)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_giveDelay = delayMs;
     this->_giveMode = mode;
+    this->_delegate = delegate;
     this->taken_(); // the ones it took since: out of the queue (shown given until the turn ends otherwise)
     this->giveQueued_();
 }
@@ -1943,14 +1992,8 @@ _cold void cluster::Session::giveQueued_(void)
     if (!this->persistent() || this->_launch.backend.provider.driver != "claude") return;
     if (this->_in == -1 || (this->_data.state != cluster::State::Working && this->_data.state != cluster::State::Waiting)) return;
     if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
-    if (!this->_note.empty() && !this->_data.warming) { // a change of settings: taken at its next step too (every mode, never into a wake-up)
-        const std::string uuid = uuid_();
-        try {
-            this->write_({{"type", "user"}, {"uuid", uuid}, {"message", {{"role", "user"}, {"content", this->_note}}}});
-            this->_sent.insert(uuid); // its replay never shown
-            this->noteGiven_();
-        } catch (const utils::exception::IException&) {} // not written: with the next prompt
-    }
+    if (!this->_note.empty() && !this->_data.warming && this->hidden_(this->_note)) this->noteGiven_(); // a change of settings: at its next step too (never into a wake-up)
+    if (!this->_remind.empty() && !this->_data.warming && this->hidden_(this->_remind)) this->_remind.clear();
     if (this->_giveDelay < 0) return;
     const std::int64_t delayMs = this->_giveDelay;
     // how many at a step: step - every one ready; one - the next only once claude took the previous one; auto - every one when they go

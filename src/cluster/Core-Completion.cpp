@@ -77,7 +77,7 @@ _cold const std::vector<cluster::Command>& cluster::commands(void)
         {"list", "", "sessions: state, backend, tokens, context, cost, permissions", {}},
         {"status", "<s>", "details and the last messages of a session (id, name or name prefix)", {"session"}},
         {"spawn", "[folder]", "new session (--name, --backend, --mode, --profile, --prompt)", {"folder"}},
-        {"send", "<s> <text...>", "prompt to a session (queued when working, --force: ignore the budget)", {"session", "text"}},
+        {"send", "<s> <text...>", "prompt to a session (queued when working, --force: ignore the budget; typed by the global session: its answer comes back, --no-reply: not)", {"session", "text"}},
         {"allow", "<s> [allow|always|deny]", "answer the pending permission", {"session", "behavior"}},
         {"mode", "<s> <mode>", "permission mode: auto | manual | acceptEdits | plan | dontAsk | bypassPermissions", {"session", "mode"}},
         {"model", "<s> [model]", "model of a session, same conversation (none: the current one and the choices)", {"session"}},

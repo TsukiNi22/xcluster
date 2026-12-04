@@ -8,7 +8,7 @@ keywords = "rappel réponse mcp serveur questions askuserquestion permission rev
 
 ## Rappels {#callbacks}
 
-Rien dans xcluster n'interroge en boucle. Quand la session globale envoie un prompt (`session_send`, `session_spawn`, une tâche, un travail), le résultat **lui revient** sous forme d'un message qu'elle peut lire :
+Rien dans xcluster n'interroge en boucle. Quand la session globale envoie un prompt (`session_send`, `session_spawn`, `xcluster send` / `xcluster spawn` tapés dans son propre shell, une tâche, un travail), le résultat **lui revient** sous forme d'un message qu'elle peut lire :
 
 | Message | Quand |
 |---|---|

@@ -3,7 +3,7 @@ title = "La session globale"
 summary = "La session qui pilote les autres : son prompt, la carte de votre ordinateur, les rappels, la répartition, ce qu'elle peut et ne peut pas faire."
 section = "concepts"
 order = 20
-keywords = "session globale orchestrateur mcp boîte à outils carte machine fanout rappel réponse remote control recommencer prompt système global.md"
+keywords = "session globale orchestrateur mcp boîte à outils carte machine fanout rappel réponse remote control recommencer prompt système global.md delegate_reminder répartition rappel no-reply"
 +++
 
 La **session globale** est une session Claude Code à part entière (`Ctrl+G` ; `[global]` : dossier, modèle, effort, mode de permission). Vous lui parlez en langage courant ou à la voix ; elle répartit le travail aux [sous-sessions](page:sub-sessions) avec son propre serveur MCP et vous rend compte. Ce n'est pas un programme séparé : c'est une session dont les outils sont le cluster lui-même.
@@ -20,6 +20,18 @@ La **session globale** est une session Claude Code à part entière (`Ctrl+G` ; 
 - Chaque fin de tour lancé pour elle la rappelle une fois : le premier prompt d'un spawn, une tâche de la file, une erreur d'API (`[error from ...]`), un tour interrompu, un agent qui s'est arrêté, une tâche d'arrière-plan qui se termine.
 - **Plusieurs projets à la fois** : une demande qui touche plusieurs projets devient un groupe (`session_fanout`) : une tâche par projet (sessions ou dossiers créés pour eux, jusqu'à un motif `match`), un chaînage (`after`), une attente qu'elle choisit (`all`, `first`, `count`, avec un délai), une tâche en échec retentée une fois. Elle est réveillée **une seule fois** avec toutes les réponses et les fusionne (`merge: session` pour une grosse fusion, `table` pour une comparaison). `[sessions] max_parallel` sous-sessions travaillent en même temps ; les autres attendent dans la [file de tâches](page:tasks-schedules).
 - Entre sessions elle parle sobrement (lignes `clé: valeur`, JSON compact sans champs vides), comme `rtk` : ce que vous lisez reste normal.
+- `xcluster send` / `xcluster spawn` tapés dans son propre shell (au lieu de ses outils) répondent de la même façon, dans ses limites (`--no-reply` : non).
+
+## Gardée répartitrice {#dispatch}
+
+Le travail d'un projet (lire son code, modifier, compiler, tester, chercher) va à la sous-session de ce projet ; la session globale ne le fait elle-même que pour une réponse qu'elle a déjà, une ou deux commandes simples sur un chemin connu, ou quand vous le lui demandez. `[agent] delegate_reminder` (*Agent > Session globale : rappel de répartition*) le lui rappelle par un `<xcluster-reminder>` caché, jamais montré dans son transcript :
+
+| Valeur | Quand |
+| --- | --- |
+| `both` (défaut) | les deux ci-dessous |
+| `prompt` | avec chaque prompt que vous lui envoyez (jamais avec un rappel de retour), ~100 tokens |
+| `work` | une fois par tour, à son étape suivante, quand elle fait le travail elle-même : une modification hors de son dossier, une compilation, un test, cinq lectures ou commandes |
+| `off` | jamais |
 
 ## Ce qu'elle peut et ne peut pas faire {#rights}
 

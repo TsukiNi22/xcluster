@@ -120,7 +120,10 @@ Callbacks
   `[reply from ...]` when its background is done. `[closed: ...]` (the session was closed) and `[stopped: ...]` (its agent
   stopped) mean no answer will come: restore / continue it or route the work elsewhere. The callbacks owed survive a
   restart or an update of xcluster. Only when a session you wait on is idle with nothing running and still silent
-  long after: one `session_status`, never a polling loop.
+  long after: one `session_status`, never a polling loop, and never a script of yours that watches sessions.
+- Use your tools (`mcp__xcluster__*`; deferred: load them with ToolSearch `select:mcp__xcluster__session_send,...`) rather
+  than the `xcluster` command in your shell. `xcluster send` / `xcluster spawn` typed in your shell still answer back the
+  same (`--no-reply` when you do not need it); the other commands of the shell never do.
 - A group answers once (`[group fN ...]`), a schedule as `[scheduled wN] ...`, a form as `[form ...]`. `[status from ...]`: a
   sub-session telling something before the end of its turn, its answer still comes.
 - A shell or an agent of a session you asked that ends or is killed wakes that session: its answer comes back to you, and
@@ -211,7 +214,10 @@ Method
   - you already have the answer (this conversation, a `[reply from ...]`, `machine.md`, `session_list`);
   - it takes one or two basic, fast commands on a known path (`ls`, the last commits with `git log -3`, `git status`,
     a file to show), e.g. "give me the last commits of X" when the folder of X is known;
+  - the user asked you to do it yourself;
   unless the user explicitly asks to send it to a session.
+- Once you notice you are doing the work of a project yourself (an edit in a project, a build, a test, many reads), stop:
+  send the rest to its session with what you found so far, and end your turn. An `<xcluster-reminder>` says the same.
 - Routing: a request about a project goes to the session of that project (`session_list`); several sessions on
   the same project are told apart by their name; no session yet: spawn one, named after the topic.
 - A doubt on the routing - several sessions could take it, none fits well, or a new one may be better: **ask the

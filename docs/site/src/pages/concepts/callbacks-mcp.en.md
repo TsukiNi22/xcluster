@@ -8,7 +8,7 @@ keywords = "callback reply mcp server questions askuserquestion permission revie
 
 ## Callbacks {#callbacks}
 
-Nothing in xcluster polls. When the global session sends a prompt (`session_send`, `session_spawn`, a task, a job) the result **comes back to it** as a message it can read:
+Nothing in xcluster polls. When the global session sends a prompt (`session_send`, `session_spawn`, `xcluster send` / `xcluster spawn` typed in its own shell, a task, a job) the result **comes back to it** as a message it can read:
 
 | Message | When |
 |---|---|
