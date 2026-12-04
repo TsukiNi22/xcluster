@@ -119,7 +119,9 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   types it, `[cancel]` declines (`voice-words.txt`). **The global session answers** the whole set for you: the key of the
   global session (Ctrl+G) in the terminal, *Global answers* in the window, the web page and the notification, or a word
   of `[global]` said (*la globale*, *laisse la globale répondre*, *let the global answer*): it chooses from the
-  conversation, the project and `machine.md`, answers with `session_allow`, then tells you what it answered.
+  conversation, the project and `machine.md`, answers with `session_allow`, then tells you what it answered. The popup stays
+  open meanwhile with its turn live (its step, its time, the tokens of its turn, its tools; the question bar too once put
+  aside), still answerable by you, closed once it answered; its turn over without an answer: back to you, with its last words.
   **Review** (several questions, like Claude Code): after the last one, every answer on one page - *Submit* (Enter, 1)
   sends them, *Cancel* (Esc, 2) declines, ← goes back to edit the last one (the window: Answer opens the review, Back
   returns to the questions; the voice: *valide* submits). Taller than 3/5 of the screen, its answers scroll with Submit /
@@ -152,7 +154,8 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   **Tell the session** (Alt+R, a button and a field in the window and the page; the tool `ask` of xcluster): your message
   goes to the session asking, in its own conversation; its call of `ask` returns it, the popup stays open, and the session
   rewrites, adds or removes questions in place (`ask` with `update`, `was`, `answer`: keep / adapt / reset, `reply`): an
-  unchanged answer kept, a reworded one kept with a yellow `⚠` until checked, one of another meaning cleared. `[sessions] global_answers` (off): the global session is told those
+  unchanged answer kept, a reworded one kept with a yellow `⚠` until checked, one of another meaning cleared; its turn shown live in the
+  popup while it rewrites them. `[sessions] global_answers` (off): the global session is told those
   questions and may choose their answer when it knows what you want;
 - **the safety check of Claude Code** (a removal it cannot resolve, `rm -f $O/*.png`...): only a person may approve it.
   A sub-session in `bypassPermissions` asks for it: the global session decides (`[sessions] bypass_to_global`, on; it

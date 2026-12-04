@@ -458,6 +458,11 @@ pre { position: relative; } pre.copyable { cursor: copy; } pre.copyable:hover::a
 .ask-mark.partial, .ask-count.partial { color: var(--warn, #d29922); }
 .ask-mark.empty, .ask-count.empty { color: var(--muted); }
 .ask-confirm { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.ask-work { margin: 4px 0 8px; }
+.ask-work:empty { display: none; }
+.ask-work .head { color: var(--ok, #3fb950); font-weight: 600; }
+.ask-work .step { color: var(--accent); }
+.ask-work .tool { color: var(--muted); padding-left: 16px; }
 .ask-confirm .partial { color: var(--warn, #d29922); }
 .ask-confirm .empty { color: var(--muted); }
 .bar-ok { color: var(--ok); } .bar-warn { color: var(--warn); } .bar-error { color: var(--error); } .bar-share { color: var(--accent); } .bar-rest { color: var(--line); }
@@ -2803,7 +2808,6 @@ function askChat(a) {
     const chat = el("div", "ask-chat");
     const said = {user: "you › ", told: "you → " + a.name + " › ", session: "⟲ " + a.name + " › ", xcluster: "· "};
     for (const m of a.chat || []) chat.append(el("div", "ask-chat-" + m.role, (said[m.role] || "✻ ") + m.text));
-    if (a.telling) chat.append(el("div", "ask-chat-session", "⟲ " + a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)"));
     if (a.chatting) { // its line: its time (going on here), its tokens as they come
         const thinking = el("div", "ask-chat-assistant ask-thinking");
         thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
@@ -2859,6 +2863,38 @@ function askChat(a) {
     }
     return {chat, chatInput, tellInput};
 }
+let askWork = null;      // the session at the question drawn (the global answering it, the one asking rewriting it): its box, its state, when it came
+function askWorkLines(a, late) {
+    // its turn live, like its own line: who and what, its step and time, the turn's time and tokens, the tools running (their times counted here)
+    if (!a.telling && !a.global) return [];
+    const w = a.work || {};
+    const lines = [{cls: "head", text: "⟲ " + (a.global ? "the global session answers them" + (w.given_ms >= 1000 ? " (given " + took(w.given_ms + late) + " ago)" : "")
+        + " - you may still answer here" : a.name + " reads what you told it and rewrites the questions (your answers kept)")}];
+    if (!w.working) {
+        lines.push({cls: "step", text: "✻ " + (w.queued ? "queued: it ends what it does first" : "starting its turn…")});
+        return lines;
+    }
+    lines.push({cls: "step", text: "✻ " + (w.verb || "Working") + "… " + took((w.step_ms || 0) + late) + "  (turn " + took((w.turn_ms || 0) + late)
+        + (w.tokens ? " · ↓ " + w.tokens : "") + ")" + (w.queued ? " · yours queued after it" : "")});
+    for (const t of (w.tools || []).slice(0, 3)) {
+        const name = String(t.name || "");
+        lines.push({cls: "tool", text: "⎿ " + (name.startsWith("mcp__") ? name.slice(name.lastIndexOf("__") + 2) : name) + " " + String(t.summary || "").slice(0, 70)
+            + "  " + took((t.ms || 0) + late)});
+    }
+    if (!(w.tools || []).length && w.detail) lines.push({cls: "tool", text: "⎿ " + w.detail});
+    return lines;
+}
+function askWorkFill() {
+    if (!askWork) return;
+    askWork.box.textContent = "";
+    for (const line of askWorkLines(askWork.a, Date.now() - askWork.at)) askWork.box.append(el("div", line.cls, line.text));
+}
+setInterval(() => { if (askWork && (askWork.a.telling || askWork.a.global) && !document.hidden) askWorkFill(); }, 1000);
+function askWorkBlock(a) {
+    askWork = {box: el("div", "ask-work"), a, at: Date.now()};
+    askWorkFill();
+    return askWork.box;
+}
 function askCategories(questions) {
     // the questions sorted in categories by the tool ask (a run of the same "category"): [{name, about, from, to}]; none: [] (no menu)
     const out = [];
@@ -2879,7 +2915,8 @@ function askMore(a) {
     // the buttons of every page of the popup: the global session answers, a whole session about the questions
     const more = [];
     const make = (text, request) => { const b = el("button", "", text); b.type = "button"; b.addEventListener("click", request); return b; };
-    if (a.session !== "g") more.push(make("Global answers", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
+    if (a.session !== "g" && !a.global) // given: the popup stays, the global session's turn shown live in it
+        more.push(make("Global answers", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
     // a whole session about the questions (the model of its session, tables, pictures, no length): shown, the question waiting like Later
     const about = make("Session", () => cmd({cmd: "ask", action: "session"}).then((d) => {
         if (d && d.done) toast(d.done);
@@ -2897,14 +2934,18 @@ function renderQuestion(a) {
     const box = $("ask");
     shownAsk = "";
     // the same as it is drawn: left alone (a field being written, its place in a list); changed: drawn again, the field being written still written in
-    const drawn = JSON.stringify({...a, chat_seconds: 0}) + "|" + current; // its chat's time goes on by itself (chatThinking)
-    if (drawn === askDrawn && box.firstChild && !box.classList.contains("hidden")) return;
+    const drawn = JSON.stringify({...a, chat_seconds: 0, work: null}) + "|" + current; // its chat's time goes on by itself (chatThinking), the work in its box
+    if (drawn === askDrawn && box.firstChild && !box.classList.contains("hidden")) {
+        if (askWork) { askWork.a = a; askWork.at = Date.now(); askWorkFill(); } // the session at it: its turn as it is now
+        return;
+    }
     askDrawn = drawn;
     const focused = document.activeElement;
     const focusKind = focused && focused.dataset ? focused.dataset.askField : "";
     const caret = focusKind ? [focused.selectionStart, focused.selectionEnd] : null;
     box.textContent = "";
     box.classList.remove("hidden");
+    box.append(askWorkBlock(a)); // the session at the questions, live (nothing when none)
     const make = (text, cls, request) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", request); return b; };
     const categories = askCategories(a.questions || []); // sorted in categories: a menu of them, each question in its category
     const within = categories.find((c) => a.index >= c.from && a.index < c.to) || {name: "", from: 0, to: a.questions.length};

@@ -5584,13 +5584,23 @@ class Window: public QMainWindow {
             QObject::connect(sessionButton, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(5);});
             QShortcut* sessionKey = new QShortcut(QKeySequence("Alt+S"), &dialog);
             QObject::connect(sessionKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(5);});
-            if (ask.session != GLOBAL_ID) { // the whole set answered by the global session
-                QPushButton* global = buttons->addButton("Global answers", QDialogButtonBox::ActionRole);
-                global->setToolTip("The global session answers them all for you");
-                QObject::connect(global, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(3);});
+            QPushButton* globalButton = nullptr;
+            if (ask.session != GLOBAL_ID) { // the whole set answered by the global session: the dialog stays, its turn shown live, closed once it answered
+                globalButton = buttons->addButton("Global answers", QDialogButtonBox::ActionRole);
+                globalButton->setToolTip("The global session answers them all for you (its work shown here live; you may still answer them)");
+                QObject::connect(globalButton, &QPushButton::clicked, &dialog, [this]() {
+                    const std::string done = this->manager.asking().toGlobal();
+                    this->message(done, done != "the global session answers it");
+                });
             }
             QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
             QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            // the session at the questions (the global answering them, the one asking rewriting them): its turn live - its step, time, tokens, tools
+            QLabel* workLabel = new QLabel(&dialog);
+            workLabel->setTextFormat(Qt::RichText);
+            workLabel->setWordWrap(true);
+            workLabel->hide();
+            layout->addWidget(workLabel);
             layout->addWidget(buttons);
             // the shared model -> the boxes (the voice); answered or declined elsewhere: closed
             std::uint64_t seen = 0;
@@ -5607,6 +5617,15 @@ class Window: public QMainWindow {
                     dialog.done(6);
                     return;
                 }
+                static const std::vector<std::string> spinner = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
+                const std::vector<std::string> work = cluster::ask_work(*now);
+                QString working;
+                for (std::size_t k = 0; k < work.size(); ++k)
+                    working += QString(k > 0 ? "<br>" : "") + (k == 0 ? "<b style=\"color:#2f9e44\">⟲ " : k == 1 ? "<span>" + q_(spinner[static_cast<std::size_t>(cluster::now_ms() / 200)
+                        % spinner.size()]) + " " : "<span style=\"color:gray\">&nbsp;&nbsp;&nbsp;") + q_(work[k]).toHtmlEscaped() + (k == 0 ? "</b>" : "</span>");
+                if (workLabel->text() != working) workLabel->setText(working);
+                workLabel->setVisible(!work.empty());
+                if (globalButton) globalButton->setEnabled(!now->global);
                 if (model.version() == seen && !now->chatting) return; // its answer coming: its time goes on
                 seen = model.version();
                 QString log; // its chat
@@ -5614,8 +5633,7 @@ class Window: public QMainWindow {
                     log += "<p><b>" + q_(role == "user" ? "you" : role == "told" ? "you → " + now->name : role == "session" ? "⟲ " + now->name : role == "xcluster" ? "·" : "✻") + "</b> "
                         + q_(said).toHtmlEscaped().replace("\n", "<br>") + "</p>";
                 if (now->chatting) log += "<p>✻ " + q_(cluster::chat_thinking(*now)).toHtmlEscaped() + "</p>";
-                if (now->telling) log += "<p>⟲ " + q_(now->name + " reads it and rewrites the questions… (your answers kept)").toHtmlEscaped() + "</p>";
-                if (!now->chat.empty() || now->telling) chatBox->show();
+                if (!now->chat.empty()) chatBox->show();
                 if (chatLog->toHtml() != log) {
                     chatLog->setHtml(log);
                     chatLog->moveCursor(QTextCursor::End);
@@ -5773,11 +5791,6 @@ class Window: public QMainWindow {
                 this->active = id;
                 this->askLaterOn = id;
                 this->refresh(true);
-                return;
-            }
-            if (result == 3) {
-                const std::string done = this->manager.asking().toGlobal();
-                this->message(done, done != "the global session answers it");
                 return;
             }
             if (result != QDialog::Accepted) {

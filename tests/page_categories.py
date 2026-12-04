@@ -44,7 +44,7 @@ const sandbox = {console, JSON, Math, Array, Promise, Error, String, Object, Num
     $: (id) => id === "ask" ? box : null, el: (tag, cls, text) => new Node(tag, cls, text),
     document: {createElement: (tag) => new Node(tag), createTextNode: (text) => new Node("#text", "", text), activeElement: null, querySelectorAll: () => []},
     act: (request) => { sent.push(request); return Promise.resolve({}); }, cmd: (request) => { sent.push(request); return Promise.resolve({}); },
-    toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1"};
+    toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1", took: (ms) => Math.floor(ms / 1000) + "s"};
 vm.createContext(sandbox);
 vm.runInContext(process.argv[1] + "\nthis.api_ = {renderQuestion};", sandbox);
 const page = sandbox.api_;
@@ -106,6 +106,20 @@ text = draw({review: true, whole: true, index: 4, answers: {"Language?": "a", "T
 check("the review of all: by category", text.includes("review your answers, by category") && text.includes("Architecture  1/2 answered") && text.includes("Interface  1/2 answered")
     && text.includes("Other  0/1 answered") && text.includes("(no answer)"), text);
 check("     Submit", box.button("Submit") !== null, text);
+// the session at the questions: the global answering them, the one asking rewriting them - its turn live, the Global button gone
+const work = {who: "the global session", global: true, given_ms: 12000, working: true, verb: "Thinking", step_ms: 4000, turn_ms: 9000, tokens: "1.2k tokens",
+    tools: [{name: "mcp__xcluster__session_allow", summary: "s1", ms: 2000}], queued: false};
+text = draw({index: 0, global: true, work});
+const block = box.all((c) => c.className === "ask-work")[0];
+check("given to the global: its turn live", block && block.textContent.includes("the global session answers them (given 12s ago)") && block.textContent.includes("✻ Thinking… 4s")
+    && block.textContent.includes("(turn 9s · ↓ 1.2k tokens)") && block.textContent.includes("⎿ session_allow s1  2s"), block && block.textContent);
+check("     no Global answers button", box.button("Global answers") === null, text);
+text = draw({index: 0, global: true, work: {...work, working: false, queued: true}});
+check("     queued behind its turn", text.includes("queued: it ends what it does first"), text);
+text = draw({index: 0, telling: true, work: {who: "s1", global: false, working: true, verb: "Writing", step_ms: 1000, turn_ms: 3000, tokens: "", tools: []}});
+check("told to the session: its rewrite live", text.includes("s1 reads what you told it and rewrites the questions") && text.includes("✻ Writing… 1s  (turn 3s)"), text);
+text = draw({index: 0});
+check("     nobody at it: nothing", box.all((c) => c.className === "ask-work")[0].textContent === "" && box.button("Global answers") !== null, text);
 // without categories: as before
 const plain = questions.map(({category, category_about, ...rest}) => rest);
 text = draw({questions: plain, index: 2});

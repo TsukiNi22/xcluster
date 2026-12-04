@@ -66,6 +66,9 @@ struct Ask {
     cluster::Json fillPending;      // what the chat would fill, waiting for that permission (null: nothing)
     std::string fillSaid;           // the same in words: "Q1 Blue · Q2 Other: a note · shown: the review"
     bool telling = false;           // told to its session (Alt+R): it rewrites the questions, the popup open meanwhile
+    bool global = false;            // given to the global session (Ctrl+G): it answers them, the popup open meanwhile (answered here all the same)
+    std::int64_t globalSince = 0;   // since when (ms)
+    cluster::Json work;             // telling / global: the live turn of the session at it (its step, time, tokens, tools), from the core
     std::set<std::size_t> adapted;  // the questions whose answer was carried over a rewrite and adapted to it (a yellow ⚠): checked by the user
     bool fix = false;               // taken from the review to a question not answered: once answered, back to the review
     bool review = false;            // several questions, all answered: the review (Submit sends, Cancel declines, back edits the last one); categories: the review of
@@ -87,6 +90,7 @@ struct Ask {
 /* FUNCTION */
 
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
+_cold _nodiscard std::vector<std::string> ask_work(const cluster::Ask& ask); // telling / global: who is at it, its step, time and tokens, its tools (lines)
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
 _cold _nodiscard std::string ask_state(const cluster::Ask& ask); // where the user is and what each question holds (answered, ticked, typed, empty): told to the chat
 _cold _nodiscard std::vector<cluster::AskCategory> ask_categories(const cluster::Json& questions); // their categories, in order (none: a plain set of questions)
@@ -133,6 +137,7 @@ class Asking {
         _cold _nodiscard std::string next_(void);    // under the lock
         _cold _nodiscard std::string send_(void);    // under the lock: every answer given sent, the popup closed ("" or why not)
         _cold void flush_(void);                     // an interface: the commands sent in the background are done
+        _cold _nodiscard cluster::Json work_(const cluster::Ask& ask) const; // the live turn of the session at it (telling / global)
         _cold void post_(cluster::Json request);     // an interface: sent to the core by a worker, in order
         _cold void local_(const std::function<void(cluster::Ask&)>& change); // an interface: the selection changed here at once
         _cold _nodiscard std::string chatCommand_(const std::string& name, const std::string& argument); // /clear, /model, /help in the chat ("" done)
@@ -163,7 +168,8 @@ class Asking {
         _cold void note(const int question, const int option, const std::string& text); // a note on an option (n; -1: the question shown), "" removes it
         _cold _nodiscard std::string tell(const std::string& text);    // Alt+R: a message to the session asking (its own conversation): it may rewrite the questions ("" sent)
         _cold void rewrite(const std::string& requestId, const cluster::Json& questions, const cluster::Json& carry, const std::string& reply); // the session rewrote them: the answers carried
-        _cold void turnOver(const std::string& session); // a turn of that session ended: what was told to it answered in its conversation
+        _cold void turnOver(const std::string& session); // a turn of that session ended: what was told to it answered in its conversation; the global: given
+                                                         // questions it did not answer back to the user
         _cold void chatAnswer(const std::string& requestId, const std::uint64_t turn, const std::string& text); // its answer to that message (the question still shown)
         _cold _nodiscard std::string spoken(const std::string& sentence); // a sentence of the voice on it: what it did, "" not for it
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands

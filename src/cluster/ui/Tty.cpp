@@ -7334,12 +7334,19 @@ class TtyUi {
                 });
             };
             const std::function<ftxui::Element(void)> dot = [this]() {return ftxui::text(" · ") | ftxui::color(this->_theme.muted);}; // new each time: drawn once
-            if (p.tool == "AskUserQuestion")
+            if (p.tool == "AskUserQuestion") {
+                // its popup with a session at it (the global answering, the one asking rewriting): that session's turn, live
+                const std::optional<cluster::Ask> open = this->_manager.asking().current();
+                const std::vector<std::string> work = open && open->requestId == p.requestId ? cluster::ask_work(*open) : std::vector<std::string>();
+                if (!work.empty()) this->_spinning = true;
                 return ftxui::hbox({ftxui::text(" question ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent),
-                    ftxui::text(" " + cluster::one_line(p.description, 100) + " ") | ftxui::color(this->_theme.text), ftxui::filler(),
-                    c.questionsToGlobal && s.spec.id != GLOBAL_ID ? answer("answer it on the global session (" + c.keys.at("global") + ")", "global")
+                    ftxui::text(" " + cluster::one_line(p.description, work.empty() ? 100 : 60) + " ") | ftxui::color(this->_theme.text), ftxui::filler(),
+                    work.size() > 1 ? ftxui::text((open->global ? "⟲ the global session: " : "⟲ " + open->name + " rewrites them: ") + cluster::one_line(work[1], 60))
+                        | ftxui::color(this->_theme.ok)
+                    : c.questionsToGlobal && s.spec.id != GLOBAL_ID ? answer("answer it on the global session (" + c.keys.at("global") + ")", "global")
                         : ftxui::text("its popup: shown on this session") | ftxui::color(this->_theme.muted), dot(),
                     answer(c.keys.at("deny") + " decline ", "deny")}) | ftxui::bgcolor(this->_theme.surface);
+            }
             ftxui::Element bar = ftxui::hbox({
                 ftxui::text(p.safety ? " safety check " : " permission ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(p.safety ? this->_theme.error : this->_theme.warn),
                 ftxui::text(" " + p.tool + ": " + cluster::one_line(p.description, 80) + " ") | ftxui::color(this->_theme.text),
@@ -8320,7 +8327,7 @@ class TtyUi {
                 }
                 // "Chat about this": a side chat about the questions (the session untouched), in its own area: wrapped, within a
                 // height that keeps the popup inside the screen, scrolled (the newest at the bottom)
-                if (!a.chat.empty() || a.chatting || a.telling) {
+                if (!a.chat.empty() || a.chatting) {
                     if (a.chat.size() != this->_askChatSeen) {
                         this->_askChatSeen = a.chat.size();
                         this->_askChatScroll = 0;
@@ -8357,8 +8364,6 @@ class TtyUi {
                         chat.push_back({" ✻ ", cluster::chat_thinking(a), false});
                         this->_spinning = true;
                     }
-                    if (a.telling) // told to the session: it rewrites the questions in its turn (the popup stays)
-                        chat.push_back({" ⟲ ", a.name + " reads it and rewrites the questions… (the popup stays, your answers kept)", false, true});
                     // the room left: the screen minus the rest of the popup (its frame, the question, the options, the hints)
                     int used = 6;
                     for (const ftxui::Element& line: lines) {
@@ -8385,6 +8390,19 @@ class TtyUi {
                     lines.push_back(ftxui::text(""));
                     lines.push_back(ftxui::window(ftxui::text(" chat about this ") | ftxui::color(this->_theme.muted), ftxui::vbox(std::move(area)))
                         | ftxui::color(this->_theme.border) | ftxui::reflect(this->_askChatBox));
+                }
+                if (a.telling || a.global) { // the session at the questions (rewriting them, or the global answering them): its turn live, like its own line
+                    static const std::vector<std::string> spinner = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
+                    const std::int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+                    const std::vector<std::string> work = cluster::ask_work(a);
+                    lines.push_back(ftxui::text(""));
+                    for (std::size_t k = 0; k < work.size(); ++k) {
+                        const std::string head = k == 0 ? " ⟲ " : k == 1 ? " " + spinner[static_cast<std::size_t>(ms / 120) % spinner.size()] + " " : "   ";
+                        const ftxui::Color ink = k == 0 ? this->_theme.ok : k == 1 ? this->_theme.accent : this->_theme.muted;
+                        lines.push_back(ftxui::hbox({ftxui::text(head) | ftxui::color(ink) | ftxui::bold,
+                            ftxui::text(cluster::one_line(work[k], inner > 8 ? inner - 6 : 2)) | ftxui::color(ink) | (k == 0 ? ftxui::bold : ftxui::nothing)}));
+                    }
+                    this->_spinning = true; // drawn again at the pace of the spinners: its time going on
                 }
                 if (!a.fillSaid.empty()) { // the chat would fill answers: allowed once for these questions (then without asking), or ignored
                     const std::string allow = this->_manager.config().keys.at("allow");
@@ -8421,12 +8439,11 @@ class TtyUi {
                 lines.push_back(ftxui::paragraph(" the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, "
                     + this->firstKey_("new_session") + " a new session, " + this->firstKey_("next_session") + " the next one, " + this->firstKey_("graph") + " the graph, "
                     + this->firstKey_("palette") + " the palette, a click outside...)") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                if (a.session != GLOBAL_ID)
-                    lines.push_back(this->tap_(ftxui::text(" " + this->_manager.config().keys.at("global") + ": the global session answers them all for you")
+                if (a.session != GLOBAL_ID && !a.global) // given: the popup stays, the global session's turn shown live above
+                    lines.push_back(this->tap_(ftxui::text(" " + this->_manager.config().keys.at("global") + ": the global session answers them all for you (shown live here)")
                         | ftxui::color(this->_theme.accent), 1, [this]() {
                             const std::string done = this->_manager.asking().toGlobal();
                             this->status_(done, done != "the global session answers it");
-                            this->_mode = Mode::Normal;
                         }));
                 if (this->_manager.config().voice.enabled)
                     lines.push_back(ftxui::paragraph(" voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule") | ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -9803,9 +9820,8 @@ class TtyUi {
                         this->status_("question declined");
                         this->_mode = Mode::Normal;
                     } else if (key == this->_manager.config().keys.at("global") && ask->session != GLOBAL_ID) {
-                        const std::string done = asking.toGlobal(); // the whole set: the global session answers it
+                        const std::string done = asking.toGlobal(); // the whole set: the global session answers it, the popup showing its turn live
                         this->status_(done, done != "the global session answers it");
-                        this->_mode = Mode::Normal;
                     } else if (event == ftxui::Event::ArrowUp) {
                         asking.move(-1);
                     } else if (event == ftxui::Event::ArrowDown) {

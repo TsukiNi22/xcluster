@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.7.0 - 2026-12-04
+### Added
+- The question popup shows **what the session at it is doing, live**, like the line of a session: when the global session answers the questions (Ctrl+G, *Global answers*, *la globale*) and when the session asking rewrites them after *Tell* (Alt+R) - who is at it and since when, its step (thinking, writing, running a tool, waiting for the model...), its time, the time and tokens of its turn (thinking included), the tools running with their input and time, or why it waits; *queued* when it ends something else first. In the terminal (under the chat, its spinner going; the popup put aside: in the question bar), the window (under the questions) and the page / the app (at the top of the popup, its times counted every second)
+
+### Changed
+- The questions given to the global session keep their popup open instead of closing it with no news: you see its work, you may still answer them yourself, the popup closes once it answered; its turn over without answering them, the popup is back to you with its last words (*answer them here, or give them again*); given twice: refused. The fixed sentence of a rewrite (Alt+R) is replaced by the live turn of the session
+
 ## v2.6.0 - 2026-12-04
 ### Added
 - **Questions in categories**: the tool `ask` of the MCP of xcluster takes `categories: [{name, description, questions}]` instead of `questions`, for the big rounds of questions (a `/clarify` of dozens of them): the popup opens on a **menu** of the categories, each marked ✓ answered, ◐ partial (k/K) or ○ empty with its description; the arrows go through the categories, *Next* and *Submit*, Enter (a click, a digit) goes into a category, *Next* into the next one not finished (all answered: *Review all*, every answer by category). A category is answered like the questions were, its last one leading to its review with *Done* (one question: straight back to the menu), Esc or *Menu* back to the menu from anywhere in it

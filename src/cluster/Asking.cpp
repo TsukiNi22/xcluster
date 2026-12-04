@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Vocabulary.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Asking.hpp"
+#include "cluster/Display.hpp"
 #include "cluster/Tools.hpp"
 #include <algorithm>
 #include <functional>
@@ -452,6 +453,8 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.fillSaid = j.value("fill_pending", std::string());
         ask.fillAllowed = j.value("fill_allowed", false);
         ask.telling = j.value("telling", false);
+        ask.global = j.value("global", false);
+        ask.work = j.value("work", cluster::Json());
         ask.adapted = j.value("adapted", std::set<std::size_t>());
         notes_read_(ask, j.value("notes", cluster::Json::array()));
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
@@ -469,8 +472,41 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         }
         return ask;
     }
-    std::lock_guard<std::mutex> lock(this->_mutex);
-    return this->_ask;
+    std::optional<cluster::Ask> ask;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        ask = this->_ask;
+    }
+    if (ask && (ask->telling || ask->global)) ask->work = this->work_(*ask); // the session at it: its turn now
+    return ask;
+}
+
+_cold cluster::Json cluster::Asking::work_(const cluster::Ask& ask) const
+{
+    // the turn of the session at the questions (the one asking rewriting them, or the global session answering them), like its own line: its
+    // step and its time, the turn's time and tokens, the tools running; queued: what it does first
+    const std::string who = ask.global ? GLOBAL_ID : ask.session;
+    cluster::Json work = {{"who", ask.global ? std::string("the global session") : ask.name}, {"global", ask.global},
+        {"given_ms", ask.global && ask.globalSince > 0 ? cluster::now_ms() - ask.globalSince : 0}, {"working", false}};
+    const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(who);
+    if (!snap) return work;
+    bool waiting = false; // the questions still in its queue: its turn is on something else
+    for (const std::string& queued: snap->queue)
+        if (ask.global && queued.find(ask.requestId) != std::string::npos) waiting = true;
+    work["queued"] = waiting;
+    if (snap->state != cluster::State::Working) return work;
+    const cluster::Json turn = cluster::turn_state(*snap);
+    cluster::Json tools = cluster::Json::array();
+    for (const cluster::Json& tool: turn.value("tools", cluster::Json::array()))
+        tools.push_back({{"name", tool.value("name", std::string())}, {"summary", tool.value("summary", std::string())}, {"ms", tool.value("ms", std::int64_t{0})}});
+    work["working"] = true;
+    work["verb"] = turn.value("verb", std::string());
+    work["step_ms"] = turn.value("step_ms", std::int64_t{0});
+    work["turn_ms"] = turn.value("turn_ms", std::int64_t{0});
+    work["tokens"] = turn.value("tokens", std::string());
+    work["detail"] = turn.value("detail", std::string());
+    work["tools"] = std::move(tools);
+    return work;
 }
 
 _cold void cluster::Asking::flush_(void)
@@ -1009,24 +1045,29 @@ _cold std::string cluster::Asking::toGlobal(void)
         }
     }
 
-    // every question of the set given to the global session (it answers with session_allow), the popup closed
+    // every question of the set given to the global session (it answers with session_allow); the popup stays open, its turn shown live (its step,
+    // time, tokens, tools), closed once it answered; answered here meanwhile: done all the same
     std::optional<cluster::Ask> ask;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (!this->_ask) return "no question";
         if (this->_ask->session == GLOBAL_ID) return "it is a question of the global session itself: answer it";
+        if (this->_ask->global) return "the global session already answers them";
+        this->_ask->global = true;
+        this->_ask->globalSince = cluster::now_ms();
+        this->_ask->chat.emplace_back("xcluster", "given to the global session: its turn shown here live, closed once it answered");
         ask = this->_ask;
-        this->_offered.insert(this->_ask->requestId);
-        this->_ask.reset();
         ++this->_version;
     }
     try {
         this->_manager.askGlobal(ask->session, ask->requestId, ask->questions);
     } catch (const utils::exception::IException& e) {
-        std::lock_guard<std::mutex> lock(this->_mutex); // not given: open again
-        this->_offered.erase(ask->requestId);
-        this->_ask = ask;
-        ++this->_version;
+        std::lock_guard<std::mutex> lock(this->_mutex); // not given: the popup as it was
+        if (this->_ask && this->_ask->requestId == ask->requestId) {
+            this->_ask->global = false;
+            this->_ask->chat.emplace_back("xcluster", std::string("not given to the global session: ") + e.info());
+            ++this->_version;
+        }
         return std::string("not given to the global session: ") + e.info();
     }
     return "the global session answers it";
@@ -1338,6 +1379,32 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
 
 _cold void cluster::Asking::turnOver(const std::string& session)
 {
+    if (session == GLOBAL_ID) {
+        // the global session ended a turn with the questions given still waiting (not answered, not in its queue any more): back to the user
+        std::optional<cluster::Ask> given;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            if (this->_ask && this->_ask->global) given = this->_ask;
+        }
+        if (!given) return;
+        const std::optional<cluster::Snapshot> global = this->_manager.snapshot(GLOBAL_ID);
+        if (global && std::any_of(global->queue.begin(), global->queue.end(), [&given](const std::string& q) {return q.find(given->requestId) != std::string::npos;}))
+            return; // its turn was on something else: they come next
+        const std::optional<cluster::Snapshot> asking = this->_manager.snapshot(given->session);
+        if (!asking || std::none_of(asking->permissions.begin(), asking->permissions.end(), [&given](const cluster::Permission& p) {return p.requestId == given->requestId;}))
+            return; // answered: the popup closes by itself
+        std::string said;
+        if (global)
+            for (auto it = global->entries.rbegin(); it != global->entries.rend() && said.empty(); ++it)
+                if (it->kind == cluster::EntryKind::Assistant) said = cluster::one_line(it->text, 200); // its last words: why, maybe
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_ask || this->_ask->requestId != given->requestId || !this->_ask->global) return;
+        this->_ask->global = false;
+        this->_ask->chat.emplace_back("xcluster", "the global session ended its turn without answering them" + (said.empty() ? std::string() : ": " + said)
+            + " - answer them here, or give them again");
+        ++this->_version;
+        return;
+    }
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask || this->_ask->session != session || !this->_ask->telling) return;
     this->_ask->telling = false;
@@ -1582,6 +1649,32 @@ _cold std::string cluster::chat_thinking(const cluster::Ask& ask)
     return "thinking… " + std::to_string(seconds) + "s" + (ask.chatTokens > 0 ? " · ↓ " + cluster::human_tokens(ask.chatTokens) + " tokens" : std::string());
 }
 
+_cold std::vector<std::string> cluster::ask_work(const cluster::Ask& ask)
+{
+    // the session at the questions, live: who and what (given since), its step and time, the turn's time and tokens, the tools running
+    std::vector<std::string> lines;
+    if (!ask.telling && !ask.global) return lines;
+    const cluster::Json& w = ask.work.is_object() ? ask.work : cluster::Json::object();
+    const std::int64_t given = w.value("given_ms", std::int64_t{0});
+    lines.push_back(ask.global ? "the global session answers them" + (given >= 1000 ? " (given " + cluster::took(given) + " ago)" : std::string()) + " - you may still answer here"
+        : ask.name + " reads what you told it and rewrites the questions (your answers kept)");
+    if (!w.value("working", false)) {
+        lines.push_back(w.value("queued", false) ? "queued: it ends what it does first" : "starting its turn…");
+        return lines;
+    }
+    const std::string tokens = w.value("tokens", std::string());
+    lines.push_back(w.value("verb", std::string("Working")) + "… " + cluster::took(w.value("step_ms", std::int64_t{0})) + "  (turn " + cluster::took(w.value("turn_ms", std::int64_t{0}))
+        + (tokens.empty() ? "" : " · ↓ " + tokens) + ")" + (w.value("queued", false) ? " · yours queued after it" : ""));
+    const cluster::Json tools = w.value("tools", cluster::Json::array());
+    for (std::size_t k = 0; k < tools.size() && k < 3; ++k) {
+        const std::string name = tools[k].value("name", std::string());
+        lines.push_back("⎿ " + (name.starts_with("mcp__") ? name.substr(name.rfind("__") + 2) : name) + " " + cluster::one_line(tools[k].value("summary", std::string()), 70)
+            + "  " + cluster::took(tools[k].value("ms", std::int64_t{0})));
+    }
+    if (tools.empty() && !w.value("detail", std::string()).empty()) lines.push_back("⎿ " + cluster::one_line(w.value("detail", std::string()), 90));
+    return lines;
+}
+
 _cold void cluster::Asking::chatProgress(const std::string& requestId, const std::uint64_t turn, const std::int64_t tokens)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
@@ -1708,7 +1801,7 @@ _cold cluster::Json cluster::Asking::json(void) const
     return {{"session", ask->session}, {"name", ask->name}, {"request_id", ask->requestId}, {"questions", ask->questions}, {"index", ask->index},
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
-        {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"adapted", ask->adapted}, {"notes", notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
+        {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"global", ask->global}, {"work", ask->work}, {"adapted", ask->adapted}, {"notes", notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"menu", ask->menu}, {"whole", ask->whole}, {"confirm", ask->confirm},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
