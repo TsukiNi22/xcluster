@@ -7532,19 +7532,28 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 return width <= 0 ? QString() : "<td width=\"" + QString::number(width / 10.0, 'f', 1) + "%\" bgcolor=\"" + q_(color) + "\">&nbsp;</td>";
             };
             std::int64_t told = 0;
+            for (const cluster::ContextPart& part: s.context.parts)
+                if (part.kind == "used" && part.tokens > 0) told += part.tokens;
+            // what came since claude told them (the turn running, the last answer) counted in its messages, ~: guessed until it tells them again
+            std::int64_t since = std::max<std::int64_t>(0, used - told);
             QString legend;
+            const std::function<void(const std::string&, const std::string&, const std::string&, const std::string&)> row =
+                [&](const std::string& mark, const std::string& color, const std::string& name, const std::string& tokens) {
+                    legend += "<tr><td>" + span_(color, QString::fromStdString(mark)) + span_(mark == "\u25a0 " ? st.text : st.muted, esc_(name)) + "</td><td align=\"right\">"
+                        + span_(st.muted, esc_(tokens)) + "</td></tr>";
+                };
             for (const cluster::ContextPart& part: s.context.parts) {
-                if (part.tokens <= 0 || part.kind == "free") continue;
+                const bool messages = part.kind == "used" && part.id == "messages";
+                const std::int64_t tokens = part.tokens + (messages ? std::exchange(since, 0) : 0);
+                if (tokens <= 0 || part.kind == "free") continue;
                 const std::string color = part.kind == "used" && !cluster::context_color(part.id).empty() ? cluster::context_color(part.id) : part.kind == "buffer" ? st.warn : st.muted;
-                if (part.kind == "used") {
-                    p += cell(part.tokens, color);
-                    told += part.tokens;
-                }
-                const QString mark = part.kind == "buffer" ? QString::fromUtf8("\u2592 ") : part.kind == "used" ? QString::fromUtf8("\u25a0 ") : QString::fromUtf8("\u00b7 ");
-                legend += "<tr><td>" + span_(color, mark) + span_(part.kind == "used" ? st.text : st.muted, esc_(part.name)) + "</td><td align=\"right\">"
-                    + span_(st.muted, esc_(cluster::human_tokens(part.tokens))) + "</td></tr>";
+                if (part.kind == "used") p += cell(tokens, color);
+                row(part.kind == "buffer" ? "\u2592 " : part.kind == "used" ? "\u25a0 " : "\u00b7 ", color, part.name, (tokens != part.tokens ? "~" : "") + cluster::human_tokens(tokens));
             }
-            if (used > told) p += cell(used - told, cluster::context_color("messages"));
+            if (since > 0) { // no messages told yet: theirs alone
+                p += cell(since, cluster::context_color("messages"));
+                row("\u25a0 ", cluster::context_color("messages"), "Messages", "~" + cluster::human_tokens(since));
+            }
             p += cell(std::max<std::int64_t>(0, window - used - buffer), st.border) + cell(buffer, st.warn) + "</tr></table><table width=\"100%\">"
                 + (s.context.threshold > 0 ? line("auto-compact at", cluster::human_tokens(s.context.threshold) + " (" + std::to_string(s.context.threshold * 100 / window) + "%)")
                     : line("auto-compact", "off"))

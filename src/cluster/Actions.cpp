@@ -2224,20 +2224,24 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
     else if (parts) text += "\nauto-compact: off";
     text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_name(s.state);
     if (parts) {
-        // what fills it, as claude tells it (its /context): the parts in it, the last turn not counted yet, the room kept for the compaction, the free room
+        // what fills it, as claude tells it (its /context): the parts in it - what came since counted in its messages (~: guessed until it tells
+        // them again) -, the room kept for the compaction, the free room
         text += "\n\n## What fills it\n\n" + row_({"part", "tokens", "share of the window"}) + "\n|---|---|---|";
         std::int64_t told = 0;
+        for (const cluster::ContextPart& part: c.parts)
+            if (part.kind == "used" && part.tokens > 0) told += part.tokens;
+        std::int64_t since = std::max<std::int64_t>(0, used - told);
         std::string aside;
         for (const cluster::ContextPart& part: c.parts) {
-            if (part.tokens <= 0 || part.kind == "free" || part.kind == "buffer") continue;
+            const std::int64_t tokens = part.tokens + (part.kind == "used" && part.id == "messages" ? std::exchange(since, 0) : 0);
+            if (tokens <= 0 || part.kind == "free" || part.kind == "buffer") continue;
             if (part.kind != "used") {
                 aside += (aside.empty() ? "" : ", ") + part.name + " " + cluster::human_tokens(part.tokens);
                 continue;
             }
-            told += part.tokens;
-            text += "\n" + row_({part.name, cluster::human_tokens(part.tokens), share_(part.tokens, window)});
+            text += "\n" + row_({part.name, (tokens != part.tokens ? "~" : "") + cluster::human_tokens(tokens), share_(tokens, window)});
         }
-        if (used > told) text += "\n" + row_({"the last turn (not told yet)", guess + cluster::human_tokens(used - told), share_(used - told, window)});
+        if (since > 0) text += "\n" + row_({"Messages", "~" + cluster::human_tokens(since), share_(since, window)});
         if (buffer > 0) text += "\n" + row_({"kept for the auto-compact", cluster::human_tokens(buffer), share_(buffer, window)});
         text += "\n" + row_({"free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)), share_(std::max<std::int64_t>(0, window - used - buffer), window)});
         if (!aside.empty()) text += "\n\n> not in it (deferred, loaded when used): " + aside;
@@ -2250,7 +2254,8 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
                 if (count > 0) text += "\n" + row_({kind, cluster::human_tokens(count), share_(count, messages)});
         }
         const std::int64_t age = std::max<std::int64_t>(0, now - c.at);
-        text += "\n\n> its parts told by claude after its last turn, " + (age < 60 ? std::string("just now") : age < 3600 ? std::to_string(age / 60) + " min ago"
+        text += "\n\n> its parts told by claude (at its start, while a turn runs, after it; ~: Messages with what came since, from the tokens of the API) "
+            + (age < 60 ? std::string("just now") : age < 3600 ? std::to_string(age / 60) + " min ago"
             : std::to_string(age / 3600) + " h ago");
     }
     // its tokens: the last turn, the one running (guessed while it streams), since its start

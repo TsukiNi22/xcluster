@@ -69,6 +69,19 @@ for line in sys.stdin:
             if request.get("type") == "control_request" and request.get("request", {}).get("subtype") == "interrupt":
                 print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": request.get("request_id"), "response": {}}}), flush=True)
                 break
+    elif "ticks" in json.dumps(content):  # a long turn of several requests to the model (its context growing), its control requests answered meanwhile
+        end, read = time.time() + float(os.environ.get("FAKE_CLAUDE_DELAY", "0")), 20000
+        while time.time() < end:
+            read += 5000
+            print(json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"usage": {"input_tokens": 3, "cache_read_input_tokens": read, "output_tokens": 1}}}}), flush=True)
+            print(json.dumps({"type": "stream_event", "event": {"type": "message_stop"}}), flush=True)
+            if not select.select([sys.stdin], [], [], 0.5)[0]:
+                continue
+            request = json.loads(sys.stdin.readline() or "{}")
+            if request.get("request", {}).get("subtype") == "get_context_usage":
+                log.write("CONTEXT_ASKED_IN_TURN\n"); log.flush()
+                print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": request.get("request_id"),
+                    "response": json.loads(os.environ.get("FAKE_CONTEXT_USAGE", "{}"))}}), flush=True)
     elif "hog" in json.dumps(content):  # a command of the session left in the background holding memory (the memory guard's test)
         import subprocess
         hog = subprocess.Popen([sys.executable, "-c", "x = bytearray(int(150e6)); x[::4096] = b'1' * len(x[::4096]); import time; time.sleep(600)"])

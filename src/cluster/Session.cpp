@@ -71,6 +71,20 @@ _cold static void fit_window_(cluster::Metrics& metrics)
     if (metrics.contextUsed > metrics.contextWindow && metrics.contextWindow <= 200000) metrics.contextWindow = 1000000;
 }
 
+_cold static std::int64_t context_every_(void)
+{
+    // how often a turn running has its context by part asked again (ms): 15 s, XCLUSTER_CONTEXT_SECONDS for the tests
+    static const std::int64_t every = [] {
+        const char* seconds = std::getenv("XCLUSTER_CONTEXT_SECONDS");
+        try {
+            return seconds != nullptr ? std::max<std::int64_t>(0, std::stoll(seconds)) * 1000 : std::int64_t{15000};
+        } catch (const std::exception&) {
+            return std::int64_t{15000};
+        }
+    }();
+    return every;
+}
+
 _cold static void add_(cluster::Usage& to, const cluster::Usage& from)
 {
     to.input += from.input;
@@ -724,6 +738,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->entry_(cluster::EntryKind::System, "context compacted");
         const cluster::Json meta = event.value("compact_metadata", cluster::Json::object());
         this->_data.turnCompacted += meta.is_object() ? std::max<std::int64_t>(1, meta.value("pre_tokens", std::int64_t{1})) : 1;
+        this->askContext_(500); // its parts no longer the ones told: what is left of them
     } else if (type == "system" && subtype == "status") {
         // the request sent / the context being compacted (a null status: only its permission mode told)
         const std::string status = event.contains("status") && event["status"].is_string() ? event["status"].get<std::string>() : "";
@@ -759,6 +774,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             metrics.contextUsed = this->_live.context();
             fit_window_(metrics);
             this->real_(); // the request read: what it was given counted
+            this->askContext_(context_every_()); // a long turn: what fills its context told again as it grows, not only at its end
             // the model has the request: it reads it (and thinks, its text maybe not sent) before its first words
             const std::int64_t context = this->_live.context();
             this->step_("reading");
@@ -982,7 +998,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 }
             }
             if (response.value("subtype", std::string()) != "error") this->emit_(cluster::Event::Kind::Init);
-            this->askContext_();
+            this->askContext_(0);
             return;
         }
         if (response.value("subtype", std::string()) == "error") {
@@ -1067,7 +1083,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 this->_data.turnTools.clear();
             }
             this->emit_(cluster::Event::Kind::TurnDone, text, error, interrupted, !std::exchange(this->_prompted, false));
-            this->askContext_(); // what fills its context now
+            this->askContext_(500); // what fills its context now, the last answer counted
             if (std::erase_if(this->_pending, [](const cluster::Queued& q) {return q.given;}) > 0) this->queue_(); // given: claude has them
             if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
         } else {
@@ -1842,12 +1858,13 @@ _cold void cluster::Session::scrub(void)
     this->_inputs.clear();
 }
 
-_cold void cluster::Session::askContext_(void)
+_cold void cluster::Session::askContext_(const std::int64_t every)
 {
-    // what fills its context, by part (what /context shows): a control request, nothing written in the conversation; once every 3 s at most
+    // what fills its context, by part (what /context shows): a control request, nothing written in the conversation, nothing sent to the model;
+    // at its start, after a compaction, at the end of each turn and while a turn runs (at a request of the model, once every 15 s at most)
     if (this->_contextAsked < 0 || !this->persistent() || this->_launch.backend.provider.driver != "claude" || this->_in == -1) return;
     const std::int64_t now = cluster::now_ms();
-    if (now - this->_contextAsked < 3000) return;
+    if (now - this->_contextAsked < every) return;
     this->_contextAsked = now;
     try {
         this->write_({{"type", "control_request"}, {"request_id", "ctx-" + std::to_string(now)}, {"request", {{"subtype", "get_context_usage"}}}});

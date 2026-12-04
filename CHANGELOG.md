@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.5.2 - 2026-12-04
+### Fixed
+- The parts of the context (the *Context* panel, `/context`) follow it in real time: claude is asked for them while a turn runs too (at a request of the model, every 15 s at most) and after a compaction, not only at the start and at the end of each turn, and what came since they were told is counted in *Messages* (`~`), so the parts always add up to the total (a long turn showed *Messages* 1.3k for a context of 136k)
+
 ## v2.5.1 - 2026-12-03
 ### Fixed
 - An update of xcluster no longer cancels the questions waiting for you nor has the agent ask them again: `AskUserQuestion` is answered with a short word (the questions stay open, their answers come as the next message) that stops the turn at once (no refusal of the user, no interrupt of a running tool, no prompt telling it to ask again, the questions never written twice), the tool `ask` of xcluster returns the same to its call; the popup stays open with what you chose, typed and chatted, while the update waits and after it (`asks.json`), and once answered its answers go to the session as a prompt (held during the update, sent after it). A permission of another tool is still asked again by the new version

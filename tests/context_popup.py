@@ -28,7 +28,8 @@ USAGE = {"categories": [{"id": "system_prompt", "name": "System prompt", "tokens
          "totalTokens": 14032, "maxTokens": 300000, "rawMaxTokens": 300000, "autoCompactThreshold": 267000, "isAutoCompactEnabled": True,
          "messageBreakdown": {"toolCallTokens": 10, "toolResultTokens": 20, "attachmentTokens": 30, "assistantMessageTokens": 40, "userMessageTokens": 50}}
 
-c = Core("context-popup", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py", {"FAKE_CONTEXT_USAGE": json.dumps(USAGE)})
+c = Core("context-popup", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py",
+         {"FAKE_CONTEXT_USAGE": json.dumps(USAGE), "FAKE_CLAUDE_DELAY": "4", "XCLUSTER_CONTEXT_SECONDS": "1"})
 try:
     c.start("--no-global")
     sid = c.spawn("first", "hello")
@@ -51,6 +52,14 @@ try:
           and two + " · second" in text and "| all (2) |" in text and "in context: " in text and "the fullest: " in text, text)
     text = slash("/context " + two).get("data", {}).get("message", "")
     check("/context <id>: that one", text.startswith("# Context · " + two + " · second"), text[:200])
+    # a long turn: its parts asked again while it runs (not only at its end), what came since counted in its messages
+    asked = c.log().count("CONTEXT_ASKED")
+    c.ask({"cmd": "send", "session": two, "text": "ticks"})
+    check("a turn running: its parts asked again while it runs", c.wait(lambda: c.log().count("CONTEXT_ASKED_IN_TURN") >= 2, 10), str(c.log().count("CONTEXT_ASKED_IN_TURN")))
+    text = slash("/context", two).get("data", {}).get("message", "")
+    check("     what came since in its messages (~)", "| Messages | ~" in text and "| Skills | 10.0k |" in text, text[:900])
+    c.wait(lambda: c.listed(two).get("state") == "idle", 10)
+    check("     asked at its end too", c.log().count("CONTEXT_ASKED") > asked + 2, str(c.log().count("CONTEXT_ASKED") - asked))
     answer = slash("/context nobody")
     check("/context <unknown>: an error", answer.get("ok") is False or answer.get("data", {}).get("error") is True, json.dumps(answer)[:300])
 

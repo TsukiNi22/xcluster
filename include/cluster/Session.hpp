@@ -160,7 +160,7 @@ class Session {
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
         _cold void giveQueued_(void);   // giveQueued, the lock held
-        _cold void askContext_(void);   // its context by part asked to claude (get_context_usage), the lock held
+        _cold void askContext_(std::int64_t every); // its context by part asked to claude (get_context_usage) if not asked for that long (ms), the lock held
         _cold cluster::SubAgent& agent_(const std::string& toolUseId, const std::string& taskId);  // the sub-agent of this call / task (made when new)
         _cold void agentTask_(const std::string& subtype, const cluster::Json& event);       // task_started / progress / updated / notification
         _cold void agentMessage_(const cluster::Json& event);                                 // what a sub-agent says and does

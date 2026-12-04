@@ -6849,14 +6849,22 @@ class TtyUi {
                     if (c.threshold > 0)
                         body.push_back(line("auto-compact at", cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%)"));
                     else body.push_back(line("auto-compact", "off"));
+                    // what came since claude told them (the turn running, the last answer) counted in its messages, ~: guessed until it tells them again
+                    std::int64_t since = std::max<std::int64_t>(0, used - told);
                     for (const cluster::ContextPart& part: c.parts) {
-                        if (part.tokens <= 0 || part.kind == "free") continue;
+                        const bool messages = part.kind == "used" && part.id == "messages";
+                        const std::int64_t tokens = part.tokens + (messages ? std::exchange(since, 0) : 0);
+                        if (tokens <= 0 || part.kind == "free") continue;
                         const bool aside = part.kind != "used";   // deferred: not in the context; the buffer: kept free
                         const std::string mark = part.kind == "buffer" ? "▒ " : aside ? "· " : "■ ";
                         body.push_back(ftxui::hbox({ftxui::text(mark) | ftxui::color(part.kind == "buffer" ? this->_theme.warn : aside ? this->_theme.muted
                             : context_color_(part.id, this->_theme)), ftxui::text(cluster::one_line(part.name, 24)) | ftxui::color(aside ? this->_theme.muted : this->_theme.text),
-                            ftxui::filler(), ftxui::text(cluster::human_tokens(part.tokens)) | ftxui::color(this->_theme.muted)}) | (aside ? ftxui::dim : ftxui::nothing));
+                            ftxui::filler(), ftxui::text((tokens != part.tokens ? "~" : "") + cluster::human_tokens(tokens)) | ftxui::color(this->_theme.muted)})
+                            | (aside ? ftxui::dim : ftxui::nothing));
                     }
+                    if (since > 0) // no messages told yet: theirs alone
+                        body.push_back(ftxui::hbox({ftxui::text("■ ") | ftxui::color(context_color_("messages", this->_theme)), ftxui::text("Messages") | ftxui::color(this->_theme.text),
+                            ftxui::filler(), ftxui::text("~" + cluster::human_tokens(since)) | ftxui::color(this->_theme.muted)}));
                     body.push_back(line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))));
                 }
                 section("Context", std::move(body));

@@ -239,8 +239,8 @@ behind, never more than ~1.5 s late), only what comes while a session is shown: 
 has at once; `typewriter = false`: shown as received.
 
 Panels of a session (each one enabled per session from the palette): **tokens** (last prompt, current one, total),
-**context** (used / window; with Claude Code, like its `/context`, asked after each turn without a word in the
-conversation: the real window (settings, `[sessions] context`), the auto-compact threshold, a bar coloured by part -
+**context** (used / window; with Claude Code, like its `/context`, asked at its start, while a turn runs (every 15 s at
+most), after a compaction and after each turn, without a word in the conversation, what came since counted in Messages (`~`): the real window (settings, `[sessions] context`), the auto-compact threshold, a bar coloured by part -
 system prompt, tools, MCP, memory files, skills, messages -, the free room and the room kept for the compaction, the
 parts with their tokens, deferred ones apart; while a turn streams the context and the current tokens grow in real time:
 the prompt, the output and the results of the tools guessed at ~4 characters a token, marked `~`, replaced by the real
