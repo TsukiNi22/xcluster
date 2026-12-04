@@ -154,8 +154,8 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   **Tell the session** (Alt+R, a button and a field in the window and the page; the tool `ask` of xcluster): your message
   goes to the session asking, in its own conversation; its call of `ask` returns it, the popup stays open, and the session
   rewrites, adds or removes questions in place (`ask` with `update`, `was`, `answer`: keep / adapt / reset, `reply`): an
-  unchanged answer kept, a reworded one kept with a yellow `⚠` until checked, one of another meaning cleared; its turn shown live in the
-  popup while it rewrites them. `[sessions] global_answers` (off): the global session is told those
+  unchanged answer kept, a reworded one kept with a yellow `⚠` until checked, one of another meaning cleared; its turn shown live while it
+  rewrites them (the session *working*: the popup, the question bar, its line under its transcript). `[sessions] global_answers` (off): the global session is told those
   questions and may choose their answer when it knows what you want;
 - **the safety check of Claude Code** (a removal it cannot resolve, `rm -f $O/*.png`...): only a person may approve it.
   A sub-session in `bypassPermissions` asks for it: the global session decides (`[sessions] bypass_to_global`, on; it

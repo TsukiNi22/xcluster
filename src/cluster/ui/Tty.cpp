@@ -7363,7 +7363,13 @@ class TtyUi {
         {
             ftxui::Element panels = compact ? ftxui::emptyElement() : this->panels_(s, height - 2);
             const int panelWidth = compact || s.spec.panels.empty() ? 0 : 37;
-            int bodyHeight = std::max(3, height - (s.permissions.empty() ? 2 : 3) - (s.lastError.empty() ? 0 : 1));
+            // the transcript gets the rows left by its header (a warning, the error, Remote Control under it) and the bar of its question (its
+            // reason under it): its last ones (the turn going on) never under them
+            ftxui::Element header = this->header_(s, compact, width);
+            ftxui::Element asked = this->permission_(s);
+            header->ComputeRequirement();
+            asked->ComputeRequirement();
+            int bodyHeight = std::max(3, height - 1 - header->requirement().min_y - asked->requirement().min_y);
             // the pinned item: at most a third of the room, the transcript keeps the rest
             std::pair<ftxui::Element, int> pinned = compact ? std::pair<ftxui::Element, int>{ftxui::emptyElement(), 0} : this->pin_(s, width, std::min(bodyHeight / 3 + 3, bodyHeight - 4));
             bodyHeight = std::max(3, bodyHeight - pinned.second);
@@ -7383,11 +7389,11 @@ class TtyUi {
                 transcriptView = ftxui::dbox({transcriptView, popup});
             }
             const ftxui::Element view = ftxui::vbox({
-                this->header_(s, compact, width),
+                header,
                 ftxui::separatorLight() | ftxui::color(this->_theme.border),
                 ftxui::hbox({transcriptView | ftxui::flex, panelWidth ? ftxui::separatorLight() | ftxui::color(this->_theme.border) : ftxui::emptyElement(), panels}) | ftxui::flex,
                 std::move(pinned.first),
-                this->permission_(s),
+                asked,
             });
             return view;
         }
@@ -9123,7 +9129,6 @@ class TtyUi {
             this->_animating = false;
             this->_spinning = false;
             this->_reveal.frameStart();
-            const int bodyHeight = size.dimy - 4 - this->voiceLines_();
             // the editor holding the answer on Other / the chat of a question (drawn in its popup): the prompt typed waits aside
             ftxui::Element input = this->_askEdit.empty() ? this->prompt_(size.dimx) : ftxui::hbox({ftxui::text(" › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
                 ftxui::text(cluster::trim(this->_askEditSaved.text).empty() ? "answering the question above" : "your prompt waits aside, back once the question is left")
@@ -9133,13 +9138,24 @@ class TtyUi {
             const std::size_t room = static_cast<std::size_t>(std::max(10, size.dimx - webWidth - 3));
             ftxui::Element bottom = ftxui::hbox({ftxui::text(" " + cluster::one_line(status, room)) | ftxui::color(error ? this->_theme.error : this->_theme.muted),
                 ftxui::filler(), webRow});
+            // the transcript gets the rows left by what is under it (the voice bar, the completion, the chips of the images, a prompt of
+            // several lines): its last ones (the turn going on) never under them
+            ftxui::Element voiceBar = this->voice_();
+            ftxui::Element completion = this->completion_();
+            ftxui::Element chips = this->images_();
+            int under = 1; // the separator
+            for (const ftxui::Element& part: {top, voiceBar, completion, chips, input, bottom}) {
+                part->ComputeRequirement();
+                under += part->requirement().min_y;
+            }
+            const int bodyHeight = std::max(3, size.dimy - under);
             ftxui::Element document = ftxui::vbox({
                 top,
                 this->body_(size.dimx, bodyHeight) | ftxui::flex,
-                this->voice_(),
-                this->completion_(),
+                voiceBar,
+                completion,
                 ftxui::separatorLight() | ftxui::color(this->_theme.border),
-                this->images_(),
+                chips,
                 input,
                 bottom,
             }) | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg);

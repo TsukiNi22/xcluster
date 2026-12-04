@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.7.1 - 2026-12-04
+### Fixed
+- The line of the turn going on (`✻ Thinking… 4s (turn 12s · ↓ tokens …)`, its tools under it) hidden at the bottom of a transcript that fills the screen as soon as something takes a row under it: the chips of an image or a text pasted in the prompt, a prompt of several lines, the completion, the voice bar, a warning or Remote Control under the header of the session, the reason of a permission - the transcript now gets the rows they really leave
+- A session rewriting its questions after *Tell the session* (Alt+R) stayed *waiting* (its question open) while it worked: no line of its turn under its transcript, and its popup stuck on *starting its turn…*. Its call of `ask` returned with the question still open, it is *working* again (its line, its step, time, tokens and tools in the popup and the question bar), *waiting* again once it calls `ask` on them (`update`)
+
 ## v2.7.0 - 2026-12-04
 ### Added
 - The question popup shows **what the session at it is doing, live**, like the line of a session: when the global session answers the questions (Ctrl+G, *Global answers*, *la globale*) and when the session asking rewrites them after *Tell* (Alt+R) - who is at it and since when, its step (thinking, writing, running a tool, waiting for the model...), its time, the time and tokens of its turn (thinking included), the tools running with their input and time, or why it waits; *queued* when it ends something else first. In the terminal (under the chat, its spinner going; the popup put aside: in the question bar), the window (under the questions) and the page / the app (at the top of the popup, its times counted every second)

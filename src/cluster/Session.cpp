@@ -2048,6 +2048,19 @@ _cold void cluster::Session::updateQuestion(const cluster::Permission& permissio
             p.input = permission.input;
             p.description = permission.description;
         }
+    if (this->_data.state == cluster::State::Working) this->_data.state = cluster::State::Waiting; // its call waits on it again
+    this->touch_();
+}
+
+_cold void cluster::Session::questionAside(void)
+{
+    // the call of the tool ask returned with its question still open (the user wrote to the session about it, or it was put on hold): the
+    // agent goes on with its turn (its line, its time and tokens, the popup showing it at work), the popup open meanwhile
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_data.state != cluster::State::Waiting) return;
+    if (std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.requestId.starts_with("core-ask-");}))
+        return; // a tool of claude waits on the user
+    this->_data.state = cluster::State::Working;
     this->touch_();
 }
 

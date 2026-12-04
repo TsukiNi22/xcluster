@@ -198,6 +198,7 @@ class Session {
         _cold void toolQuestion(const cluster::Permission& permission);       // a question of its agent through the MCP tool ask: shown, told, answered by the core
         _cold void updateQuestion(const cluster::Permission& permission); // a question of the tool ask rewritten by its agent: the same request, its new questions
         _cold void dropQuestion(const std::string& requestId);                // that call cancelled: its popup closed, nothing sent to the agent
+        _cold void questionAside(void);                                       // that call returned, its question still open (told, on hold): its turn goes on
         _cold void showcaseState(const cluster::State state);
         _cold void limitLog(const std::uintmax_t maxBytes);                    // its transcript kept within maxBytes (its oldest entries dropped)                 // the showcase: its state shown (its icon, the titles)
         _cold void setMode(const std::string& mode);

@@ -240,15 +240,25 @@ _cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, 
     });
     const auto it = this->_toolAsks.find(requestId);
     if (it == this->_toolAsks.end()) return {{"done", true}, {"declined", true}, {"gone", true}};
+    // its call returned, the question still open: the session at work again (the popup shows its turn, its line under its transcript)
+    const std::function<void(std::string)> aside = [this, &lock](std::string session) { // a copy: the entry may go once unlocked
+        lock.unlock();
+        try {
+            this->get_(session)->questionAside();
+        } catch (const utils::exception::IException&) {} // the session closed meanwhile
+        ++this->_version;
+    };
     if (it->second.parked) { // put on hold by an update: its call ends with that, the question stays open (no call waits for it: its answers as a prompt)
         it->second.parked = false;
         it->second.polled = 0;
+        aside(it->second.session);
         return {{"done", true}, {"parked", true}, {"id", requestId}};
     }
     it->second.polled = cluster::now_ms(); // a call waits for it: its answer goes to that call
     if (!it->second.told.empty()) { // the user wrote to the session (Alt+R): the call returns it, the question stays open
         const cluster::Json out = {{"done", true}, {"told", it->second.told}, {"answers", it->second.toldAnswers}, {"id", requestId}};
         it->second.told.clear();
+        aside(it->second.session);
         return out;
     }
     if (!it->second.done) return {{"done", false}};

@@ -22,7 +22,7 @@ T = tempfile.mkdtemp(prefix="xc-ask-")
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster"))
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_") and k not in ("MCP_TOOL_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT")}
-ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", FAKE_CLAUDE_DELAY="30",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_ONESHOT="chat-answer", XCLUSTER_DISCOVERY_PORT=str(34000 + os.getpid() % 1500))
 failed = False
 
@@ -200,6 +200,28 @@ try:
     check("the answers go to the live call", "Option 2" in text(result) and "half written" in text(result) and not result.get("result", {}).get("isError"),
           json.dumps(result)[:300])
     until(lambda: not pending(sid))
+
+    # --- told during a turn: the session at work again while it rewrites them (its line, its turn live in the popup), waiting again on its update
+    ask({"cmd": "send", "session": sid, "text": "mute"})  # a turn without a word until interrupted
+    state = lambda: ask({"cmd": "status", "session": sid}).get("data", {}).get("state", "")
+    until(lambda: state() == "working", 5)
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"questions": [question(1, 2)]}})
+    check("during a turn: asked, the session waits", until(lambda: len(pending(sid)) == 1) and until(lambda: state() == "permission", 3), state())
+    until(lambda: (ask({"cmd": "ask"}).get("data") or {}).get("request_id", "") != "")
+    ask({"cmd": "ask", "action": "tell", "text": "one more question"})
+    mcp.wait(rid)
+    shown = ask({"cmd": "ask"}).get("data") or {}
+    check("     told: the session at work again, the question still open", until(lambda: state() == "working", 3) and len(pending(sid)) == 1
+          and shown.get("telling") is True, f"{state()} {json.dumps({k: v for k, v in shown.items() if k not in ('questions', 'chat')})[:300]}")
+    check("     its turn live in the popup", until(lambda: ((ask({"cmd": "ask"}).get("data") or {}).get("work") or {}).get("working") is True, 3)
+          and ((ask({"cmd": "ask"}).get("data") or {}).get("work") or {}).get("verb", "") != "", json.dumps((ask({"cmd": "ask"}).get("data") or {}).get("work")))
+    rid = mcp.call("tools/call", {"name": "ask", "arguments": {"update": shown.get("request_id", ""), "questions": [question(1, 2), question(2, 2)]}})
+    check("     rewritten (update): it waits on them again", until(lambda: state() == "permission", 3), state())
+    ask({"cmd": "ask", "action": "decline"})
+    mcp.wait(rid)
+    check("     declined: at work again", until(lambda: not pending(sid)) and until(lambda: state() == "working", 3), state())
+    ask({"cmd": "interrupt", "session": sid})
+    until(lambda: state() == "idle", 8)
 
     # --- told to the session (Alt+R): the call returns what the user wrote, the popup stays; the session rewrites the questions in place (update):
     # an answer on the same question kept as it is, one on a reworded question adapted (⚠), one on a question of another meaning reset
