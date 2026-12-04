@@ -55,9 +55,17 @@ Les modes de compilation sont `Debug`, `Asan` et `Optimized` (défaut). Options 
 
 ## L'application Android {#apk}
 
-L'application est une coque autour de la page web de votre propre ordinateur. `xcluster app build` la compile avec le SDK Android et un JDK (sans Gradle) et la signe avec une clé créée une fois dans `~/.config/xcluster/android/release.jks` : les mises à jour exigent la même clé, gardez-en une copie. `xcluster app` dit quelle version est compilée.
+L'application est une coque autour de la page web de votre propre ordinateur. `xcluster app build` la compile avec le SDK Android et un JDK (sans Gradle) et la signe avec une clé créée une fois dans `~/.config/xcluster/android/release.jks` : les mises à jour exigent la même clé, gardez-en une copie. `xcluster app` dit quelle version est compilée, et ce qui manque encore pour la compiler.
 
-Dès que l'accès web est ouvert, la page propose l'APK à un navigateur Android sur `/app.apk`. Voir [Notifications et application téléphone](page:notifications-apk) pour ce qu'elle fait et [Téléchargements](page:downloads) pour les fichiers.
+**Elle est compilée avec le binaire** : `cmake --install` (et `setup.sh`) la compile à la fin quand le SDK et un JDK sont là (`-DXCLUSTER_APP=OFF` : non), et un cœur d'une nouvelle version la compile en arrière-plan à son démarrage (`[web] app = false` : non). Une clé créée par claude-cluster 1.x est gardée.
+
+```bash
+xcluster app           # l'APK compilé (sa version), ses sources, ce qui manque
+xcluster app build     # compilé maintenant -> ~/.local/share/xcluster/app/xcluster.apk
+xcluster app install   # installé sur le téléphone branché en USB (adb, débogage USB activé)
+```
+
+Dès que l'accès web est ouvert, la page propose l'APK sur `/app.apk` : *Install the app* dans un navigateur Android, *Download the APK* ailleurs (*This device* dans les réglages). Voir [Notifications et application téléphone](page:notifications-apk) pour ce qu'elle fait et [Téléchargements](page:downloads) pour les fichiers.
 
 ## Vérifier que ça marche {#check}
 

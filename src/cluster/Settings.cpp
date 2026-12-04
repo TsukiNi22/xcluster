@@ -557,6 +557,12 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "• told: its name, its port, the fingerprint of its authority - never its code (still asked, then your yes)\n"
                 "• off: the address typed in the app", false,
                 [](const cluster::Config& cf) {return cf.web.discovery ? std::string("true") : std::string("false");}},
+            {"web", "app", "The Android app", SettingKind::Bool, {}, "the Android app of this computer built here at each new version, in the background "
+                "(the Android SDK and a JDK found: xcluster app tells what is missing).\n"
+                "• the web page offers it to a phone (/app.apk), xcluster app install puts it on a phone plugged in (adb)\n"
+                "• its own signing key (~/.config/xcluster/android): the updates need the same one\n"
+                "• off: built only by xcluster app build", false,
+                [](const cluster::Config& cf) {return cf.web.app ? std::string("true") : std::string("false");}},
             {"web", "remote", "Beyond the LAN", SettingKind::Choice, {"off", "tailscale", "router"}, "the page reached away from home (the app goes there by itself when the LAN is not reached), encrypted end to end.\n"
                 "tailscale (recommended: nothing open to the Internet)\n"
                 "  1. install Tailscale here and on the phone, log in both with the same account\n"
@@ -1337,7 +1343,7 @@ _cold std::vector<std::string> cluster::setting_suggestions(const cluster::Confi
 _cold bool cluster::setting_protected(const std::string& section, const std::string& key)
 {
     // a shell / a program run as the user, the web opened wider, the permissions of the agents, the tools of the global session
-    static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
+    static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "web.app", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
         "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin",
         "mcp.servers", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa

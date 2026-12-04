@@ -20,6 +20,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.8.0 - 2026-12-04
+### Added
+- **The Android app built with the binary**: `cmake --install` (so `setup.sh` too) builds it at the end of the install when the Android SDK and a JDK are there (`-DXCLUSTER_APP=OFF`: not; never as root nor into a `DESTDIR`), and a core of a new version builds it in the background when it starts (`[web] app`, on by default; one build at a time, its log in `<data>/app/build.log`). The web page then serves it at once (`/app.apk`).
+- `xcluster app install`: the app put on the phone plugged in by USB (adb found on the PATH or in the SDK; built first when it is older than xcluster; a key that changed: told how to remove the old app). `xcluster app` now tells what the build still needs (the SDK platform, its build tools, a JDK, zip, an image tool) and when the APK is older than xcluster.
+- The web page offers the app on every device: *Install the app* in an Android browser, *Download the APK* elsewhere, with its version; not built yet: what it needs.
+- The answers of the agents drawn as **markdown** in the web page (headings, lists and numbered lists, quotes, rules, bold, inline code, code blocks with their copy button, tables scrolled sideways), like the terminal and the window; the lines of a card show them without their marks.
+- `tests/layout_audit.py`: every screen of the web page (list, chat, every display, grid, graph, hub, tree, settings, alerts, docs, questions, categories, previews, permission, update) driven in Firefox at seven sizes (320x568 to 1920x1080, phones as touch screens), each checked for what overlaps, goes off the screen, spills, is cut, squeezed or too small to touch (`--shots` keeps its screenshots); run by `ctest` at three sizes when Firefox is there (every size: by hand).
+
+### Changed
+- **The web page fits every screen**: on a narrow phone its tab bar keeps *Sessions, Chat, Grid, Alerts, Settings* and puts the rest under *⋯ More*; the bar of a session holds its name and one line of details (a tap shows them all); the hint of the prompt and of the settings search shorten with the width; a setting puts its field under its name on a phone upright; the two sides of a comparison one under the other; the description of an option under its name in a question; bigger touch targets in the grid and the hub.
+- A popup of questions on a phone: the bar of the session down to its name while it is open, the popup taller, its buttons on two rows; on a phone on its side the top bar and the tabs hidden while it is open; a few lines of the transcript always seen above it.
+- The native setup screen of the app (the address of the computer) scrolls (a phone on its side, a big font, many computers found), sized in dp, its buttons spaced, never wider than 560 dp.
+
+### Fixed
+- The signing of the app failed with a key made by claude-cluster 1.x (*keystore password was incorrect*): its old password is tried too.
+- The menu of the categories of a question popup squeezed down to nothing on a small screen (its list hidden between the title and the buttons).
+- The copy button of a code block over its first line; a long line of a comparison, an audio player or a field of the settings wider than their pane (the whole transcript or drawer scrolled sideways).
+- A table of an answer cut its long words in letters: they widen their column, the table scrolls sideways.
+- The pages embedded in the binary cut in the middle of a UTF-8 character (a compiler warning, *illegal character encoding*): each part now ends with a line.
+
 ## v2.7.1 - 2026-12-04
 ### Fixed
 - The line of the turn going on (`✻ Thinking… 4s (turn 12s · ↓ tokens …)`, its tools under it) hidden at the bottom of a transcript that fills the screen as soon as something takes a row under it: the chips of an image or a text pasted in the prompt, a prompt of several lines, the completion, the voice bar, a warning or Remote Control under the header of the session, the reason of a permission - the transcript now gets the rows they really leave

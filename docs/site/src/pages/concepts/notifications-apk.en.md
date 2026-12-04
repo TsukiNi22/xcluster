@@ -25,7 +25,7 @@ The icon is a stack of terminals whose front one has a face made of prompt chara
 
 ## The Android app {#app}
 
-When the web access is open, the page offers an app at `/app.apk`. It is built by `android/build.sh` (the Android SDK alone, no Gradle) and signed by a key of your own, `~/.config/xcluster/android/release.jks`.
+When the web access is open, the page offers an app at `/app.apk`. It is built by `android/build.sh` (the Android SDK alone, no Gradle) and signed by a key of your own, `~/.config/xcluster/android/release.jks`. It is built with the binary (the install, then a core of each new version, in the background) when the Android SDK and a JDK are there; `xcluster app install` puts it on a phone plugged in by USB.
 
 - It is the web page in a thin shell: the **computer is trusted once** (its authority pinned after its fingerprint is shown and compared, so no warning), the microphone and the notifications work, it is edge to edge on Android 15.
 - Tabs: *Chat* (the last chat opened, the global session first), *Sessions*, *This device* (version, build, this phone; *Check for updates*: installed from your computer, nothing to download elsewhere; per-phone notification kinds).

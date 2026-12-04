@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 2.7.1 LANGUAGES CXX)
+project(${TARGET} VERSION 2.8.0 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -14,6 +14,7 @@ option(XCLUSTER_GUI "Build the Qt6 window front-end (when Qt6 Widgets is found)"
 
 # Package building (set by the package_release target)
 option(XCLUSTER_PACKAGE "Build global package" OFF)
+option(XCLUSTER_APP "Build the Android app at the install (cmake --install: the Android SDK and a JDK found)" ON)
 option(XCLUSTER_STABLE_RELEASE "Channel as stable release" OFF)
 option(BUILD_TESTS "Build unit tests" OFF)
 
@@ -115,6 +116,7 @@ set(SRC
     src/cluster/Tools.cpp
     src/cluster/Docs.cpp
     src/cluster/Name.cpp
+    src/cluster/Apk.cpp
 
     # Core (sub-part: sessions)
     src/cluster/Session.cpp
@@ -228,12 +230,23 @@ foreach(NAME_FILE "GLOBAL_PROMPT=global.md" "SESSIONS_PROMPT=sessions.md" "RENDE
     if(CONTENT_LENGTH LESS 60000)
         string(APPEND TEMPLATES_HEADER "inline constexpr std::string_view ${VAR_NAME} = R\"XTPL(${CONTENT})XTPL\";\n")
     else()
-        # longer than a literal may be (64 KB): its parts joined once at the start
+        # longer than a literal may be (64 KB): its parts joined once at the start, each cut after a line (never inside a UTF-8 character)
         string(APPEND TEMPLATES_HEADER "inline const std::string ${VAR_NAME} = std::string()")
-        foreach(START RANGE 0 ${CONTENT_LENGTH} 30000)
+        set(START 0)
+        while(START LESS CONTENT_LENGTH)
             string(SUBSTRING "${CONTENT}" ${START} 30000 PART)
+            string(LENGTH "${PART}" PART_LENGTH)
+            math(EXPR END "${START} + ${PART_LENGTH}")
+            if(END LESS CONTENT_LENGTH)
+                string(FIND "${PART}" "\n" CUT REVERSE)
+                if(CUT GREATER 0)
+                    math(EXPR PART_LENGTH "${CUT} + 1")
+                    string(SUBSTRING "${PART}" 0 ${PART_LENGTH} PART)
+                endif()
+            endif()
             string(APPEND TEMPLATES_HEADER "\n    + R\"XTPL(${PART})XTPL\"")
-        endforeach()
+            math(EXPR START "${START} + ${PART_LENGTH}")
+        endwhile()
         string(APPEND TEMPLATES_HEADER ";\n")
     endif()
 endforeach()
@@ -408,6 +421,22 @@ add_custom_command(TARGET ${TARGET} POST_BUILD
 install(FILES ${COMPLETION_DIR}/xcluster DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions COMPONENT bin)
 install(FILES ${COMPLETION_DIR}/_xcluster DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions COMPONENT bin)
 install(FILES ${COMPLETION_DIR}/xcluster.fish DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d COMPONENT bin)
+
+# The Android app built with the binary installed (xcluster app build, in the data folder of the user: the web access serves it, xcluster app
+# install puts it on a phone plugged in); its tools missing: told, the install goes on; never as root nor into a DESTDIR (a package: built by
+# its first core, [web] app)
+if(XCLUSTER_APP)
+install(CODE "
+    execute_process(COMMAND id -u OUTPUT_VARIABLE uid OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(\"\$ENV{DESTDIR}\" STREQUAL \"\" AND NOT uid STREQUAL \"0\")
+        message(STATUS \"Building the Android app (xcluster app build)\")
+        execute_process(COMMAND \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/${TARGET}\" app build RESULT_VARIABLE built ERROR_VARIABLE why)
+        if(NOT built STREQUAL \"0\")
+            message(STATUS \"The Android app not built: \${why}\")
+        endif()
+    endif()
+" COMPONENT bin)
+endif()
 
 endif()
 # =========================

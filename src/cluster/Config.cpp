@@ -340,6 +340,7 @@ _cold void cluster::Config::load(void)
     this->web.ttyPort = table["web"]["tty_port"].value_or(this->web.ttyPort);
     this->web.ttyRemotePort = table["web"]["tty_remote_port"].value_or(this->web.ttyRemotePort);
     this->web.discovery = table["web"]["discovery"].value_or(this->web.discovery);
+    this->web.app = table["web"]["app"].value_or(this->web.app);
 
     /* attachments */
     this->attach.enabled = table["attachments"]["enabled"].value_or(this->attach.enabled);

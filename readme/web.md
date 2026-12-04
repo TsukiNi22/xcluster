@@ -13,6 +13,12 @@ the agents, a new session, a session closed.
   arrows or a finger, zoomed by the wheel, `a` / `e`, two fingers or its + − buttons, double click / ⌂: the whole
   graph; its view kept on this device; a node clicked opens its session; the notes - no sub-session, the keys - at the
   bottom), *Tree* (the sessions by project folder). Its colors are the ones of the style of xcluster (*This device* may keep its own light / dark).
+- **Every screen size** (from a 320 px phone to a TV, upright or on its side): on a narrow phone the tab bar keeps
+  *Sessions, Chat, Grid, Alerts, Settings* and puts the rest under *⋯ More*; the bar of a session holds its name and one
+  line of details (a tap shows them all); the answers of the agents drawn as markdown (headings, lists, quotes, code
+  with its copy button, tables scrolled sideways); a popup of questions takes the room it needs (on a phone on its
+  side: the top bar and the tabs hidden while it is open). `tests/layout_audit.py` checks every screen of the page at
+  seven sizes in Firefox: nothing overlapping, off the screen, spilling, cut, squeezed or too small to touch.
 - **Notifications**: a center (🔔, the notices, unseen ones counted; a click opens the session) and the notifications
   of the browser while the page is not in front (a session finished, waiting for you, an error).
 - **Settings** (⚙): every page of the settings of xcluster (saved in its config.toml) and *This device* (its
@@ -20,7 +26,8 @@ the agents, a new session, a session closed.
   click copies it - the clipboard of the browser (https), of the app, else a hidden field copied (plain http too).
   Every clickable thing answers the mouse (hover, press, keyboard focus); the terminal lights what the mouse is
   over (its background, bold).
-- **Android app** (`setup.sh install xcluster` builds it when the Android SDK is there: `android/build.sh`, no
+- **Android app** (built with the binary when the Android SDK is there: `cmake --install`, `setup.sh install xcluster`
+  and a core of a new version build it, `xcluster app install` puts it on a phone plugged in; `android/build.sh`, no
   Gradle; signed by a key of its own, `~/.config/xcluster/android/release.jks`): offered by the page on Android
   (`/app.apk`; edge to edge on Android 15: its page kept out of the status bar, the notch, the navigation bar and the
   keyboard; its *Chat* tab: the last chat opened, the global session at first; *Sessions*: the list; *This device*:

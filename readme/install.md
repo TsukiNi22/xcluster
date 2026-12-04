@@ -47,12 +47,16 @@ fpath=(~/.local/share/zsh/site-functions $fpath)   # in ~/.zshrc, before compini
 ## Android app
 
 ```bash
-xcluster app         # where the app is: its sources (/usr/share/xcluster/android), the APK built
-xcluster app build   # built on this computer -> ~/.local/share/xcluster/app/xcluster.apk
+xcluster app           # where the app is: the APK built (its version), its sources, what the build still needs
+xcluster app build     # built on this computer -> ~/.local/share/xcluster/app/xcluster.apk
+xcluster app install   # installed on the phone plugged in by USB (adb; built first when it is older than xcluster)
 ```
 
 Requires the Android SDK (`ANDROID_HOME`, else `~/Android/Sdk`) and a JDK `>= 17`.
-The web access serves the APK at `/app.apk`: the phone downloads it from the web page.
+**Built with the binary**: `cmake --install` (and `setup.sh`) builds it at the end of the install (`-DXCLUSTER_APP=OFF`: not), and a core
+of a new version builds it in the background when it starts (`[web] app = false`: not). An APK built by claude-cluster 1.x keeps its key.
+Then three ways to put it on a phone: the web page (*Install the app* on Android, *Download the APK* elsewhere: `/app.apk`), `xcluster app
+install` (USB, *USB debugging* on), or the file itself.
 
 ## Known errors
 

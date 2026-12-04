@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/Apk.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Settings.hpp"
@@ -1653,11 +1654,7 @@ self.addEventListener("notificationclick", (e) => {
         return;
     }
     // the app of this computer: built in the data folder of the main xcluster, served by every core (an instance, the supervisor too)
-    const std::filesystem::path app = [&]() {
-        if (const char* main = std::getenv("XCLUSTER_MAIN_DATA"); main != nullptr && *main) return std::filesystem::path(main) / "app";
-        if (std::getenv("XCLUSTER_INSTANCE") != nullptr) return cluster::data_dir().parent_path().parent_path() / "app"; // <data>/instances/<name>
-        return cluster::data_dir() / "app";
-    }();
+    const std::filesystem::path app = cluster::apk_dir();
     if (request.method == "GET" && request.path == "/api/version") {
         // the app: a newer one served here (app_version), the oldest one still supported (app_min: its protocol)
         std::ifstream in(app / "version.txt");
@@ -1668,7 +1665,8 @@ self.addEventListener("notificationclick", (e) => {
     }
     if (request.method == "GET" && request.path == "/app.apk") { // the Android app built on this computer by xcluster app build (no secret in it)
         std::error_code missing;
-        if (!std::filesystem::is_regular_file(app / "xcluster.apk", missing)) respond_(conn, 404, "text/plain", "no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n");
+        if (!std::filesystem::is_regular_file(app / "xcluster.apk", missing))
+            respond_(conn, 404, "text/plain", cluster::display_named("no Android app built on this computer yet: xcluster app (what it needs), xcluster app build\n"));
         else respond_file_(conn, app / "xcluster.apk", "application/vnd.android.package-archive", "Content-Disposition: attachment; filename=\"xcluster.apk\"\r\n");
         return;
     }

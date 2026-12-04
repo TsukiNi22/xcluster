@@ -55,9 +55,17 @@ Build modes are `Debug`, `Asan` and `Optimized` (the default). Options: `-DXCLUS
 
 ## The Android app {#apk}
 
-The phone app is a thin shell around the web page of your own computer. `xcluster app build` builds it with the Android SDK and a JDK (no Gradle) and signs it with a key made once in `~/.config/xcluster/android/release.jks`: updates need the same key, keep a copy. `xcluster app` tells which version is built.
+The phone app is a thin shell around the web page of your own computer. `xcluster app build` builds it with the Android SDK and a JDK (no Gradle) and signs it with a key made once in `~/.config/xcluster/android/release.jks`: updates need the same key, keep a copy. `xcluster app` tells which version is built, and what the build still needs.
 
-Once the web access is open, the page offers the APK to an Android browser at `/app.apk`. See [Notifications and the phone app](page:notifications-apk) for what it does and [Downloads](page:downloads) for the files.
+**It is built with the binary**: `cmake --install` (and `setup.sh`) builds it at the end when the SDK and a JDK are there (`-DXCLUSTER_APP=OFF`: not), and a core of a new version builds it in the background when it starts (`[web] app = false`: not). A key made by claude-cluster 1.x is kept.
+
+```bash
+xcluster app           # the APK built (its version), its sources, what is missing
+xcluster app build     # built now -> ~/.local/share/xcluster/app/xcluster.apk
+xcluster app install   # installed on the phone plugged in by USB (adb, USB debugging on)
+```
+
+Once the web access is open, the page offers the APK at `/app.apk`: *Install the app* in an Android browser, *Download the APK* elsewhere (*This device* in the settings). See [Notifications and the phone app](page:notifications-apk) for what it does and [Downloads](page:downloads) for the files.
 
 ## Check it works {#check}
 

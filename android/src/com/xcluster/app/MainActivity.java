@@ -45,6 +45,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.ByteArrayInputStream;
@@ -165,8 +166,7 @@ public class MainActivity extends Activity {
     private void showSetup(String error) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(56, 120, 56, 56);
-        box.setBackgroundColor(Color.parseColor("#15171b"));
+        box.setPadding(dp(20), dp(40), dp(20), dp(24)); // in dp: the same room on every screen density
         TextView title = new TextView(this);
         title.setText("^_^  " + BuildConfig.NAME);
         title.setTextSize(26);
@@ -175,7 +175,9 @@ public class MainActivity extends Activity {
         help.setText("The computers of this network with their web access open are listed below (Search this network); else the address shown "
             + "at the top of " + BuildConfig.NAME + " on the computer (web https://…:8787). Its code is asked next, and the computer approves this phone.");
         help.setTextColor(Color.parseColor("#9aa0ab"));
-        help.setPadding(0, 24, 0, 24);
+        help.setTextSize(15);
+        help.setLineSpacing(0, 1.15f);
+        help.setPadding(0, dp(12), 0, dp(12));
         EditText address = new EditText(this);
         address.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         address.setText(prefs.getString("url", "https://"));
@@ -192,7 +194,7 @@ public class MainActivity extends Activity {
         TextView message = new TextView(this);
         message.setText(error);
         message.setTextColor(Color.parseColor("#f47174"));
-        message.setPadding(0, 24, 0, 0);
+        message.setPadding(0, dp(12), 0, 0);
         connect.setOnClickListener(v -> connectTo(address.getText().toString()));
         // the computers of this network (their answer to a broadcast): one tap connects
         Button search = new Button(this);
@@ -201,20 +203,40 @@ public class MainActivity extends Activity {
         search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#2a2e36")));
         TextView searching = new TextView(this);
         searching.setTextColor(Color.parseColor("#9aa0ab"));
-        searching.setPadding(0, 24, 0, 8);
+        searching.setPadding(0, dp(12), 0, dp(4));
         LinearLayout found = new LinearLayout(this);
         found.setOrientation(LinearLayout.VERTICAL);
         search.setOnClickListener(v -> searchNetwork(search, searching, found));
         box.addView(title);
         box.addView(help);
         box.addView(address);
-        box.addView(connect);
-        box.addView(search);
+        box.addView(connect, spaced());
+        box.addView(search, spaced());
         box.addView(searching);
         box.addView(found);
         box.addView(message);
-        setContentView(inset(box));
+        // scrolled (a phone on its side, a big font, many computers found), never wider than 560 dp (a tablet: in the middle)
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.parseColor("#15171b"));
+        FrameLayout middle = new FrameLayout(this);
+        int width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(560));
+        middle.addView(box, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+        scroll.addView(middle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(inset(scroll));
         searchNetwork(search, searching, found); // at once: the computer is often there
+    }
+
+    // a length in dp, in pixels of this screen
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // a button of the setup screen: the whole width, a little room above it
+    private LinearLayout.LayoutParams spaced() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        return params;
     }
 
     private void connectTo(String typed) {
@@ -246,6 +268,7 @@ public class MainActivity extends Activity {
                     pick.setText(one.name + "  ·  " + one.url.replaceFirst("^https?://", "") + (trusted ? "  ·  trusted" : "") + (one.version.isEmpty() ? "" : "\n" + one.version));
                     pick.setTextColor(Color.parseColor("#e6e7ea"));
                     pick.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor(trusted ? "#2f4a7a" : "#2a2e36")));
+                    pick.setMinHeight(dp(52));
                     pick.setOnClickListener(v -> {
                         if (trusted) { // the same computer at a new address: its trust and its cookies kept
                             carry(old, one.url);
@@ -255,7 +278,7 @@ public class MainActivity extends Activity {
                             connectTo(one.url);
                         }
                     });
-                    found.addView(pick);
+                    found.addView(pick, spaced());
                 }
             });
         }).start();

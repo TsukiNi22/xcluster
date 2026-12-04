@@ -96,7 +96,16 @@ if [[ ! -f "$key" ]]; then
         -storepass xcluster -keypass xcluster -dname "CN=xcluster" > /dev/null 2>&1
     chmod 600 "$key"
 fi
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:xcluster --key-pass pass:xcluster --out "$out/xcluster.apk" "$work/aligned.apk"
+# its password: xcluster, or claude-cluster for a key made before the rename (claude-cluster 1.x) - the same key kept: the phones update
+pass=xcluster
+if ! keytool -list -keystore "$key" -storepass "$pass" > /dev/null 2>&1; then
+    pass=claude-cluster
+    if ! keytool -list -keystore "$key" -storepass "$pass" > /dev/null 2>&1; then
+        echo "the signing key $key does not open: move it away to make a new one (the phones then remove the app and install it again)" >&2
+        exit 1
+    fi
+fi
+"$tools/apksigner" sign --ks "$key" --ks-pass "pass:$pass" --key-pass "pass:$pass" --out "$out/xcluster.apk" "$work/aligned.apk"
 rm -f "$out/xcluster.apk.idsig"
 echo "$version" > "$out/version.txt"
 echo "android app $version built -> $out/xcluster.apk"

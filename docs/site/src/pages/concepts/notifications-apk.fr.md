@@ -25,7 +25,7 @@ L'icône est une pile de terminaux dont celui de devant a un visage fait de cara
 
 ## L'application Android {#app}
 
-Quand l'accès web est ouvert, la page propose une application sur `/app.apk`. Elle est compilée par `android/build.sh` (le seul SDK Android, sans Gradle) et signée par une clé à vous, `~/.config/xcluster/android/release.jks`.
+Quand l'accès web est ouvert, la page propose une application sur `/app.apk`. Elle est compilée par `android/build.sh` (le seul SDK Android, sans Gradle) et signée par une clé à vous, `~/.config/xcluster/android/release.jks`. Elle est compilée avec le binaire (l'installation, puis un cœur de chaque nouvelle version, en arrière-plan) quand le SDK Android et un JDK sont là ; `xcluster app install` l'installe sur un téléphone branché en USB.
 
 - C'est la page web dans une coque légère : **l'ordinateur est approuvé une fois** (son autorité épinglée après que son empreinte a été montrée et comparée, donc sans avertissement), le micro et les notifications fonctionnent, plein écran sur Android 15.
 - Onglets : *Chat* (le dernier chat ouvert, la session globale d'abord), *Sessions*, *This device* (version, build, ce téléphone ; *Check for updates* : installée depuis votre ordinateur, rien à télécharger ailleurs ; genres de notifications par téléphone).

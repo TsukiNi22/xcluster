@@ -186,6 +186,7 @@ port = 8787                # several devices at once; private addresses of the s
 https = true               # TLS, certificate of its own (~/.config/xcluster/web): encrypted, the microphone of the page allowed
 approve = true             # a new device: its code, then your yes here (allow, allow and trust, deny); the trusted ones: neither
 discovery = true           # the app finds this computer on this network by itself (UDP 8789 answered, this LAN only, never the code)
+app = true                 # the Android app built here at each new version (the Android SDK and a JDK found): /app.apk, xcluster app install
 
 [attachments]              # files, images and photos attached to a prompt (paperclip, drop, paste; the app: the camera) (F9 > Attachments)
 enabled = true

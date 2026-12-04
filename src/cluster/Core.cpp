@@ -20,6 +20,7 @@ File Description:
 #include "cluster/Supervisor.hpp"
 #include "cluster/Docs.hpp"
 #include "cluster/Name.hpp"
+#include "cluster/Apk.hpp"
 #include "cluster/Web.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Services.hpp"
@@ -731,6 +732,7 @@ _cold int cluster::Core::ui_(const bool serve)
     if (std::getenv("XCLUSTER_UPGRADED_FROM") != nullptr) app.manager->upgradeKept(app.web.get()); // a smooth update: what was on, on again
     app.manager->setVoice(app.voice.get());
     app.start();
+    cluster::apk_auto(app.config.web.app); // a new version: its Android app built in the background (the web access offers it)
     if (cluster::demo_enabled()) cluster::demo_seed(*app.manager); // the fictional sessions, one after the other
     }
     } catch (...) { // a start failing: what it started stopped (its sessions, its threads)
@@ -1230,42 +1232,71 @@ _cold int cluster::Core::docs_(void)
     return 0;
 }
 
-_cold static std::filesystem::path android_dir_(void)
-{
-    // the sources of the Android app: $XCLUSTER_ANDROID_DIR, else installed next to the binary (<prefix>/share/xcluster/android), else the
-    // source tree of this build
-    std::error_code error;
-    if (const char* dir = std::getenv("XCLUSTER_ANDROID_DIR"); dir != nullptr && *dir != '\0') return dir;
-    const std::filesystem::path installed = cluster::self_exe().parent_path().parent_path() / "share" / "xcluster" / "android";
-    if (std::filesystem::is_regular_file(installed / "build.sh", error)) return installed;
-    return std::filesystem::path(CLUSTER_SOURCE_DIR) / "android";
-}
-
 _cold int cluster::Core::app_(void)
 {
-    // xcluster app [build]: the Android app served by the web access (/app.apk), built on this computer (its own signing key)
-    const std::filesystem::path out = cluster::data_dir() / "app";
+    // xcluster app [build|install]: the Android app served by the web access (/app.apk), built on this computer (its own signing key) - by the
+    // install of xcluster and by a core of a new version too - and installed on a phone plugged in (adb, USB debugging)
+    const std::filesystem::path apk = cluster::apk_dir() / "xcluster.apk";
     const std::string sub = this->_words.size() > 1 ? this->_words[1] : "";
+    const std::function<void(const std::string&)> print = [](const std::string& line) {std::cout << line << std::endl;};
+    std::string built = cluster::apk_version();
     if (sub.empty()) {
-        std::ifstream file(out / "version.txt");
-        std::string built;
-        std::getline(file, built);
-        if (built.empty()) std::cout << cluster::display_named("no Android app built on this computer: xcluster app build (the Android SDK and a JDK)\n");
-        else std::cout << "android app " << built << ": " << (out / "xcluster.apk").string() << " (the web access serves it: /app.apk)\n";
+        const std::string missing = cluster::android_sdk();
+        if (built.empty()) std::cout << cluster::display_named("no Android app built on this computer: xcluster app build")
+            << (missing.empty() ? "" : " (missing: " + missing + ")") << "\n";
+        else std::cout << "android app " << built << ": " << apk.string() << "\n  the web access serves it (/app.apk: the link of the page), "
+            << cluster::display_named("on a phone plugged in: xcluster app install") << "\n";
+        if (!built.empty() && built != CLUSTER_VERSION)
+            std::cout << "  built by " << built << ", this is " CLUSTER_VERSION << (missing.empty() ? ": built again by the next core started" : " (missing: " + missing + ")") << "\n";
+        std::cout << "  its sources: " << cluster::apk_sources().string() << "\n";
         return built.empty() ? 1 : 0;
     }
-    if (sub != "build") {
-        std::cerr << cluster::display_named("xcluster app [build]") << std::endl;
+    if (sub != "build" && sub != "install") {
+        std::cerr << cluster::display_named("xcluster app [build|install]") << std::endl;
         return 1;
     }
-    const std::filesystem::path script = android_dir_() / "build.sh";
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(script, error)) {
-        std::cerr << "the sources of the Android app are not found (" << script.string() << "): set XCLUSTER_ANDROID_DIR" << std::endl;
+    if (sub == "build" || built != CLUSTER_VERSION) {
+        const std::string missing = cluster::android_sdk();
+        if (!missing.empty() && (sub == "build" || built.empty())) {
+            std::cerr << "the Android app is not built here, missing: " << missing << std::endl;
+            return 1;
+        }
+        if (missing.empty()) {
+            const int code = cluster::apk_build(print, true);
+            if (code != 0) return code;
+            built = cluster::apk_version();
+        }
+    }
+    if (sub == "build") return 0;
+    // install: on each phone plugged in (adb install -r keeps its data; another key: removed first by the user)
+    const std::string adb = cluster::android_adb();
+    if (adb.empty()) {
+        std::cerr << "no adb (the platform-tools of the Android SDK): the phone gets the app from the web page instead (/app.apk)" << std::endl;
         return 1;
     }
-    return cluster::run_logged({"bash", script.string(), CLUSTER_VERSION, cluster::self_exe().string(), out.string(), cluster::display_name()},
-        [](const std::string& line) {std::cout << line << std::endl;});
+    std::vector<std::string> phones;
+    (void)cluster::run_logged({adb, "devices"}, [&phones](const std::string& line) {
+        const std::size_t tab = line.find('\t');
+        if (tab != std::string::npos && line.substr(tab + 1) == "device") phones.push_back(line.substr(0, tab));
+    });
+    if (phones.empty()) {
+        std::cerr << "no phone plugged in (USB debugging on, the computer allowed on the phone): adb devices lists none" << std::endl;
+        return 1;
+    }
+    int result = 0;
+    for (const std::string& phone: phones) {
+        std::string said;
+        std::cout << "android app " << built << " -> " << phone << std::endl;
+        const int code = cluster::run_logged({adb, "-s", phone, "install", "-r", apk.string()}, [&said, &print](const std::string& line) {
+            said += line + "\n";
+            print(line);
+        });
+        if (said.find("INSTALL_FAILED_UPDATE_INCOMPATIBLE") != std::string::npos)
+            std::cerr << "  an app of another key is on this phone (built on another computer): remove it first (" << adb << " -s " << phone
+                << " uninstall com.xcluster.app), then again" << std::endl;
+        result = code != 0 ? code : result;
+    }
+    return result;
 }
 
 _cold int cluster::Core::name_(void)

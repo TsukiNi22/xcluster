@@ -122,6 +122,7 @@ struct WebConf {
     int ttyPort = 2222;             // the terminal page (the terminal interface in a browser: its own port; 0: off)
     int ttyRemotePort = 0;          // router: the port opened outside for it (0: the same)
     bool discovery = true;          // the app searching this network answered (UDP 8789, this LAN only, nothing secret): it finds this computer
+    bool app = true;                // the Android app built here by a core of a new version (the Android SDK and a JDK found): the page offers it
 
     _nodiscard bool operator==(const WebConf&) const = default;
 };
