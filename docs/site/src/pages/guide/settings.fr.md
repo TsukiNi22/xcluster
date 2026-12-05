@@ -10,13 +10,13 @@ keywords = "overview notes changement réglages redémarrer retard profiles prof
 
 `F9` (ou la palette, *Settings* ; le ⚙ de la page web) ouvre une page façon BIOS : un onglet par section (Interface, Agent, Commands, Global session, Sessions, Voice, Keys, Web, Attachments, Notifications, Orchestrator, Services...), l'aide de l'option choisie à droite.
 
-- Terminal : `↑↓` choisir, `←→` ou `Entrée` changer un choix, basculer ou modifier un nombre, `Entrée` édite un texte, `Tab` / `Shift+Tab` changent de section, `Ctrl+S` sauvegarde (la page reste), `F10` sauvegarde et quitte, `Échap` quitte (changements non sauvegardés : *Save the changes?*). `*` marque les modifiés.
+- Terminal : `↑↓` choisir, `←→` ou `Entrée` changer un choix, basculer ou modifier un nombre, `Entrée` édite un texte, `Tab` / `Shift+Tab` changent de section, `Ctrl+S` sauvegarde (la page reste), `F10` sauvegarde et quitte, `Échap` quitte (changements non sauvegardés : *Save the changes?*). `*` marque les modifiés. Une fenêtre ouverte depuis la page (une ligne en entier, le mode code, la clé d'un fournisseur) s'affiche par-dessus, et `Échap` revient au même onglet et à la même ligne.
 - Les changements sont écrits dans `config.toml` (seulement les valeurs, ses commentaires conservés) et rechargés à chaud. Les options marquées *applied at the next start* demandent un redémarrage. Chaque option est listée dans la [référence des réglages](page:settings-reference), et son défaut dans la [référence de configuration](page:config-reference).
 - Les profils (`[profiles.<nom>]`), fournisseurs propres (`[providers.<nom>]`) et styles propres (`[styles.<nom>]`) restent dans le fichier.
 
 ## Chercher un réglage {#search}
 
-`/` ou `Ctrl+F` dans la page, ou `setting:` dans la palette. La recherche tolère les fautes, porte sur le nom bien avant la description, et dit où elle a trouvé. La recherche de la documentation, en haut de chaque page, couvre les mêmes réglages, outils et touches.
+`/` ou `Ctrl+F` dans la page, ou `setting:` dans la palette. La recherche tolère les fautes, porte sur le nom bien avant la description, et dit où elle a trouvé. Les pages *Overview* et *Debug* en sont exclues : leurs lignes reprennent les réglages des autres pages, ou ne sont pas des réglages. La recherche de la documentation, en haut de chaque page, couvre les mêmes réglages, outils et touches.
 
 ## Valeurs dangereuses {#danger}
 

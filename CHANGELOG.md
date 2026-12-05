@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.18.1 - 2026-12-05
+### Changed
+- The search of the settings (`/` in the page, `setting:` in the palette, `settings_search` of the global session, the window) and the search of the docs leave out the *Overview* and *Debug* pages: their lines are the settings of the other pages again, or no setting (a session, a note, a showcase, a sound).
+
+### Fixed
+- Terminal: a popup opened from the settings (*Code mode > Stats · xcluster's code mode*, *Settings > MCP > Code mode: what it learned*, a note or a stats line in full, the key of a provider, its login) is drawn over the settings, and `Esc` goes back to them on the same page and the same line, the changes not saved kept; it went back to the sessions. The answer of an action run from them is told at their bottom.
+- `tests/settings_popup_back.py`.
+
 ## v2.18.0 - 2026-12-05
 ### Added
 - **Image generation** (`[images]`, *Settings > Images*, protected, off by default): the MCP tool `image_generate` (the global session, a sub-global, the sub-sessions of every agent) makes an image with OpenAI (`gpt-image-1`, any OpenAI-compatible `url`), Google (Imagen, Gemini images), xAI, Stability, Replicate, fal, Black Forest Labs (FLUX), a local ComfyUI (its first checkpoint or a `workflow` of the user) or Ollama; `ask` (default) asks the user each image with its prompt and tells its path back as a `[reply]`, else it is made during the call (`view` shows it to the agent); `max_per_day` (20), `out` in the folder of the session only, every image written down in `images/log.jsonl`.

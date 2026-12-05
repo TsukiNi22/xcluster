@@ -82,5 +82,6 @@ def pages(ctx: object) -> list[dict]:
              "fr": {"title": "Référence des réglages", "summary": "Chaque option de la page de réglages, avec sa clé, son type, ses choix et son aide - générée depuis le code.", "keywords": "réglages settings f9 options clés config.toml", "md": render(items, "fr")}}]
 
 def search_entries(ctx: object) -> list[dict]:
+    # the Overview and the Debug pages left out, as in the search of the settings: their lines are the settings of the other pages again, or no setting
     return [{"k": "settings", "t": "%s.%s" % (e["section"], e["key"]), "d": "%s - %s" % (e["label"], e["desc"][:100]), "u": "settings-reference.html#s-%s" % e["section"].replace("_", "-"),
-             "x": e["label"]} for e in entries(ctx)]
+             "x": e["label"]} for e in entries(ctx) if e["section"] not in ("overview", "debug")]

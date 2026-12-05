@@ -1242,11 +1242,8 @@ class TtyUi {
                 for (const cluster::SettingsPage& page: this->_pages)
                     for (const cluster::Setting& s: page.settings)
                         if (s.key == key) {
-                            this->_message = "# " + s.label + "\n\n" + (key.starts_with("cm_") || key.starts_with("sk_") ? s.value(this->_manager.config()) + "\n\n" : std::string()) + s.description;
-                            this->_messageError = false;
                             this->_messageScroll = 0;
-                            this->_messageReturn = Mode::Settings;
-                            this->_mode = Mode::Message;
+                            this->messageOpen_("# " + s.label + "\n\n" + (key.starts_with("cm_") || key.starts_with("sk_") ? s.value(this->_manager.config()) + "\n\n" : std::string()) + s.description, false);
                         }
                 return;
             }
@@ -1285,6 +1282,7 @@ class TtyUi {
                     this->_pending = {"auth_key:" + name, "Provider " + name + ": store the API key", "API key", "", false};
                     this->_prompt.clear();
                     this->_password = true;
+                    this->_promptReturn = Mode::Settings; // over the settings, back to them after
                     this->_mode = Mode::Prompt;
                 } else {
                     this->run_({"auth_login:" + name, "", "", "", false}, "");
@@ -1608,8 +1606,9 @@ class TtyUi {
         std::string _prompt;
         std::string _message;
         bool _messageError = false;
-        Mode _messageReturn = Mode::Normal;
-        std::int64_t _restartAsked = 0;        // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them    // where a message closes to (the settings page: an Overview note read)
+        Mode _messageReturn = Mode::Normal;         // where a message closes to (the settings: a popup opened from them)
+        Mode _promptReturn = Mode::Normal;          // where a field asked closes to (the settings: the key of a provider)
+        std::int64_t _restartAsked = 0;             // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them
         std::string _messageShown;                  // the message drawn last (another one: its scroll back to the top)
         int _messageScroll = 0;                     // its first row shown (a message taller than the screen)
         int _selected = 0;
@@ -1787,13 +1786,56 @@ class TtyUi {
             this->status_("opened " + std::filesystem::path(path).filename().string());
         }
 
+        void messageOpen_(const std::string& text, const bool error)
+        {
+            // a popup of text: over the settings when they are open (its Esc back to their page and their line), else over the sessions
+            if (this->_mode != Mode::Message) this->_messageReturn = this->_mode == Mode::Settings ? Mode::Settings : Mode::Normal;
+            this->_message = text;
+            this->_messageError = error;
+            this->_mode = Mode::Message;
+        }
+
+        void settingsBack_(void)
+        {
+            // back to the settings left for a popup or another screen: their page, their line (found again by its key: the lines may have
+            // changed, an account logged in), the changes not saved kept
+            const cluster::SettingsPage& left = this->_pages[static_cast<std::size_t>(std::clamp(this->_page, 0, std::max(0, static_cast<int>(this->_pages.size()) - 1)))];
+            const bool had = this->_item >= 0 && this->_item < static_cast<int>(left.settings.size());
+            const std::string section = had ? left.settings[static_cast<std::size_t>(this->_item)].section : std::string();
+            const std::string key = had ? left.settings[static_cast<std::size_t>(this->_item)].key : std::string();
+            this->_pages = cluster::settings_pages(this->_manager.config()); // their counts, their accounts read again
+            this->_page = std::clamp(this->_page, 0, std::max(0, static_cast<int>(this->_pages.size()) - 1));
+            const std::vector<cluster::Setting>& lines = this->_pages[static_cast<std::size_t>(this->_page)].settings;
+            const auto found = std::find_if(lines.begin(), lines.end(), [&section, &key](const cluster::Setting& s) {return s.section == section && s.key == key;});
+            this->_item = found != lines.end() ? static_cast<int>(found - lines.begin()) : std::clamp(this->_item - 1, 0, std::max(0, static_cast<int>(lines.size()) - 1)); // gone: the one above
+            if (this->_finding) { // its hits point into the pages read again
+                this->_hits = cluster::settings_search(this->_pages, this->_find);
+                this->_findHit = std::clamp(this->_findHit, 0, std::max(0, static_cast<int>(this->_hits.size()) - 1));
+            }
+            this->_mode = Mode::Settings;
+        }
+
+        _nodiscard bool overSettings_(void) const
+        {
+            // a popup opened from the settings: drawn over them
+            switch (this->_mode) {
+                case Mode::Message:
+                    return this->_messageReturn == Mode::Settings;
+                case Mode::Prompt:
+                    return this->_promptReturn == Mode::Settings;
+                case Mode::Machine:
+                case Mode::Profile:
+                    return this->_machineReturn == Mode::Settings;
+                default:
+                    return false;
+            }
+        }
+
         void status_(const std::string& given, const bool error = false)
         {
             const std::string text = cluster::display_named(given); // the name of xcluster on this computer
             if (text.find('\n') != std::string::npos) {
-                this->_message = text;
-                this->_messageError = error;
-                this->_mode = Mode::Message;
+                this->messageOpen_(text, error);
                 return;
             }
             this->_status = text;
@@ -2498,10 +2540,8 @@ class TtyUi {
                 if (this->_plugTree) {
                     this->_plugTree = false;
                 } else if (this->_plugFromSettings) { // opened from the settings: back there (their page, their line, the changes not saved)
-                    this->_pages = cluster::settings_pages(this->_manager.config()); // its counts read again
-                    this->_page = std::clamp(this->_page, 0, std::max(0, static_cast<int>(this->_pages.size()) - 1));
                     this->_plugFromSettings = false;
-                    this->_mode = Mode::Settings;
+                    this->settingsBack_();
                 } else if (!opened.is_null()) { // back to the sources, on the one opened
                     this->_plugSource.clear();
                     this->_plugMarked.clear();
@@ -3085,9 +3125,13 @@ class TtyUi {
         void run_(const cluster::Action& action, const std::string& input)
         {
             const std::string base = action.id.substr(0, action.id.find(':'));
+            // run from the settings (an action of a page, the key of a provider typed): they stay under it, its popup over them, back to them after
+            const bool settings = this->_mode == Mode::Settings || (this->_mode == Mode::Prompt && this->_promptReturn == Mode::Settings);
+            this->_promptReturn = Mode::Normal;
             if (this->_webTty && (base.starts_with("auth_") || base == "web_trust_ca" || base == "quit_all" || base == "docs")) { // the keys and the computer: from it only
                 this->status_("from the computer only", true);
-                this->_mode = Mode::Normal;
+                this->_mode = settings ? Mode::Settings : Mode::Normal;
+                if (settings) this->_note = "from the computer only";
                 return;
             }
             if (base == "where_folder" || base == "where_terminal") { // a file manager, a terminal on the desktop of the computer
@@ -3151,20 +3195,28 @@ class TtyUi {
                     std::getline(std::cin, line);
                 })();
                 this->terminalModes_();
+                if (settings) this->settingsBack_(); // the page of the accounts read again
             } else {
                 // run in the worker: the screen goes on (its progress popup when it takes time), its result back here
                 const std::string session = this->_active;
-                this->status_(cluster::one_line(action.title, 60) + "…");
-                this->_worker.push([this, action, input, session]() {
+                const std::string running = cluster::one_line(action.title, 60) + "…";
+                this->status_(running);
+                if (settings) { // the settings open meanwhile
+                    this->_mode = Mode::Settings;
+                    this->_note = running;
+                }
+                this->_worker.push([this, action, input, session, running, settings]() {
                     const cluster::ActionResult result = cluster::run_action(this->_manager, *this->_app.voice, action.id, session, input);
-                    this->_screen.Post([this, result]() {
+                    this->_screen.Post([this, result, running, settings]() {
+                        const bool over = settings && this->_mode == Mode::Settings; // still open: its answer told there, they read again (an account)
+                        if (over && this->_note == running) this->_note.clear();
+                        if (over && result.ui != "message") this->settingsBack_();
                         if (!result.focus.empty()) this->_active = result.focus;
                         if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
-                            this->_message = result.message;
-                            this->_messageError = result.error;
-                            this->_mode = Mode::Message;
+                            this->messageOpen_(result.message, result.error);
                         } else if (!result.message.empty()) {
                             this->status_(result.message, result.error);
+                            if (over && this->_note.empty() && result.message.find('\n') == std::string::npos) this->_note = result.message;
                         }
                         if (result.ui.starts_with("term:")) this->handOver_(result.ui.substr(5));
                         if (result.ui.starts_with("pick:")) this->pick_(result.ui.substr(5)); // a next step to pick (where it applies)
@@ -3185,6 +3237,7 @@ class TtyUi {
             this->_pending = action;
             this->_prompt = action.fill;
             this->_password = action.id.starts_with("auth_key:");
+            this->_promptReturn = Mode::Normal;
             this->_mode = Mode::Prompt;
         }
 
@@ -3868,6 +3921,7 @@ class TtyUi {
                 this->_pending = {"new_session", "New session", "folder [backend]", ".", false};
                 this->_prompt = ".";
                 this->_password = false;
+                this->_promptReturn = Mode::Normal;
                 this->_mode = Mode::Prompt;
             } else if (action == "close_session") {
                 this->run_({"close_session", "", "", "", false}, "");
@@ -7573,6 +7627,7 @@ class TtyUi {
                 this->_pending = {"voice_edit", "Voice: correct the transcription", "text (Enter: sent after the countdown)", last, false};
                 this->_prompt = last;
                 this->_password = false;
+                this->_promptReturn = Mode::Normal;
                 this->_mode = Mode::Prompt;
             }));
             const std::pair<std::string, std::string>& said = this->voiceWords_();
@@ -9234,7 +9289,9 @@ class TtyUi {
             }
             const std::optional<cluster::MachineProgress> scan = this->scanShown_();
             // Normal: the note of a sub-session whose question waits on the global session (modal_, empty else)
-            ftxui::Element screen = this->_mode == Mode::Settings ? this->settings_(size) : this->_mode == Mode::Graph ? ftxui::vbox({top, this->graph_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
+            // a popup opened from the settings: over them (Esc: back to their page, their line)
+            ftxui::Element screen = this->_mode == Mode::Settings ? this->settings_(size) : this->overSettings_() ? ftxui::dbox({this->settings_(size), this->modal_()})
+                : this->_mode == Mode::Graph ? ftxui::vbox({top, this->graph_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
                 | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Tree ? ftxui::vbox({top, this->tree_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
                 | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : ftxui::dbox({document, this->modal_()});
             // a long operation: its popup over the screen (its spinner turning); one running: redrawn (its popup at 0.4 s)
@@ -10009,8 +10066,10 @@ class TtyUi {
                     }
                     return true;
                 case Mode::Prompt:
-                    if (event == ftxui::Event::Escape) this->_mode = Mode::Normal;
-                    else if (event == ftxui::Event::Return) this->run_(this->_pending, this->_prompt);
+                    if (event == ftxui::Event::Escape) {
+                        this->_mode = this->_promptReturn; // the settings when asked from them
+                        this->_promptReturn = Mode::Normal;
+                    } else if (event == ftxui::Event::Return) this->run_(this->_pending, this->_prompt);
                     else if (this->_password) { // blind: typed and erased at the end only (no cursor moves, no clipboard)
                         if (event == ftxui::Event::Backspace) {
                             while (!this->_prompt.empty() && (static_cast<unsigned char>(this->_prompt.back()) & 0xC0) == 0x80) this->_prompt.pop_back();

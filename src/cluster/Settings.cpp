@@ -1259,11 +1259,13 @@ _cold bool cluster::settings_set(const cluster::Config& config, const std::strin
 _cold std::vector<cluster::SettingHit> cluster::settings_search(const std::vector<cluster::SettingsPage>& pages, const std::string& query)
 {
     // the name: its label (every word typed close to one of its words), its key, section.key; the description: the same,
-    // 6 further (a word of a description never before a name close to it)
+    // 6 further (a word of a description never before a name close to it). Overview and Debug left out: their lines are the settings of the other
+    // pages again (found there), or no setting (a session, a note, a showcase, a sound)
     constexpr float DESCRIPTION = 6.0F;
     std::vector<cluster::SettingHit> hits;
     if (cluster::trim(query).empty()) return hits;
-    for (std::size_t p = 0; p < pages.size(); ++p)
+    for (std::size_t p = 0; p < pages.size(); ++p) {
+        if (pages[p].section == "overview" || pages[p].section == "debug") continue;
         for (std::size_t i = 0; i < pages[p].settings.size(); ++i) {
             const cluster::Setting& s = pages[p].settings[i];
             std::optional<float> name = cluster::match_words(query, s.label);
@@ -1278,6 +1280,7 @@ _cold std::vector<cluster::SettingHit> cluster::settings_search(const std::vecto
             const float described = about ? *about + DESCRIPTION : 1e9F;
             hits.push_back({p, i, name ? std::min(*name, described) : described, name && *name <= described});
         }
+    }
     std::stable_sort(hits.begin(), hits.end(), [](const cluster::SettingHit& a, const cluster::SettingHit& b) {return a.score < b.score;});
     if (hits.size() > 50) hits.resize(50);
     return hits;

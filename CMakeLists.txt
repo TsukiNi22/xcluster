@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 2.18.0 LANGUAGES CXX)
+project(${TARGET} VERSION 2.18.1 LANGUAGES CXX)
 
 # =========================
 # Options

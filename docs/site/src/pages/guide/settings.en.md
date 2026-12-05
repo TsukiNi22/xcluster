@@ -10,13 +10,13 @@ keywords = "overview change notes told restart behind profiles profils sync shar
 
 `F9` (or the palette, *Settings*; the ⚙ of the web page) opens a page like a BIOS setup: one tab per section (Interface, Agent, Commands, Global session, Sessions, Voice, Keys, Web, Attachments, Notifications, Orchestrator, Services...), the help of the selected option on the right.
 
-- Terminal: `↑↓` select, `←→` or `Enter` change a choice, toggle or number, `Enter` edits a text, `Tab` / `Shift+Tab` change section, `Ctrl+S` saves (the page stays), `F10` saves and leaves, `Esc` leaves (unsaved changes: *Save the changes?*). `*` marks the changed ones.
+- Terminal: `↑↓` select, `←→` or `Enter` change a choice, toggle or number, `Enter` edits a text, `Tab` / `Shift+Tab` change section, `Ctrl+S` saves (the page stays), `F10` saves and leaves, `Esc` leaves (unsaved changes: *Save the changes?*). `*` marks the changed ones. A popup opened from the page (a line in full, the code mode, the key of a provider) shows over it, and `Esc` comes back to the same tab and the same line.
 - Changes are written in `config.toml` (only the values, its comments kept) and reloaded live. Options marked *applied at the next start* need a restart. Every option is listed in the [settings reference](page:settings-reference), and its default in the [configuration reference](page:config-reference).
 - Profiles (`[profiles.<name>]`), own providers (`[providers.<name>]`) and own styles (`[styles.<name>]`) stay in the file.
 
 ## Searching a setting {#search}
 
-`/` or `Ctrl+F` in the page, or `setting:` in the palette. The match is typo tolerant and on the name far before the description, and tells where it matched. The documentation search at the top of every docs page covers the same settings, tools and keys.
+`/` or `Ctrl+F` in the page, or `setting:` in the palette. The match is typo tolerant and on the name far before the description, and tells where it matched. The *Overview* and *Debug* pages are left out: their lines are the settings of the other pages again, or no setting. The documentation search at the top of every docs page covers the same settings, tools and keys.
 
 ## Dangerous values {#danger}
 
