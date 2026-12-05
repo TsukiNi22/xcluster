@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/Templates.hpp"
+#include "cluster/CodeExternal.hpp"
 #include "cluster/Config.hpp"
 #include "cluster/Origin.hpp"
 #include "cluster/Match.hpp"
@@ -457,6 +458,14 @@ _cold void cluster::Config::load(void)
     if (this->mcpCodeMode != "on" && this->mcpCodeMode != "off") this->mcpCodeMode = "auto";
     this->mcpCodeExternal = table["mcp"]["code_external"].value_or(this->mcpCodeExternal);
     this->mcpDirectServers = strings_(table["mcp"]["direct_servers"], this->mcpDirectServers);
+    this->mcpCodeDefault = table["mcp"]["code_default"].value_or(this->mcpCodeDefault);
+    if (!cluster::code_route_known(this->mcpCodeDefault)) this->mcpCodeDefault = "auto";
+    this->mcpStatsPeriod = table["mcp"]["code_stats_period"].value_or(this->mcpStatsPeriod);
+    if (this->mcpStatsPeriod != "1d" && this->mcpStatsPeriod != "30d" && this->mcpStatsPeriod != "all") this->mcpStatsPeriod = "7d";
+    this->mcpSources.clear();
+    if (const toml::table* sources = table["mcp_sources"].as_table()) // name = route: an unknown route left out (the default)
+        for (const auto &[name, node]: *sources)
+            if (const std::optional<std::string> route = node.value<std::string>(); route && cluster::code_route_known(*route)) this->mcpSources[std::string(name.str())] = *route;
     this->pluginRepos = strings_(table["plugins"]["repos"], {});
     this->pluginSelect.clear();
     if (const toml::table* select = table["plugins"]["select"].as_table())

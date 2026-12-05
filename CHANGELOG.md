@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.13.0 - 2026-12-05
+### Added
+- **Settings > Code mode**, a special page with *Overview* and *Debug*: the stats of xcluster's code mode (its scripts, what they saved, the heavy turns, each tool) and of the code-mode skill (`codemode.py stats --format json`, read in the background every minute, never waited for) for a period - `[mcp] code_stats_period` = `1d` | `7d` (default) | `30d` | `all` - in total, by server and by profile; the skill's settings (priority `tokens` / `cost`, sandbox - protected -, `remind_after`, `compress_over_tokens`) written in its own `config.json`.
+- **A route per custom MCP server**: `internal` (xcluster's `execute`), `external` (the code-mode skill drives it: put in its `servers.json` with the origin `xcluster`, taken back once the route changes, and its `codemode` server given to the global session unless Claude Code has it), `direct` or `auto` (the learned behaviour, as before). A profile's `mode:` wins, then `[mcp_sources] <name>`, then `[mcp] code_default`; a change of the routes leaves the global session behind until its next start, like the other settings taken at the start.
+- The **profiles** of the code mode (the notes per kind of server of the code-mode skill, with an optional `mode:`) listed, read and written by every session with the MCP tools `code_profile_list`, `code_profile_read` and `code_profile_write` (the header checked); their system prompts say when to write one.
+
+### Fixed
+- The MCP config of the global session written at each of its starts, not only the first: a restart for a change of settings (custom servers, code mode) started it with the old servers.
+- Loops over the entries of a JSON returned by a call (the custom servers, the screens of the docs) kept it alive instead of reading freed memory.
+
 ## v2.12.0 - 2026-12-04
 ### Added
 - The global session reminded to dispatch (`[agent] delegate_reminder` = `both` (default) | `prompt` | `work` | `off`, *Agent > Global session: dispatch reminder*): a hidden `<xcluster-reminder>` with each prompt you send it (never with a callback) - the work of a project goes to the sub-session of that project and it ends its turn while the answer comes back - and, once a turn at its next step, when it does the work itself (an edit out of its folder, a build, a test, five reads or commands): send the rest with what it found. Never in its transcript.

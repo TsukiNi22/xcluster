@@ -5500,7 +5500,7 @@ function drawDrawer() {
     tabs.textContent = "";
     const clashes = keyClashes();
     const keysPage = (settingsData.find((s) => s.section === "keys") || {}).page;
-    const special = (p) => ["overview", "debug"].includes((settingsData.find((s) => s.page === p) || {}).section); // Overview, Debug: a group apart
+    const special = (p) => settingsData.some((s) => s.page === p && ["overview", "code_mode", "debug"].includes(s.section)); // Overview, Code mode, Debug: a group apart
     let apart = false;
     for (const p of pages) {
         if (!apart && special(p)) { apart = true; const sep = el("span", "tabs-sep"); sep.title = "special pages"; tabs.append(sep); }
@@ -5592,6 +5592,17 @@ function drawDrawer() {
                     row.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
                 }
             }
+            body.append(row);
+            continue;
+        }
+        if (s.kind === "action" && s.section === "code_mode") {
+            // Code mode: the stats (xcluster's, the skill's, by server), the profiles - the whole text unfolded
+            const row = el("div", "setting overview");
+            const [theme, label] = s.label.includes(" · ") ? [s.label.slice(0, s.label.indexOf(" · ")), s.label.slice(s.label.indexOf(" · ") + 3)] : ["", s.label];
+            if (theme && theme !== overviewTheme) { overviewTheme = theme; body.append(el("div", "overview-theme", theme)); }
+            const more = el("details");
+            more.append(el("summary", "", String(s.value || "")), el("pre", "", s.help || ""));
+            row.append(el("label", "", label.trim()), more);
             body.append(row);
             continue;
         }

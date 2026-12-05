@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/CodeExternal.hpp"
 #include "cluster/Orchestrator.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Templates.hpp"
@@ -285,6 +286,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         }
     }
     if (spec.global) {
+        this->writeMcpConfig_(); // each start of it (a restart for a change of settings too): the servers and their routes as they are now
         const std::vector<std::string> global = this->globalArgs_();
         launch.extraArgs.insert(launch.extraArgs.end(), global.begin(), global.end());
         if (this->remote() && launch.backend.provider.driver == "claude") launch.remoteName = config.remoteName; // on again
@@ -1081,21 +1083,40 @@ _cold bool cluster::Manager::globalBypass(void) const
 
 _cold void cluster::Manager::writeMcpConfig_(void) const
 {
-    // the custom ones ([mcp] servers): through code (execute reaches them, their tools out of its list) unless kept direct - code mode
-    // off, no script runner (not in bypassPermissions), a name of [mcp] direct_servers (their own tools run code: Blender, Roblox
-    // Studio), or learned (its scripts made single small calls)
+    // the custom ones ([mcp] servers), each by its route (code_route: a profile's mode:, its [mcp_sources] entry, [mcp] code_default):
+    // internal - xcluster's execute reaches it, its tools out of the list; external - the code-mode skill drives it (servers.json of
+    // codemode, its server given to the global session); direct - its tools in the list. auto: internal unless code mode is off, the
+    // custom servers kept direct ([mcp] code_external false), a name of [mcp] direct_servers (their own tools run code: Blender, Roblox
+    // Studio) or learned (its scripts made single small calls). internal without a script runner (not in bypassPermissions, code mode
+    // off) and external without the skill: direct
     const cluster::Config& c = this->config();
-    const bool scripts = c.mcpCodeMode != "off" && c.mcpCodeExternal && this->globalBypass();
+    const bool scripts = c.mcpCodeMode != "off" && this->globalBypass();
+    const bool engine = !cluster::codemode_script().empty();
     cluster::Json direct = cluster::Json::object();
     cluster::Json code = cluster::Json::object();
-    for (const auto &[name, spec]: cluster::mcp_servers(c.mcpServers).items()) {
-        std::string lowered = name;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
-        const bool kept = std::any_of(c.mcpDirectServers.begin(), c.mcpDirectServers.end(), [&lowered](std::string word) {
-            std::transform(word.begin(), word.end(), word.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
-            return !word.empty() && lowered.find(word) != std::string::npos;
-        });
-        (scripts && !kept && !const_cast<cluster::CodeMode&>(this->_codeMode).serverDirect(name) ? code : direct)[name] = spec;
+    cluster::Json external = cluster::Json::object();
+    const cluster::Json custom = cluster::mcp_servers(c.mcpServers); // kept: items() of a temporary would dangle
+    for (const auto &[name, spec]: custom.items()) {
+        std::string mode = cluster::code_route(c, name).mode;
+        if (mode == "auto") {
+            std::string lowered = name;
+            std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
+            const bool kept = std::any_of(c.mcpDirectServers.begin(), c.mcpDirectServers.end(), [&lowered](std::string word) {
+                std::transform(word.begin(), word.end(), word.begin(), [](const unsigned char ch) {return static_cast<char>(std::tolower(ch));});
+                return !word.empty() && lowered.find(word) != std::string::npos;
+            });
+            mode = c.mcpCodeExternal && !kept && !const_cast<cluster::CodeMode&>(this->_codeMode).serverDirect(name) ? "internal" : "direct";
+        }
+        if ((mode == "internal" && !scripts) || (mode == "external" && !engine)) mode = "direct";
+        (mode == "internal" ? code : mode == "external" ? external : direct)[name] = spec;
+    }
+    if (engine) {
+        try {
+            cluster::codemode_servers_sync(external);
+        } catch (const std::exception& e) {
+            cluster::debug("core", "code mode: servers.json of codemode not written: " + std::string(e.what()));
+        }
+        if (const cluster::Json entry = cluster::codemode_entry(); !external.empty() && !entry.is_null()) direct["codemode"] = entry;
     }
     cluster::Json env = {{"XCLUSTER_SOCKET", cluster::socket_path().string()}};
     if (!code.empty()) env["XCLUSTER_CODE_SERVERS"] = code.dump();
@@ -1142,7 +1163,6 @@ _cold void cluster::Manager::startGlobal(void)
         this->retryGlobal_();
     };
     try {
-        this->writeMcpConfig_();
         spec.id = GLOBAL_ID;
         spec.name = "global";
         spec.global = true;

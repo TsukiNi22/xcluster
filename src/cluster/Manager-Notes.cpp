@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/CodeExternal.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Tools.hpp"
@@ -47,6 +48,10 @@ _cold std::map<std::string, std::pair<std::string, std::string>> values_(const c
         }
         if (b.key == "file.sessions_prompt") {
             out[b.key] = {std::to_string(std::hash<std::string>{}(file_text_(config.sessionsPrompt))), "Sessions > their system prompt file (" + cluster::short_path(config.sessionsPrompt) + ")"};
+            continue;
+        }
+        if (b.key == "mcp.code_routing") { // the route of each custom server: its source, the global one, a profile's mode: (a file: read every 5 s too)
+            out[b.key] = {cluster::code_routes_text(config), "Code mode > the route of the servers"};
             continue;
         }
         const std::size_t dot = b.key.find('.');

@@ -109,13 +109,15 @@ _cold _nodiscard std::vector<std::string> install_command(const std::string& pac
 _cold _nodiscard std::string install_package(const std::string& package, cluster::Manager* manager = nullptr); // pkexec (its popup): its error, empty: ok
 // the settings only the user changes (a shell, the web open to the Internet, a program run as the user...): never by the
 // global session (MCP: settings_set, config_write) - it asks the user to change them in the settings page
+// the Code mode page (CodeMode-Settings.cpp): the stats of the code modes for a period, the settings of the code-mode skill, the route of each server, the profiles
+_cold _nodiscard cluster::SettingsPage code_mode_settings_page(const cluster::Config& config);
 _cold _nodiscard bool setting_protected(const std::string& section, const std::string& key);
 _cold _nodiscard bool web_may(const cluster::Config& config, const std::string& section);   // a device of the web page may change this section ([web] settings)
 _cold _nodiscard std::vector<std::string> protected_changes(const std::string& oldToml, const std::string& newToml); // "section.key" changed
 _cold void settings_write(const cluster::Config& config, const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes);
 
 // A special page of the settings (Overview, Debug): at the end, its tabs on a line of their own (the web page: a group of its own)
-_nodiscard inline bool settings_special(const std::string& section) {return section == "overview" || section == "debug";};
+_nodiscard inline bool settings_special(const std::string& section) {return section == "overview" || section == "code_mode" || section == "debug";};
 // The settings that change what an agent does, in the order of the Overview page; one of them (null: not one)
 _cold _nodiscard const std::vector<cluster::Behaviour>& behaviour_settings(void);
 _cold _nodiscard const cluster::Behaviour* setting_behaviour(const std::string& key);

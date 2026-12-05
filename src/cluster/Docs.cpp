@@ -178,7 +178,8 @@ _cold std::string cluster::docs_page(const std::string& screen)
 _cold std::vector<std::string> cluster::docs_screens(void)
 {
     std::vector<std::string> screens;
-    for (const auto &[key, value]: map_().items())
+    const cluster::Json map = map_(); // kept: items() of a temporary would dangle
+    for (const auto &[key, value]: map.items())
         screens.push_back(key);
     return screens;
 }

@@ -14,6 +14,8 @@ File Description:
 #define _Attribute
 #define _Encapsulation
 #include <utils/utils.hpp>
+#include "cluster/CodeExternal.hpp"
+#include "cluster/Mcp.hpp"
 #include "cluster/VoiceEngines.hpp"
 #include "cluster/Orchestrator.hpp"
 #include "cluster/Attachments.hpp"
@@ -572,6 +574,8 @@ _cold static void ensure_schedule_(cluster::Manager& manager, const std::string&
 _cold static cluster::Json sub_tools_(const cluster::Config& config)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
+    for (const char* tool: {"code_profile_list", "code_profile_read", "code_profile_write"}) // its own profiles of the code mode (how a server is used well)
+        tools.push_back(tool);
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
     if (config.subRead) {
         tools.push_back("task_list");
@@ -798,6 +802,27 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");
             manager.codeMode().record(request);
             if (request.value("close", false) == true) manager.codeMode().close();
+        } else if (cmd == "code_profile_list") {
+            // the profiles of the code mode: their header, the custom servers each one applies to (by its name), the route it gives
+            data = cluster::Json::array();
+            const cluster::Json servers = cluster::mcp_servers(manager.config().mcpServers);
+            for (const cluster::CodeProfile& p: cluster::code_profiles()) {
+                cluster::Json applies = cluster::Json::array();
+                for (const auto &[name, spec]: servers.items())
+                    if (cluster::code_profile_applies(p, name, {})) applies.push_back(name);
+                data.push_back({{"name", p.name}, {"server", p.server}, {"tools", p.tools}, {"mode", p.mode}, {"shipped", p.shipped}, {"path", p.path.string()}, {"applies_to", applies}});
+            }
+        } else if (cmd == "code_profile_read") {
+            const std::string name = arg_(request, "name");
+            const std::vector<cluster::CodeProfile> profiles = cluster::code_profiles();
+            const auto it = std::find_if(profiles.begin(), profiles.end(), [&name](const cluster::CodeProfile& p) {return p.name == name;});
+            if (it == profiles.end()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "no profile " + name + " (code_profile_list)");
+            data = {{"name", it->name}, {"path", it->path.string()}, {"shipped", it->shipped}, {"text", it->text}};
+        } else if (cmd == "code_profile_write") {
+            if (from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the profiles are written by the sessions or in their folder");
+            const std::filesystem::path path = cluster::code_profile_write(arg_(request, "name"), arg_(request, "text"));
+            data = {{"path", path.string()}, {"routes", cluster::code_routes_text(manager.config())},
+                {"note", "written; its notes show the first time its server comes up, a mode: is taken at the next start of the global session"}};
         } else if (cmd == "code_mode_reset") { // the profile forgotten: the user's
             if (from_sub || from_web || from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the profile of the code mode is reset by the user (Settings > MCP)");
             manager.codeMode().reset();

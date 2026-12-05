@@ -69,6 +69,21 @@ The tools are allowed without a prompt (`--allowedTools mcp__xcluster`); what th
 
 The profile (`<data>/code-mode.json`: each turn of the global session a batch) is shown by **Settings > MCP > Code mode: what it learned** (the palette `code_mode`; `code_mode_reset` forgets it). A switch needs no restart: the client is told at once (`notifications/tools/list_changed`) and the model by the next answer; a hidden tool still answers, `execute` once off is refused with why. Only when the global session runs in `bypassPermissions`: a script runs with your rights, like its shell. The custom servers go through scripts too (`[mcp] code_external`, their tools out of its list, started only when a script uses them) from its next start.
 
+## Routes of the servers and profiles {#code-routes}
+
+Each custom server (`[mcp] servers`) has a **route**, written in the MCP config of the global session at each of its starts (a restart for a change of settings too):
+
+| Route | The server |
+|---|---|
+| `internal` | reached by xcluster's `execute` (`call("name", "tool", ...)`), its tools out of the list; `direct` without a script runner (not in `bypassPermissions`, code mode `off`) |
+| `external` | driven by the **code-mode skill** (`~/.claude/skills/code-mode`): put in its `servers.json` (origin `xcluster`, taken back once the route changes) and its `codemode` server given to the global session (unless Claude Code already has it); `direct` without the skill |
+| `direct` | its tools in the list of the global session |
+| `auto` | learned, as before: `internal` unless `[mcp] code_external` is off, its name is in `[mcp] direct_servers` or its scripts made single small calls |
+
+What decides, first found: the `mode:` of a **profile** that applies to the server, the server's own route (`[mcp_sources] name = "..."`), the route of all (`[mcp] code_default`), else `auto`. A change of the routes is a setting taken at the start: the global session is behind until its next start ([Overview](page:settings#overview)).
+
+**Profiles** are the code-mode skill's notes per kind of server (shipped ones in the skill's `profiles/`, yours in `~/.local/share/codemode/profiles/`, the same name wins): header lines `tools:` (it applies to a server having one of them) and / or `server:` (name patterns), an optional `mode:`, `---`, then the notes shown the first time the server comes up. Every session lists, reads and writes them with `code_profile_list`, `code_profile_read` and `code_profile_write` (a header checked: a pattern or tools, a known mode). **Settings > Code mode** shows them with the stats of both code modes - see [Settings](page:settings#code-mode).
+
 ## The docs tool {#docs}
 
 The tool `docs` lets the global session search this documentation or open a page for you (`search`, `page`, `open`). See the [MCP tools reference](page:mcp-tools).

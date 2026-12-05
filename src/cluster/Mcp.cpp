@@ -344,6 +344,15 @@ _cold cluster::Json cluster::mcp_tools(void)
             "local or free-tier APIs: what each one handles (languages), its strengths and limits against the others, its free use, its "
             "voices, its links, ready (installed / API key stored), used. To change one: settings_set; a key: the user runs "
             "xcluster auth login <provider>.", nullptr, {}),
+        tool_("code_profile_list", "The profiles of the code mode: notes per kind of MCP server (how to use it well through code), shared by xcluster and the "
+            "code-mode skill - name, server (name patterns), tools, mode (the route of the servers it applies to: auto | internal | external | direct), "
+            "shipped or yours, the custom servers it applies to now. Write one (code_profile_write) when you learn how a server is best used.", nullptr, {}),
+        tool_("code_profile_read", "The whole text of one profile of the code mode (code_profile_list).", {{"name", str_("its name")}}, {"name"}),
+        tool_("code_profile_write", "Create or replace a profile of the code mode in the user's folder (a shipped one of the same name is replaced). Text: header lines "
+            "`tools: a, b` (it applies to a server having one of these tools) and / or `server: *pattern*` (its name), optional `mode: auto | internal | external | "
+            "direct` (the route of those servers: profile > the server's own route > the global one), optional `connection: shared`, then a line `---`, then the "
+            "notes shown the first time the server comes up (what to do in one script, what to print, its pitfalls). Short and concrete.",
+            {{"name", str_("its name: letters, digits, - and _")}, {"text", str_("the whole file: header, ---, notes")}}, {"name", "text"}),
         tool_("remote_control", "Remote Control of the global session (you): on, the user can go on with you from claude.ai / the Claude app (live both ways); off.",
             {{"on", {{"type", "boolean"}, {"description", "true: on, false: off"}}}}, {"on"}),
         tool_("ui_state", "What the interface of xcluster shows: the session shown, the layout, the style, Remote Control, vim; the choices.", nullptr, {}),
@@ -578,6 +587,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_display", "display"}, {"session_display_update", "display_update"}, {"session_display_get", "display_get"}, {"session_pin", "pin"}, {"session_unpin", "unpin"}, {"session_pin_get", "pin_get"}, {"external_conversations", "external"}, {"session_import", "import"}, {"session_fork", "fork"}, {"session_transcript", "transcript"},
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
+        {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
     };
     auto it = commands.find(name);
     const std::string orchestrator = cluster::orchestrator_command(name); // heavy_run, jobs_*, job_*, hardware_scan, orchestrator_config

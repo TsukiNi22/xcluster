@@ -19,6 +19,7 @@ File Description:
 #include "cluster/Vocabulary.hpp"
 #include "cluster/CodeMode.hpp"
 #include "cluster/Settings.hpp"
+#include "cluster/CodeExternal.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
 #include "cluster/Plugins.hpp"
@@ -149,6 +150,7 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
         {"mcp.servers", "global", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
         {"mcp.code_external", "global", true, "MCP"}, {"mcp.direct_servers", "global", true, "MCP"},
+        {"mcp.code_default", "global", true, "MCP"}, {"mcp.code_routing", "global", true, "MCP"},
     };
     return list;
 }
@@ -1084,8 +1086,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [name](const cluster::Config& cf) {return cf.keys.contains(name) ? cf.keys.at(name) : std::string();}});
     }
     pages.push_back(cluster::orchestrator_settings_page()); // Orchestrator-Settings.cpp
-    // the special pages at the end (a line of tabs of their own): the Overview, then Debug
+    // the special pages at the end (a line of tabs of their own): the Overview, Code mode, then Debug
     pages.push_back(overview_page_(pages));
+    pages.push_back(cluster::code_mode_settings_page(c));
     if (const auto debug = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "debug";}); debug != pages.end()) {
         cluster::SettingsPage moved = std::move(*debug);
         pages.erase(debug);
@@ -1197,6 +1200,13 @@ _cold void cluster::settings_write(const cluster::Config& config,
     const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes)
 {
     if (cluster::demo_enabled()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the demo: the settings are shown, not changed");
+    // the settings of the code-mode skill: its own config.json (never config.toml)
+    bool others = false;
+    for (const auto &[where, change]: changes) {
+        if (where.first == "codemode") cluster::codemode_setting_set(where.second, change.second);
+        else others = true;
+    }
+    if (!others) return;
     // Line edit of config.toml: the value of "key = value" in its [section] is replaced (comment kept), a missing key
     // is added at the end of its section, a missing section at the end of the file; one writer at a time (a change read and written back: never lost)
     static std::mutex writing;
@@ -1210,6 +1220,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     }
     for (const auto &[where, change]: changes) {
         const auto &[section, key] = where;
+        if (section == "codemode") continue;
         const std::string value = encode_(change.first, change.second);
         std::size_t start = lines.size();
         std::size_t end = lines.size();
@@ -1488,7 +1499,8 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
         "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin",
         "mcp.servers", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
-        "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt"};
+        "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
+        "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
     return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "limits" || section == "policy" || section == "attachments"
         || (section == "sessions" && key == "budget_usd") || keys.contains(section + "." + key);
 }

@@ -75,6 +75,13 @@ hidden `<xcluster-reminder>`, never in its transcript: `prompt` with each prompt
 a build, a test, five reads or commands), `both` (default), `off`. `xcluster send` / `xcluster spawn` typed by the global
 session in its own shell answer back like its tools (`[reply from ...]`, `--no-reply` when not needed).
 
+**Code mode page.** *Settings > Code mode* (apart with *Overview* and *Debug*): the stats of xcluster's code mode and of
+the code-mode skill (`codemode.py stats`, every Claude Code session of this computer) for a period (`[mcp]
+code_stats_period`: `1d`, `7d` by default, `30d`, `all`), in total, by server and by profile; the skill's settings (its
+priority `tokens` / `cost`, its sandbox - protected -, its hooks' thresholds) written in its own `config.json`; the
+**route** of the custom servers - `[mcp] code_default` for all, `[mcp_sources] <name> = "auto" | "internal" | "external" |
+"direct"` for one, a profile's `mode:` over both - and the profiles, read in full.
+
 **The Services tab** of the settings drives the sub services of xcluster, a card each (its state on the right
 of its name, its details, its buttons; the terminal: ↑↓ a service, ←→ a button, Enter runs it, a click too; R reads
 it again; the window, the web page: its buttons):

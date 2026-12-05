@@ -395,6 +395,9 @@ class Config {
         std::string mcpCodeMode = "auto";       // [mcp] code_mode: xcluster's tools through scripts - auto (learned from use) | on | off
         bool mcpCodeExternal = true;            // [mcp] code_external: the custom servers through scripts (execute), their tools out of its list
         std::vector<std::string> mcpDirectServers = {"blender", "roblox", "rbx"}; // [mcp] direct_servers: custom servers kept direct (a name containing one)
+        std::string mcpCodeDefault = "auto";    // [mcp] code_default: the route of a custom server - auto | internal | external | direct
+        std::map<std::string, std::string> mcpSources; // [mcp_sources] name = route: the route of one server (over code_default)
+        std::string mcpStatsPeriod = "7d";      // [mcp] code_stats_period: the period of the stats of the Code mode page - 1d | 7d | 30d | all
         std::vector<std::string> pluginRepos;   // [plugins] repos: links of repositories (plugins / skills offered)
         std::map<std::string, bool> pluginSelect; // [plugins.select] "<repository>:<name>" ("<repository>:*": all) = installed
         std::map<std::string, bool> pluginOff;  // [plugins.off] "<repository>:<name>" = installed but turned off

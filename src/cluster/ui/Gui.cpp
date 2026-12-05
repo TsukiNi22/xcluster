@@ -5181,8 +5181,14 @@ class Window: public QMainWindow {
                 QTimer::singleShot(0, this, [this, open]() {this->pluginsDialog(open);});
                 return;
             }
-            if (key == "code_mode_profile") { // Settings > MCP: the profile of the code mode (a popup)
+            if (key == "code_mode_profile" || key == "cm_internal") { // Settings > MCP / Code mode: the profile of the code mode (a popup)
                 this->run({"code_mode", "", "", "", false}, "");
+                return;
+            }
+            if (key.starts_with("cm_")) { // Settings > Code mode: the stats of a server, a profile in full
+                for (const cluster::SettingsPage& page: cluster::settings_pages(this->manager.config()))
+                    for (const cluster::Setting& s: page.settings)
+                        if (s.section == "code_mode" && s.key == key) QMessageBox::information(nullptr, q_(s.label), q_(s.value(this->manager.config()) + "\n\n" + s.description));
                 return;
             }
             if (key.starts_with("account_")) {

@@ -105,6 +105,10 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   prints comes back, `search_tools` finds them; on, only a few tools stay direct; auto learns it from a profile of its
   calls (on for heavy turns, off when the scripts save too little); a switch refreshes its tool list without a restart;
   bypassPermissions only; the custom servers through scripts too (`[mcp] code_external`) but `[mcp] direct_servers`;
+  each custom server has a **route** - `internal` (xcluster's `execute`), `external` (the code-mode skill drives it: put
+  in its `servers.json`, its `codemode` server given), `direct`, `auto` - decided by a profile's `mode:`, then
+  `[mcp_sources] <name>`, then `[mcp] code_default`; the **profiles** of the code mode (notes per kind of server) listed,
+  read and written by every session (`code_profile_list` / `_read` / `_write`); **Settings > Code mode** shows it all;
 - **questions of the agents** (the tool `ask` of xcluster - no limit of 4, `[agent] questions` - or AskUserQuestion of Claude Code, asked even in `bypassPermissions`): a popup on the
   session shown, like Claude Code / Claude Desktop - the terminal: one question at a time, its options and their
   description, ↑↓ move the cursor only (it is never an answer), 1-9 pick; what is written on **Other** stays without Enter, in every interface: an arrow away, another question and back, the page drawn again (it is never an answer until it is validated, a multiple choice ticks it); one choice: Enter validates the option under the cursor and goes on; several choices: Enter / Space tick and untick (the answer follows the ticks; Enter on Other too, it never goes on), and a **Next →** row after Other (*Review →* /

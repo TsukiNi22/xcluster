@@ -68,6 +68,21 @@ Les outils sont autorisés sans demande (`--allowedTools mcp__xcluster`) ; ce qu
 
 Le profil (`<data>/code-mode.json` : chaque tour de la session globale un lot) est montré par **Réglages > MCP > Code mode: what it learned** (la palette `code_mode` ; `code_mode_reset` l'oublie). Un basculement ne demande aucun redémarrage : le client est prévenu aussitôt (`notifications/tools/list_changed`) et le modèle par la réponse suivante ; un outil masqué répond quand même, `execute` une fois désactivé est refusé avec la raison. Seulement quand la session globale tourne en `bypassPermissions` : un script s'exécute avec vos droits, comme son shell. Les serveurs personnalisés passent aussi par des scripts (`[mcp] code_external`, leurs outils hors de sa liste, démarrés seulement quand un script les utilise) dès son prochain démarrage.
 
+## Routes des serveurs et profils {#code-routes}
+
+Chaque serveur personnalisé (`[mcp] servers`) a une **route**, écrite dans la config MCP de la session globale à chacun de ses démarrages (un redémarrage pour un changement de réglage aussi) :
+
+| Route | Le serveur |
+|---|---|
+| `internal` | atteint par `execute` de xcluster (`call("nom", "outil", ...)`), ses outils hors de la liste ; `direct` sans exécuteur de scripts (pas en `bypassPermissions`, mode code `off`) |
+| `external` | piloté par le **skill code-mode** (`~/.claude/skills/code-mode`) : mis dans son `servers.json` (origine `xcluster`, repris dès que la route change) et son serveur `codemode` donné à la session globale (sauf si Claude Code l'a déjà) ; `direct` sans le skill |
+| `direct` | ses outils dans la liste de la session globale |
+| `auto` | appris, comme avant : `internal` sauf si `[mcp] code_external` est coupé, si son nom est dans `[mcp] direct_servers` ou si ses scripts n'ont fait que de petits appels seuls |
+
+Ce qui décide, le premier trouvé : le `mode:` d'un **profil** qui s'applique au serveur, la route propre du serveur (`[mcp_sources] nom = "..."`), la route de tous (`[mcp] code_default`), sinon `auto`. Un changement des routes est un réglage pris au démarrage : la session globale est en retard jusqu'à son prochain démarrage ([Overview](page:settings#overview)).
+
+Les **profils** sont les notes du skill code-mode par type de serveur (ceux livrés dans `profiles/` du skill, les vôtres dans `~/.local/share/codemode/profiles/`, le même nom l'emporte) : des lignes d'en-tête `tools:` (il s'applique à un serveur qui a l'un de ces outils) et / ou `server:` (des motifs de nom), un `mode:` facultatif, `---`, puis les notes montrées la première fois que le serveur sert. Chaque session les liste, les lit et les écrit avec `code_profile_list`, `code_profile_read` et `code_profile_write` (l'en-tête vérifié : un motif ou des outils, un mode connu). **Réglages > Code mode** les montre avec les stats des deux modes code - voir [Réglages](page:settings#code-mode).
+
 ## L'outil docs {#docs}
 
 L'outil `docs` permet à la session globale de chercher dans cette documentation ou d'ouvrir une page pour vous (`search`, `page`, `open`). Voir la [référence des outils MCP](page:mcp-tools).

@@ -66,6 +66,15 @@ Un réglage qui change ce que fait un agent (politique de modèle, orchestration
 - Un réglage pris au **démarrage** d'un agent seulement (ses outils, son prompt système) laisse la session *en retard* : une session au repos redémarre dessus (même conversation) une fois son cache de prompt froid, sans coût. **Restart the sessions behind** le fait tout de suite, les tokens relus annoncés d'abord.
 - La page **Overview** (à la fin avec *Debug*, leurs onglets sur une ligne à part) regroupe ces réglages par thème avec leur valeur et leur défaut quand il diffère (`✱`) : Entrée ou un clic ouvre le réglage sur sa page. En dessous, l'état de chaque session (à jour, une note en attente, en retard) et les dernières notes données, en entier.
 
+## Code mode {#code-mode}
+
+La page **Code mode** (avec *Overview* et *Debug*) regroupe ce que font les modes code avec les serveurs MCP - voir [le mode code](page:callbacks-mcp#code-routes) :
+
+- **Stats**, sur une **période** (`[mcp] code_stats_period` : `1d`, `7d` par défaut, `30d`, `all`) : le mode code de xcluster (ses scripts, ce qu'ils ont économisé, les tours lourds, chaque outil ; Entrée : le profil entier) et le **skill code-mode** (`~/.claude/skills/code-mode`, toutes les sessions Claude Code de cet ordinateur) : appels par script, seuls, directs, les tokens économisés, puis **par serveur** et **par profil**.
+- Les réglages du **skill**, écrits dans son propre `config.json` : la **priorité** (`tokens` / `cost`), le **bac à sable**, le **rappel après** N appels directs et la **compression au-delà** de N tokens de ses hooks (`0` : le préréglage de la priorité).
+- La **route** des serveurs personnalisés : une pour tous (`[mcp] code_default`) et une par serveur (`[mcp_sources]`) : `auto`, `internal`, `external`, `direct`. Le `mode:` d'un profil l'emporte, puis la route du serveur, puis la globale.
+- Les **profils** (notes par type de serveur) : leur en-tête, leurs stats, le texte entier sur Entrée. Une session en écrit un avec son outil `code_profile_write`.
+
 ## Debug et la vitrine {#debug}
 
 *Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, questions en catégories, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.

@@ -66,6 +66,15 @@ A setting that changes what an agent does (model policy, orchestration, work met
 - A setting taken at the **start** of an agent only (its tools, its system prompt) leaves the session *behind*: an idle one starts again on it (same conversation) once its prompt cache is cold, for free. **Restart the sessions behind** does it now, the tokens read again told first.
 - The **Overview** page (at the end with *Debug*, their tabs on a line of their own) gathers these settings by theme with their value and their default when it differs (`✱`): Enter or a click opens the setting on its page. Below, the state of each session (up to date, a note waiting, behind) and the last notes given, in full.
 
+## Code mode {#code-mode}
+
+The **Code mode** page (with *Overview* and *Debug*) gathers what the code modes do with the MCP servers - see [Code mode](page:callbacks-mcp#code-routes):
+
+- **Stats**, for a **period** (`[mcp] code_stats_period`: `1d`, `7d` by default, `30d`, `all`): xcluster's own code mode (its scripts, what they saved, the heavy turns, each tool; Enter: the whole profile) and the **code-mode skill** (`~/.claude/skills/code-mode`, every Claude Code session of this computer): calls through scripts, single, direct, the tokens saved, then **by server** and **by profile**.
+- **Skill** settings, written in its own `config.json`: the **priority** (`tokens` / `cost`), the **sandbox**, its hooks' **reminder after** N direct calls and **compress over** N tokens (`0`: the preset of the priority).
+- **Route** of the custom servers: one for all (`[mcp] code_default`) and one per server (`[mcp_sources]`): `auto`, `internal`, `external`, `direct`. A profile's `mode:` wins, then the server's route, then the global one.
+- The **profiles** (notes per kind of server): their header, their stats, the whole text on Enter. A session writes one with its tool `code_profile_write`.
+
 ## Debug and the showcase {#debug}
 
 *Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, questions in categories, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.

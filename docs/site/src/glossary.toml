@@ -216,6 +216,16 @@ en = "A hidden reminder (`<xcluster-reminder>`) that keeps the global session a 
 fr = "Un rappel caché (`<xcluster-reminder>`) qui garde la session globale répartitrice : avec chaque prompt de l'utilisateur, et quand elle fait elle-même le travail d'un projet (`[agent] delegate_reminder`)."
 
 [[term]]
+name = "Code route"
+en = "How the global session reaches a custom MCP server: `internal` (xcluster's `execute`), `external` (the code-mode skill), `direct` (its own tools) or `auto`; a profile's `mode:` first, then `[mcp_sources]`, then `[mcp] code_default`."
+fr = "Comment la session globale atteint un serveur MCP personnalisé : `internal` (`execute` de xcluster), `external` (le skill code-mode), `direct` (ses propres outils) ou `auto` ; le `mode:` d'un profil d'abord, puis `[mcp_sources]`, puis `[mcp] code_default`."
+
+[[term]]
+name = "Code profile"
+en = "Notes per kind of MCP server shared by xcluster and the code-mode skill (`tools:` / `server:` header, optional `mode:`, `---`, notes); written by any session with `code_profile_write`."
+fr = "Notes par type de serveur MCP partagées par xcluster et le skill code-mode (en-tête `tools:` / `server:`, `mode:` facultatif, `---`, notes) ; écrites par toute session avec `code_profile_write`."
+
+[[term]]
 name = "Settings change note"
 en = "A hidden note (`<xcluster-settings-change>`) telling a session that a setting driving it changed, with its next prompt or at the next step of its turn (`[agent] change_notes`)."
 fr = "Une note cachée (`<xcluster-settings-change>`) qui dit à une session qu'un réglage qui la pilote a changé, avec son prochain prompt ou à l'étape suivante de son tour (`[agent] change_notes`)."

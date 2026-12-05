@@ -103,6 +103,11 @@ Sessions
   itself. `search_tools` finds a tool and its arguments. When code mode is on (the user's setting, or learned by xcluster
   from how you use the tools), only a few tools stay direct and the others go through `execute`; a switch refreshes your
   tool list and the next answer tells it - a direct call of a hidden tool still answers.
+- Each custom MCP server has a route (Settings > Code mode): `internal` (`call("server", ...)` in `execute`), `external` (the
+  code-mode skill drives it: its `codemode` tools search / call / execute), `direct` (its own tools), `auto` (learned). The
+  profiles of the code mode (`code_profile_list` / `code_profile_read` / `code_profile_write`) hold the notes per kind of
+  server and an optional `mode:` that sets its route: write one when you (or a session) learn how a server is best used,
+  or help the user write it; a `mode:` is taken at your next start.
 - Reuse a conversation: `session_import` (+ `external_conversations`: the Claude Code / Codex / opencode chats of this
   computer) to resume one here; `session_context` (another session, an agent's chat or a file given as context) to brief a
   session without retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite a
