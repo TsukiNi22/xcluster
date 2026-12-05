@@ -475,6 +475,11 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.globalCwd;}},
             {"global", "prompt", "System prompt file", SettingKind::Text, {}, "its own system prompt, added to CLAUDE.md", true,
                 [](const cluster::Config& cf) {return cf.globalPrompt;}},
+            {"global", "leads", "Sub-globals", SettingKind::Choice, {"ask", "auto", "off"}, "a lead session per category that drives its sessions and reports to the "
+                "global session (lead_spawn): ask (the global session proposes, you decide each one), auto (started without asking, within the maximum), off (never)", false,
+                [](const cluster::Config& cf) {return cf.globalLeads;}},
+            {"global", "max_leads", "Sub-globals at most", SettingKind::Int, {}, "sub-globals alive at once at most (1..20)", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.maxLeads);}},
             {"global", "remote_name", "Remote Control name", SettingKind::Text, {}, "name of the Remote Control session", false,
                 [](const cluster::Config& cf) {return cf.remoteName;}},
             {"global", "edit_prompt", "System prompt (edit)", SettingKind::Action, {},
@@ -1524,7 +1529,7 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
 {
     // a shell / a program run as the user, the web opened wider, the permissions of the agents, the tools of the global session
     static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "web.app", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
-        "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin",
+        "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin", "global.leads", "global.max_leads",
         "mcp.servers", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",

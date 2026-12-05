@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.15.0 - 2026-12-05
+### Added
+- **Sub-globals**: `lead_spawn` of the global session starts a lead per category (`lead-<category>`, one per category, `[global] max_leads` at once) that drives the sessions of its category and reports to the global session; `[global] leads`: `ask` (default: a popup with the category, its sessions and the reason), `auto`, `off`, both protected.
+- Its rights, checked by the core: `session_list` / `status` / `read` / `send` / `wait` / `interrupt` / `close` / `describe` for the sessions of its category only (their category stays), tasks and schedules for them, the orchestrator when it is on; `git push` taken away from its agent and `lead_push` asked to the user each time with `git status` and the commits going out.
+- `templates/lead.md`: the part of the system prompt of a sub-global; the global session's prompt tells when to start one.
+- `tests/prompt_tools.py`: every tool, argument and setting the system prompts name exists for the session that reads them (the global session, a sub-session, a sub-global).
+
 ## v2.14.0 - 2026-12-05
 ### Added
 - **The skills of the sessions**, MCP tools of xcluster for the global session and the sub-sessions: `skill_list` (xcluster's, the user's, the project's, a plugin source's, the other agents'), `skill_read` (never a file out of the skill), `skill_check` (the Agent Skills format: the `---` block, the name of the folder, the description, the files it names, its scripts), `skill_audit` (each line against rules - a script downloaded and run, a tree of the home removed, root, keys read and sent out, starting itself later, an encoded blob, a `SKILL.md` telling the agent to ignore its instructions or to hide from the user -, its permissions, its integrity against what xcluster wrote: `danger` / `review` / `clean`) and `skill_create` at once; `skill_write`, `skill_install` (a folder, a `.zip`, a repository, checked and audited first) and `skill_remove` (to `<data>/skills-trash`) only after the user's Allow, the diff or the audit beside it, the answer told to the session.

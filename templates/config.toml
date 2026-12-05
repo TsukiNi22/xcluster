@@ -124,6 +124,9 @@ permission_mode = "bypassPermissions" # of the global session, applied at every 
                            # asking (empty: the mode of [agent])
 prompt = "~/.config/xcluster/global.md"   # its own system prompt (added to the global CLAUDE.md)
 remote_name = "xcluster"                  # name of the Remote Control session
+leads = "ask"              # sub-globals (lead_spawn: a session per category that drives its sessions and reports to the
+                           # global session): ask (proposed, you decide each one) | auto (without asking) | off
+max_leads = 3              # sub-globals alive at once at most
 
 [sessions]
 trash_days = 14            # a closed session stays restorable this many days

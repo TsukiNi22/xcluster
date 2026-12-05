@@ -45,6 +45,7 @@ The global session runs in `bypassPermissions` by default, so it obeys what reac
 
 - the **protected settings** are never changed by it (`settings_set` and `config_write` refuse them: it asks you): the web opened wider, the permissions of the agents, the programs run as you, the MCP servers and tools, the limits and the model policy, the plugin sources, the files of the voice (their path is a file it could then read and write), and the switches `rewrite_*`;
 - it writes only `.md` / `.txt` files outside hidden folders (`export`, `/export`), never gives a hidden file (`~/.ssh`, `~/.config`, xcluster's folders, `/proc`, `/dev`) to a session as a context, a display or a preview (a link to one is one), and rewrites the system prompts only when you allowed it; the `!` and `:` commands of a prompt and `/update` are yours;
+- a **sub-global** (`lead_spawn`, asked to you by default, `[global] leads` protected) reaches the sessions of its category only - checked by the core, not by its prompt -, never changes a setting, and never pushes by itself: `git push` is taken away from its agent and every `lead_push` is asked to you with the commits going out ([Sub-global](page:sub-global#rights)).
 - **the voice keys and the palette actions** (log in / out, quit everything, start over, wipe everything) are the user's: never run by its tools nor by the web page.
 
 > [!NOTE]

@@ -35,6 +35,8 @@ File Description:
 #include <thread>
 
 /* tools */
+_cold static bool sub_only_(const std::string& tool) {return tool == "report_status" || tool == "lead_push";} // the tools of a sub-session, never the global one's
+
 _cold static cluster::Json tool_(const std::string& name, const std::string& description, const cluster::Json& properties, const std::vector<std::string>& required)
 {
     return {{"name", name}, {"description", description},
@@ -353,6 +355,17 @@ _cold cluster::Json cluster::mcp_tools(void)
             "direct` (the route of those servers: profile > the server's own route > the global one), optional `connection: shared`, then a line `---`, then the "
             "notes shown the first time the server comes up (what to do in one script, what to print, its pitfalls). Short and concrete.",
             {{"name", str_("its name: letters, digits, - and _")}, {"text", str_("the whole file: header, ---, notes")}}, {"name", "text"}),
+        tool_("lead_spawn", "Start a sub-global for a category: a session that drives the sessions of that category (prompts, follow-ups, one integration and build) and "
+            "reports to you, so you talk to it instead of each of them. One per category ([global] max_leads at once); worth it when a category has several active "
+            "sessions or a long running theme, not for one session. [global] leads: ask (the default: the user decides, their answer comes back to you as a message), "
+            "auto (started at once), off (refused).", {{"category", str_("the category it leads (lower case, as session_describe sets it)")},
+            {"reason", str_("why it is useful now, shown to the user")}, {"cwd", str_("its folder (default: the one of a session of the category)")},
+            {"prompt", str_("its first prompt (default: list the sessions of the category and report)")}, {"backend", str_("<provider>[/<model>] (default: [agent])")}},
+            {"category"}),
+        tool_("lead_push", "A sub-global's push: `git push` is taken away from you; this asks the user, each time, with what goes out (git status and the commits), and "
+            "pushes on their Allow; their answer and the outcome come back to you as a message. Call it once per push, after the build and the checks.",
+            {{"cwd", str_("a folder of the repository (default: yours)")}, {"remote", str_("the remote (default: the upstream)")}, {"branch", str_("the branch (default: the current one)")},
+            {"reason", str_("what goes out, in a few words, shown to the user")}}, {}),
         tool_("skill_list", "The skills the agents see: xcluster's (its folder, linked for Claude Code, Codex... - [plugins] skill_links), the user's "
             "(~/.claude/skills), the project's (.claude/skills), the plugin sources' and the other agents': name, description, where, path, the agents linked.", nullptr, {}),
         tool_("skill_read", "The files of a skill and the text of one (SKILL.md by default).", {{"name", str_("its name")}, {"file", str_("a file of it: scripts/x.py, "
@@ -614,7 +627,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
-        {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
+        {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
         {"skill_write", "skill_write"}, {"skill_install", "skill_install"}, {"skill_remove", "skill_remove"},
     };
     auto it = commands.find(name);
@@ -693,7 +706,7 @@ _cold int cluster::mcp_call_cli(const std::string& tool)
     // a call of a script of execute: the arguments on stdin, the whole answer on stdout (:list: the tool definitions)
     if (tool == ":list") {
         cluster::Json tools = cluster::mcp_tools();
-        tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& one) {return one.value("name", std::string()) == "report_status";}), tools.end());
+        tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& one) {return sub_only_(one.value("name", std::string()));}), tools.end());
         std::cout << tools.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
         return 0;
     }
@@ -990,7 +1003,7 @@ _cold int cluster::mcp_serve(void)
         } else if (method == "tools/list") {
             // the ones off in the settings (MCP page) left out; code mode: execute and search_tools, and on, only the tools kept direct
             cluster::Json tools = cluster::mcp_tools();
-            tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return tool.value("name", std::string()) == "report_status";}), tools.end()); // a sub-session's
+            tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return sub_only_(tool.value("name", std::string()));}), tools.end()); // a sub-session's
             const cluster::Json state = code_state_();
             if (state.value("execute", false) == true)
                 for (const cluster::Json& tool: cluster::code_tools(servers))

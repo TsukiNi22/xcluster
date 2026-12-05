@@ -110,6 +110,7 @@ struct SpawnRequest {
     bool oneShot = false;       // a session for one task: closed to the trash once its answer is relayed (sessions.archive_one_shot)
     std::string origin{};       // of its first prompt: mcp | task | schedule (empty: the user)
     std::string context{};      // its context at most (100k..1M, auto), empty: [sessions] context
+    std::string lead{};         // a sub-global: the category it leads (its category too)
 };
 
 struct Notice {
@@ -342,7 +343,7 @@ class Manager {
         _cold void writeMcpConfig_(void) const;
         _cold void ensureGlobal_(void);             // the tick: the global session started when it is missing
         _cold void retryGlobal_(void);                  // the global session started again until it runs
-        _cold _nodiscard std::vector<std::string> subArgs_(const std::string& id) const;   // the MCP of a sub-session (its tasks / schedules): its arguments, none when closed
+        _cold _nodiscard std::vector<std::string> subArgs_(const std::string& id, const bool lead) const;   // the MCP of a sub-session (its tasks / schedules): its arguments, none when closed
         _cold void fireSchedules_(void);                // the schedules due: done, then again (every) or removed
         _cold void handoff_(void);                      // what a replaced core of another version had going (handoff.json), given back here
         _cold void schedule_(void);                         // Manager-Tasks.cpp

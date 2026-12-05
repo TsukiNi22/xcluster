@@ -22,8 +22,8 @@ fr = "Une session pilotée par la session globale : son propre processus d'agent
 
 [[term]]
 name = "Sub-global"
-en = "Planned: one lead session per category, under the global session."
-fr = "Prévu : une session responsable par catégorie, sous la session globale."
+en = "A lead session per category (`lead_spawn`, asked to you by default): it drives the sessions of its category and reports to the global session; its push is asked each time (`lead_push`)."
+fr = "Une session responsable par catégorie (`lead_spawn`, demandée par défaut) : elle pilote les sessions de sa catégorie et rend compte à la session globale ; son push est demandé à chaque fois (`lead_push`)."
 
 [[term]]
 name = "Fork"

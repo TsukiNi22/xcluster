@@ -249,6 +249,9 @@ _cold void cluster::Config::load(void)
     this->globalMode = table["global"]["permission_mode"].value_or(this->globalMode);
     this->globalEffort = table["global"]["effort"].value_or(this->globalEffort);
     this->globalContext = contextWindow(table["global"]["context"].value_or(std::string("auto"))).value_or("auto");
+    this->globalLeads = cluster::lower(cluster::trim(table["global"]["leads"].value_or(this->globalLeads)));
+    if (this->globalLeads != "ask" && this->globalLeads != "auto" && this->globalLeads != "off") this->globalLeads = "ask";
+    this->maxLeads = std::clamp(table["global"]["max_leads"].value_or(this->maxLeads), 1, 20);
     this->sessionsContext = contextWindow(table["sessions"]["context"].value_or(std::string("auto"))).value_or("auto");
     this->globalPrompt = table["global"]["prompt"].value_or((cluster::config_dir() / "global.md").string()); // the config dir of this process (XCLUSTER_CONFIG_DIR), not the one of HOME
     this->remoteName = table["global"]["remote_name"].value_or(this->remoteName);

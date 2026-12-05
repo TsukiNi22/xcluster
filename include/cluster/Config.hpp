@@ -346,6 +346,8 @@ class Config {
         std::string globalMode = "bypassPermissions"; // never asked (empty: the mode of [agent])
         std::string globalEffort;               // empty: the one of [agent]
         std::string globalContext = "auto";     // its context at most: auto (the window of the model) | 100k..1M, compacted past it (claude: CLAUDE_CODE_AUTO_COMPACT_WINDOW)
+        std::string globalLeads = "ask";        // sub-globals (a lead per category): ask (the user decides each one) | auto (within maxLeads) | off
+        int maxLeads = 3;                       // sub-globals alive at once at most
         std::string globalPrompt{};              // empty here, <config dir>/global.md when load() finds no [global] prompt (never a path built from HOME)
         std::string remoteName = "xcluster";
 

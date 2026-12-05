@@ -218,6 +218,7 @@ struct SessionSpec {
     bool summaryAuto = true;        // written by xcluster (false: given by the user or the global session, kept)
     std::int64_t summaryTurns = 0;  // its turns when it was written (written again after more)
     std::string category;           // its category (one, lower case: bugfix, docs...), set by the global session or the user
+    std::string lead;               // a sub-global: the category it leads (its sessions driven by it, under the global session); empty: none
     std::vector<std::string> tags;  // its labels (several, lower case), same
     std::int64_t turns = 0;         // its turns finished
     cluster::Json pin;              // the pinned item (null: none): {kind: display | message, id, title, by, at, role, text}

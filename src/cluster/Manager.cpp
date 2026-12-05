@@ -54,7 +54,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
-        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"tags", spec.tags}, {"turns", spec.turns},
+        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"tags", spec.tags}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
     };
@@ -86,6 +86,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.summaryAuto = json.value("summary_auto", true);
     spec.summaryTurns = json.value("summary_turns", std::int64_t{0});
     spec.category = json.value("category", std::string());
+    spec.lead = json.value("lead", std::string());
     spec.tags = json.value("tags", std::vector<std::string>());
     spec.turns = json.value("turns", std::int64_t{0});
     spec.pin = json.value("pin", cluster::Json());
@@ -201,6 +202,15 @@ _cold static std::vector<std::string> prompt_args_(const std::string& file, cons
     return {"--append-system-prompt", text};
 }
 
+_cold static std::string lead_text_(const std::string& category)
+{
+    // the part of the system prompt of a sub-global: templates/lead.md, its category written in
+    std::string text(cluster::templates::LEAD_PROMPT);
+    for (std::size_t at = text.find("{category}"); at != std::string::npos; at = text.find("{category}", at + category.size()))
+        text.replace(at, 10, category);
+    return text;
+}
+
 _cold std::string cluster::Manager::promptPart_(const std::string& key, const bool global) const
 {
     // a change of settings told to a session: the part of its system prompt this setting writes, as it reads now (empty: no part)
@@ -265,6 +275,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         launch.extraArgs = config.extraArgs;
         std::vector<std::string> taken = {"--disallowedTools"}; // the tools taken away from it (one flag: its values follow it)
         if (!config.workflow) taken.push_back("Workflow"); // [agent] workflow off: its multi-agent workflows
+        if (!spec.lead.empty()) taken.push_back("Bash(git push:*)"); // a sub-global pushes through lead_push: the user asked each time
         if (config.questions == "xcluster") {
             // its questions through the tool ask of xcluster (no limit of 4): AskUserQuestion taken away, the call of the tool waits for the
             // user as long as it takes (the timeout of an MCP tool of claude and its idle timeout - 30 min without a response or a progress,
@@ -279,10 +290,11 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
             : spec.global ? config.globalContext : config.sessionsContext;
         if (window != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", window});
         if (!spec.global) {
-            const std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow,
+            std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow,
                 questions_text_(config));
+            if (!spec.lead.empty()) prompt.back() += "\n" + lead_text_(spec.lead); // a sub-global: its category, its rights
             launch.extraArgs.insert(launch.extraArgs.end(), prompt.begin(), prompt.end());
-            const std::vector<std::string> mcp = this->subArgs_(spec.id);
+            const std::vector<std::string> mcp = this->subArgs_(spec.id, !spec.lead.empty());
             launch.extraArgs.insert(launch.extraArgs.end(), mcp.begin(), mcp.end());
         }
     }
@@ -348,6 +360,8 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
         if (!levels.empty()) spec.effort = levels.front();
     }
     spec.profile = req.profile;
+    spec.lead = req.lead;
+    if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
     spec.panels = std::set<std::string>(config.panels.begin(), config.panels.end());
     spec.created = cluster::now();
     spec.claudeId = req.resume;     // a conversation resumed (another agent's, a fork of a session)

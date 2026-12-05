@@ -24,6 +24,11 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
 - `session_fanout`: one request on several sessions / projects at once (a group): a task each, you are woken once with
   their answers (`[group fN ...]`); `group_status` / `group_cancel` (see "Several projects at once").
 - `session_allow`: answer a pending permission (`allow`, `always`, `deny`).
+- `lead_spawn`: a sub-global for a category (`session_describe` sets them) that has several active sessions or a long
+  theme: it drives them (prompts, follow-ups, one integration and build, a push asked to the user) and reports to you; you
+  then talk to it instead of each session. One per category, `[global] leads`: `ask` (the user decides; the answer comes
+  back as a message), `auto`, `off` (refused: drive them yourself). Never for one session; `session_close` it once its
+  category is done.
 - `session_set_mode`: permission mode (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`).
 - `session_set_model`: model and / or thinking effort of a session (same conversation); none given: its current ones
   and the choices of its backend.

@@ -181,7 +181,7 @@ _cold static cluster::Json brief_(const cluster::Json& full)
 {
     // a session for a model listing them: what tells them apart and what needs it (detail: true, or session_status, for the rest)
     cluster::Json brief = cluster::Json::object();
-    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
+    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "lead", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
         if (full.contains(key)) brief[key] = full[key];
     brief["summary"] = cluster::one_line(full.value("summary", std::string()), 160);
     const cluster::Json context = full.value("context", cluster::Json::object());
@@ -592,13 +592,113 @@ _cold static std::string skill_verdict_(const cluster::Json& check, const cluste
     return text;
 }
 
-_cold static void skill_tell_(cluster::Manager& manager, const std::string& caller, const std::string& said)
+_cold static void tell_back_(cluster::Manager& manager, const std::string& caller, const std::string& said)
 {
     // the answer of the user told to the session that asked (gone: nobody to tell)
     if (!manager.snapshot(caller)) return;
     try {
         manager.send(caller, said, true, {}, "mcp");
     } catch (const utils::exception::IException&) {}
+}
+
+_cold static cluster::Json lead_start_(cluster::Manager& manager, const std::string& category, const std::string& cwd, const std::string& backend,
+    const std::string& prompt, const bool reply)
+{
+    // a sub-global started (its limits checked again: the question may have waited)
+    std::size_t alive = 0;
+    for (const cluster::Snapshot& snap: manager.list(false)) {
+        if (snap.spec.lead == category) return {{"id", snap.spec.id}, {"exists", true}, {"note", "the sub-global of " + category + " runs already: talk to it (session_send)"}};
+        if (!snap.spec.lead.empty()) ++alive;
+    }
+    if (alive >= static_cast<std::size_t>(manager.config().maxLeads))
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, std::to_string(alive) + " sub-globals run already ([global] max_leads): close one, or drive "
+            + category + " yourself");
+    cluster::SpawnRequest made;
+    made.cwd = cwd;
+    made.name = "lead-" + category;
+    made.backend = backend;
+    made.prompt = prompt.empty() ? "You now lead the category " + category + ": list its sessions (session_list), see where each one is, then report it to the global session "
+        "(report_status) in a few lines." : prompt;
+    made.reply = reply;
+    made.origin = "mcp";
+    made.lead = category;
+    return {{"id", manager.spawn(made)}, {"name", made.name}, {"category", category}};
+}
+
+_cold static cluster::Json lead_spawn_(cluster::Manager& manager, const cluster::Json& request, const bool from_global)
+{
+    // a sub-global for a category: one at most per category; [global] leads: off (never), ask (the global session's asked to the user), auto (within max_leads)
+    const cluster::Config& config = manager.config();
+    const std::string category = cluster::clean_label(arg_(request, "category"));
+    if (category.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "category: the one the sub-global leads");
+    if (config.globalLeads == "off")
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the sub-globals are off ([global] leads = off in the settings): drive the sessions of "
+            + category + " yourself");
+    std::string cwd = arg_(request, "cwd");
+    std::size_t sessions = 0;
+    for (const cluster::Snapshot& snap: manager.list(false)) {
+        if (snap.spec.lead == category) return {{"id", snap.spec.id}, {"exists", true}, {"note", "the sub-global of " + category + " runs already: talk to it (session_send)"}};
+        if (snap.spec.category != category || !snap.spec.lead.empty()) continue;
+        ++sessions;
+        if (cwd.empty()) cwd = snap.spec.cwd; // the folder of a session of its category, else the home
+    }
+    const std::string backend = arg_(request, "backend");
+    const std::string prompt = arg_(request, "prompt");
+    if (!from_global || config.globalLeads == "auto") return lead_start_(manager, category, cwd, backend, prompt, from_global);
+    const std::string reason = cluster::trim(arg_(request, "reason"));
+    const std::string question = "The global session proposes a sub-global for the category " + category + " (" + std::to_string(sessions) + " session"
+        + (sessions == 1 ? "" : "s") + " now): a session that drives them and reports to it, at the cost of a session." + (reason.empty() ? "" : " Why: " + reason);
+    manager.askUser(GLOBAL_ID, "Sub-global", question, {{"Allow", "start the sub-global of " + category}, {"Deny", "the global session keeps driving " + category}},
+        [&manager, category, cwd, backend, prompt](const std::string& answer) {
+            if (answer != "Allow") {
+                tell_back_(manager, GLOBAL_ID, "[reply] the user refused a sub-global for " + category + ": drive its sessions yourself; do not propose it again unless they ask");
+                return;
+            }
+            try {
+                const cluster::Json made = lead_start_(manager, category, cwd, backend, prompt, true);
+                tell_back_(manager, GLOBAL_ID, "[reply] the user allowed the sub-global of " + category + ": " + made.value("name", std::string("it")) + " ("
+                    + made.value("id", std::string()) + ") runs; talk to it instead of the sessions of " + category + " (session_send), it reports to you");
+            } catch (const utils::exception::IException& e) {
+                tell_back_(manager, GLOBAL_ID, "[reply] the user allowed the sub-global of " + category + " but it did not start: " + e.info());
+            }
+        }, {"category " + category + ", " + std::to_string(sessions) + " session(s), folder " + (cwd.empty() ? std::string("~") : cluster::short_path(cwd)), ""});
+    return {{"asked", "the user decides in their interface; their answer comes back to you as a message"}, {"category", category}};
+}
+
+_cold static cluster::Json lead_push_(cluster::Manager& manager, const cluster::Json& request, const std::string& owner)
+{
+    // a push of a sub-global (git push is taken away from it): what goes out shown to the user, pushed on Allow in the background, the outcome told to it
+    const std::optional<cluster::Snapshot> snap = manager.snapshot(owner);
+    if (!snap || snap->spec.lead.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "lead_push: a sub-global only");
+    const std::string remote = arg_(request, "remote");
+    const std::string branch = arg_(request, "branch");
+    if (remote.starts_with("-") || branch.starts_with("-")) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "remote / branch: a name, not an option");
+    const std::string cwd = cluster::expand_home(arg_(request, "cwd").empty() ? snap->spec.cwd : arg_(request, "cwd")).string();
+    const cluster::Captured top = cluster::capture({"git", "-C", cwd, "rev-parse", "--show-toplevel"}, "", 10);
+    if (top.code != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, cwd + " is not in a git repository");
+    const std::string repository = cluster::trim(top.out);
+    cluster::Captured commits = cluster::capture({"git", "-C", repository, "log", "--oneline", "--decorate", "@{u}..HEAD"}, "", 10);
+    if (commits.code != 0) commits = cluster::capture({"git", "-C", repository, "log", "--oneline", "--decorate", "-10"}, "", 10); // no upstream: its last commits
+    const std::string preview = "```text\n" + cluster::capture({"git", "-C", repository, "status", "-sb"}, "", 10).out + "\ncommits going out:\n"
+        + (cluster::trim(commits.out).empty() ? std::string("(none)") : commits.out.substr(0, 12000)) + "\n```";
+    const std::string where = cluster::short_path(repository) + (remote.empty() ? std::string() : " to " + remote) + (branch.empty() ? std::string() : " " + branch);
+    const std::string reason = cluster::trim(arg_(request, "reason"));
+    std::vector<std::string> args = {"env", "GIT_TERMINAL_PROMPT=0", "git", "-C", repository, "push"};
+    if (!remote.empty()) args.push_back(remote);
+    if (!branch.empty()) args.push_back(branch);
+    manager.askUser(owner, "Push", "The sub-global of " + snap->spec.lead + " asks to push " + where + (reason.empty() ? "" : ": " + reason),
+        {{"Allow", "push it now"}, {"Deny", "nothing pushed"}},
+        [&manager, owner, args, where](const std::string& answer) {
+            if (answer != "Allow") {
+                tell_back_(manager, owner, "[reply] the user refused the push of " + where + ": nothing pushed; never push it another way");
+                return;
+            }
+            cluster::guarded([&manager, owner, args, where]() {
+                const cluster::Captured done = cluster::capture(args, "", 300);
+                tell_back_(manager, owner, "[reply] the user allowed the push of " + where + (done.code == 0 ? ": pushed. " : ": it failed. ") + cluster::one_line(done.out, 600));
+            }).detach();
+        }, {preview, ""});
+    return {{"asked", "the user decides in their interface; their answer comes back to you as a message"}, {"repository", repository}};
 }
 
 _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::Json& request, const std::string& cmd, const std::string& caller, const bool from_web)
@@ -665,15 +765,15 @@ _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::
         manager.askUser(caller, "Skill", question, {{"Allow", "write " + file + " of " + skill.name}, {"Deny", "leave the skill as it is"}},
             [&manager, caller, skill, file, text](const std::string& answer) {
                 if (answer != "Allow") {
-                    skill_tell_(manager, caller, "[reply] the user refused the change of " + file + " of the skill " + skill.name + ": nothing written; do not write it again unless they ask");
+                    tell_back_(manager, caller, "[reply] the user refused the change of " + file + " of the skill " + skill.name + ": nothing written; do not write it again unless they ask");
                     return;
                 }
                 try {
                     cluster::skill_write_apply(skill, file, text);
-                    skill_tell_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + ": written. "
+                    tell_back_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + ": written. "
                         + skill_verdict_(cluster::skill_check(skill.path), cluster::skill_audit(skill.path, skill.name)));
                 } catch (const utils::exception::IException& e) {
-                    skill_tell_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + " but it was not written: " + e.info());
+                    tell_back_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + " but it was not written: " + e.info());
                 }
             }, {"```diff\n" + diff + "\n```", ""});
         return {{"asked", question}, {"note", "the user answers Allow / Deny beside the diff; the answer comes back to you as a message"}};
@@ -691,14 +791,14 @@ _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::
         manager.askUser(caller, "Skill", question, {{"Allow", "remove " + skill.name}, {"Deny", "keep it"}},
             [&manager, caller, skill](const std::string& answer) {
                 if (answer != "Allow") {
-                    skill_tell_(manager, caller, "[reply] the user refused to remove the skill " + skill.name + ": kept; do not ask again unless they do");
+                    tell_back_(manager, caller, "[reply] the user refused to remove the skill " + skill.name + ": kept; do not ask again unless they do");
                     return;
                 }
                 try {
                     const std::filesystem::path trash = cluster::skill_remove_apply(manager.config(), skill);
-                    skill_tell_(manager, caller, "[reply] the user allowed it: the skill " + skill.name + " removed (" + trash.string() + ")");
+                    tell_back_(manager, caller, "[reply] the user allowed it: the skill " + skill.name + " removed (" + trash.string() + ")");
                 } catch (const utils::exception::IException& e) {
-                    skill_tell_(manager, caller, "[reply] the user allowed the removal of the skill " + skill.name + " but it failed: " + e.info());
+                    tell_back_(manager, caller, "[reply] the user allowed the removal of the skill " + skill.name + " but it failed: " + e.info());
                 }
             }, {listing, ""});
         return {{"asked", question}, {"note", "the user answers Allow / Deny; the answer comes back to you as a message"}};
@@ -720,15 +820,15 @@ _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::
             [&manager, caller, staged](const std::string& answer) {
                 if (answer != "Allow") {
                     cluster::skill_unstage(staged);
-                    skill_tell_(manager, caller, "[reply] the user refused to install the skill " + staged.name + ": nothing installed; do not ask again unless they do");
+                    tell_back_(manager, caller, "[reply] the user refused to install the skill " + staged.name + ": nothing installed; do not ask again unless they do");
                     return;
                 }
                 try {
                     const std::filesystem::path dir = cluster::skill_install_apply(manager.config(), staged);
-                    skill_tell_(manager, caller, "[reply] the user allowed it: the skill " + staged.name + " installed (" + dir.string() + ") and linked");
+                    tell_back_(manager, caller, "[reply] the user allowed it: the skill " + staged.name + " installed (" + dir.string() + ") and linked");
                 } catch (const utils::exception::IException& e) {
                     cluster::skill_unstage(staged);
-                    skill_tell_(manager, caller, "[reply] the user allowed the install of the skill " + staged.name + " but it failed: " + e.info());
+                    tell_back_(manager, caller, "[reply] the user allowed the install of the skill " + staged.name + " but it failed: " + e.info());
                 }
             }, {"```\n" + verdict + "\n```\n\n" + head, ""});
         return {{"asked", question}, {"name", staged.name}, {"check", staged.check}, {"verdict", staged.audit.value("verdict", std::string())},
@@ -737,32 +837,52 @@ _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::
     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command " + cmd);
 }
 
-_cold static cluster::Json sub_tools_(const cluster::Config& config)
+_cold static std::string lead_of_(cluster::Manager& manager, const std::string& id)
+{
+    // the category a session leads (a sub-global), empty: none
+    const std::optional<cluster::Snapshot> snap = id.empty() ? std::nullopt : manager.snapshot(id);
+    return snap ? snap->spec.lead : std::string();
+}
+
+_cold static bool of_category_(cluster::Manager& manager, const std::string& session, const std::string& category)
+{
+    // a session (not the global one) of this category
+    const std::string id = manager.resolve(session);
+    const std::optional<cluster::Snapshot> snap = id.empty() || id == GLOBAL_ID ? std::nullopt : manager.snapshot(id);
+    return snap && snap->spec.category == category;
+}
+
+_cold static cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
+    if (lead) { // a sub-global: the sessions of its category, their tasks and schedules, a push asked to the user
+        for (const char* tool: {"session_list", "session_status", "session_read", "session_send", "session_wait", "session_interrupt", "session_close", "session_describe",
+            "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act"})
+            tools.push_back(tool);
+    }
     for (const char* tool: {"code_profile_list", "code_profile_read", "code_profile_write"}) // its own profiles of the code mode (how a server is used well)
         tools.push_back(tool);
     for (const char* tool: {"skill_list", "skill_read", "skill_check", "skill_audit", "skill_create", "skill_write", "skill_install", "skill_remove"}) // the skills:
         tools.push_back(tool);                                                                                              // a change asks the user
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
-    if (config.subRead) {
+    if (config.subRead && !lead) {
         tools.push_back("task_list");
         tools.push_back("schedule_list");
     }
-    if (config.subTasks) {
+    if (config.subTasks && !lead) {
         for (const char* tool: {"task_add", "task_cancel", "task_act"})
             tools.push_back(tool);
-    } else if (config.subRead) {
+    } else if (config.subRead && !lead) {
         tools.push_back("task_cancel");
     }
     if (config.subPin) {
         for (const char* tool: {"session_pin", "session_unpin", "session_pin_get"})
             tools.push_back(tool);
     }
-    if (config.subSchedules) {
+    if (config.subSchedules && !lead) {
         for (const char* tool: {"schedule_add", "schedule_edit", "schedule_cancel", "schedule_act"})
             tools.push_back(tool);
-    } else if (config.subRead) {
+    } else if (config.subRead && !lead) {
         tools.push_back("schedule_cancel");
     }
     for (const std::string& tool: cluster::orchestrator_sub_tools(config.orch)) // heavy_run, jobs_list, job_status, job_wait, job_kill...
@@ -798,24 +918,37 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
     const std::string cmd = arg_(request, "cmd");
     if (owner.empty() || owner == GLOBAL_ID || !manager.snapshot(owner)) refuse("not allowed: a sub-session only");
     if (cmd == "sub_tools") return;
-    const cluster::Json allowed = sub_tools_(manager.config()).at("tools");
+    const std::string lead = lead_of_(manager, owner);
+    const cluster::Json allowed = sub_tools_(manager.config(), !lead.empty()).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
         refuse("the tool " + tool + " is off for the sub-sessions ("
             + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add: its permissions are not asked on this path; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
             + " in the settings): ask the user");
     const bool spawn = manager.config().subSpawn;
     const cluster::Json options = request.contains("options") && request["options"].is_object() ? request["options"] : cluster::Json::object();
+    // a sub-global: the sessions of its category only (the category of one stays its own), what reaches others refused
+    const std::function<bool(const std::string&)> mine = [&manager, &owner, &lead](const std::string& session) {
+        return manager.resolve(session) == owner || (!lead.empty() && of_category_(manager, session, lead));
+    };
+    if (!lead.empty() && tool.starts_with("session_") && tool != "session_list") {
+        if (!of_category_(manager, arg_(request, "session"), lead) && manager.resolve(arg_(request, "session")) != owner)
+            refuse("not allowed: a sub-global drives the sessions of its category (" + lead + ") only");
+        if (tool == "session_describe" && request.contains("category") && cluster::clean_label(request.value("category", std::string())) != lead)
+            refuse("not allowed: the category of a session of " + lead + " stays " + lead + " (the global session or the user moves it)");
+    }
     if (tool == "task_add") {
         if (spawns_(request) && !spawn) refuse("not allowed: a task that starts a session is off for the sub-sessions ([agent] sub_spawn)");
         if (carries_command_(request)) refuse("not allowed: a sub-session waits for session_idle / git_push / file events; a local command is the user's");
         const std::string target = arg_(request, "target");
-        if (!target.empty() && manager.resolve(target) != owner) refuse("not allowed: a sub-session queues tasks for itself (or for a session of its own, spawn)");
+        if (!target.empty() && !mine(target)) refuse(lead.empty() ? "not allowed: a sub-session queues tasks for itself (or for a session of its own, spawn)"
+            : "not allowed: a sub-global queues tasks for the sessions of " + lead + " only");
     } else if (tool == "schedule_add" || tool == "schedule_edit") {
-        if (!arg_(request, "session").empty() && manager.resolve(arg_(request, "session")) != owner) refuse("not allowed: a schedule of a sub-session wakes that sub-session only");
+        if (!arg_(request, "session").empty() && !mine(arg_(request, "session"))) refuse(lead.empty() ? "not allowed: a schedule of a sub-session wakes that sub-session only"
+            : "not allowed: a schedule of a sub-global wakes the sessions of " + lead + " only");
         if (carries_command_(request)) refuse("not allowed: a schedule that runs a local command is the user's");
         if ((cluster::lower(arg_(request, "action")) == "spawn" || spawns_(request) || spawns_(options)) && !spawn) refuse("not allowed: a schedule that starts sessions is off for the sub-sessions ([agent] sub_spawn)");
         for (const cluster::Json* where: {&request, &options})
-            if (!arg_(*where, "target").empty() && manager.resolve(arg_(*where, "target")) != owner) refuse("not allowed: a sub-session queues tasks for itself");
+            if (!arg_(*where, "target").empty() && !mine(arg_(*where, "target"))) refuse("not allowed: a sub-session queues tasks for itself");
     } else if (tool == "task_act" && arg_(request, "action") == "force") {
         refuse("not allowed: the limit of parallel sessions is not for a sub-session to lift");
     }
@@ -838,8 +971,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 + " is off in the settings of xcluster (MCP page): tell the user, they turn it on there if they want");
         if (from_sub) subGate_(manager, owner, request);
         // through a prompt (both ways of sending one): what the page or the global session may not run
-        if ((cmd == "send" || cmd == "slash") && (from_web || from_global))
-            if (const std::string why = cluster::prompt_refused(manager.config(), arg_(request, "text", arg_(request, "prompt")), from_web, from_global); !why.empty())
+        if ((cmd == "send" || cmd == "slash") && (from_web || from_global || from_sub)) // a sub-global's prompts: as the global session's
+            if (const std::string why = cluster::prompt_refused(manager.config(), arg_(request, "text", arg_(request, "prompt")), from_web, !from_web); !why.empty())
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
         // a task or a schedule that runs a local command, from the page: a shell of this computer too
         if (from_web && !manager.config().web.shell && (cmd == "task_add" || cmd == "schedule_add" || cmd == "schedule_edit" || (cmd == "task_act" && arg_(request, "action") == "set")) && carries_command_(request))
@@ -991,6 +1124,12 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const std::filesystem::path path = cluster::code_profile_write(arg_(request, "name"), arg_(request, "text"));
             data = {{"path", path.string()}, {"routes", cluster::code_routes_text(manager.config())},
                 {"note", "written; its notes show the first time its server comes up, a mode: is taken at the next start of the global session"}};
+        } else if (cmd == "lead_spawn") {
+            if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a sub-global is started by the global session or the user");
+            data = lead_spawn_(manager, request, from_global);
+        } else if (cmd == "lead_push") {
+            if (!from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "lead_push: a sub-global only (the user pushes in their shell)");
+            data = lead_push_(manager, request, owner);
         } else if (cmd.starts_with("skill_")) {
             data = skill_cmd_(manager, request, cmd, from_sub ? owner : arg_(request, "session", GLOBAL_ID), from_web);
         } else if (cmd == "code_mode_reset") { // the profile forgotten: the user's
@@ -1012,7 +1151,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.askToolCancel(arg_(request, "id"), from_sub ? owner : std::string(GLOBAL_ID));
         } else if (cmd == "list") {
             // filters: category, tag (several: all of them), state (open: the live sessions, default | archived / trash | all | a state: working, idle...)
-            const std::string category = cluster::clean_label(request.value("category", std::string()));
+            const std::string lead = from_sub ? lead_of_(manager, owner) : std::string(); // a sub-global: its category only
+            const std::string category = lead.empty() ? cluster::clean_label(request.value("category", std::string())) : lead;
             std::vector<std::string> wantedTags = cluster::split_tags(request.value("tag", std::string()));
             for (const std::string& tag: request.value("tags", std::vector<std::string>()))
                 wantedTags.push_back(cluster::clean_label(tag));
@@ -1426,7 +1566,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             ensure_schedule_(manager, arg_(request, "id"), owner, from_sub);
             data = {{"done", manager.scheduleAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "action") == "snooze" && request.contains("minutes") ? arg_(request, "minutes") : arg_(request, "reason"))}};
         } else if (cmd == "sub_tools") {
-            data = sub_tools_(manager.config());
+            data = sub_tools_(manager.config(), !lead_of_(manager, owner).empty());
+            data["lead"] = lead_of_(manager, owner);
         } else if (cmd == "todos") {
             // the todo list of each session (its TodoWrite now)
             data = cluster::Json::array();

@@ -187,6 +187,23 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
 start), and the custom MCP servers it gets too (`[mcp] servers`: `"name: command args"` for a local program, or
 `"name: https://url"` for an HTTP one; written in its MCP config next to the one of xcluster at its next start).
 
+## Sub-globals (a lead per category)
+
+`lead_spawn` (the global session; `category`, `reason`, optional `cwd` / `prompt` / `backend`) starts a **sub-global**: a
+sub-session `lead-<category>` of that category that drives its sessions and reports to the global session (`report_status`,
+its first answer sent back). One per category (asked again: the running one given back), `[global] max_leads` (3) at once;
+`[global] leads`: `ask` (default: a popup with the category, its sessions and the reason; the answer told to the global
+session), `auto`, `off` (refused). Both settings are protected.
+
+Its tools (its own MCP server, whatever the `[agent] sub_*` settings): `session_list` (its category only), `session_status`,
+`session_read`, `session_send`, `session_wait`, `session_interrupt`, `session_close`, `session_describe` (the category of a
+session stays its own), `task_*` / `schedule_*` for the sessions of its category, `heavy_run` when the orchestrator is on,
+and `lead_push`: `Bash(git push:*)` is taken away from its agent, the push is asked to the user each time (`git status -sb`
+and the commits going out beside Allow), run on Allow (`GIT_TERMINAL_PROMPT=0`), its outcome told to it. Its system prompt
+adds `templates/lead.md` (its category written in). `session_list` shows `lead` on it. Test: `tests/sub_global.py`;
+`tests/prompt_tools.py` checks that every tool, argument and setting the system prompts name exists for the session that
+reads them.
+
 ## Model and thinking policy
 
 The global session runs on `[global] model` / `effort` (until you change them) and sets the **model and the thinking of

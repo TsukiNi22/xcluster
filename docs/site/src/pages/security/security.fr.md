@@ -45,6 +45,7 @@ La session globale tourne en `bypassPermissions` par défaut, donc elle obéit �
 
 - les **réglages protégés** ne sont jamais changés par elle (`settings_set` et `config_write` les refusent : elle vous demande) : le web ouvert plus largement, les permissions des agents, les programmes lancés comme vous, les serveurs et outils MCP, les limites et la politique de modèles, les sources de plugins, les fichiers de la voix (leur chemin est un fichier qu'elle pourrait alors lire et écrire), et les interrupteurs `rewrite_*` ;
 - elle n'écrit que des fichiers `.md` / `.txt` hors des dossiers cachés (`export`, `/export`), ne donne jamais un fichier caché (`~/.ssh`, `~/.config`, les dossiers de xcluster, `/proc`, `/dev`) à une session comme contexte, affichage ou aperçu (un lien vers lui compte pareil), et ne réécrit les prompts système que si vous l'avez permis ; les commandes `!` et `:` d'un prompt et `/update` sont les vôtres ;
+- un **sous-global** (`lead_spawn`, demandé par défaut, `[global] leads` protégé) n'atteint que les sessions de sa catégorie - vérifié par le cœur, pas par son prompt -, ne change jamais un réglage et ne pousse jamais seul : `git push` est retiré à son agent et chaque `lead_push` vous est demandé avec les commits qui partent ([Sous-global](page:sub-global#rights)).
 - **les touches de voix et les actions de palette** (connexion / déconnexion, tout quitter, recommencer, tout effacer) sont à l'utilisateur : jamais lancées par ses outils ni par la page web.
 
 > [!NOTE]
