@@ -19,7 +19,7 @@ WORD = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
 GENERIC = {"answer_tokens", "search_tools", "avg_turn_usd"}
 c = Core("prompt-tools", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n[agent]\nsub_read = true\nsub_tasks = true\n'
          'sub_schedules = true\nsub_pin = true\nsub_spawn = true\nquestions = "xcluster"\n[orchestrator]\nenabled = true\nsub_add = true\n'
-         'profile = "low"\nproc_dir = "{T}/proc"\n', "fake_claude.py", enabled=True)
+         'profile = "low"\nproc_dir = "{T}/proc"\n[policy]\ncross_review = "on_demand"\n', "fake_claude.py", enabled=True)
 
 def names(*files: str) -> set:
     found = set()
@@ -57,7 +57,8 @@ try:
     lead = next((s.get("id") for s in c.ask({"cmd": "list"}).get("data") or [] if s.get("lead") == "work"), "")
     full = tool_list()
     every_tool = {t["name"] for t in full} | {"report_status", "lead_push"}
-    known = words(full) | GENERIC | {s.get("key", "") for s in c.ask({"cmd": "settings_get"}).get("data") or []}
+    settings = c.ask({"cmd": "settings_get"}).get("data") or []
+    known = words(full) | GENERIC | {s.get("key", "") for s in settings} | {v for s in settings for v in s.get("choices") or []}  # a key or a value of a setting
     known |= words(c.ask({"cmd": "models_policy"}).get("data") or {})  # routing.md: the fields of its answer
     readers = {"the global session": (names("global.md", "routing.md", "rendering.md"), {t["name"] for t in full} | GENERIC),
                "a sub-session": (names("sessions.md"), {t["name"] for t in tool_list(worker)}),

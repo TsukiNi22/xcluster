@@ -169,6 +169,10 @@ struct PolicyConf {                 // [policy]: what the global session may cho
     bool askCostly = true;          // the costly models / efforts: the user decides each time (Allow / Deny)
     std::vector<std::string> costlyModels = {"opus", "fable"};
     std::vector<std::string> costlyEfforts = {"xhigh", "max"};
+    bool team = false;              // a team by roles: session_spawn role takes the backend the roles give it (several providers on one task)
+    std::vector<std::string> roles; // role=<provider>[/<model>]: plan=anthropic/opus, code=codex, review=anthropic/sonnet, cheap=ollama/qwen3
+    std::string crossReview = "off";    // off | on_demand (review_request) | auto (also after each turn that changed the files of a git repository)
+    std::string reviewWith;         // the reviewer <provider>[/<model>]; empty: the review role, else another provider than the session's
 
     _nodiscard bool operator==(const PolicyConf&) const = default;
 };

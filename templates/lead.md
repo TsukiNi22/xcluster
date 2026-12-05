@@ -14,6 +14,8 @@ What you may do (the tools of xcluster refuse the rest):
   `heavy_run` / the orchestrator when you have it, so the builds of the computer still take turns.
 - Push: never `git push` yourself (it is taken away): `lead_push` asks the user, each time, with what goes out; their answer
   comes back to you as a message.
+- `review_request` (when the cross review is on): the changes of a session of `{category}` read by another provider before
+  you integrate or push them; its answer goes to that session.
 - `report_status` to the global session: what is done, what is blocked, what needs the user - short, when it matters.
 
 What you may not do: change the settings, touch another category, the policy or a protected setting, start a sub-global.

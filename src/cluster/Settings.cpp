@@ -132,6 +132,8 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"policy.allowed_models", "global", false, "Models"}, {"policy.allowed_efforts", "global", false, "Models"},
         {"policy.ask_costly", "global", false, "Models"}, {"policy.costly_models", "global", false, "Models"},
         {"policy.costly_efforts", "global", false, "Models"}, {"sessions.budget_usd", "global", false, "Models"},
+        {"policy.team", "global", false, "Models"}, {"policy.roles", "global", false, "Models"}, {"policy.cross_review", "all", true, "Models"},
+        {"policy.review_with", "global", false, "Models"},
         {"agent.orchestration", "global", false, "Orchestration"}, {"sessions.max_parallel", "global", false, "Orchestration"},
         {"agent.sub_spawn_cap", "all", false, "Orchestration"}, {"sessions.questions_to_global", "global", false, "Orchestration"},
         {"sessions.global_answers", "global", false, "Orchestration"}, {"sessions.bypass_to_global", "global", false, "Orchestration"},
@@ -1110,6 +1112,16 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [](const cluster::Config& cf) {return join_(cf.policy.costlyModels);}});
         page.settings.push_back({"policy", "costly_efforts", "Costly thinking efforts", SettingKind::List, {}, "efforts of this level or above (xhigh, max)", false,
             [](const cluster::Config& cf) {return join_(cf.policy.costlyEfforts);}});
+        page.settings.push_back({"policy", "team", "Team of providers", SettingKind::Bool, {}, "the global session splits a task by roles (plan, code, review, cheap...), "
+            "each part on the provider of its role (session_spawn role, the roles below); off: one provider as it chooses", false,
+            [](const cluster::Config& cf) {return cf.policy.team ? std::string("true") : std::string("false");}});
+        page.settings.push_back({"policy", "roles", "Roles", SettingKind::List, {}, "role=<provider>[/<model>], comma separated: plan=anthropic/opus, code=codex, "
+            "review=anthropic/sonnet, cheap=ollama/qwen3 (any role name)", false, [](const cluster::Config& cf) {return join_(cf.policy.roles);}});
+        page.settings.push_back({"policy", "cross_review", "Cross review", SettingKind::Choice, {"off", "on_demand", "auto"}, "the changes of a session read by an agent of "
+            "another provider, its answer told to the session: off | on_demand (review_request of the sessions) | auto (also after each turn that changed its git "
+            "repository; the fixes that follow are not reviewed again)", false, [](const cluster::Config& cf) {return cf.policy.crossReview;}});
+        page.settings.push_back({"policy", "review_with", "Reviewer", SettingKind::Text, {}, "<provider>[/<model>] of the cross review (codex, anthropic/sonnet, "
+            "ollama/qwen3...); empty: the review role, else another provider than the session's", false, [](const cluster::Config& cf) {return cf.policy.reviewWith;}});
         const auto accounts = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "accounts";});
         pages.insert(accounts == pages.end() ? pages.end() : accounts + 1, page);
     }

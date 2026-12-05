@@ -393,7 +393,7 @@ quit = "Ctrl+Q"
 # Profiles: xcluster spawn --profile <name> (or from the palette)
 # [profiles.libutils]
 # cwd = "~/personal_delivery/cpp/libutils"
-# backend = "claude/opus"
+# backend = "anthropic/opus"
 # permission_mode = "acceptEdits"
 # prompt = "Run the unit tests and report the failures"
 # extra_args = ["--effort", "high"]
@@ -420,3 +420,8 @@ allowed_efforts = []       # the only efforts (empty: every one)
 ask_costly = true          # a costly model / effort: you decide each time (Allow / Deny)
 costly_models = ["opus", "fable"]    # models that cost as much or more
 costly_efforts = ["xhigh", "max"]    # efforts of this level or above
+team = false               # a team of providers: the global session splits a task by roles, each part on the provider of its role
+roles = []                 # role=<provider>[/<model>]: ["plan=anthropic/opus", "code=codex", "review=anthropic/sonnet", "cheap=ollama/qwen3"]
+cross_review = "off"       # off | on_demand (review_request) | auto (also after each turn that changed a git repository): the changes
+                           # of a session read by an agent of another provider, its answer told to the session
+review_with = ""           # the reviewer <provider>[/<model>]; empty: the review role, else another provider than the session's

@@ -59,6 +59,7 @@ _cold _nodiscard cluster::PolicyVerdict policy_check(const cluster::Config& conf
 
 // The policy as data (the tool models_policy of the global session) and as text (its prompt)
 _cold _nodiscard cluster::Json policy_json(const cluster::Config& config);
+_cold _nodiscard std::string policy_role(const cluster::Config& config, const std::string& role); // the backend of a role of [policy] roles, "" none
 
 } // namespace end
 #endif /* POLICY_H */

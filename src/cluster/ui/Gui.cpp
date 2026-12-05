@@ -4979,6 +4979,8 @@ class Window: public QMainWindow {
                     before = &s;
                     QString chips;
                     if (!s.spec.category.empty()) chips += "<br>" + pill_(s.spec.category, st.bg, chip_color_(s.spec.category), false, true, 8.2);
+                    if (!s.spec.role.empty()) // its role in a team of providers: role·provider, muted
+                        chips += (chips.isEmpty() ? "<br>" : " ") + pill_(s.spec.role + "·" + s.spec.backend.substr(0, s.spec.backend.find('/')), st.muted, st.bg, false, false, 8.2, true);
                     for (const std::string& tag: s.spec.tags)
                         chips += (chips.isEmpty() ? "<br>" : " ") + pill_("#" + tag, chip_color_(tag), st.bg, false, false, 8.2, true);
                     const std::string dot = s.state == cluster::State::Working ? st.ok : s.state == cluster::State::Waiting || !s.permissions.empty() ? st.warn

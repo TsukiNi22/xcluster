@@ -230,6 +230,24 @@ on the default) until you answer; Allow applies it (the conversation goes on) an
 and tells it why. These questions are yours alone: the global session cannot answer them (`session_allow`, the ask
 commands). A change you make yourself (palette, `/model`, `xcluster model`) is never gated.
 
+## A team of providers, a cross review
+
+Two more rows of **Settings > Model policy**, both **off by default** (protected like the rest of `[policy]`):
+
+| Setting | What it does |
+|---|---|
+| `team` / `roles` | the global session splits a task by role and starts each part with `session_spawn` `role` (no backend: the one of its role); `roles` = `role=<provider>[/<model>]`: `plan=anthropic/opus`, `code=codex`, `review=anthropic/sonnet`, `cheap=ollama/qwen3` |
+| `cross_review` | `off` · `on_demand` (the tool `review_request`) · `auto` (also after each turn that changed the git repository of a session) |
+| `review_with` | the reviewer `<provider>[/<model>]`; empty: the `review` role, else another provider than the session's |
+
+`review_request` (`session`, `focus`, `backend`; the global session and the user for any session, a sub-global for its
+category, a sub-session for its own changes) queues a one-shot task: a session `review-<name>` (role `review`) in the same
+folder reads `git status`, `git diff HEAD` and the last commits, edits nothing and lists the real problems with `file:line`;
+its answer goes to the session reviewed as `[review by <backend> of your changes]`, which checks and fixes. `auto` keeps the
+state of each repository (commit, changed files, their content) at the start and at each turn end; never reviewed: the
+global session, a sub-global, a reviewer, a failed turn, the turn after a review (no loop). The role of a session shows as
+a muted badge (`code·codex`) beside its category in every interface. Test: `tests/team_review.py`.
+
 ## Work method
 
 **Settings > Agent > Work method** (`[agent] work_method`, `work_method_text`; protected: the global session never changes

@@ -103,7 +103,9 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"one_shot", {{"type", "boolean"}, {"description", "this session is for ONE precise task, never to be reused: closed to the trash (restorable) once its answer is relayed to you (needs reply, and the setting Archive one-shot sessions on; kept when the user typed in it, looks at it or it waits for them). Never for the session of a project you will talk to again (default false)"}}},
              {"effort", str_("thinking effort: default | low | medium | high | xhigh | max")},
              {"context", str_("its context at most, compacted past it: 100k to 1M (200k, 500k) or auto (the setting Context at most of the sessions). Size it "
-                 "to the task: a small fix needs far less than a long refactor; every turn and a wake-up after its cache expired cost what it holds")}}, {"cwd"}),
+                 "to the task: a small fix needs far less than a long refactor; every turn and a wake-up after its cache expired cost what it holds")},
+             {"role", str_("its role in a team of providers (plan, code, review, cheap... as models_policy roles): shown as a badge; when the policy's team is on and no "
+                 "backend is given, the backend of that role")}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
             "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
@@ -355,6 +357,11 @@ _cold cluster::Json cluster::mcp_tools(void)
             "direct` (the route of those servers: profile > the server's own route > the global one), optional `connection: shared`, then a line `---`, then the "
             "notes shown the first time the server comes up (what to do in one script, what to print, its pitfalls). Short and concrete.",
             {{"name", str_("its name: letters, digits, - and _")}, {"text", str_("the whole file: header, ---, notes")}}, {"name", "text"}),
+        tool_("review_request", "A cross review ([policy] cross_review on): the changes of a session (its git diff, its last commits) read by an agent of another "
+            "provider (review_with, else the review role, else another one than the session's) in a one-shot session of its own that edits nothing; its answer goes to "
+            "the session reviewed as \"[review by <backend> of your changes]\", which checks and fixes. Use it for a risky change, before a push or a release. A "
+            "sub-session reviews its own changes (session empty).", {{"session", str_("the session whose changes are reviewed (a sub-session: empty, itself)")},
+            {"focus", str_("what to look at first (a file, a risk)")}, {"backend", str_("<provider>[/<model>] of the reviewer (default: the policy's)")}}, {}),
         tool_("lead_spawn", "Start a sub-global for a category: a session that drives the sessions of that category (prompts, follow-ups, one integration and build) and "
             "reports to you, so you talk to it instead of each of them. One per category ([global] max_leads at once); worth it when a category has several active "
             "sessions or a long running theme, not for one session. [global] leads: ask (the default: the user decides, their answer comes back to you as a message), "
@@ -627,7 +634,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
-        {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
+        {"review_request", "review_request"}, {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
         {"skill_write", "skill_write"}, {"skill_install", "skill_install"}, {"skill_remove", "skill_remove"},
     };
     auto it = commands.find(name);

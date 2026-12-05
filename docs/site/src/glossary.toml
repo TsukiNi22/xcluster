@@ -26,6 +26,16 @@ en = "A lead session per category (`lead_spawn`, asked to you by default): it dr
 fr = "Une session responsable par catégorie (`lead_spawn`, demandée par défaut) : elle pilote les sessions de sa catégorie et rend compte à la session globale ; son push est demandé à chaque fois (`lead_push`)."
 
 [[term]]
+name = "Team of providers"
+en = "`[policy] team`: the global session splits a task by roles (`[policy] roles`: plan, code, review...), each part started on the provider of its role (`session_spawn` `role`); the role shows as a badge on the session. Off by default."
+fr = "`[policy] team` : la session globale découpe une tâche par rôles (`[policy] roles` : plan, code, review...), chaque partie lancée sur le fournisseur de son rôle (`session_spawn` `role`) ; le rôle s'affiche en badge sur la session. Désactivé par défaut."
+
+[[term]]
+name = "Cross review"
+en = "`[policy] cross_review`: the changes of a session read by an agent of another provider in a one-shot session that edits nothing (`review_request`, or after each turn that changed its repository with `auto`); its answer goes back to the session reviewed. Off by default."
+fr = "`[policy] cross_review` : les changements d'une session relus par un agent d'un autre fournisseur dans une session à usage unique qui ne modifie rien (`review_request`, ou après chaque tour qui a changé son dépôt avec `auto`) ; sa réponse revient à la session relue. Désactivé par défaut."
+
+[[term]]
 name = "Fork"
 en = "A copy of a Claude Code conversation so far; each copy then goes its own way."
 fr = "Une copie d'une conversation Claude Code à ce jour ; chaque copie suit ensuite son chemin."

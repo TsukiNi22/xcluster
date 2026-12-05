@@ -73,6 +73,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .card > .chips { padding: 6px 12px 0; }
 .chip { font-size: 11px; line-height: 16px; border-radius: 9px; padding: 1px 7px; border: 1px solid var(--chip); color: var(--chip); white-space: nowrap; flex: none; }
 .chip.category { background: var(--chip); color: var(--bg); font-weight: 600; }
+.chip.role { --chip: var(--muted); }
 .chip.warn { --chip: var(--warn); } .chip.ok { --chip: var(--ok); }
 .group-head { font-size: 12px; font-weight: 600; margin: 6px 4px 0; color: var(--chip, var(--muted)); }
 #groupToggle { align-self: flex-end; font-size: 11px; padding: 0 8px; }
@@ -1493,9 +1494,10 @@ function chipColor(label) {
 }
 function labelText(s) { return [s.category, ...(s.tags || []).map((t) => "#" + t)].filter(Boolean).join(" "); }
 function chipsOf(s) {
-    if (!s.category && !(s.tags && s.tags.length)) return null;
+    if (!s.category && !s.role && !(s.tags && s.tags.length)) return null;
     const box = el("div", "chips");
     if (s.category) { const c = el("span", "chip category", s.category); c.style.setProperty("--chip", chipColor(s.category)); box.append(c); }
+    if (s.role) box.append(el("span", "chip role", s.role + "·" + String(s.backend || "").split("/")[0])); // its role in a team of providers
     for (const t of s.tags || []) { const c = el("span", "chip", "#" + t); c.style.setProperty("--chip", chipColor(t)); box.append(c); }
     return box;
 }

@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.16.0 - 2026-12-05
+### Added
+- **A team of providers** (`[policy] team`, off by default): the global session splits a task by role and starts each part with `session_spawn` `role` on the provider of that role (`[policy] roles`: `plan=anthropic/opus`, `code=codex`, `review=anthropic/sonnet`, `cheap=ollama/qwen3`, any role name; a backend given wins). The role shows as a muted badge (`code·codex`) beside the category of the session in the terminal, the window and the web page, kept with the session.
+- **The cross review** (`[policy] cross_review` = `off` (default) | `on_demand` | `auto`, `[policy] review_with`): `review_request` has the changes of a session (`git status`, `git diff HEAD`, the last commits) read by an agent of another provider in a one-shot session `review-<name>` that edits nothing; its answer goes to the session reviewed as `[review by <backend> of your changes]`, which checks and fixes. The user and the global session for any session, a sub-global for its category, a sub-session for its own changes. `auto`: a turn that changed the git repository of a session is reviewed by itself (never the global session, a sub-global, a reviewer, nor the turn of the fixes after a review).
+- `models_policy` gives `team`, `roles`, `cross_review` and `review_with`; the sub-sessions, the sub-globals and the routing guide of the global session say when to ask a review; a change of these settings is told to the sessions it concerns.
+- *Settings > Model policy*: the rows *Team of providers*, *Roles*, *Cross review*, *Reviewer*; `tests/team_review.py`.
+
+### Changed
+- `tests/prompt_tools.py`: the values of the choice settings count as known words of the system prompts.
+
+### Fixed
+- `tests/sub_global.py` waits for the arguments of the agent of the lead (it failed on a loaded machine).
+
 ## v2.15.0 - 2026-12-05
 ### Added
 - **Sub-globals**: `lead_spawn` of the global session starts a lead per category (`lead-<category>`, one per category, `[global] max_leads` at once) that drives the sessions of its category and reports to the global session; `[global] leads`: `ask` (default: a popup with the category, its sessions and the reason), `auto`, `off`, both protected.

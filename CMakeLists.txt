@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 2.15.0 LANGUAGES CXX)
+project(${TARGET} VERSION 2.16.0 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -125,6 +125,7 @@ set(SRC
     src/cluster/Manager-Schedules.cpp
     src/cluster/Cron.cpp
     src/cluster/Manager-Push.cpp
+    src/cluster/Manager-Review.cpp
     src/cluster/Manager-Jobs.cpp
     src/cluster/Manager-Notes.cpp
     src/cluster/Orchestrator.cpp

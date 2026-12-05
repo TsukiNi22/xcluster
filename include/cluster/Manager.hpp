@@ -111,6 +111,7 @@ struct SpawnRequest {
     std::string origin{};       // of its first prompt: mcp | task | schedule (empty: the user)
     std::string context{};      // its context at most (100k..1M, auto), empty: [sessions] context
     std::string lead{};         // a sub-global: the category it leads (its category too)
+    std::string role{};         // its role in a team of providers (a badge; review: never reviewed itself)
 };
 
 struct Notice {
@@ -248,6 +249,8 @@ class Manager {
         std::set<std::string> _pluginPull;         // the sources to pull at the next tick ("*": every one), under _mutex
         std::int64_t _pluginSyncAt = 0;            // the last pull of the auto ones (every [plugins] sync_hours)
         std::optional<std::pair<std::string, std::vector<std::string>>> _skillsApplied; // [plugins] skills_dir / skill_links last linked
+        std::map<std::string, std::string> _fingerprints;  // the state of the repository of each session at its last turn (cross review auto)
+        std::set<std::string> _reviewSkip;                  // a review just told: its next turn (the fixes) not reviewed again
         std::atomic<std::uint64_t> _machineRequest{0};  // the global session asked to map this computer again (the UI asks)
         std::atomic<bool> _restartAfterTurn{false};     // its system prompt changed by itself: started again after its turn
         std::deque<cluster::Json> _pushLog;             // the last notifications published to the app (100)
@@ -358,6 +361,8 @@ class Manager {
         _cold _nodiscard std::int64_t resetAt_(const std::string& window) const;   // the next reset of the 5h / 7d limit (0: unknown; the lock held)
         _cold _nodiscard std::size_t spawnedBy_(const std::string& by) const;      // the sessions of its tasks waiting or open (the lock held)
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
+        _cold void reviewAuto_(const std::string& id);
+        _cold void reviewBaseline_(const cluster::SessionSpec& spec);    // the state of its repository when it starts (cross review auto)     // [policy] cross_review auto: a turn that changed its repository reviewed by another provider
         _cold void skillsSync_(void);                       // [plugins] skills_dir / skill_links changed (or the first tick): the skills linked again
         _cold void upgradeCheck_(void);                     // the binary on disk newer: offered (Manager-Upgrade.cpp)
         _cold bool hold_(const std::string& id, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // held: true
@@ -429,6 +434,7 @@ class Manager {
             const std::function<void(const std::string&)>& onAnswer, const std::vector<std::string>& previews = {}); // the core asks the user (a popup on every
                                                                                 // interface): the label chosen, or "deny"; previews: beside each option (a diff...)
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
+        _cold std::string reviewRequest(const std::string& id, const std::string& focus, const std::string& backend); // a cross review: its task id
         _cold std::string modelChange(const std::string& id, const std::string& model, const std::string& effort, const bool gated); // gated: the policy of the global session
         _cold std::function<void(const std::string&)> takeCoreAsk_(const std::string& requestId);   // the callback of a question of the core, once
         _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions, const std::string& update = {}, const std::string& reply = {},

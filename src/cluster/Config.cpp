@@ -433,6 +433,11 @@ _cold void cluster::Config::load(void)
     this->policy.askCostly = table["policy"]["ask_costly"].value_or(this->policy.askCostly);
     this->policy.costlyModels = strings_(table["policy"]["costly_models"], this->policy.costlyModels);
     this->policy.costlyEfforts = strings_(table["policy"]["costly_efforts"], this->policy.costlyEfforts);
+    this->policy.team = table["policy"]["team"].value_or(this->policy.team);
+    this->policy.roles = strings_(table["policy"]["roles"], {});
+    this->policy.crossReview = cluster::lower(cluster::trim(table["policy"]["cross_review"].value_or(this->policy.crossReview)));
+    if (this->policy.crossReview != "on_demand" && this->policy.crossReview != "auto") this->policy.crossReview = "off";
+    this->policy.reviewWith = cluster::trim(table["policy"]["review_with"].value_or(std::string()));
     this->limits.dailyUsd = std::max(0.0, table["limits"]["daily_usd"].value_or(this->limits.dailyUsd));
     this->limits.weeklyUsd = std::max(0.0, table["limits"]["weekly_usd"].value_or(this->limits.weeklyUsd));
     this->limits.monthlyUsd = std::max(0.0, table["limits"]["monthly_usd"].value_or(this->limits.monthlyUsd));

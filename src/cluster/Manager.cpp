@@ -54,7 +54,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
-        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"tags", spec.tags}, {"turns", spec.turns},
+        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
     };
@@ -87,6 +87,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.summaryTurns = json.value("summary_turns", std::int64_t{0});
     spec.category = json.value("category", std::string());
     spec.lead = json.value("lead", std::string());
+    spec.role = json.value("role", std::string());
     spec.tags = json.value("tags", std::vector<std::string>());
     spec.turns = json.value("turns", std::int64_t{0});
     spec.pin = json.value("pin", cluster::Json());
@@ -361,6 +362,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     }
     spec.profile = req.profile;
     spec.lead = req.lead;
+    spec.role = cluster::clean_label(req.role);
     if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
     spec.panels = std::set<std::string>(config.panels.begin(), config.panels.end());
     spec.created = cluster::now();
@@ -368,6 +370,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.fork = req.fork && !req.resume.empty();
     if (!req.profile.empty()) spec.extraArgs = config.profiles.at(req.profile).extraArgs;
 
+    if (config.policy.crossReview == "auto") this->reviewBaseline_(spec); // its repository as it starts: its first turn compared with it
     const std::shared_ptr<cluster::Session> session = this->make_(spec);
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -1422,6 +1425,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
             }
             this->limitsWarn();
             if (event.session != GLOBAL_ID) this->turnCounted_(event.session, event.error || event.interrupted);
+            if (event.session != GLOBAL_ID && !event.error && !event.interrupted && this->config().policy.crossReview == "auto") this->reviewAuto_(event.session);
             if (event.session == GLOBAL_ID && this->_restartAfterTurn.exchange(false)) {
                 // it changed its own system prompt: started again on it, the same conversation, once its turn is over
                 cluster::guarded([this]() {

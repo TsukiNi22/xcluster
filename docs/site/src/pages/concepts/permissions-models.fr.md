@@ -33,6 +33,7 @@ La session globale tourne sur `[global] model` / `effort` et **fixe le modèle e
 | *How the default applies* (`model_mode`, `effort_mode`) | `free` : aucun, selon la tâche ; `advise` : le point de départ, s'en écarter pour une raison ; `force` : rien d'autre, les autres choix refusés avec la raison |
 | modèles / efforts autorisés | les seuls qu'elle peut choisir (un nom ou une partie : `haiku, sonnet`) |
 | demander avant un choix coûteux | les modèles **coûteux** (`opus`, `fable`) et efforts (`xhigh`, `max`, et au-dessus) : une question sur toutes les interfaces (Allow / Deny, une notification) |
+| équipe de fournisseurs, rôles, relecture croisée, relecteur | plusieurs fournisseurs sur une tâche et un second avis sur les changements : voir [Équipe de fournisseurs et relecture croisée](page:team-review) (désactivé par défaut) |
 
 Son prompt système porte toujours un **guide de routage** : modèle bon marché et réflexion basse pour les recherches et le travail mécanique, équilibré pour le code ordinaire, premium et réflexion haute seulement pour les problèmes difficiles ; commencer bas et monter sur un vrai échec ; ne jamais passer une grande session sur un modèle plus fort pour une étape (tout son contexte est relu au nouveau prix) mais ouvrir une nouvelle sous-session avec un bref énoncé. L'outil `models_policy` lui donne vos règles en direct : les modèles de son fournisseur avec niveau, prix, s'ils sont coûteux ou autorisés, et ce qu'un tour de chacun vous a vraiment coûté.
 

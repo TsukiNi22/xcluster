@@ -181,7 +181,7 @@ _cold static cluster::Json brief_(const cluster::Json& full)
 {
     // a session for a model listing them: what tells them apart and what needs it (detail: true, or session_status, for the rest)
     cluster::Json brief = cluster::Json::object();
-    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "lead", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
+    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "lead", "role", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
         if (full.contains(key)) brief[key] = full[key];
     brief["summary"] = cluster::one_line(full.value("summary", std::string()), 160);
     const cluster::Json context = full.value("context", cluster::Json::object());
@@ -865,6 +865,7 @@ _cold static cluster::Json sub_tools_(const cluster::Config& config, const bool 
     for (const char* tool: {"skill_list", "skill_read", "skill_check", "skill_audit", "skill_create", "skill_write", "skill_install", "skill_remove"}) // the skills:
         tools.push_back(tool);                                                                                              // a change asks the user
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
+    if (config.policy.crossReview != "off") tools.push_back("review_request"); // a second opinion of another provider on its changes
     if (config.subRead && !lead) {
         tools.push_back("task_list");
         tools.push_back("schedule_list");
@@ -949,6 +950,8 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
         if ((cluster::lower(arg_(request, "action")) == "spawn" || spawns_(request) || spawns_(options)) && !spawn) refuse("not allowed: a schedule that starts sessions is off for the sub-sessions ([agent] sub_spawn)");
         for (const cluster::Json* where: {&request, &options})
             if (!arg_(*where, "target").empty() && !mine(arg_(*where, "target"))) refuse("not allowed: a sub-session queues tasks for itself");
+    } else if (tool == "review_request" && !arg_(request, "session").empty() && !mine(arg_(request, "session"))) {
+        refuse(lead.empty() ? "not allowed: a sub-session asks a review of its own changes" : "not allowed: a sub-global asks reviews for the sessions of " + lead + " only");
     } else if (tool == "task_act" && arg_(request, "action") == "force") {
         refuse("not allowed: the limit of parallel sessions is not for a sub-session to lift");
     }
@@ -1124,6 +1127,13 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const std::filesystem::path path = cluster::code_profile_write(arg_(request, "name"), arg_(request, "text"));
             data = {{"path", path.string()}, {"routes", cluster::code_routes_text(manager.config())},
                 {"note", "written; its notes show the first time its server comes up, a mode: is taken at the next start of the global session"}};
+        } else if (cmd == "review_request") {
+            // a cross review: of any session (the user, the global session), of its category (a sub-global), of itself (a sub-session)
+            std::string target = arg_(request, "session");
+            if (from_sub && target.empty()) target = owner;
+            if (target.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "session: the one whose changes are reviewed");
+            data = {{"task", manager.reviewRequest(manager.resolve(target), arg_(request, "focus"), arg_(request, "backend"))},
+                {"told", "its answer goes to the session reviewed as [review by ...]; the session checks and fixes"}};
         } else if (cmd == "lead_spawn") {
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a sub-global is started by the global session or the user");
             data = lead_spawn_(manager, request, from_global);
@@ -1183,6 +1193,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (snap) data = manager.toJson(*snap, true);
         } else if (cmd == "spawn") {
             std::string backend = arg_(request, "backend");
+            if (manager.config().policy.team && backend.empty() && !arg_(request, "role").empty()) // a team by roles: the backend of its role
+                backend = cluster::policy_role(manager.config(), arg_(request, "role"));
             std::string effort = arg_(request, "effort");
             std::string wanted;         // the costly model / effort asked (applied once the user allows it)
             std::string wantedEffort;
@@ -1216,6 +1228,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             cluster::SpawnRequest made{arg_(request, "cwd"), arg_(request, "name"), backend, arg_(request, "mode"), arg_(request, "profile"), arg_(request, "prompt"), effort, false, "", false, {}, "", from_global && request.value("reply", true), from_global && request.value("one_shot", false) && manager.config().archiveOneShot};
             made.origin = "mcp";
             made.context = arg_(request, "context");
+            made.role = arg_(request, "role");
             data = {{"id", manager.spawn(made)}};
             if (from_global && manager.methodSpawned()) data["work_method_due"] = "the user enabled the detection of their work method: call work_method (action sample), then propose if their habits differ from the current one";
             if (!wanted.empty() || !wantedEffort.empty()) {

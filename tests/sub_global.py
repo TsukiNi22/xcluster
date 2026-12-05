@@ -63,8 +63,11 @@ try:
     again = data({"cmd": "lead_spawn", "origin": "mcp", "category": "work"})
     check("one per category: the one running given back", again.get("exists") is True and again.get("id") == lead and not core_ask(), json.dumps(again))
 
-    argv = next((json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ")
-                 and "sub-global of the category `work`" in line), [])
+    def lead_argv() -> list:
+        return next((json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ")
+                     and "sub-global of the category `work`" in line), [])
+    c.wait(lambda: bool(lead_argv()), 15)  # its agent may log its arguments a moment after it is listed (a loaded machine)
+    argv = lead_argv()
     check("its agent: git push taken away, its MCP, its prompt", "Bash(git push:*)" in argv and "--mcp-config" in argv, json.dumps(argv)[:300])
     tools = set(data({"cmd": "sub_tools", "origin": "sub", "owner": lead}).get("tools", []))
     check("its tools: the sessions, lead_push", {"session_send", "session_list", "session_describe", "lead_push", "task_add"} <= tools, str(sorted(tools)))

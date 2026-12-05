@@ -31,6 +31,12 @@ _cold static std::string lower_(const std::string& text)
     return out;
 }
 
+_cold static std::string trim_(const std::string& text)
+{
+    const std::size_t start = text.find_first_not_of(" \t");
+    return start == std::string::npos ? std::string() : text.substr(start, text.find_last_not_of(" \t") - start + 1);
+}
+
 _cold static bool in_list_(const std::vector<std::string>& list, const std::string& value)
 {
     for (const std::string& entry: list)
@@ -108,6 +114,22 @@ _cold cluster::Json cluster::policy_json(const cluster::Config& config)
     return {{"default_model", p.defaultModel}, {"default_effort", p.defaultEffort}, {"model_mode", p.modelMode}, {"effort_mode", p.effortMode},
         {"allowed_models", p.allowedModels}, {"allowed_efforts", p.allowedEfforts}, {"ask_costly", p.askCostly}, {"costly_models", p.costlyModels},
         {"costly_efforts", p.costlyEfforts}, {"global_model", config.globalModel}, {"global_effort", config.globalEffort},
+        {"team", p.team}, {"roles", [&p]() {
+            cluster::Json roles = cluster::Json::object();
+            for (const std::string& entry: p.roles)
+                if (const std::size_t eq = entry.find('='); eq != std::string::npos) roles[trim_(entry.substr(0, eq))] = trim_(entry.substr(eq + 1));
+            return roles;
+        }()}, {"cross_review", p.crossReview}, {"review_with", p.reviewWith},
         {"modes", {{"free", "no default: choose by the complexity of each task"}, {"advise", "the default is the starting point: deviate for a reason (cheaper for easy tasks, "
             "stronger for hard ones)"}, {"force", "the default is the only one allowed"}}}};
+}
+
+_cold std::string cluster::policy_role(const cluster::Config& config, const std::string& role)
+{
+    // plan=anthropic/opus: the backend of a role, its name compared without case
+    for (const std::string& entry: config.policy.roles) {
+        const std::size_t eq = entry.find('=');
+        if (eq != std::string::npos && lower_(trim_(entry.substr(0, eq))) == lower_(trim_(role))) return trim_(entry.substr(eq + 1));
+    }
+    return "";
 }

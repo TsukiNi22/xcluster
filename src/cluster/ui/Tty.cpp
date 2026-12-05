@@ -5704,13 +5704,18 @@ class TtyUi {
             const std::string id = s.spec.id;
             this->_rowSessions[static_cast<int>(this->_clicks.size())] = id; // a right click: its menu
             ftxui::Elements lines = {line, sub};
-            if (!s.spec.category.empty() || !s.spec.tags.empty()) {
-                // its category (a filled chip) and its tags (colored #words) on a line of their own, as many as fit
+            if (!s.spec.category.empty() || !s.spec.tags.empty() || !s.spec.role.empty()) {
+                // its category (a filled chip), its role in a team of providers (role·provider, muted) and its tags (colored #words) on a line of their own, as many as fit
                 ftxui::Elements chips = {ftxui::text(" ")};
                 std::size_t used = 1;
                 if (!s.spec.category.empty()) {
                     chips.push_back(ftxui::text(" " + cluster::one_line(s.spec.category, 14) + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->chip_color_(s.spec.category)));
                     used += width_(cluster::one_line(s.spec.category, 14)) + 3;
+                }
+                if (!s.spec.role.empty()) {
+                    const std::string badge = cluster::one_line(s.spec.role + "·" + backend, 16);
+                    chips.push_back(ftxui::text(" " + badge) | ftxui::color(this->_theme.muted));
+                    used += width_(badge) + 1;
                 }
                 for (const std::string& tag: s.spec.tags) {
                     const std::string text = "#" + cluster::one_line(tag, 12);

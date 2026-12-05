@@ -129,6 +129,7 @@ _cold std::string cluster::Manager::addTaskJson(const cluster::Json& o, const st
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the shell from the page is off (settings of the computer: Web > Shell from the page): expect reads a file, like :r");
     task.notify = opt::flag(o, "notify", false);
     task.quiet = !opt::flag(o, "reply", true);
+    task.review = opt::text(o, "review");
     task.schedule = opt::text(o, "schedule");
     if (o.contains("not_before")) task.notBefore = opt::number(o, "not_before", 0);
     // when it starts besides its dependencies: an event
@@ -354,7 +355,14 @@ _cold void cluster::Manager::taskDone_(const std::string& session, const bool er
                 task.status == "done" ? cluster::Face::Grin : cluster::Face::Waiting, task.status != "done", task.status == "done" ? "complete" : "dialog-warning"}, "task");
         // a sub-session that queued it: told (the global session has its reply, a group its own end)
         const bool sub = !task.by.empty() && task.by != GLOBAL_ID && task.group.empty() && !task.quiet;
-        if (sub) this->tell_(task.by, "[tasks] task " + task.id + " " + task.status + (task.status == "done" ? "\n" + task.result : ": " + (task.reason.empty() ? cluster::one_line(task.answer, 300) : task.reason)));
+        if (sub && !task.review.empty() && task.status == "done") { // a cross review: its answer to the session reviewed, its fixes not reviewed again
+            {
+                std::lock_guard<std::mutex> lock(this->_mutex);
+                this->_reviewSkip.insert(task.by);
+            }
+            this->tell_(task.by, "[review by " + task.review + " of your changes] " + task.result + "\nCheck each point (it may be wrong), fix what is right, then answer in a "
+                "few lines what you fixed and what you did not, and why.");
+        } else if (sub) this->tell_(task.by, "[tasks] task " + task.id + " " + task.status + (task.status == "done" ? "\n" + task.result : ": " + (task.reason.empty() ? cluster::one_line(task.answer, 300) : task.reason)));
         if (task.spawned && task.spawn.oneShot) {
             cluster::guarded([this, session]() { // closed to the trash after a moment (the state settles), unless it is still of use
                 std::this_thread::sleep_for(std::chrono::seconds(2));
@@ -514,6 +522,7 @@ _cold void cluster::Manager::schedule_(void)
                     request.mode = task.spawn.mode;
                     request.effort = task.spawn.effort;
                     request.profile = task.spawn.profile;
+                    if (!task.review.empty()) request.role = "review"; // a reviewer: its own turns never reviewed
                     capped = own && !by.empty() && by != GLOBAL_ID && this->spawnedBy_(by) > static_cast<std::size_t>(std::max(0, this->config().subSpawnCap));
                 }
             }

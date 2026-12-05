@@ -219,6 +219,7 @@ struct SessionSpec {
     std::int64_t summaryTurns = 0;  // its turns when it was written (written again after more)
     std::string category;           // its category (one, lower case: bugfix, docs...), set by the global session or the user
     std::string lead;               // a sub-global: the category it leads (its sessions driven by it, under the global session); empty: none
+    std::string role;               // its role in a team of providers (plan, code, review, cheap...: [policy] roles), shown as a badge; empty: none
     std::vector<std::string> tags;  // its labels (several, lower case), same
     std::int64_t turns = 0;         // its turns finished
     cluster::Json pin;              // the pinned item (null: none): {kind: display | message, id, title, by, at, role, text}
@@ -301,6 +302,7 @@ struct Task {
     std::string expect;             // the output asked: compact | a file path
     bool notify = false;            // a notification when it ends
     bool quiet = false;             // its author is not told when it ends
+    std::string review;             // a cross review: the reviewer's backend (its answer told to the session reviewed as a review)
     std::string schedule;           // the schedule that queued it
 };
 

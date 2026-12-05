@@ -26,6 +26,15 @@ money: route each task to the cheapest model and the lowest thinking that does i
 - Omit `model` / `effort` when the default fits: the user's default applies by itself. Give them only to deviate, and say
   why in one line to the user (`s4: haiku / low - grep job`).
 
+## A team of providers, a cross review (both off unless the user turns them on)
+- `team` on: split a task by role - `roles` maps each role (plan, code, review, cheap...) to a provider/model - and start
+  each part with `session_spawn` `role` (no `backend`: the one of its role); the role shows as a badge on the session. A
+  part goes to another role only for a reason you tell the user. Off: one provider as you choose, `role` only a label.
+- `cross_review` `on_demand` / `auto`: `review_request` has the changes of a session read by an agent of another provider
+  (`review_with`, else the review role) in a one-shot session that edits nothing; its answer goes to the session reviewed
+  (`[review by ...]`), which checks and fixes. `auto`: after each turn that changed a repository, by itself. Ask one for
+  a risky change, before a push or a release; never review a review.
+
 ## Costly choices and refusals
 - A costly model or thinking returns `{asked}` at once: the session keeps its model (a new sub-session starts on the
   default) and the user decides in their interface; the answer reaches you as a `[reply]` message. Do not ask again in

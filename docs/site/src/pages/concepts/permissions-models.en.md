@@ -33,6 +33,7 @@ The global session runs on `[global] model` / `effort` and **sets the model and 
 | *How the default applies* (`model_mode`, `effort_mode`) | `free`: none, by the task; `advise`: the start, deviate for a reason; `force`: nothing else, other choices refused with the reason |
 | allowed models / efforts | the only ones it may choose (a name or a part: `haiku, sonnet`) |
 | ask before a costly choice | the **costly** models (`opus`, `fable`) and efforts (`xhigh`, `max`, and above): a question on every interface (Allow / Deny, a notification) |
+| team of providers, roles, cross review, reviewer | several providers on one task and a second opinion on the changes: see [Team of providers and cross review](page:team-review) (off by default) |
 
 Its system prompt always carries a **routing guide**: cheap model and low thinking for lookups and mechanical work, balanced for ordinary coding, premium and high thinking only for hard problems; start low and escalate on a real failure; never move a large session to a stronger model for one step (its whole context is re-read at the new price) but open a new sub-session with a short brief. The tool `models_policy` gives it your rules live: the models of its provider with tier, price, whether they are costly or allowed, and what a turn of each really cost you.
 
