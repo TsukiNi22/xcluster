@@ -390,6 +390,7 @@ _cold std::vector<std::string> cluster::Session::args_(const std::string& prompt
         args.insert(args.end(), {"--", prompt});
     } else if (driver == "codex") {
         args.insert(args.end(), {"exec", "--json", "--skip-git-repo-check"});
+        args.insert(args.end(), this->_launch.driverArgs.begin(), this->_launch.driverArgs.end()); // before resume: options of exec
         if (mode == "bypassPermissions") args.push_back("--dangerously-bypass-approvals-and-sandbox");
         else args.insert(args.end(), {"--sandbox", mode == "acceptEdits" || mode == "auto" ? "workspace-write" : "read-only"});
         if (!model.empty()) args.insert(args.end(), {"-m", model});

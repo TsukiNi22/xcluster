@@ -398,6 +398,7 @@ class Config {
         /* mcp */
         std::map<std::string, bool> mcpTools;   // [mcp_tools] <tool> = false: a tool of the global session off (missing: on)
         std::vector<std::string> mcpServers;    // [mcp] servers: "name: command args" | "name: https://url", given to the global session
+        std::string mcpShared = "off";          // [mcp] shared: off | custom (the servers above to every sub-session, of every agent) | all (xcluster's own too)
         std::string mcpCodeMode = "auto";       // [mcp] code_mode: xcluster's tools through scripts - auto (learned from use) | on | off
         bool mcpCodeExternal = true;            // [mcp] code_external: the custom servers through scripts (execute), their tools out of its list
         std::vector<std::string> mcpDirectServers = {"blender", "roblox", "rbx"}; // [mcp] direct_servers: custom servers kept direct (a name containing one)

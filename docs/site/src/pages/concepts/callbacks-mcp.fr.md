@@ -83,6 +83,18 @@ Ce qui décide, le premier trouvé : le `mode:` d'un **profil** qui s'applique a
 
 Les **profils** sont les notes du skill code-mode par type de serveur (ceux livrés dans `profiles/` du skill, les vôtres dans `~/.local/share/codemode/profiles/`, le même nom l'emporte) : des lignes d'en-tête `tools:` (il s'applique à un serveur qui a l'un de ces outils) et / ou `server:` (des motifs de nom), un `mode:` facultatif, `---`, puis les notes montrées la première fois que le serveur sert. Chaque session les liste, les lit et les écrit avec `code_profile_list`, `code_profile_read` et `code_profile_write` (l'en-tête vérifié : un motif ou des outils, un mode connu). **Réglages > Code mode** les montre avec les stats des deux modes code - voir [Réglages](page:settings#code-mode).
 
+## Connecteurs partagés {#shared}
+
+Par défaut les serveurs personnalisés ne vont qu'à la session globale. **Réglages > MCP > Shared connectors** (`[mcp] shared`, protégé, confirmé d'abord : chaque sous-session les lance avec ses propres droits) les donne aussi aux sous-sessions de tous les agents, à leur prochain démarrage :
+
+| Valeur | Ce que reçoivent les sous-sessions |
+|---|---|
+| `off` (défaut) | rien de plus (une sous-session Claude Code garde le serveur de xcluster quand ses réglages `[agent] sub_*` l'ouvrent) |
+| `custom` | les serveurs personnalisés de `[mcp] servers`, en direct (sans route) |
+| `all` | ceux-là et le serveur de xcluster avec les outils des sous-sessions (`report_status`, `ask`, `review_request`...), limité à la session |
+
+Comment chaque agent les reçoit : **Claude Code** dans sa config MCP (`--mcp-config`) ; **codex** par `-c mcp_servers.<nom>.*` - un serveur local via `xcluster mcp-run <nom>` (le serveur lancé à sa place : ses arguments, une clé parmi eux, restent hors de la ligne de commande de codex), un site par son `url` ; **opencode** par sa config en ligne (`OPENCODE_CONFIG_CONTENT`, fusionnée par-dessus la vôtre) ; **qwen** par ses réglages système (`QWEN_CODE_SYSTEM_SETTINGS_PATH` : un fichier de xcluster qui reprend les réglages système de l'ordinateur plus les serveurs ; `mcpServers` fusionné avec les vôtres). Test : `tests/shared_connectors.py`.
+
 ## L'outil docs {#docs}
 
 L'outil `docs` permet à la session globale de chercher dans cette documentation ou d'ouvrir une page pour vous (`search`, `page`, `open`). Voir la [référence des outils MCP](page:mcp-tools).

@@ -186,6 +186,11 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
 (`[mcp_tools] <tool> = false`: refused at once with a message for the user, left out of its tool list at its next
 start), and the custom MCP servers it gets too (`[mcp] servers`: `"name: command args"` for a local program, or
 `"name: https://url"` for an HTTP one; written in its MCP config next to the one of xcluster at its next start).
+`[mcp] shared` (protected, confirmed first, `off` by default) gives them to the sub-sessions of every agent too: `custom`
+the custom servers, `all` those and xcluster's own server scoped to the session - Claude Code in its MCP config, codex by
+`-c mcp_servers.<name>.*` (a local one through `xcluster mcp-run <name>`, its arguments off the command line of codex),
+opencode by `OPENCODE_CONFIG_CONTENT`, qwen by its system settings file (`QWEN_CODE_SYSTEM_SETTINGS_PATH`). Test:
+`tests/shared_connectors.py`.
 
 ## Sub-globals (a lead per category)
 

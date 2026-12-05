@@ -151,7 +151,7 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"agent.sub_pin", "subs", false, "Sub-sessions"},
         {"global.prompt", "global", true, "Prompts"}, {"sessions.prompt", "subs", true, "Prompts"},
         {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
-        {"mcp.servers", "global", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
+        {"mcp.servers", "global", true, "MCP"}, {"mcp.shared", "subs", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
         {"mcp.code_external", "global", true, "MCP"}, {"mcp.direct_servers", "global", true, "MCP"},
         {"mcp.code_default", "global", true, "MCP"}, {"mcp.code_routing", "global", true, "MCP"},
     };
@@ -755,6 +755,12 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "• its tools: mcp__<name>__*, on / off one by one in this MCP page\n"
                 "Applied at the next start of the global session", true,
                 [](const cluster::Config& cf) {return join_(cf.mcpServers);}},
+            {"mcp", "shared", "Shared connectors", SettingKind::Choice, {"off", "custom", "all"}, "the MCP servers given to the sub-sessions of every "
+                "agent too (Claude Code, codex, opencode, qwen), at their next start:\n"
+                "• off: the global session only\n"
+                "• custom: the custom servers above\n"
+                "• all: those and xcluster's own server (the tools of the sub-sessions: report_status, ask, review_request...)", true,
+                [](const cluster::Config& cf) {return cf.mcpShared;}},
             {"mcp", "code_mode", "Code mode (xcluster's tools)", SettingKind::Choice, {"auto", "on", "off"}, "one Python script calls the tools (execute: "
                 "xc(\"tool\", ...), call(server, tool, ...), pmap) and only what it prints comes back to the global session.\n"
                 "• on: a few tools stay direct (learned from use), every other one through execute and search_tools\n"
@@ -906,6 +912,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             "network (anyone on it can read them); no microphone") : std::string();}},
         {"mcp.servers", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("an MCP server runs a program (or "
             "reaches a site) with the rights of the global session: only the ones you trust");}},
+        {"mcp.shared", [](const std::string& v) {return v == "off" ? std::string() : std::string("every sub-session, of every agent, runs these servers "
+            "with its own rights: only the ones you trust");}},
         // a program run with your rights: the one you mean only (a path, a name of the PATH)
         {"ui.editor", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("this program is run with your rights (Ctrl+E)");}},
         {"ui.image_viewer", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("this program is run with your rights (a picture opened)");}},
@@ -1542,7 +1550,7 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
     // a shell / a program run as the user, the web opened wider, the permissions of the agents, the tools of the global session
     static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "web.app", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
         "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin", "global.leads", "global.max_leads",
-        "mcp.servers", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
+        "mcp.servers", "mcp.shared", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
         "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user

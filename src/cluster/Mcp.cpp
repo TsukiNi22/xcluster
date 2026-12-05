@@ -20,6 +20,8 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/CodeMode.hpp"
 #include "cluster/Asking.hpp"
+#include "cluster/Config.hpp"
+#include <unistd.h>
 #include <iterator>
 #include <iomanip>
 #include <sstream>
@@ -27,6 +29,8 @@ File Description:
 #include <algorithm>
 #include <iostream>
 #include <cstdlib>
+#include <cstring>
+#include <cerrno>
 #include <string>
 #include <chrono>
 #include <memory>
@@ -731,6 +735,28 @@ _cold int cluster::mcp_call_cli(const std::string& tool)
         : cluster::mcp_call(tool, arguments);
     std::cout << result.dump(-1, ' ', false, cluster::JSON_LENIENT) << std::endl;
     return 0;
+}
+
+_cold int cluster::mcp_run(const std::string& name)
+{
+    // a local server of [mcp] servers in place of this process (its stdin / stdout the ones of the agent that started it)
+    cluster::Config config;
+    config.load();
+    const cluster::Json servers = cluster::mcp_servers(config.mcpServers);
+    if (name.empty() || !servers.contains(name) || servers[name].value("type", std::string()) != "stdio") {
+        std::cerr << "xcluster mcp-run: no local server '" << name << "' in [mcp] servers" << std::endl;
+        return 1;
+    }
+    std::vector<std::string> words = {servers[name].value("command", std::string())};
+    for (const cluster::Json& arg: servers[name].value("args", cluster::Json::array()))
+        words.push_back(arg.get<std::string>());
+    std::vector<char*> argv;
+    for (std::string& word: words)
+        argv.push_back(word.data());
+    argv.push_back(nullptr);
+    (void)execvp(argv[0], argv.data()); // returns on a failure only
+    std::cerr << "xcluster mcp-run: " << words[0] << ": " << std::strerror(errno) << std::endl;
+    return 127;
 }
 
 _cold cluster::Json cluster::mcp_servers(const std::vector<std::string>& servers)

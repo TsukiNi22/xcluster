@@ -84,6 +84,18 @@ What decides, first found: the `mode:` of a **profile** that applies to the serv
 
 **Profiles** are the code-mode skill's notes per kind of server (shipped ones in the skill's `profiles/`, yours in `~/.local/share/codemode/profiles/`, the same name wins): header lines `tools:` (it applies to a server having one of them) and / or `server:` (name patterns), an optional `mode:`, `---`, then the notes shown the first time the server comes up. Every session lists, reads and writes them with `code_profile_list`, `code_profile_read` and `code_profile_write` (a header checked: a pattern or tools, a known mode). **Settings > Code mode** shows them with the stats of both code modes - see [Settings](page:settings#code-mode).
 
+## Shared connectors {#shared}
+
+By default the custom servers reach the global session only. **Settings > MCP > Shared connectors** (`[mcp] shared`, protected, a confirmation first: each sub-session runs them with its own rights) gives them to the sub-sessions of every agent too, at their next start:
+
+| Value | What the sub-sessions get |
+|---|---|
+| `off` (default) | nothing more (a Claude Code sub-session keeps xcluster's own server when its `[agent] sub_*` settings open it) |
+| `custom` | the custom servers of `[mcp] servers`, direct (no route) |
+| `all` | those and xcluster's own server with the tools of the sub-sessions (`report_status`, `ask`, `review_request`...), scoped to the session |
+
+How each agent gets them: **Claude Code** in its MCP config (`--mcp-config`); **codex** by `-c mcp_servers.<name>.*` - a local server through `xcluster mcp-run <name>` (the server run in its place: its arguments, a key among them, stay off the command line of codex), a site by its `url`; **opencode** by its inline config (`OPENCODE_CONFIG_CONTENT`, merged over yours); **qwen** by its system settings (`QWEN_CODE_SYSTEM_SETTINGS_PATH`: a file of xcluster holding the system settings of the computer plus the servers; `mcpServers` merged with yours). Test: `tests/shared_connectors.py`.
+
 ## The docs tool {#docs}
 
 The tool `docs` lets the global session search this documentation or open a page for you (`search`, `page`, `open`). See the [MCP tools reference](page:mcp-tools).

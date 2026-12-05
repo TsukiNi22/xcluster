@@ -298,6 +298,8 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
             const std::vector<std::string> mcp = this->subArgs_(spec.id, !spec.lead.empty());
             launch.extraArgs.insert(launch.extraArgs.end(), mcp.begin(), mcp.end());
         }
+    } else if (!spec.global && config.mcpShared != "off") {
+        this->connectorsShare_(spec, launch); // the connectors of the user for the other agents too
     }
     if (spec.global) {
         this->writeMcpConfig_(); // each start of it (a restart for a change of settings too): the servers and their routes as they are now

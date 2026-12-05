@@ -36,6 +36,11 @@ en = "`[policy] cross_review`: the changes of a session read by an agent of anot
 fr = "`[policy] cross_review` : les changements d'une session relus par un agent d'un autre fournisseur dans une session à usage unique qui ne modifie rien (`review_request`, ou après chaque tour qui a changé son dépôt avec `auto`) ; sa réponse revient à la session relue. Désactivé par défaut."
 
 [[term]]
+name = "Shared connectors"
+en = "`[mcp] shared`: the custom MCP servers (`custom`), and xcluster's own server (`all`), given to the sub-sessions of every agent - Claude Code, codex, opencode, qwen - and not only to the global session. Off by default."
+fr = "`[mcp] shared` : les serveurs MCP personnalisés (`custom`), et le serveur de xcluster (`all`), donnés aux sous-sessions de tous les agents - Claude Code, codex, opencode, qwen - et pas seulement à la session globale. Désactivé par défaut."
+
+[[term]]
 name = "Fork"
 en = "A copy of a Claude Code conversation so far; each copy then goes its own way."
 fr = "Une copie d'une conversation Claude Code à ce jour ; chaque copie suit ensuite son chemin."

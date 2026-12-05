@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Manager.hpp"
 #include "cluster/Options.hpp"
 #include "cluster/Policy.hpp"
+#include "cluster/Mcp.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Cron.hpp"
 #include "cluster/Wire.hpp"
@@ -75,15 +76,21 @@ _cold std::string event_command_(const cluster::Json& on)
 /* the MCP of a sub-session */
 _cold std::vector<std::string> cluster::Manager::subArgs_(const std::string& id, const bool lead) const
 {
-    // its own server (XCLUSTER_SESSION: the tools of the sub-sessions, its tasks / schedules only); the settings [agent] sub_* open it (a sub-global: always)
-    if (!lead && !this->config().subRead && !this->config().subTasks && !this->config().subSchedules && !this->config().orch.enabled && this->config().questions != "xcluster") return {};
+    // its own server (XCLUSTER_SESSION: the tools of the sub-sessions, its tasks / schedules only); the settings [agent] sub_* open it (a sub-global, [mcp]
+    // shared all: always); [mcp] shared custom / all: the custom servers of the user too
+    const cluster::Config& c = this->config();
+    const bool own = lead || c.subRead || c.subTasks || c.subSchedules || c.orch.enabled || c.questions == "xcluster" || c.mcpShared == "all";
+    cluster::Json servers = c.mcpShared != "off" ? cluster::mcp_servers(c.mcpServers) : cluster::Json::object();
+    if (own) servers["xcluster"] = {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+        {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_SESSION", id}}}};
+    if (servers.empty()) return {};
     const std::filesystem::path path = cluster::socket_path().parent_path() / ("mcp-" + id + ".json");
     try {
-        cluster::write_json(path, {{"mcpServers", {{"xcluster", {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
-            {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_SESSION", id}}}}}}}});
+        cluster::write_json(path, {{"mcpServers", servers}});
     } catch (const utils::exception::IException&) {
         return {};
     }
+    if (!own) return {"--mcp-config", path.string()};
     return {"--mcp-config", path.string(), "--allowedTools", "mcp__xcluster"};
 }
 

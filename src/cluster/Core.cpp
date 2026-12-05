@@ -372,6 +372,7 @@ _cold void cluster::Core::run(void)
     const std::string& cmd = this->_words[0];
     if (cmd == "mcp") this->_exit = cluster::mcp_serve();
     else if (cmd == "mcp-call") this->_exit = cluster::mcp_call_cli(this->_words.size() > 1 ? this->_words[1] : "");
+    else if (cmd == "mcp-run") this->_exit = cluster::mcp_run(this->_words.size() > 1 ? this->_words[1] : "");
     else if (cmd == "demo-agent") this->_exit = cluster::demo_agent();
     else if (cmd == "__complete") this->complete_(this->_words.size() > 1 ? this->_words[1] : "");
     else if (cmd == "serve") {

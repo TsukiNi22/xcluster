@@ -79,6 +79,7 @@ struct Launch {
     std::string command;                    // program of the driver
     bool allowBypass = true;                // claude: --allow-dangerously-skip-permissions (bypassPermissions possible)
     std::vector<std::string> extraArgs;     // added by the manager (global session: MCP, system prompt)
+    std::vector<std::string> driverArgs;    // codex: its -c options (the shared MCP servers), right after exec
     std::filesystem::path log;              // JSONL of the transcript
     int transcriptLimitMb = 0;              // its size kept under it (MB, 0: no limit)
     std::uintmax_t memoryBytes = 1 << 20;   // its entries in memory within this size (the older ones on demand from the log)

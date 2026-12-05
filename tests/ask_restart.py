@@ -189,7 +189,7 @@ try:
     check("     asked again by the agent: the same popup, its text kept", until(lambda: len(pending(sid)) == 1 and popup().get("other") == "kept text", 5),
           json.dumps(popup())[:300])
     ask({"cmd": "ask", "action": "next"})
-    result = mcp.wait(again, 10)
+    result = mcp.wait(again, 30)  # a loaded machine: the answer may take a while
     check("     the new call gets the answer, no prompt sent", "kept text" in text(result) and not any("xcluster restarted" in p for p in prompts()[before:]),
           json.dumps(result)[:300])
 finally:

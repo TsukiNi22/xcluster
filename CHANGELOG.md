@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.17.0 - 2026-12-05
+### Added
+- **Shared connectors** (`[mcp] shared` = `off` (default) | `custom` | `all`, *Settings > MCP*, protected, confirmed first): the custom MCP servers of `[mcp] servers` - and with `all` xcluster's own server, scoped to the session - given to the sub-sessions of every agent at their next start: Claude Code in its MCP config, codex by `-c mcp_servers.<name>.*` (right after `exec`), opencode by `OPENCODE_CONFIG_CONTENT`, qwen by a system settings file of its own (`QWEN_CODE_SYSTEM_SETTINGS_PATH`, the computer's one kept in it).
+- `xcluster mcp-run <name>`: a local server of `[mcp] servers` run in its place; codex gets this line, so the arguments of a server (a key among them) stay off its command line.
+- `tests/shared_connectors.py`; the docs: *Shared connectors* in Callbacks and MCP, the security page, the protected settings, the glossary.
+
+### Fixed
+- `tests/ask_restart.py` waits longer for the answer of the call asked again (it failed on a loaded machine).
+
 ## v2.16.0 - 2026-12-05
 ### Added
 - **A team of providers** (`[policy] team`, off by default): the global session splits a task by role and starts each part with `session_spawn` `role` on the provider of that role (`[policy] roles`: `plan=anthropic/opus`, `code=codex`, `review=anthropic/sonnet`, `cheap=ollama/qwen3`, any role name; a backend given wins). The role shows as a muted badge (`code·codex`) beside the category of the session in the terminal, the window and the web page, kept with the session.

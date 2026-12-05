@@ -462,6 +462,8 @@ _cold void cluster::Config::load(void)
 
     /* mcp */
     this->mcpServers = strings_(table["mcp"]["servers"], {});
+    this->mcpShared = cluster::lower(cluster::trim(table["mcp"]["shared"].value_or(this->mcpShared)));
+    if (this->mcpShared != "custom" && this->mcpShared != "all") this->mcpShared = "off";
     this->mcpCodeMode = table["mcp"]["code_mode"].value_or(this->mcpCodeMode);
     if (this->mcpCodeMode != "on" && this->mcpCodeMode != "off") this->mcpCodeMode = "auto";
     this->mcpCodeExternal = table["mcp"]["code_external"].value_or(this->mcpCodeExternal);

@@ -361,6 +361,7 @@ class Manager {
         _cold _nodiscard std::int64_t resetAt_(const std::string& window) const;   // the next reset of the 5h / 7d limit (0: unknown; the lock held)
         _cold _nodiscard std::size_t spawnedBy_(const std::string& by) const;      // the sessions of its tasks waiting or open (the lock held)
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
+        _cold void connectorsShare_(const cluster::SessionSpec& spec, cluster::Launch& launch) const; // [mcp] shared: the servers of codex / opencode / qwen
         _cold void reviewAuto_(const std::string& id);
         _cold void reviewBaseline_(const cluster::SessionSpec& spec);    // the state of its repository when it starts (cross review auto)     // [policy] cross_review auto: a turn that changed its repository reviewed by another provider
         _cold void skillsSync_(void);                       // [plugins] skills_dir / skill_links changed (or the first tick): the skills linked again
