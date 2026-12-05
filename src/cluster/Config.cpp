@@ -438,6 +438,17 @@ _cold void cluster::Config::load(void)
     this->policy.crossReview = cluster::lower(cluster::trim(table["policy"]["cross_review"].value_or(this->policy.crossReview)));
     if (this->policy.crossReview != "on_demand" && this->policy.crossReview != "auto") this->policy.crossReview = "off";
     this->policy.reviewWith = cluster::trim(table["policy"]["review_with"].value_or(std::string()));
+    toml::node_view<const toml::node> im = std::as_const(table)["images"];
+    this->images.enabled = im["enabled"].value_or(this->images.enabled);
+    this->images.provider = cluster::lower(cluster::trim(im["provider"].value_or(this->images.provider)));
+    this->images.model = cluster::trim(im["model"].value_or(std::string()));
+    this->images.size = cluster::lower(cluster::trim(im["size"].value_or(this->images.size)));
+    this->images.ask = im["ask"].value_or(this->images.ask);
+    this->images.maxPerDay = std::clamp(static_cast<int>(im["max_per_day"].value_or(this->images.maxPerDay)), 0, 10000);
+    this->images.dir = cluster::trim(im["dir"].value_or(std::string()));
+    this->images.url = cluster::trim(im["url"].value_or(std::string()));
+    this->images.workflow = cluster::trim(im["workflow"].value_or(std::string()));
+    this->images.timeout = std::clamp(static_cast<int>(im["timeout"].value_or(this->images.timeout)), 10, 1800);
     this->limits.dailyUsd = std::max(0.0, table["limits"]["daily_usd"].value_or(this->limits.dailyUsd));
     this->limits.weeklyUsd = std::max(0.0, table["limits"]["weekly_usd"].value_or(this->limits.weeklyUsd));
     this->limits.monthlyUsd = std::max(0.0, table["limits"]["monthly_usd"].value_or(this->limits.monthlyUsd));

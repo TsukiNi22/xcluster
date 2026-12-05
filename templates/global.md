@@ -29,6 +29,9 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
   then talk to it instead of each session. One per category, `[global] leads`: `ask` (the user decides; the answer comes
   back as a message), `auto`, `off` (refused: drive them yourself). Never for one session; `session_close` it once its
   category is done.
+- `image_generate` (`[images]` on, off by default): an image by its provider (openai, google, xai, stability, replicate,
+  fal, bfl, a local comfyui / ollama), for you or a session that needs one; `ask` (the default): the user decides, the path
+  comes back as a `[reply]` message; at most `max_per_day`. Each image may cost: one when it is needed.
 - `session_set_mode`: permission mode (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`).
 - `session_set_model`: model and / or thinking effort of a session (same conversation); none given: its current ones
   and the choices of its backend.

@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v2.17.0): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v2.18.0): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.
@@ -181,7 +181,7 @@ xcluster --help                         # every command and flag
 | [prompt](readme/prompt.md) | files, commands, history and editing of the prompt |
 | [attachments](readme/attachments.md) | files, images and photos sent with a prompt |
 | [backends](readme/backends.md) | providers and models of the sessions |
-| [global-session](readme/global-session.md) | its MCP tools, models, sub-globals, team of providers and cross review, work method, jobs |
+| [global-session](readme/global-session.md) | its MCP tools, models, sub-globals, team of providers and cross review, image generation, work method, jobs |
 | [interface](readme/interface.md) | notifications, start menu, supervisor, demo, views, statistics |
 | [voice](readme/voice.md) | listening modes, wake phrase, spoken answers |
 | [displays](readme/displays.md) | code blocks and tables drawn in the transcript |
@@ -238,7 +238,7 @@ tests/name.sh                             # any other script of tests/ (python3 
 ### Documentation
 
 ```bash
-python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 2.17.0 --split
+python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 2.18.0 --split
 python3 ~/.claude/skills/better-html-doc/scripts/check_site.py docs   # links, anchors, both languages
 node ~/.claude/skills/better-html-doc/scripts/test_search.js docs     # every page found by its title
 ```

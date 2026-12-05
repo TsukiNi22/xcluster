@@ -47,6 +47,13 @@ _cold static std::vector<cluster::Provider> builtin_providers_(void)
         {"deepgram", "voice", AuthKind::Key, "https://api.deepgram.com", "nova-3", "speech to text, Deepgram Nova-3 (free: $200 of credit)", false},
         {"elevenlabs", "voice", AuthKind::Key, "https://api.elevenlabs.io", "eleven_flash_v2_5", "text to speech, ElevenLabs (free: ~20k characters a month)", false},
         {"cartesia", "voice", AuthKind::Key, "https://api.cartesia.ai", "sonic-3.5", "text to speech, Cartesia, the fastest (free: 20k characters once)", false},
+        // the image generation ([images] provider; openai is the key of the agent provider above): read by image_generate, not agent backends
+        {"google", "image", AuthKind::Key, "https://generativelanguage.googleapis.com", "imagen-4.0-generate-001", "images: Google Imagen / Gemini (aistudio.google.com key)", false},
+        {"xai", "image", AuthKind::Key, "https://api.x.ai/v1", "grok-2-image", "images: xAI Grok", false},
+        {"stability", "image", AuthKind::Key, "https://api.stability.ai", "core", "images: Stability AI (Stable Image Core / Ultra, SD3)", false},
+        {"replicate", "image", AuthKind::Key, "https://api.replicate.com", "black-forest-labs/flux-schnell", "images: any model of Replicate (FLUX, SDXL...)", false},
+        {"fal", "image", AuthKind::Key, "https://fal.run", "fal-ai/flux/schnell", "images: fal.ai (FLUX, Recraft, Ideogram...)", false},
+        {"bfl", "image", AuthKind::Key, "https://api.bfl.ai", "flux-pro-1.1", "images: Black Forest Labs (FLUX pro)", false},
     };
 }
 
@@ -115,8 +122,8 @@ _cold cluster::Backend cluster::Auth::resolve(const std::string& backend) const
 
     if (!provider) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
         "unknown provider '" + name + "' (xcluster auth list)");
-    if (provider->driver == "voice") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
-        "'" + name + "' is a voice provider ([voice] listen_model / say_engine), not an agent backend");
+    if (provider->driver == "voice" || provider->driver == "image") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
+        "'" + name + "' is a " + provider->driver + " provider ([voice] listen_model / say_engine, [images] provider), not an agent backend");
     return {*provider, slash == std::string::npos ? provider->model : backend.substr(slash + 1)};
 }
 
@@ -127,7 +134,7 @@ _cold std::pair<bool, std::string> cluster::Auth::status(const cluster::Provider
     if (cluster::demo_enabled()) return {provider.name == "anthropic", provider.name == "anthropic" ? "the demo agent (nothing real, nothing spent)" : "not in the demo"};
     const std::string command = this->_config.current().command(provider.driver);
 
-    if (provider.driver != "voice" && !cluster::has_command(command)) return {false, "`" + command + "` is not installed"};
+    if (provider.driver != "voice" && provider.driver != "image" && !cluster::has_command(command)) return {false, "`" + command + "` is not installed"};
     if (provider.auth == cluster::AuthKind::Key) {
         if (this->secret_(provider.name)) return {true, std::string("API key stored (") + (keyring_() ? "keyring" : "credentials.json") + ")"};
         return {false, "no API key: xcluster auth login " + provider.name};

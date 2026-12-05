@@ -174,7 +174,7 @@ _cold void cluster::Core::complete_(const std::string& kind) const
         } else {
             const cluster::Auth auth(config);
             for (const cluster::Provider& p: auth.providers())
-                if (kind != "backend" || p.driver != "voice") out.emplace_back(p.name, p.driver + ": " + p.description);
+                if (kind != "backend" || (p.driver != "voice" && p.driver != "image")) out.emplace_back(p.name, p.driver + ": " + p.description);
         }
         if (kind == "backend") {
             // the models known on this computer: Claude aliases, local Ollama models, opencode models

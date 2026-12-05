@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.18.0 - 2026-12-05
+### Added
+- **Image generation** (`[images]`, *Settings > Images*, protected, off by default): the MCP tool `image_generate` (the global session, a sub-global, the sub-sessions of every agent) makes an image with OpenAI (`gpt-image-1`, any OpenAI-compatible `url`), Google (Imagen, Gemini images), xAI, Stability, Replicate, fal, Black Forest Labs (FLUX), a local ComfyUI (its first checkpoint or a `workflow` of the user) or Ollama; `ask` (default) asks the user each image with its prompt and tells its path back as a `[reply]`, else it is made during the call (`view` shows it to the agent); `max_per_day` (20), `out` in the folder of the session only, every image written down in `images/log.jsonl`.
+- The key providers `google`, `xai`, `stability`, `replicate`, `fal`, `bfl` (`xcluster auth login <provider>`), not agent backends; the key goes to the image script in its environment, never on a command line.
+- `tests/images.py` (a fake server for the providers); the docs: the page *Image generation*, the security page, the protected settings, the glossary; the system prompts of the sessions, the sub-globals and the global session name the tool.
+
 ## v2.17.0 - 2026-12-05
 ### Added
 - **Shared connectors** (`[mcp] shared` = `off` (default) | `custom` | `all`, *Settings > MCP*, protected, confirmed first): the custom MCP servers of `[mcp] servers` - and with `all` xcluster's own server, scoped to the session - given to the sub-sessions of every agent at their next start: Claude Code in its MCP config, codex by `-c mcp_servers.<name>.*` (right after `exec`), opencode by `OPENCODE_CONFIG_CONTENT`, qwen by a system settings file of its own (`QWEN_CODE_SYSTEM_SETTINGS_PATH`, the computer's one kept in it).

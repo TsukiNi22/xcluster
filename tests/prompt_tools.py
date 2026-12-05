@@ -19,7 +19,7 @@ WORD = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
 GENERIC = {"answer_tokens", "search_tools", "avg_turn_usd"}
 c = Core("prompt-tools", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n[agent]\nsub_read = true\nsub_tasks = true\n'
          'sub_schedules = true\nsub_pin = true\nsub_spawn = true\nquestions = "xcluster"\n[orchestrator]\nenabled = true\nsub_add = true\n'
-         'profile = "low"\nproc_dir = "{T}/proc"\n[policy]\ncross_review = "on_demand"\n', "fake_claude.py", enabled=True)
+         'profile = "low"\nproc_dir = "{T}/proc"\n[policy]\ncross_review = "on_demand"\n[images]\nenabled = true\n', "fake_claude.py", enabled=True)
 
 def names(*files: str) -> set:
     found = set()

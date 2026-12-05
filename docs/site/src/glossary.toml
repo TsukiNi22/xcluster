@@ -36,6 +36,11 @@ en = "`[policy] cross_review`: the changes of a session read by an agent of anot
 fr = "`[policy] cross_review` : les changements d'une session relus par un agent d'un autre fournisseur dans une session à usage unique qui ne modifie rien (`review_request`, ou après chaque tour qui a changé son dépôt avec `auto`) ; sa réponse revient à la session relue. Désactivé par défaut."
 
 [[term]]
+name = "Image generation"
+en = "`[images]`: the MCP tool `image_generate`, an image made by OpenAI, Google Imagen / Gemini, xAI, Stability, Replicate, fal, Black Forest Labs, a local ComfyUI or Ollama, written to a file. Off by default, each image asked to the user first."
+fr = "`[images]` : l'outil MCP `image_generate`, une image faite par OpenAI, Google Imagen / Gemini, xAI, Stability, Replicate, fal, Black Forest Labs, un ComfyUI ou un Ollama local, écrite dans un fichier. Désactivé par défaut, chaque image demandée d'abord à l'utilisateur."
+
+[[term]]
 name = "Shared connectors"
 en = "`[mcp] shared`: the custom MCP servers (`custom`), and xcluster's own server (`all`), given to the sub-sessions of every agent - Claude Code, codex, opencode, qwen - and not only to the global session. Off by default."
 fr = "`[mcp] shared` : les serveurs MCP personnalisés (`custom`), et le serveur de xcluster (`all`), donnés aux sous-sessions de tous les agents - Claude Code, codex, opencode, qwen - et pas seulement à la session globale. Désactivé par défaut."

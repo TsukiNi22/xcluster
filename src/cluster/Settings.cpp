@@ -152,6 +152,8 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"global.prompt", "global", true, "Prompts"}, {"sessions.prompt", "subs", true, "Prompts"},
         {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
         {"mcp.servers", "global", true, "MCP"}, {"mcp.shared", "subs", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
+        {"images.enabled", "all", true, "Images"}, {"images.ask", "all", false, "Images"}, {"images.provider", "all", false, "Images"},
+        {"images.max_per_day", "all", false, "Images"},
         {"mcp.code_external", "global", true, "MCP"}, {"mcp.direct_servers", "global", true, "MCP"},
         {"mcp.code_default", "global", true, "MCP"}, {"mcp.code_routing", "global", true, "MCP"},
     };
@@ -785,6 +787,36 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     return profile.brief(cf.mcpCodeMode);
                 }},
         }},
+        {"images", "Images", {
+            {"images", "enabled", "Image generation", SettingKind::Bool, {}, "the sessions may make images (MCP image_generate, the sub-sessions too): by the provider "
+                "below, with its key (xcluster auth login <provider>); off: the tool refused", false,
+                [](const cluster::Config& cf) {return cf.images.enabled ? std::string("true") : std::string("false");}},
+            {"images", "provider", "Provider", SettingKind::Choice, {"openai", "google", "xai", "stability", "replicate", "fal", "bfl", "comfyui", "ollama"},
+                "openai (gpt-image-1), google (Imagen / Gemini), xai (Grok), stability, replicate, fal, bfl (FLUX): an API key each; comfyui, ollama: "
+                "local, no key; a session may ask another one", false,
+                [](const cluster::Config& cf) {return cf.images.provider;}},
+            {"images", "model", "Model", SettingKind::Text, {}, "empty: the default of the provider (gpt-image-1, imagen-4.0-generate-001, grok-2-image, core, "
+                "flux-schnell, flux-pro-1.1; comfyui: its first checkpoint; ollama: x/z-image-turbo)", false,
+                [](const cluster::Config& cf) {return cf.images.model;}},
+            {"images", "size", "Size", SettingKind::Text, {}, "WIDTHxHEIGHT (1024x1024, 1536x1024...): an aspect ratio for the providers that take one", false,
+                [](const cluster::Config& cf) {return cf.images.size;}},
+            {"images", "ask", "Ask each time", SettingKind::Bool, {}, "each image asked to you first (Allow / Deny), its path told back to the session; off: "
+                "made at once", false,
+                [](const cluster::Config& cf) {return cf.images.ask ? std::string("true") : std::string("false");}},
+            {"images", "max_per_day", "Images a day", SettingKind::Int, {}, "every session together; 0: no limit", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.images.maxPerDay);}},
+            {"images", "dir", "Folder", SettingKind::Text, {}, "where an image goes when the session names no file (one in its own folder); empty: "
+                "~/.local/share/xcluster/images", false,
+                [](const cluster::Config& cf) {return cf.images.dir;}},
+            {"images", "url", "Address", SettingKind::Text, {}, "the server of the provider; empty: its own (comfyui http://127.0.0.1:8188, ollama "
+                "http://localhost:11434); openai: an OpenAI-compatible server (LocalAI, a proxy: no key needed then)", false,
+                [](const cluster::Config& cf) {return cf.images.url;}},
+            {"images", "workflow", "ComfyUI workflow", SettingKind::Text, {}, "a workflow of yours exported in the API format (%prompt% %width% %height% "
+                "%seed% replaced); empty: a plain text-to-image graph", false,
+                [](const cluster::Config& cf) {return cf.images.workflow;}},
+            {"images", "timeout", "Time limit (s)", SettingKind::Int, {}, "for one image", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.images.timeout);}},
+        }},
         {"usage", "Usage", {
             {"usage", "account", "Account windows", SettingKind::Bool, {}, "the 5 h / 7 d windows of the Claude account logged in here (the usage endpoint of claude.ai, "
                 "the token of Claude Code: ~/.claude/.credentials.json, never shown), read again once too old (Account refresh) and after each turn; off: the ones the "
@@ -914,6 +946,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             "reaches a site) with the rights of the global session: only the ones you trust");}},
         {"mcp.shared", [](const std::string& v) {return v == "off" ? std::string() : std::string("every sub-session, of every agent, runs these servers "
             "with its own rights: only the ones you trust");}},
+        {"images.ask", [](const std::string& v) {return v == "false" ? std::string("the sessions make images without asking you (up to max_per_day a day): "
+            "each one may cost on the account of the provider") : std::string();}},
         // a program run with your rights: the one you mean only (a path, a name of the PATH)
         {"ui.editor", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("this program is run with your rights (Ctrl+E)");}},
         {"ui.image_viewer", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("this program is run with your rights (a picture opened)");}},
@@ -1520,7 +1554,7 @@ _cold std::vector<std::string> cluster::setting_suggestions(const cluster::Confi
     } else if (lowered.find("provider") != std::string::npos || lowered.find("backend") != std::string::npos) {
         pool = {"claude"}; // the drivers, then every provider known: the logins and the API ones (anthropic-api, openrouter, deepseek...), the own ones of config.toml too
         for (const cluster::Provider& provider: cluster::Auth(config).providers())
-            if (provider.driver != "voice" && std::find(pool.begin(), pool.end(), provider.name) == pool.end()) pool.push_back(provider.name);
+            if (provider.driver != "voice" && provider.driver != "image" && std::find(pool.begin(), pool.end(), provider.name) == pool.end()) pool.push_back(provider.name);
     } else if (ends("effort") || ends("efforts")) {
         pool = {"low", "medium", "high", "xhigh", "max"};
     } else if (ends("shell") || ends("frontend")) {
@@ -1554,7 +1588,7 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
         "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
-    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "limits" || section == "policy" || section == "attachments"
+    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "limits" || section == "policy" || section == "attachments" || section == "images"
         || (section == "sessions" && key == "budget_usd") || keys.contains(section + "." + key);
 }
 

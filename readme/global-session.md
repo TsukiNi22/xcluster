@@ -253,6 +253,17 @@ state of each repository (commit, changed files, their content) at the start and
 global session, a sub-global, a reviewer, a failed turn, the turn after a review (no loop). The role of a session shows as
 a muted badge (`code·codex`) beside its category in every interface. Test: `tests/team_review.py`.
 
+## Image generation
+
+**Settings > Images** (`[images]`, protected, **off by default**): the MCP tool `image_generate` (the global session, a
+sub-global, the sub-sessions of every agent) makes an image with `provider` - `openai` (`gpt-image-1`), `google` (Imagen,
+Gemini), `xai`, `stability`, `replicate`, `fal`, `bfl` (FLUX): an API key each (`xcluster auth login <provider>`), or a
+local `comfyui` (its first checkpoint, or a `workflow` of yours in the API format) / `ollama` (`x/z-image-turbo`). `ask`
+(default): each image asked to the user with its prompt, its path told back as a `[reply]`; off: made during the call
+(`view: true` shows it to the agent). `out` a file in the folder of the session only, else `dir` (default
+`~/.local/share/xcluster/images`); `max_per_day` (20) counts the images of `images/log.jsonl`. The key goes to the script
+(`image-generate.py`, Python standard library) in its environment, never on a command line. Test: `tests/images.py`.
+
 ## Work method
 
 **Settings > Agent > Work method** (`[agent] work_method`, `work_method_text`; protected: the global session never changes

@@ -701,6 +701,46 @@ _cold static cluster::Json lead_push_(cluster::Manager& manager, const cluster::
     return {{"asked", "the user decides in their interface; their answer comes back to you as a message"}, {"repository", repository}};
 }
 
+_cold static cluster::Json image_generate_(cluster::Manager& manager, const cluster::Json& request, const std::string& caller)
+{
+    // an image made by the provider of [images]: off by default, at most max_per_day a day, asked to the user first (ask, the default:
+    // its path comes back as a message), else made now (its path in the answer, the image itself with view)
+    const cluster::ImagesConf& conf = manager.config().images;
+    if (!conf.enabled) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction,
+        "image_generate is off ([images] enabled = false): the user turns it on in Settings > Images");
+    if (conf.maxPerDay > 0 && manager.imagesToday() >= static_cast<std::size_t>(conf.maxPerDay))
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the images of today are used up ([images] max_per_day = "
+            + std::to_string(conf.maxPerDay) + ")");
+    const std::string prompt = cluster::trim(arg_(request, "prompt"));
+    if (prompt.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "prompt: what the image shows");
+    const cluster::Json args = {{"prompt", prompt}, {"provider", arg_(request, "provider")}, {"model", arg_(request, "model")}, {"size", arg_(request, "size")},
+        {"out", arg_(request, "out")}};
+    if (!conf.ask) return manager.imageRun(args, caller);
+    const std::string provider = arg_(request, "provider").empty() ? conf.provider : cluster::lower(arg_(request, "provider"));
+    const std::string model = arg_(request, "model").empty() ? conf.model : arg_(request, "model");
+    const std::optional<cluster::Snapshot> snap = manager.snapshot(caller);
+    const std::string who = caller == GLOBAL_ID ? std::string("The global session") : "The session " + (snap ? snap->spec.name : caller);
+    manager.askUser(caller, "Image", who + " asks an image of " + provider + (model.empty() ? std::string() : "/" + model) + ": " + cluster::one_line(prompt, 300),
+        {{"Allow", "make it (it may cost on " + provider + ")"}, {"Deny", "no image"}},
+        [&manager, caller, args](const std::string& answer) {
+            if (answer != "Allow") {
+                tell_back_(manager, caller, "[reply] the user refused the image: none made; do not make it another way");
+                return;
+            }
+            cluster::guarded([&manager, caller, args]() {
+                try {
+                    const cluster::Json made = manager.imageRun(args, caller);
+                    const std::string note = made.value("note", std::string());
+                    tell_back_(manager, caller, "[reply] the user allowed the image: made by " + made.value("provider", std::string()) + "/" + made.value("model", std::string())
+                        + ", " + made.value("path", std::string()) + (note.empty() ? std::string() : " (" + cluster::one_line(note, 300) + ")") + "; read the file to see it");
+                } catch (const utils::exception::IException& e) {
+                    tell_back_(manager, caller, std::string("[reply] the user allowed the image but it failed: ") + e.info());
+                }
+            }).detach();
+        }, {"```text\n" + prompt + "\n```", ""});
+    return {{"asked", "the user decides in their interface; the image (its path) comes back to you as a message"}, {"provider", provider}};
+}
+
 _cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::Json& request, const std::string& cmd, const std::string& caller, const bool from_web)
 {
     const cluster::Config& config = manager.config();
@@ -866,6 +906,7 @@ _cold static cluster::Json sub_tools_(const cluster::Config& config, const bool 
         tools.push_back(tool);                                                                                              // a change asks the user
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
     if (config.policy.crossReview != "off") tools.push_back("review_request"); // a second opinion of another provider on its changes
+    if (config.images.enabled) tools.push_back("image_generate"); // an image by the provider of [images] (the user asked first by default)
     if (config.subRead && !lead) {
         tools.push_back("task_list");
         tools.push_back("schedule_list");
@@ -1134,6 +1175,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (target.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "session: the one whose changes are reviewed");
             data = {{"task", manager.reviewRequest(manager.resolve(target), arg_(request, "focus"), arg_(request, "backend"))},
                 {"told", "its answer goes to the session reviewed as [review by ...]; the session checks and fixes"}};
+        } else if (cmd == "image_generate") {
+            data = image_generate_(manager, request, from_sub ? owner : GLOBAL_ID);
         } else if (cmd == "lead_spawn") {
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a sub-global is started by the global session or the user");
             data = lead_spawn_(manager, request, from_global);

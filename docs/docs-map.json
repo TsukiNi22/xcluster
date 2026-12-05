@@ -1,6 +1,7 @@
 {
  "attachments": "attachments",
  "graph": "taxonomy#graph",
+ "images": "images",
  "orchestrator": "orchestrator",
  "palette": "keys",
  "permissions": "permissions-models",
@@ -12,6 +13,7 @@
  "settings": "settings",
  "sub-global": "sub-global",
  "tasks": "tasks-schedules",
+ "team-review": "team-review",
  "voice": "voice",
  "web": "interfaces#web"
 }

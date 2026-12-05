@@ -16,6 +16,7 @@ What you may do (the tools of xcluster refuse the rest):
   comes back to you as a message.
 - `review_request` (when the cross review is on): the changes of a session of `{category}` read by another provider before
   you integrate or push them; its answer goes to that session.
+- `image_generate` (when the images are on): an image a session of `{category}` needs, usually asked to the user first.
 - `report_status` to the global session: what is done, what is blocked, what needs the user - short, when it matters.
 
 What you may not do: change the settings, touch another category, the policy or a protected setting, start a sub-global.

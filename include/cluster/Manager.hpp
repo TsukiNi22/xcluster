@@ -436,6 +436,8 @@ class Manager {
                                                                                 // interface): the label chosen, or "deny"; previews: beside each option (a diff...)
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string reviewRequest(const std::string& id, const std::string& focus, const std::string& backend); // a cross review: its task id
+        _cold _nodiscard std::size_t imagesToday(void) const;                  // the images made today ([images] max_per_day)
+        _cold cluster::Json imageRun(const cluster::Json& args, const std::string& session); // one image now: {path, provider, model, bytes, mime, note}
         _cold std::string modelChange(const std::string& id, const std::string& model, const std::string& effort, const bool gated); // gated: the policy of the global session
         _cold std::function<void(const std::string&)> takeCoreAsk_(const std::string& requestId);   // the callback of a question of the core, once
         _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions, const std::string& update = {}, const std::string& reply = {},

@@ -24,7 +24,7 @@ Un **⚠** jaune marque chaque réglage qui peut être dangereux et son nom devi
 
 ## Réglages protégés {#protected}
 
-La session globale peut changer la plupart des réglages (`settings_set`) mais jamais les **protégés** : le web ouvert plus largement, les permissions des agents, les programmes lancés comme vous (`commands.*`, éditeurs, visionneuses), les limites et la politique de modèles, les [sous-globaux](page:sub-global#setting) (`[global] leads`, `max_leads`), les sources de plugins, les serveurs MCP et [qui les reçoit](page:callbacks-mcp#shared) (`[mcp] shared`). Elle vous demande, et vous les changez ici. La liste est dans [Sécurité](page:security#global).
+La session globale peut changer la plupart des réglages (`settings_set`) mais jamais les **protégés** : le web ouvert plus largement, les permissions des agents, les programmes lancés comme vous (`commands.*`, éditeurs, visionneuses), les limites et la politique de modèles, les [sous-globaux](page:sub-global#setting) (`[global] leads`, `max_leads`), les sources de plugins, les serveurs MCP et [qui les reçoit](page:callbacks-mcp#shared) (`[mcp] shared`), la [génération d'images](page:images) (`[images]`). Elle vous demande, et vous les changez ici. La liste est dans [Sécurité](page:security#global).
 
 ## Ce dont un réglage a besoin {#needs}
 

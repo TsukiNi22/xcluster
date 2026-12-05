@@ -12,6 +12,7 @@ File Description:
 
 #define _Exception
 #define _Attribute
+#define _SManip
 #include <utils/utils.hpp>
 #include "cluster/Orchestrator.hpp"
 #include "cluster/Display.hpp"
@@ -23,6 +24,7 @@ File Description:
 #include "cluster/Config.hpp"
 #include <unistd.h>
 #include <iterator>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <functional>
@@ -366,6 +368,15 @@ _cold cluster::Json cluster::mcp_tools(void)
             "the session reviewed as \"[review by <backend> of your changes]\", which checks and fixes. Use it for a risky change, before a push or a release. A "
             "sub-session reviews its own changes (session empty).", {{"session", str_("the session whose changes are reviewed (a sub-session: empty, itself)")},
             {"focus", str_("what to look at first (a file, a risk)")}, {"backend", str_("<provider>[/<model>] of the reviewer (default: the policy's)")}}, {}),
+        tool_("image_generate", "Generate an image ([images] on, Settings > Images): by the provider of the settings (openai, google Imagen / Gemini, xai, "
+            "stability, replicate, fal, bfl FLUX, a local ComfyUI or Ollama). [images] ask (the default): the user decides each time, the path of the image comes back "
+            "to you as a message; else it is made now and its path is in the answer (view: true shows you the image too). Its file: out (a path in your folder), "
+            "else the folder of the images. Limited to max_per_day a day; every image may cost: one when it is needed, a precise prompt.",
+            {{"prompt", str_("what the image shows: subject, style, composition, colors, text in it (4000 characters at most)")},
+            {"provider", str_("one of the providers above (default: [images] provider)")}, {"model", str_("a model of that provider (default: [images] model, else its own)")},
+            {"size", str_("WIDTHxHEIGHT, 1024x1024 by default (an aspect ratio for the providers that take one)")},
+            {"out", str_("the file to write, in your folder (its extension follows the image: .png, .jpg, .webp)")},
+            {"view", bool_("made now (ask off): the image in the answer too, to look at it")}}, {"prompt"}),
         tool_("lead_spawn", "Start a sub-global for a category: a session that drives the sessions of that category (prompts, follow-ups, one integration and build) and "
             "reports to you, so you talk to it instead of each of them. One per category ([global] max_leads at once); worth it when a category has several active "
             "sessions or a long running theme, not for one session. [global] leads: ask (the default: the user decides, their answer comes back to you as a message), "
@@ -638,7 +649,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
-        {"review_request", "review_request"}, {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
+        {"review_request", "review_request"}, {"image_generate", "image_generate"}, {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
         {"skill_write", "skill_write"}, {"skill_install", "skill_install"}, {"skill_remove", "skill_remove"},
     };
     auto it = commands.find(name);
@@ -688,6 +699,15 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     prune(data);
     if (!ok) return {{"content", {{{"type", "text"}, {"text", response.value("error", std::string("error"))}}}}, {"isError", true}};
     if (data.is_null() || (data.is_object() && data.empty())) return {{"content", {{{"type", "text"}, {"text", "done"}}}}, {"isError", false}};
+    if (name == "image_generate" && request.value("view", false) == true && data.is_object() && data.contains("path") && data["path"].is_string()) {
+        // the image made now, shown to the session beside its path (8 MB at most)
+        std::ifstream file(data["path"].get<std::string>(), std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        cluster::Json content = cluster::Json::array({{{"type", "text"}, {"text", data.dump(-1, ' ', false, cluster::JSON_LENIENT)}}});
+        if (!bytes.empty() && bytes.size() <= 8u << 20u)
+            content.push_back({{"type", "image"}, {"data", utils::smanip::codec::Base64Codec().encode(bytes)}, {"mimeType", data.value("mime", std::string("image/png"))}});
+        return {{"content", content}, {"isError", false}};
+    }
     // never more than the context of the session that asks can take: a budget from what is left of it (a tenth, 1.5k to 8k tokens; 6k
     // when unknown), answer_tokens to change it, full: true for the whole answer; past it, cut with what to ask instead
     const cluster::Json caller = response.value("caller", cluster::Json::object());

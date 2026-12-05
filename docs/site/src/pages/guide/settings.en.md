@@ -24,7 +24,7 @@ A yellow **⚠** marks each setting that can be dangerous and its name turns **r
 
 ## Protected settings {#protected}
 
-The global session can change most settings (`settings_set`) but never the **protected** ones: the web opened wider, the permissions of the agents, the programs run as you (`commands.*`, editors, viewers), the limits and the model policy, the plugin sources, the MCP servers and [who gets them](page:callbacks-mcp#shared) (`[mcp] shared`), the [sub-globals](page:sub-global#setting) (`[global] leads`, `max_leads`). It asks you, and you change them here. The list is in [Security](page:security#global).
+The global session can change most settings (`settings_set`) but never the **protected** ones: the web opened wider, the permissions of the agents, the programs run as you (`commands.*`, editors, viewers), the limits and the model policy, the plugin sources, the MCP servers and [who gets them](page:callbacks-mcp#shared) (`[mcp] shared`), the [image generation](page:images) (`[images]`), the [sub-globals](page:sub-global#setting) (`[global] leads`, `max_leads`). It asks you, and you change them here. The list is in [Security](page:security#global).
 
 ## What a setting needs {#needs}
 

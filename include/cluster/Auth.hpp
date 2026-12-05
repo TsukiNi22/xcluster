@@ -79,6 +79,10 @@ class Auth {
         _cold void login(const std::string& provider) const;      // interactive, in the current terminal
         _cold void logout(const std::string& provider) const;
 
+        // ----------- Function ----------- //
+        // the API key of a provider stored (keyring / credentials.json), read by the image generation: given on stdin / in an environment only
+        _cold _nodiscard inline std::optional<std::string> key(const std::string& provider) const {return this->secret_(provider);};
+
         // ---------- Constructor -------- //
         _cold Auth(const cluster::Config& config);
 

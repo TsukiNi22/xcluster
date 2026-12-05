@@ -199,6 +199,22 @@ approve = true             # a new device: its code, then your yes here (allow, 
 discovery = true           # the app finds this computer on this network by itself (UDP 8789 answered, this LAN only, never the code)
 app = true                 # the Android app built here at each new version (the Android SDK and a JDK found): /app.apk, xcluster app install
 
+[images]                   # the image generation of the sessions, MCP image_generate (F9 > Images); off by default
+enabled = false            # the sessions may make images (the sub-sessions too); off: the tool refused
+provider = "openai"        # openai | google (Imagen, Gemini) | xai | stability | replicate | fal | bfl (FLUX): an API key each
+                           # (xcluster auth login <provider>) | comfyui | ollama: local, no key; a session may ask another one
+model = ""                 # empty: the default of the provider (gpt-image-1, imagen-4.0-generate-001, grok-2-image, core,
+                           # black-forest-labs/flux-schnell, fal-ai/flux/schnell, flux-pro-1.1, the first checkpoint, x/z-image-turbo)
+size = "1024x1024"         # WIDTHxHEIGHT; an aspect ratio for the providers that take one
+ask = true                 # each image asked to you first (Allow / Deny), its path told back to the session; false: made at once
+max_per_day = 20           # images a day, every session together (0: no limit)
+dir = ""                   # where an image goes when the session names no file (empty: ~/.local/share/xcluster/images); a
+                           # session may write one in its own folder only
+url = ""                   # the server of the provider (empty: its own; comfyui http://127.0.0.1:8188, ollama http://localhost:11434);
+                           # openai: an OpenAI-compatible server (LocalAI, a proxy: no key needed then)
+workflow = ""              # comfyui: a workflow of yours exported in the API format (%prompt% %width% %height% %seed% replaced)
+timeout = 180              # seconds for one image
+
 [attachments]              # files, images and photos attached to a prompt (paperclip, drop, paste; the app: the camera) (F9 > Attachments)
 enabled = true
 max_mb = 20                # the largest file; a bigger one is refused
