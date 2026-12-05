@@ -30,7 +30,7 @@ Les noms propres que la reconnaissance déforme sont réécrits avant l'affichag
 
 ## Réponses à voix haute {#speech}
 
-Les réponses de la session globale sont lues en résumé court, dans leur langue (`speak`, `summary_chars`). `F6` ou `Ctrl+C` l'arrête. `say_engine` choisit le moteur (`piper` local, `kokoro`, ou `elevenlabs` / `cartesia` en offre gratuite ; un moteur en échec retombe sur Piper) et `say_voices` la voix par langue.
+Les réponses de la session globale sont lues en résumé court, dans leur langue (`speak`, `summary_chars`). `F6` ou `Ctrl+C` (un prompt vide) l'arrête. `say_engine` choisit le moteur (`piper` local, `kokoro`, ou `elevenlabs` / `cartesia` en offre gratuite ; un moteur en échec retombe sur Piper) et `say_voices` la voix par langue.
 
 ## Moteurs {#engines}
 

@@ -32,7 +32,7 @@ keywords = "faq questions privacy data license mit ollama windows mac iphone fre
 
 **How do I start over?** Palette *Start over*: every sub-session goes to the trash, queued tasks stop and the global session gets a new conversation. *Wipe everything (sensitive)* keeps nothing: sessions, trash, history and the conversations Claude Code kept of them overwritten with zeros, then removed.
 
-**A session is stuck.** `Ctrl+C` stops the turn, F4 or `/retry` asks again after an API error, `/continue` goes on after a stop. A session that exited is started again on its conversation.
+**A session is stuck.** `Ctrl+C` stops the turn (the prompt empty: a prompt written is cleared first), F4 or `/retry` asks again after an API error, `/continue` goes on after a stop. A session that exited is started again on its conversation.
 
 **Can two sessions share a folder?** Yes; they are independent processes, so they can step on each other's files like two terminals would. Use a fork, a worktree or one session per folder.
 

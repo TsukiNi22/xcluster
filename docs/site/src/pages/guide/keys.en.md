@@ -21,7 +21,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+B</kbd> then an arrow | the session on that side (grid: rows and columns) |
 | <kbd>Alt+Y</kbd> / <kbd>Alt+A</kbd> / <kbd>Alt+D</kbd> | allow / always allow / deny a permission |
 | <kbd>Shift+Tab</kbd> | next permission mode |
-| <kbd>Ctrl+C</kbd> | stop the running turn; none: clear the prompt; twice on an empty prompt: quit |
+| <kbd>Ctrl+C</kbd> | a prompt written: clear it (the running turn goes on; copy when text is selected); an empty prompt: stop the running turn; none running: twice quits |
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
 | <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |

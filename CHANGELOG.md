@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.19.1 - 2026-12-05
+### Changed
+- **Ctrl+C clears the prompt before it stops the turn** (terminal, window): a prompt written (a selection: copied, like before) is cleared and the running turn goes on, told by *prompt cleared (Ctrl+C again: stop the turn)*; on an empty prompt Ctrl+C stops the turn as before, and with nothing running a second one within 2 s quits. A reading of the voice after its turn stops on an empty prompt too. The help of the keys (F1), the keys page, the FAQ, the voice page and `config.toml` say it.
+- `tests/interrupt_prompt.py` (the prompt cleared and the turn going on, then stopped, then the quit asked).
+
 ## v2.19.0 - 2026-12-05
 ### Added
 - **A prompt sent stays as it was written** in the transcript (terminal, window, web page, the cards of the page): its pictures are `[Image #N]` again (one number a file, in the order of the text), not `[Image: <path>]`, and a paste longer than `[ui] paste_lines` / `paste_chars` is its `[Pasted text #N +L lines]`, not its lines (a shorter one stays inline, a shade apart as before). The mouse on one previews it - the picture (terminal: in a corner of the transcript, window: a tooltip, page: a thumbnail), the first lines of the text - and a click opens it: the picture in `[ui] image_viewer` (else the desktop's program; a new tab on the page), the whole text in a popup (`Copy` in the window and on the page). The entry and what the agent gets are unchanged.

@@ -30,7 +30,7 @@ Proper names that recognition bends are written back before the sentence is show
 
 ## Answers aloud {#speech}
 
-The global session's answers are spoken as a short summary in their language (`speak`, `summary_chars`). `F6` or `Ctrl+C` stops it. `say_engine` picks the engine (local `piper`, `kokoro`, or the free-tier `elevenlabs` / `cartesia`; a failing engine falls back to Piper) and `say_voices` the voice per language.
+The global session's answers are spoken as a short summary in their language (`speak`, `summary_chars`). `F6` or `Ctrl+C` (an empty prompt) stops it. `say_engine` picks the engine (local `piper`, `kokoro`, or the free-tier `elevenlabs` / `cartesia`; a failing engine falls back to Piper) and `say_voices` the voice per language.
 
 ## Engines {#engines}
 

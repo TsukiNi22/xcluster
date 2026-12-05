@@ -63,7 +63,7 @@
   global session (only heard while it speaks with `voice-listen --duplex`). The words: `voice-words.txt` of the config
   folder, edited in the editor (settings page > Voice > *Voice words (edit)*, palette *Voice words*), one per line under
   `[cancel]` / `[send]` (`[voice] cancel_words` / `send_words` add more).
-- Ctrl+C or Esc stop the reading (an answer read after its turn too, the turn interrupted when it runs); the reading
+- Ctrl+C (an empty prompt) or Esc stop the reading (an answer read after its turn too, the turn interrupted when it runs); the reading
   stops with xcluster (voice-say and its piper | pacat in a group of their own).
 - **Vocabulary**: the proper names the recognition bends are written back in every sentence heard, before it is shown,
   routed and sent: the file `vocabulary.txt` of the config folder (`[voice] vocabulary`; settings page > Voice >

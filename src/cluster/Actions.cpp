@@ -1338,7 +1338,7 @@ _cold static std::string jobs_text_(cluster::Manager& manager)
     for (const cluster::Snapshot& s: sessions)
         if (s.state == cluster::State::Working) {
             ++count;
-            out += "\n" + row_({s.spec.id, "session", "working", "", s.spec.name + " (Ctrl+C in it stops the turn)"});
+            out += "\n" + row_({s.spec.id, "session", "working", "", s.spec.name + " (Ctrl+C in it, its prompt empty, stops the turn)"});
         }
     if (count == 0) return "# Background jobs\n\nno !command, heavy job, task, agent or working session runs";
     return "# Background jobs (" + std::to_string(count) + ")\n\n| id | kind | state | time | what |\n|---|---|---|---|---|" + out
@@ -1755,7 +1755,7 @@ _cold std::string cluster::help_text(const cluster::Config& config)
         {"next_session", "next session"}, {"prev_session", "previous session"}, {"prefix", "then an arrow: session on the left / right / above / below"},
         {"global", "the global session"}, {"new_session", "new session"}, {"close_session", "close the session (trash)"},
         {"restore", "reopen a closed session"}, {"allow", "allow the permission"}, {"always", "always allow (rule)"}, {"deny", "deny the permission"},
-        {"interrupt", "stop the running turn, else clear the prompt (copy with a selection); twice on an empty prompt: quit"}, {"mode_cycle", "next permission mode"},
+        {"interrupt", "clear the prompt (copy with a selection), the turn running goes on; an empty prompt: stop the running turn; twice on an empty prompt, nothing running: quit"}, {"mode_cycle", "next permission mode"},
         {"layout", "next layout"}, {"push_to_talk", "voice: listen / stop"}, {"resume", "retry now / continue the session"}, {"send_next", "the next queued prompt now (the turn interrupted)"}, {"mute", "voice: stop speaking"},
         {"question", "the question waiting: its popup put aside (it waits, a chip in the bar) / back to it"}, {"quit", "quit"},
         {"undo", "undo"}, {"redo", "redo"}, {"select_all", "select all"}, {"cut", "cut"}, {"paste", "paste (text or image)"},

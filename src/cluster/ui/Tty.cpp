@@ -3869,23 +3869,25 @@ class TtyUi {
                 const std::string text = this->_editor.expand(this->_editor.cut());
                 if (!text.empty()) (void)this->copy_(text);
             } else if (action == "interrupt") {
-                // voice prompts waiting: dropped; else a turn runs: stop it; else a selection: copy it; else: clear the prompt
+                // voice prompts waiting: dropped; else a selection: copied; else a prompt written: cleared (the turn running goes on);
+                // else a turn runs: stopped; else nothing: twice quits
                 const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active);
                 const bool working = snap && (snap->state == cluster::State::Working || snap->state == cluster::State::Waiting);
                 if (!this->_app.voice->pending().empty()) {
                     this->_app.voice->cancel();
                     this->status_("voice prompts dropped");
-                } else if (this->_app.voice->speaking() && !working) {
-                    this->_app.voice->mute(); // an answer read after its turn: stopped like a running one
-                    this->status_("reading stopped");
-                } else if (working) {
-                    this->run_({"interrupt", "", "", "", false}, "");
                 } else if (!this->_editor.selected().empty()) {
                     (void)this->copy_(this->_editor.expand(this->_editor.selected()));
                     this->status_("copied");
                 } else if (!this->_editor.text().empty()) {
                     this->_editor.clear();
                     this->historyReset_();
+                    if (working) this->status_("prompt cleared (" + this->_manager.config().keys.at("interrupt") + " again: stop the turn)");
+                } else if (this->_app.voice->speaking() && !working) {
+                    this->_app.voice->mute(); // an answer read after its turn: stopped like a running one
+                    this->status_("reading stopped");
+                } else if (working) {
+                    this->run_({"interrupt", "", "", "", false}, "");
                 } else {
                     // nothing to stop or clear: twice within 2 s quits (like Claude Code)
                     const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();

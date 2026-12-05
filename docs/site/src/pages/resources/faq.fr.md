@@ -32,7 +32,7 @@ keywords = "faq questions vie privée données licence mit ollama windows mac ip
 
 **Comment repartir de zéro ?** Palette *Start over* : toutes les sous-sessions vont à la corbeille, les tâches en file s'arrêtent et la session globale reçoit une nouvelle conversation. *Wipe everything (sensitive)* ne garde rien : sessions, corbeille, historique et les conversations que Claude Code en gardait écrasés avec des zéros, puis supprimés.
 
-**Une session est bloquée.** `Ctrl+C` arrête le tour, F4 ou `/retry` redemande après une erreur d'API, `/continue` reprend après un arrêt. Une session qui s'est arrêtée est relancée sur sa conversation.
+**Une session est bloquée.** `Ctrl+C` arrête le tour (le prompt vide : un prompt écrit est d'abord vidé), F4 ou `/retry` redemande après une erreur d'API, `/continue` reprend après un arrêt. Une session qui s'est arrêtée est relancée sur sa conversation.
 
 **Deux sessions peuvent-elles partager un dossier ?** Oui ; ce sont des processus indépendants, donc elles peuvent se marcher sur les fichiers comme deux terminaux. Utilisez un fork, un worktree ou une session par dossier.
 

@@ -3685,18 +3685,20 @@ class Window: public QMainWindow {
             } else if (action == "settings") this->settings();
             else if (action == "restore") this->openRestore();
             else if (action == "interrupt") {
-                // voice prompts waiting: dropped; else a turn runs: stop it; else clear the prompt
+                // voice prompts waiting: dropped; else a prompt written: cleared (the turn running goes on); else a turn runs: stopped;
+                // else nothing: twice quits
                 const std::optional<cluster::Snapshot> snap = this->manager.snapshot(this->active);
                 const bool working = snap && (snap->state == cluster::State::Working || snap->state == cluster::State::Waiting);
                 if (!this->app.voice->pending().empty()) this->app.voice->cancel();
-                else if (this->app.voice->speaking() && !working) {
-                    this->app.voice->mute(); // an answer read after its turn: stopped like a running one
-                    this->message("reading stopped", false);
-                } else if (working) this->run({"interrupt", "", "", "", false}, "");
                 else if (!this->input->text().isEmpty()) {
                     this->input->reset();
                     this->historyReset();
-                } else {
+                    if (working) this->message("prompt cleared (" + this->manager.config().keys.at("interrupt") + " again: stop the turn)", false);
+                } else if (this->app.voice->speaking() && !working) {
+                    this->app.voice->mute(); // an answer read after its turn: stopped like a running one
+                    this->message("reading stopped", false);
+                } else if (working) this->run({"interrupt", "", "", "", false}, "");
+                else {
                     // nothing to stop or clear: twice within 2 s quits (like Claude Code)
                     const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                     if (now - this->lastInterrupt < 2000) this->close();
@@ -6484,7 +6486,7 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
     }
     if (event->key() == Qt::Key_Tab) return;
     if (event->matches(QKeySequence::Copy) && !this->hasSelectedText()) {
-        this->window->shortcut("interrupt"); // Ctrl+C without selection: stop the turn, else clear the prompt
+        this->window->shortcut("interrupt"); // Ctrl+C without selection: clear the prompt, else stop the turn
         return;
     }
     if (event->matches(QKeySequence::Paste)) {
