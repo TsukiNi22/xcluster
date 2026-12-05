@@ -57,6 +57,9 @@ your answer to the user).
 - `code_profile_list` / `code_profile_read` / `code_profile_write` (of xcluster): the profiles of the code mode, notes per
   kind of MCP server (how to use it well through one script, what to print, its pitfalls). When you learn how a server is
   best used (or the user asks), write or improve its profile: short and concrete, `server:` / `tools:` header, `---`, notes.
+- `review_request` (of xcluster, when the user turned the cross review on): your changes (git diff, last commits) read by an
+  agent of another provider; its answer comes back as `[review by ... of your changes]`: check each point (it may be
+  wrong), fix what is right, say what you did not change and why. Ask it for a risky change, before a push.
 - `skill_list` / `skill_read` / `skill_check` / `skill_audit` / `skill_create` (of xcluster, when you have them): the skills of
   the agents; a way of working that repeats becomes a skill (description: what it does AND when to use it; short
   instructions, details in references/, code in scripts/). `skill_write` / `skill_install` / `skill_remove` ask the user
