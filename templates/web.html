@@ -113,6 +113,11 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg a.tool-path { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .picture-tip { position: fixed; z-index: 60; max-width: 420px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); pointer-events: none; }
 .picture-tip img { display: block; max-width: 410px; max-height: 320px; }
+.text-tip { position: fixed; z-index: 60; max-width: min(560px, 92vw); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); pointer-events: none; }
+.text-tip pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 300px; overflow: hidden; }
+.text-tip .more { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.msg.user a.sent-part { color: inherit; cursor: pointer; }
+.pasted-whole { margin: 0 0 10px; max-height: 62vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .msg.user .origin-tag { color: var(--o); font-size: 11px; font-weight: 700; letter-spacing: .3px; margin-bottom: 2px; }
 .msg.assistant { padding: 2px 0; }
 .md { white-space: normal; line-height: 1.5; min-width: 0; }
@@ -2041,23 +2046,37 @@ function renderTool(container, head, text, index) {
         link.href = `/api/picture?session=${encodeURIComponent(current)}&index=${index}&path=${encodeURIComponent(path)}`;
         link.target = "_blank";
         link.rel = "noopener";
-        link.addEventListener("mouseenter", () => {
-            const tip = el("div", "picture-tip");
-            const img = el("img");
-            img.src = link.href;
-            img.alt = path;
-            img.addEventListener("error", () => tip.remove());
-            tip.append(img);
-            const r = link.getBoundingClientRect();
-            tip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 436)) + "px";
-            tip.style[r.top > window.innerHeight / 2 ? "bottom" : "top"] = (r.top > window.innerHeight / 2 ? window.innerHeight - r.top + 6 : r.bottom + 6) + "px";
-            document.body.append(tip);
-            link.addEventListener("mouseleave", () => tip.remove(), {once: true});
-        });
+        pictureTip(link, path);
         container.append(link);
         at = start + path.length;
     }
     container.append(document.createTextNode(text.slice(at)));
+}
+
+// the mouse on a link: a tip next to it (above it in the lower half of the window), gone when the mouse leaves
+function hoverTip(link, make) {
+    link.addEventListener("mouseenter", () => {
+        const tip = make();
+        if (!tip) return;
+        const r = link.getBoundingClientRect();
+        tip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 436)) + "px";
+        tip.style[r.top > window.innerHeight / 2 ? "bottom" : "top"] = (r.top > window.innerHeight / 2 ? window.innerHeight - r.top + 6 : r.bottom + 6) + "px";
+        document.body.append(tip);
+        link.addEventListener("mouseleave", () => tip.remove(), {once: true});
+        link.addEventListener("click", () => tip.remove(), {once: true});
+    });
+}
+function pictureTip(link, alt) {
+    // the picture of the link
+    hoverTip(link, () => {
+        const tip = el("div", "picture-tip");
+        const img = el("img");
+        img.src = link.href;
+        img.alt = alt;
+        img.addEventListener("error", () => tip.remove());
+        tip.append(img);
+        return tip;
+    });
 }
 
 // a line of an answer shown alone (a card, a preview): its markdown marks dropped (# heading, **bold**, `code`, > quote, - item)
@@ -2829,7 +2848,7 @@ function renderTranscript(messages, error, s) {
         if (m.index !== undefined) div.dataset.index = m.index;
         if (m.kind === "user") markOrigin(div, m);
         if (m.kind === "display") renderDisplay(div, m);
-        else if (m.kind === "user") renderUser(div, m.text, m.tool);
+        else if (m.kind === "user") renderUser(div, m);
         else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
         else if (m.kind === "assistant") renderAnswer(div, m.text || "");
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
@@ -3757,19 +3776,25 @@ function applyOrigin(style, colors) {
 
 // a prompt sent, a mark per character: 2 what was pasted (the session keeps its bytes: "paste:a-b,c-d"), 1 a token - a /skill or /command that
 // exists, an @file, a ::session, an [Image ...] / [Pasted text ...] (the marks of the terminal and the window)
+function byteIndex(text) {
+    // a byte of the UTF-8 text -> its character (the session counts bytes); its last one: the end of the text
+    const index = [];
+    let bytes = 0;
+    for (let i = 0; i < text.length; i++) {
+        const c = text.codePointAt(i);
+        const n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+        for (let k = 0; k < n; k++) index[bytes + k] = i;
+        bytes += n;
+        if (c >= 0x10000) i++;
+    }
+    index[bytes] = text.length;
+    return index;
+}
 function sentMarks(text, tool) {
     const marks = new Uint8Array(text.length);
     if (tool && tool.startsWith("paste:")) {
-        const index = []; // a byte of the UTF-8 text -> its character
-        let bytes = 0;
-        for (let i = 0; i < text.length; i++) {
-            const c = text.codePointAt(i);
-            const n = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-            for (let k = 0; k < n; k++) index[bytes + k] = i;
-            bytes += n;
-            if (c >= 0x10000) i++;
-        }
-        index[bytes] = text.length;
+        const index = byteIndex(text);
+        const bytes = index.length - 1;
         for (const range of tool.slice(6).split(",")) {
             const [a, b] = range.split("-").map(Number);
             if (b > a) marks.fill(2, index[Math.min(a, bytes)] ?? text.length, index[Math.min(b, bytes)] ?? text.length);
@@ -3789,17 +3814,87 @@ function sentMarks(text, tool) {
     return marks;
 }
 
-function renderUser(div, text, tool) {
-    // its skills, files, pictures and pastes a little apart: the tokens underlined (dotted), the pastes a shade lighter
-    const marks = sentMarks(text, tool);
-    for (let a = 0; a < text.length;) {
-        let b = a;
-        while (b < text.length && marks[b] === marks[a]) b++;
-        const target = marks[a] ? el("span", marks[a] === 1 ? "sent-token" : "sent-paste") : div;
-        renderUserPart(target, text.slice(a, b));
-        if (target !== div) div.append(target);
-        a = b;
+function renderUser(div, m) {
+    // its skills, files, pictures and pastes a little apart: the tokens underlined (dotted), the pastes a shade lighter; its pictures and long
+    // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines], the parts the computer sends): links, previewed on hover
+    const text = m.text || "";
+    const marks = sentMarks(text, m.tool);
+    const index = byteIndex(text);
+    const marked = (from, to) => {
+        for (let a = from; a < to;) {
+            let b = a;
+            while (b < to && marks[b] === marks[a]) b++;
+            const target = marks[a] ? el("span", marks[a] === 1 ? "sent-token" : "sent-paste") : div;
+            renderUserPart(target, text.slice(a, b));
+            if (target !== div) div.append(target);
+            a = b;
+        }
+    };
+    let at = 0;
+    for (const part of m.parts || []) {
+        const a = index[part.start] ?? text.length;
+        const b = index[part.end] ?? text.length;
+        if (a < at || b <= a) continue;
+        marked(at, a);
+        div.append(part.path ? sentPicture(part, m.index) : sentPaste(part));
+        at = b;
     }
+    marked(at, text.length);
+}
+
+function sentPicture(part, index) {
+    // [Image #N]: its picture in a new tab, previewed on hover (one attached by this page: sent by the attachments, else by /api/picture)
+    const root = attachInfo().root ? attachInfo().root + "/" + current + "/" : null;
+    const link = el("a", "sent-token sent-part", part.label);
+    link.href = root && part.path.startsWith(root) ? attachUrl(current, part.path)
+        : `/api/picture?session=${encodeURIComponent(current)}&index=${index}&path=${encodeURIComponent(part.path)}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label", part.label + ": " + part.path.split("/").pop());
+    pictureTip(link, part.path.split("/").pop());
+    return link;
+}
+
+function sentPaste(part) {
+    // [Pasted text #N +L lines]: its first lines on hover, a click: the whole text in a popup
+    const link = el("a", "sent-token sent-part", part.label);
+    link.href = "#";
+    link.setAttribute("role", "button");
+    link.addEventListener("click", (event) => { event.preventDefault(); pastedBox(part.label, part.text || ""); });
+    hoverTip(link, () => {
+        const tip = el("div", "text-tip");
+        const lines = String(part.text || "").split("\n");
+        tip.append(el("pre", "mono", lines.slice(0, 20).join("\n")));
+        tip.append(el("div", "more", (lines.length > 20 ? "… " + (lines.length - 20) + " more line(s) · " : "") + "a click: the whole text"));
+        return tip;
+    });
+    return link;
+}
+
+function pastedBox(label, text) {
+    // what was pasted in a prompt sent, as it is: Copy, Close (Esc / a click outside too)
+    const veil = el("div", "picker-veil");
+    const card = el("div", "picker");
+    card.style.maxWidth = "min(94vw, 900px)";
+    card.style.width = "auto";
+    card.append(el("h3", "", label));
+    card.append(el("pre", "mono pasted-whole", text));
+    const copy = el("button", "", "Copy");
+    copy.type = "button";
+    copy.addEventListener("click", () => { navigator.clipboard.writeText(text).then(() => { copy.textContent = "Copied"; }).catch(() => { copy.textContent = "Not copied"; }); });
+    const close = el("button", "primary", "Close");
+    close.type = "button";
+    const done = () => { veil.remove(); document.removeEventListener("keydown", key, true); };
+    const key = (event) => { if (event.key === "Escape" || event.key === "Enter") { event.preventDefault(); done(); } };
+    close.addEventListener("click", done);
+    veil.addEventListener("click", (event) => { if (event.target === veil) done(); });
+    document.addEventListener("keydown", key, true);
+    const row = el("div", "row");
+    row.append(copy, close);
+    card.append(row);
+    veil.append(card);
+    document.body.append(veil);
+    close.focus();
 }
 
 function renderUserPart(div, text) {

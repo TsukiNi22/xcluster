@@ -551,6 +551,32 @@ _cold static cluster::Json light_display_(const cluster::Json& display)
     return light;
 }
 
+_cold static cluster::Json sent_json_(const cluster::Config& config, const cluster::Entry& e, const std::size_t index)
+{
+    // a prompt sent as it was written: its pictures and long pastes as their labels ([Image #N], [Pasted text #N +L lines]), each a part the
+    // page links (its bytes in the text, its picture or what was pasted), its pastes left inline as "paste:a-b" of that text
+    const cluster::SentShown sent = cluster::sent_shown(e.text, e.tool, {}, config.pasteLines, config.pasteChars);
+    const std::size_t room = 30000;
+    std::string pastes;
+    for (std::size_t at = 0; at < sent.text.size() && at < room;) {
+        std::size_t end = at;
+        while (end < sent.text.size() && end < room && (sent.marks[end] == 2) == (sent.marks[at] == 2))
+            ++end;
+        if (sent.marks[at] == 2) pastes += (pastes.empty() ? "paste:" : ",") + std::to_string(at) + "-" + std::to_string(end);
+        at = end;
+    }
+    cluster::Json parts = cluster::Json::array();
+    for (const cluster::SentPart& part: sent.parts) {
+        if (part.end > room) break;
+        cluster::Json item = {{"start", part.start}, {"end", part.end}, {"label", part.label}};
+        if (part.path.empty()) item["text"] = part.text.size() > room ? part.text.substr(0, room) + " [...]" : part.text;
+        else item["path"] = part.path;
+        parts.push_back(std::move(item));
+    }
+    return {{"kind", "user"}, {"text", sent.text.size() > room ? sent.text.substr(0, room) + " [...]" : sent.text}, {"tool", pastes}, {"parts", parts},
+        {"time", e.time}, {"index", index}, {"origin", cluster::prompt_origin(e.origin, e.text)}}; // user | mcp | task | schedule
+}
+
 _cold static cluster::Json session_json_(cluster::Manager& manager, const std::string& id, const std::size_t count = 150)
 {
     // the session shown: its state, permissions, questions and the last entries of its transcript (count: more as the page scrolls up)
@@ -580,11 +606,13 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
             json["messages"].push_back({{"kind", "display"}, {"text", light.dump(-1, ' ', false, cluster::JSON_LENIENT)}, {"tool", ""}, {"time", e.time}, {"index", i}});
             continue;
         }
-        const bool long_text = e.kind == cluster::EntryKind::Assistant || e.kind == cluster::EntryKind::User;
+        if (e.kind == cluster::EntryKind::User) {
+            json["messages"].push_back(sent_json_(manager.config(), e, i));
+            continue;
+        }
+        const bool long_text = e.kind == cluster::EntryKind::Assistant;
         std::string text = e.text.size() > (long_text ? 30000 : 600) ? e.text.substr(0, long_text ? 30000 : 600) + " [...]" : e.text;
-        cluster::Json message = {{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}};
-        if (e.kind == cluster::EntryKind::User) message["origin"] = cluster::prompt_origin(e.origin, e.text); // user | mcp | task | schedule
-        json["messages"].push_back(message);
+        json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
     }
     // the pinned item, drawn at the bottom of the view: the display as it is now (its entry index for a picture), or the message
     if (const cluster::Json block = cluster::display_pinned(*snap); block.is_object()) {
@@ -1780,7 +1808,8 @@ self.addEventListener("notificationclick", (e) => {
                 if (it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant && it->kind != cluster::EntryKind::Tool
                     && it->kind != cluster::EntryKind::Error) continue;
                 recent.insert(recent.begin(), cluster::Json{{"kind", it->kind == cluster::EntryKind::User ? "user" : it->kind == cluster::EntryKind::Assistant ? "assistant"
-                    : it->kind == cluster::EntryKind::Tool ? "tool" : "error"}, {"text", cluster::one_line(it->text, 220)}, {"tool", it->tool}});
+                    : it->kind == cluster::EntryKind::Tool ? "tool" : "error"}, {"text", cluster::one_line(it->kind != cluster::EntryKind::User ? it->text // a prompt: as it was written
+                    : cluster::sent_shown(it->text, it->tool, {}, this->_manager.config().pasteLines, this->_manager.config().pasteChars).text, 220)}, {"tool", it->tool}});
             }
             item["recent"] = recent;
             if (snap.state == cluster::State::Working) item["turn"] = cluster::turn_state(snap);
@@ -1849,7 +1878,7 @@ self.addEventListener("notificationclick", (e) => {
             respond_file_(conn, path, plain ? mime : std::string("application/octet-stream"), "Content-Disposition: attachment; filename=\"" + name + "\"\r\nContent-Security-Policy: sandbox; default-src 'none'\r\n");
         }
     } else if (request.method == "GET" && request.path == "/api/picture") {
-        // a picture a tool of this session wanted (Read(/x.png), [Image: /x.png]): only a path its entry holds, only a picture, never a
+        // a picture a tool of this session wanted (Read(/x.png), [Image: /x.png]) or one of its prompts: only a path its entry holds, only a picture, never a
         // hidden file other than those of xcluster (the pictures of its tool picture)
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(request.query.contains("session") ? request.query.at("session") : GLOBAL_ID);
         const std::string wanted = request.query.contains("path") ? request.query.at("path") : std::string();
@@ -1857,8 +1886,9 @@ self.addEventListener("notificationclick", (e) => {
         try {
             index = request.query.contains("index") ? std::stoul(request.query.at("index")) : 0;
         } catch (const std::exception&) {}
-        const bool held = snap && index < snap->entries.size() && !wanted.empty() && (snap->entries[index].kind == cluster::EntryKind::Tool
-            || snap->entries[index].kind == cluster::EntryKind::ToolResult) && snap->entries[index].text.find(wanted) != std::string::npos;
+        const bool held = snap && index < snap->entries.size() && !wanted.empty() && (((snap->entries[index].kind == cluster::EntryKind::Tool
+            || snap->entries[index].kind == cluster::EntryKind::ToolResult) && snap->entries[index].text.find(wanted) != std::string::npos)
+            || (snap->entries[index].kind == cluster::EntryKind::User && snap->entries[index].text.find("[Image: " + wanted + "]") != std::string::npos)); // a picture of a prompt
         std::error_code error;
         const std::filesystem::path path = held ? std::filesystem::weakly_canonical(cluster::expand_home(wanted), error) : std::filesystem::path();
         const std::string ours = std::filesystem::weakly_canonical(cluster::data_dir(), error).string() + "/";

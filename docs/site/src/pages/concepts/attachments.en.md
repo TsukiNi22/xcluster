@@ -10,7 +10,7 @@ keywords = "attachments files images photos upload paperclip drag drop paste exi
 
 Files, images and photos go with a prompt like in a chat: the **paperclip** next to the prompt (window, web page, app), **drag and drop** onto the prompt, **paste** (`Ctrl+V` of a picture or files). The terminal keeps `@path` and the image paste. On a phone the picker offers *Take a photo / video* (the camera, asked once with its reason). A chip per attachment shows above the prompt with a **✕** to remove it before sending.
 
-An image reaches the agent as the picture itself (`[Image #N]`); any other file as `@path` (text, code, PDF...). The transcript shows them with a thumbnail and a link to open or download.
+An image reaches the agent as the picture itself (`[Image #N]`); any other file as `@path` (text, code, PDF...). The prompt in the transcript keeps the image as `[Image #N]` (the mouse on it: its preview; a click: opened) and another file as a link to open or download.
 
 **Paths named by a tool are links.** A path that exists in the line of a tool or in its result (`Read(/tmp/x.png)`, `picture([Image: …/g-1.png])`) is underlined: a click opens it (a picture in `[ui] image_viewer`, else the desktop's program), the mouse on a picture previews it (terminal: in a corner of the transcript; window: a tooltip). The web page links the pictures only, sent when the entry holds their path, never a hidden file.
 

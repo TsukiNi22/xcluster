@@ -73,6 +73,20 @@ struct PromptMark {
     cluster::MarkKind kind;
 };
 
+struct SentPart {
+    std::size_t start = 0;  // its label in the text shown, [start, end) in bytes
+    std::size_t end = 0;
+    std::string label;      // [Image #N], [Pasted text #N +L lines]
+    std::string path;       // a picture: its file
+    std::string text;       // a paste: what was pasted
+};
+
+struct SentShown {
+    std::string text;                   // the prompt as it was written: its pictures and long pastes as their labels, its [voice] mark left out
+    std::vector<std::uint8_t> marks;    // a mark per byte of text, as sent_marks() (a label: 1)
+    std::vector<cluster::SentPart> parts; // its labels, in order (clicked: opened, the mouse on one: previewed)
+};
+
 struct ActionResult {
     std::string message;    // shown to the user
     bool error = false;
@@ -105,6 +119,10 @@ _cold _nodiscard std::vector<cluster::SlashEntry> slash_entries(cluster::Manager
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);
+// the same prompt drawn short, as it was in the prompt: [Image #N] for each [Image: path], [Pasted text #N +L lines] for a paste longer than
+// ui.paste_lines / paste_chars (0: never), each label a part of it
+_cold _nodiscard cluster::SentShown sent_shown(const std::string& text, const std::string& pastes, const std::set<std::string>& known, const int pasteLines,
+    const int pasteChars);
 _cold _nodiscard std::string source_color(const std::string& source);  // the colour (#rrggbb) of the badge of a source: local, built-in, else one of a palette by its name
 _cold _nodiscard std::set<std::string> slash_known(cluster::Manager& manager, const std::string& session);   // every name a /word may be (both forms)
 // the modes of the prompt (Prompt.cpp): !<command> in the shell of the session, :<command> like vim

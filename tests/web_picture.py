@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# The pictures a tool named in a session (Read(/x.png), [Image: /x.png]), seen from the web page: /api/picture sends one only when the entry
-# holds its path, only a picture, never a hidden file, never to a device not logged in.
+# The pictures a tool named in a session (Read(/x.png), [Image: /x.png]) or a prompt sent, seen from the web page: /api/picture sends one only
+# when the entry holds its path, only a picture, never a hidden file, never to a device not logged in; a prompt sent comes as it was written
+# ([Image #1], [Pasted text #1 +6 lines]), its parts beside it (the picture, what was pasted).
 # Usage: tests/web_picture.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The pictures of the tools, from the web page."""
 import http.client
@@ -139,6 +140,24 @@ try:
     check("a picture of a hidden folder: never (even named)", all(get(url(i, HIDDEN))[0] == 404 and get(url(i, "~/.secret/key.png"))[0] == 404 for i in range(12)))
     check("a text named like a picture: never", all(get(url(i, TEXT))[0] == 404 for i in range(12)))
     check("not logged in: never", all(get(url(i, SHOT), cookie=False)[0] != 200 for i in range(12)))
+    # a prompt sent with a picture and a long paste: the page gets it as it was written, its picture sent for its entry only
+    tag = lambda word: "".join(chr(0xE0000 + ord(c)) for c in word) + chr(0xE007F)
+    paste = "\n".join(f"PASTE-LINE-{n}" for n in range(1, 7))
+    ask({"cmd": "send", "session": SESSION, "text": f"see [Image #1] and {tag('paste{')}{paste}{tag('}paste')} end", "images": [OTHER], "raw": True})
+    time.sleep(2)
+    status, state = send(f"/api/state?v=0&session={SESSION}", method="GET")
+    sent = next((m for m in (state.get("session") or {}).get("messages", []) if m.get("kind") == "user" and "see " in m.get("text", "")), {})
+    parts = sent.get("parts") or []
+    check("the page: the prompt as it was written", sent.get("text") == "see [Image #1] and [Pasted text #1 +6 lines] end", json.dumps(sent)[:400])
+    check("      its parts: the picture, the paste", len(parts) == 2 and parts[0].get("path") == OTHER and parts[1].get("text") == paste
+          and sent["text"].encode()[parts[1]["start"]:parts[1]["end"]] == b"[Pasted text #1 +6 lines]", json.dumps(parts)[:400])
+    index = sent.get("index", -1)
+    check("the picture of a prompt: sent for its entry", get(url(index, OTHER))[0] == 200, str(get(url(index, OTHER))))
+    ask({"cmd": "send", "session": SESSION, "text": "and [Image #1]", "images": [HIDDEN], "raw": True})
+    time.sleep(2)
+    status, state = send(f"/api/state?v=0&session={SESSION}", method="GET")
+    hidden = next((m for m in (state.get("session") or {}).get("messages", []) if m.get("kind") == "user" and m.get("text") == "and [Image #1]"), {})
+    check("      one of a hidden folder: never", hidden and get(url(hidden.get("index", 0), HIDDEN))[0] == 404, json.dumps(hidden)[:300])
 finally:
     core.terminate()
     try:

@@ -18,6 +18,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/LineEditor.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Actions.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <iostream>
 #include <string>
@@ -220,6 +221,20 @@ int main(void)
         typed.insert("[Image #1]");
         typed.dismiss();
         CHECK(typed.images().empty() && typed.expand(typed.text()) == "[Image #1]"); // typed whole, never chosen: a plain text
+    }
+    {
+        // a prompt sent drawn as it was written: [Image #N] for its pictures (one number a file), [Pasted text #N +L lines] for a long paste
+        std::string ranges;
+        const std::string shown = cluster::paste_strip(cluster::paste_keep("[voice] see [Image: /a/b.png] and " + cluster::paste_mark("l1\nl2\nl3\nl4")
+            + " then [Image: /a/b.png] [Image: /c.png] " + cluster::paste_mark("short")), &ranges);
+        const cluster::SentShown sent = cluster::sent_shown(shown, ranges, {}, 3, 800);
+        CHECK(sent.text == "see [Image #1] and [Pasted text #1 +4 lines] then [Image #1] [Image #2] short");
+        CHECK(sent.parts.size() == 4 && sent.parts[0].path == "/a/b.png" && sent.parts[1].text == "l1\nl2\nl3\nl4" && sent.parts[3].path == "/c.png");
+        CHECK(sent.parts.size() == 4 && sent.text.substr(sent.parts[1].start, sent.parts[1].end - sent.parts[1].start) == "[Pasted text #1 +4 lines]");
+        CHECK(sent.marks.size() == sent.text.size() && sent.marks[sent.text.find("short")] == 2 && sent.marks[sent.text.find("[Image #2]")] == 1);
+        CHECK(cluster::sent_shown(shown, ranges, {}, 0, 0).parts.size() == 3);         // a paste never collapsed: inline, as sent
+        CHECK(cluster::sent_shown(shown, ranges, {}, 0, 5).text.find("[Pasted text #1 +4 lines]") != std::string::npos); // longer than 5 characters
+        CHECK(cluster::sent_shown("[Image: no path] x", "", {}, 3, 800).parts.empty());  // typed, not a picture of the session
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

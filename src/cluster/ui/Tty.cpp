@@ -1606,6 +1606,7 @@ class TtyUi {
         std::string _prompt;
         std::string _message;
         bool _messageError = false;
+        std::string _messageTitle;                  // a text shown as it is (a paste of a prompt sent): its title, else the message is styled
         Mode _messageReturn = Mode::Normal;         // where a message closes to (the settings: a popup opened from them)
         Mode _promptReturn = Mode::Normal;          // where a field asked closes to (the settings: the key of a provider)
         std::int64_t _restartAsked = 0;             // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them
@@ -1792,7 +1793,16 @@ class TtyUi {
             if (this->_mode != Mode::Message) this->_messageReturn = this->_mode == Mode::Settings ? Mode::Settings : Mode::Normal;
             this->_message = text;
             this->_messageError = error;
+            this->_messageTitle.clear();
             this->_mode = Mode::Message;
+        }
+
+        void textOpen_(const std::string& title, const std::string& text)
+        {
+            // a text in a popup as it is (what was pasted in a prompt sent), wrapped, never read as markdown
+            this->_messageScroll = 0;
+            this->messageOpen_(text, false);
+            this->_messageTitle = title;
         }
 
         void settingsBack_(void)
@@ -2187,6 +2197,7 @@ class TtyUi {
                     } else if (local->ui == "message") { // a local command shown (/usage, /skills...): never in the conversation
                         this->_message = local->message;
                         this->_messageError = local->error;
+                        this->_messageTitle.clear();
                         this->_mode = Mode::Message;
                         return;
                     } else if (local->ui == "restore_menu") this->openRestore_();
@@ -4807,6 +4818,7 @@ class TtyUi {
                     else if (result && !result->message.empty()) {
                         this->_message = result->message;
                         this->_messageError = result->error;
+                        this->_messageTitle.clear();
                     }
                 });
                 this->_screen.PostEvent(ftxui::Event::Custom);
@@ -5795,12 +5807,15 @@ class TtyUi {
                 CodeRow code{};                         // a row of a code block: its text as written, its cells
                 std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
                 std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
+                std::vector<std::tuple<int, std::string, std::string>> pastes{}; // its hits that are pastes of a prompt (the cell, the label, the text): the same
             };
             std::vector<Row> lines;
             const bool searching = this->_mode == Mode::Search && s.spec.id == this->_active && !this->_matches.empty();
             const std::size_t hitEntry = searching ? this->_matches[static_cast<std::size_t>(this->_hit)] : std::string::npos;
             int hitLine = -1;
             std::string hoverPicture;   // a picture of a line under the mouse: previewed over the transcript
+            std::string hoverLabel;     // a paste of a prompt under the mouse ([Pasted text #N]): its first lines, the same way
+            std::string hoverText;
             int hoverY = 0;
             std::size_t& window = this->_window.try_emplace(s.spec.id, 300).first->second;
             const std::size_t start = s.entries.size() > window && !searching ? s.entries.size() - window : 0;
@@ -5816,10 +5831,12 @@ class TtyUi {
                     for (std::size_t k = 0; k < wrapped.size(); ++k)
                         lines.push_back({(k == 0 ? first : next) + wrapped[k], style, joins[k]});
                 };
-            // the same, its bytes marked (cluster::sent_marks): the parts of a mark drawn with their own decorator over the style of the text
+            // the same, its bytes marked (cluster::sent_marks): the parts of a mark drawn with their own decorator over the style of the text; a
+            // mark from 3 on is a label of a prompt sent (parts[mark - 3], drawn as a token): a click opens it, the mouse on it previews it
             const std::function<void(const std::string&, const std::string&, const std::string&, const ftxui::Decorator&, const std::vector<std::uint8_t>&,
-                const std::vector<ftxui::Decorator>&)> addMarked = [&](const std::string& text, const std::string& first, const std::string& next,
-                const ftxui::Decorator& style, const std::vector<std::uint8_t>& marks, const std::vector<ftxui::Decorator>& looks) {
+                const std::vector<ftxui::Decorator>&, const std::vector<cluster::SentPart>&)> addMarked = [&](const std::string& text, const std::string& first,
+                const std::string& next, const ftxui::Decorator& style, const std::vector<std::uint8_t>& marks, const std::vector<ftxui::Decorator>& looks,
+                const std::vector<cluster::SentPart>& parts) {
                     std::vector<std::string> joins;
                     std::vector<std::vector<std::uint8_t>> marked;
                     const std::vector<std::string> wrapped = wrap_(text, room - std::min(room - 10, width_(first)), &joins, &marks, &marked);
@@ -5832,7 +5849,24 @@ class TtyUi {
                             std::size_t e = b;
                             while (e < bytes.size() && bytes[e] == bytes[b])
                                 ++e;
-                            if (bytes[b] != 0 && bytes[b] < looks.size()) row.spans.emplace_back(head.size() + b, head.size() + e, looks[bytes[b]]);
+                            const std::size_t look = bytes[b] >= 3 ? 1 : bytes[b];
+                            if (bytes[b] != 0 && look < looks.size()) row.spans.emplace_back(head.size() + b, head.size() + e, looks[look]);
+                            if (bytes[b] >= 3 && static_cast<std::size_t>(bytes[b] - 3) < parts.size()) {
+                                const cluster::SentPart& part = parts[static_cast<std::size_t>(bytes[b] - 3)];
+                                const int x0 = static_cast<int>(width_(row.text.substr(0, head.size() + b)));
+                                const int x1 = static_cast<int>(width_(row.text.substr(0, head.size() + e))) - 1;
+                                if (part.path.empty()) {
+                                    row.pastes.emplace_back(x0, part.label, part.text);
+                                    row.hits.emplace_back(x0, x1, [this, label = part.label, pasted = part.text]() {this->textOpen_(label, pasted);});
+                                } else {
+                                    row.pictures.emplace_back(x0, part.path);
+                                    row.hits.emplace_back(x0, x1, [this, path = part.path]() {
+                                        std::error_code error;
+                                        if (!std::filesystem::is_regular_file(path, error)) this->status_("the picture is gone: " + cluster::short_path(path), true);
+                                        else this->openPicture_(path);
+                                    });
+                                }
+                            }
                             b = e;
                         }
                         lines.push_back(std::move(row));
@@ -6541,13 +6575,17 @@ class TtyUi {
                                 if (!color.empty()) ink = hex_(color);
                                 if (const std::string label = cluster::origin_label(origin); !label.empty()) head += label + " · ";
                             }
-                            // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined
-                            const std::string said = text.starts_with("[voice] ") ? text.substr(8) : text;
-                            std::vector<std::uint8_t> marks = cluster::sent_marks(text, e.tool, this->slashKnown_(text));
-                            if (said.size() < text.size()) marks.erase(marks.begin(), marks.begin() + static_cast<std::ptrdiff_t>(text.size() - said.size()));
+                            // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined; its pictures and long
+                            // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines]): a click opens one, the mouse on it previews it
+                            cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->slashKnown_(text), config.pasteLines, config.pasteChars);
+                            for (std::size_t p = 0; p < sent.parts.size() && p < 250; ++p)
+                                std::fill(sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].start), sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].end),
+                                    static_cast<std::uint8_t>(3 + p));
                             const ftxui::Color shade = ftxui::Color::Interpolate(0.35F, ink, this->_theme.text);
-                            if (std::find_if(marks.begin(), marks.end(), [](const std::uint8_t m) {return m != 0;}) == marks.end()) add(said, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
-                            else addMarked(said, head, "  ", ftxui::color(ink) | ftxui::bold | mark, marks, {ftxui::nothing, ftxui::color(shade) | ftxui::underlined, ftxui::color(shade)});
+                            if (std::find_if(sent.marks.begin(), sent.marks.end(), [](const std::uint8_t m) {return m != 0;}) == sent.marks.end())
+                                add(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
+                            else addMarked(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark, sent.marks, {ftxui::nothing, ftxui::color(shade) | ftxui::underlined,
+                                ftxui::color(shade)}, sent.parts);
                         }
                         break;
                     case cluster::EntryKind::Assistant:
@@ -6773,12 +6811,19 @@ class TtyUi {
                 // a clickable part under the mouse: lit like a button; just clicked: flashed
                 const bool pressed = flash && this->_pressView == s.spec.id && this->_pressY == y;
                 const bool hovered = this->_hitView == s.spec.id && this->_hitY == y;
-                if (hovered)
+                if (hovered) {
                     for (const auto &[at, path]: row.pictures)
                         if (at == this->_hitFrom) {
                             hoverPicture = path;
                             hoverY = y;
                         }
+                    for (const auto &[at, label, pasted]: row.pastes)
+                        if (at == this->_hitFrom) {
+                            hoverLabel = label;
+                            hoverText = pasted;
+                            hoverY = y;
+                        }
+                }
                 const Hit* lit = nullptr;
                 const auto owned = std::upper_bound(starts.begin(), starts.end(), std::make_pair(static_cast<std::size_t>(k), std::numeric_limits<std::size_t>::max()));
                 view.entries.push_back(static_cast<std::size_t>(k) >= entriesEnd || owned == starts.begin() ? std::string::npos : std::prev(owned)->second);
@@ -6888,6 +6933,21 @@ class TtyUi {
                 view.entries.push_back(std::string::npos);
             }
             ftxui::Element body = ftxui::vbox(std::move(shown)) | ftxui::yflex | ftxui::reflect(view.box);
+            if (!hoverLabel.empty()) {
+                // a paste of a prompt sent, the mouse on its label: its first lines in a corner of the transcript (away from the mouse)
+                const int inner = std::clamp(width / 2, 24, 90);
+                const std::vector<std::string> wrapped = wrap_(hoverText, static_cast<std::size_t>(inner));
+                const std::size_t room = static_cast<std::size_t>(std::clamp(height / 2, 4, 24));
+                ftxui::Elements card;
+                for (std::size_t k = 0; k < wrapped.size() && k < room; ++k)
+                    card.push_back(ftxui::text(" " + wrapped[k] + " ") | ftxui::color(this->_theme.text));
+                if (wrapped.size() > room) card.push_back(ftxui::text(" … " + std::to_string(wrapped.size() - room) + " more line(s) ") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                card.push_back(ftxui::text(" " + hoverLabel + " · a click: the whole text ") | ftxui::color(this->_theme.muted));
+                ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg);
+                const bool low = hoverY < height / 2;
+                return ftxui::dbox({body, ftxui::vbox({low ? ftxui::filler() : ftxui::emptyElement(), ftxui::hbox({ftxui::filler(), framed}),
+                    low ? ftxui::emptyElement() : ftxui::filler()})});
+            }
             if (hoverPicture.empty()) return body;
             // a picture named in a line, the mouse on it: its preview in a corner of the transcript (away from the mouse)
             const Preview& image = preview_(hoverPicture, std::clamp(width / 2, 20, 80), std::clamp(height / 2, 6, 24), config.imagePreview == "chafa");
@@ -8118,6 +8178,11 @@ class TtyUi {
                 if (this->_messageError) {
                     for (const std::string& line: wrap_(this->_message, static_cast<std::size_t>(width - 4)))
                         rows.push_back(ftxui::text(line) | ftxui::color(this->_theme.error));
+                } else if (!this->_messageTitle.empty()) {
+                    rows.push_back(ftxui::text(this->_messageTitle) | ftxui::bold | ftxui::color(this->_theme.accent));
+                    rows.push_back(ftxui::text(""));
+                    for (const std::string& line: wrap_(this->_message, static_cast<std::size_t>(width - 4)))
+                        rows.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
                 } else {
                     rows = this->infoLines_(this->_message, width - 4);
                 }
@@ -9852,6 +9917,7 @@ class TtyUi {
                     if (event == ftxui::Event::Escape || event == ftxui::Event::Return) {
                         this->_mode = this->_messageReturn;
                         this->_messageReturn = Mode::Normal;
+                        this->_messageTitle.clear();
                     }
                     else if (event == ftxui::Event::ArrowDown) ++this->_messageScroll; // clamped at the drawing
                     else if (event == ftxui::Event::ArrowUp) this->_messageScroll = std::max(0, this->_messageScroll - 1);

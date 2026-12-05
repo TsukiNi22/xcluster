@@ -10,7 +10,7 @@ keywords = "pièces jointes fichiers images photos téléversement trombone glis
 
 Fichiers, images et photos partent avec un prompt comme dans une messagerie : le **trombone** à côté du prompt (fenêtre, page web, application), le **glisser-déposer** sur le prompt, le **collage** (`Ctrl+V` d'une image ou de fichiers). Le terminal garde `@chemin` et le collage d'image. Sur téléphone le sélecteur propose *Take a photo / video* (l'appareil photo, demandé une fois avec sa raison). Une pastille par pièce jointe s'affiche au-dessus du prompt avec un **✕** pour la retirer avant l'envoi.
 
-Une image arrive à l'agent comme l'image elle-même (`[Image #N]`) ; tout autre fichier en `@chemin` (texte, code, PDF...). La transcription les montre avec une vignette et un lien pour ouvrir ou télécharger.
+Une image arrive à l'agent comme l'image elle-même (`[Image #N]`) ; tout autre fichier en `@chemin` (texte, code, PDF...). Le prompt de la transcription garde l'image en `[Image #N]` (la souris dessus : son aperçu ; un clic : ouverte) et un autre fichier en lien pour ouvrir ou télécharger.
 
 **Les chemins nommés par un outil sont des liens.** Un chemin qui existe dans la ligne d'un outil ou dans son résultat (`Read(/tmp/x.png)`, `picture([Image: …/g-1.png])`) est souligné : un clic l'ouvre (une image dans `[ui] image_viewer`, sinon le programme du bureau), la souris sur une image l'affiche (terminal : dans un coin de la transcription ; fenêtre : une infobulle). La page web ne lie que les images, envoyées quand l'entrée contient leur chemin, jamais un fichier caché.
 

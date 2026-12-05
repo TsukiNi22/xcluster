@@ -4,7 +4,8 @@ Files, images and photos go with a prompt, like in a chat: the **paperclip** nex
 **drag and drop** on the prompt, **paste** (Ctrl+V of a picture or of files); the terminal keeps `@path` and the image paste.
 
 - **What the agent gets**: an image as the picture itself (like the image paste of the terminal: `[Image #N]`), any other file
-  as `@path` (text, code, PDF...). The transcript shows them (a thumbnail, a link to open / download).
+  as `@path` (text, code, PDF...). The prompt in the transcript keeps `[Image #N]` (the mouse on it: its preview, a click:
+  opened) and a link per other file (open / download).
 - **A big one takes time: its popup tells it** (after 0.4 s, in the window and on the page like in the terminal): *Importing name*, what it does
   (reading, preparing the image with `magick`, storing it), how much, a bar when its total is known. On the page the bar follows the upload and
   **Cancel** stops it; a slow connection has its time (32 KB/s at least assumed). The window imports in the background, the window goes on; a picture

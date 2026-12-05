@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.19.0 - 2026-12-05
+### Added
+- **A prompt sent stays as it was written** in the transcript (terminal, window, web page, the cards of the page): its pictures are `[Image #N]` again (one number a file, in the order of the text), not `[Image: <path>]`, and a paste longer than `[ui] paste_lines` / `paste_chars` is its `[Pasted text #N +L lines]`, not its lines (a shorter one stays inline, a shade apart as before). The mouse on one previews it - the picture (terminal: in a corner of the transcript, window: a tooltip, page: a thumbnail), the first lines of the text - and a click opens it: the picture in `[ui] image_viewer` (else the desktop's program; a new tab on the page), the whole text in a popup (`Copy` in the window and on the page). The entry and what the agent gets are unchanged.
+- The web page gets a prompt with its parts (`parts`: the label, its bytes in the text, the picture or what was pasted); `/api/picture` also sends a picture of a prompt of the session (`[Image: <path>]` of its entry), never a hidden file.
+- `tests/sent_short.py` (terminal: the labels, the previews, the popup, the viewer), `tests/web_picture.py` (the page), the unit test of `cluster::sent_shown`.
+
+### Fixed
+- `tests/settings_popup_back.py` looks for the line of the setting (its dots), not its words: the changes of this version, shown in the settings, held them and the test stopped on that page.
+
 ## v2.18.1 - 2026-12-05
 ### Changed
 - The search of the settings (`/` in the page, `setting:` in the palette, `settings_search` of the global session, the window) and the search of the docs leave out the *Overview* and *Debug* pages: their lines are the settings of the other pages again, or no setting (a session, a note, a showcase, a sound).

@@ -42,6 +42,11 @@ and `/commands` that exist, the `@files`, `::sessions`, `[Image ...]` and `[Past
 underlined (dotted on the page); what was pasted in a shade of its colour only. Where the pastes are is kept with the
 entry (its `tool` field: `paste:a-b,c-d`, bytes of its text), so it stays after a restart.
 
+**A prompt sent stays as it was written** (terminal, window, web page): its pictures are `[Image #N]` (the entry keeps
+`[Image: <path>]`), a paste longer than `paste_lines` / `paste_chars` is its `[Pasted text #N +L lines]` (a shorter one
+stays inline). The mouse on one previews it (the picture, the first lines of the text), a click opens it (the picture in
+`[ui] image_viewer` or a new tab of the page, the whole text in a popup with `Copy` in the window and on the page).
+
 **`[I` / `[T` typed by hand** (terminal, window): a list of the pictures (those of the prompts sent, the 8 newest of the
 pictures folder - `XDG_PICTURES_DIR`, `~/Pictures`, `~/Images` - and of its screenshots folders) and of the texts pasted
 in the prompts sent, the newest first; the one chosen becomes its `[Image #N]` / `[Pasted text #N]` block, nothing

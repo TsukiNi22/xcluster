@@ -24,6 +24,7 @@ ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", TERM="xterm-256color")
 ROW = "Stats · xcluster's code mode"
+LINE = ROW + " ."  # the line of the setting (its dots): the same words in a text of the settings (what changed in this version) are not it
 failed = False
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -83,7 +84,7 @@ try:
         term.send(b"n", 1.5)
     term.send(b"\x1b[20~", 1.5)  # F9: the settings
     for _ in range(40):  # Tab: the next page, up to Code mode
-        if ROW in term.text():
+        if LINE in term.text():
             break
         term.send(b"\t", 0.3)
     term.send(b"\x1b[B", 0.6)  # its second line: the code mode of xcluster
@@ -94,7 +95,7 @@ try:
           and "heavy" in shown, shown[-1200:])
     term.send(b"\x1b", 1.0)
     shown = term.text()
-    check("Esc: back to the settings, not the sessions", ROW in shown and "Item Specific Help" in shown, shown[-900:])
+    check("Esc: back to the settings, not the sessions", LINE in shown and "Item Specific Help" in shown, shown[-900:])
     check("      on the same line", term.chosen().startswith("Stats · xcluster"), term.chosen())
     term.send(b"/", 0.6)  # the search of the settings
     term.send(b"showcase", 1.0)

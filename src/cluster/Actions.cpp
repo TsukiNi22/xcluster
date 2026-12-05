@@ -952,23 +952,31 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
     return marks;
 }
 
+_cold static std::vector<std::pair<std::size_t, std::size_t>> paste_ranges_(const std::string& pastes, const std::size_t size)
+{
+    // the bytes pasted of a prompt sent, as its session keeps them ("paste:a-b,c-d"), inside its text
+    std::vector<std::pair<std::size_t, std::size_t>> ranges;
+    if (!pastes.starts_with("paste:")) return ranges;
+    for (const std::string& range: cluster::split(pastes.substr(6), ',')) {
+        const std::size_t dash = range.find('-');
+        if (dash == std::string::npos) continue;
+        try {
+            const std::size_t from = std::stoul(range.substr(0, dash));
+            const std::size_t to = std::min<std::size_t>(std::stoul(range.substr(dash + 1)), size);
+            if (from < to) ranges.emplace_back(from, to);
+        } catch (const std::exception&) {} // a range of another shape: none
+    }
+    return ranges;
+}
+
 _cold std::vector<std::uint8_t> cluster::sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known)
 {
     // a prompt sent, a mark per byte: 2 what was pasted (its ranges kept by the session: "paste:a-b,c-d"), 1 a token - a /skill or /command
     // that exists, an @file, a ::session, an [Image ...] / [Pasted text ...]
     std::vector<std::uint8_t> marks(text.size(), 0);
-    if (pastes.starts_with("paste:")) {
-        for (const std::string& range: cluster::split(pastes.substr(6), ',')) {
-            const std::size_t dash = range.find('-');
-            if (dash == std::string::npos) continue;
-            try {
-                const std::size_t from = std::stoul(range.substr(0, dash));
-                const std::size_t to = std::min<std::size_t>(std::stoul(range.substr(dash + 1)), text.size());
-                for (std::size_t i = from; i < to; ++i)
-                    marks[i] = 2;
-            } catch (const std::exception&) {} // a range of another shape: none
-        }
-    }
+    for (const auto &[from, to]: paste_ranges_(pastes, text.size()))
+        for (std::size_t i = from; i < to; ++i)
+            marks[i] = 2;
     for (const cluster::PromptMark& mark: cluster::prompt_marks(text, known)) {
         if (mark.kind == cluster::MarkKind::Unknown) continue;
         for (std::size_t i = mark.start; i < mark.end && i < text.size(); ++i)
@@ -983,6 +991,64 @@ _cold std::vector<std::uint8_t> cluster::sent_marks(const std::string& text, con
         }
     }
     return marks;
+}
+
+_cold cluster::SentShown cluster::sent_shown(const std::string& text, const std::string& pastes, const std::set<std::string>& known, const int pasteLines,
+    const int pasteChars)
+{
+    // the prompt as it was written: each [Image: path] the session put for a picture is its [Image #N] again (one number a file, in the
+    // order of the text), a paste longer than the prompt keeps inline its [Pasted text #N +L lines] (its bytes kept by the session), the rest as sent
+    const std::vector<std::uint8_t> marks = cluster::sent_marks(text, pastes, known);
+    std::vector<cluster::SentPart> found; // in the text sent
+    for (const auto &[from, to]: paste_ranges_(pastes, text.size())) {
+        const std::size_t size = to - from;
+        const std::size_t lines = static_cast<std::size_t>(std::count(text.begin() + static_cast<std::ptrdiff_t>(from), text.begin() + static_cast<std::ptrdiff_t>(to), '\n')) + 1;
+        const bool lineLimit = pasteLines > 0 && lines > static_cast<std::size_t>(pasteLines);
+        const bool charLimit = (pasteChars > 0 && size > static_cast<std::size_t>(pasteChars)) || size > 1024U * 1024U;
+        if (lineLimit || charLimit) found.push_back({from, to, lines > 1 ? " +" + std::to_string(lines) + " lines]" : " " + std::to_string(size) + " chars]", "", text.substr(from, size)});
+    }
+    const std::function<bool(std::size_t)> inside = [&found](const std::size_t at) {
+        return std::any_of(found.begin(), found.end(), [at](const cluster::SentPart& p) {return !p.text.empty() && at >= p.start && at < p.end;});
+    };
+    for (std::size_t at = text.find("[Image: /"); at != std::string::npos; at = text.find("[Image: /", at + 1)) {
+        const std::size_t close = text.find(']', at);
+        if (close == std::string::npos || text.find('\n', at) < close || inside(at)) continue;
+        found.push_back({at, close + 1, "", text.substr(at + 8, close - at - 8), ""});
+    }
+    std::sort(found.begin(), found.end(), [](const cluster::SentPart& a, const cluster::SentPart& b) {return a.start < b.start;});
+    cluster::SentShown out;
+    std::vector<std::string> pictures; // a number a file
+    int pasted = 0;
+    std::size_t at = 0;
+    for (cluster::SentPart part: found) {
+        if (part.start < at) continue; // inside the one before
+        out.text += text.substr(at, part.start - at);
+        out.marks.insert(out.marks.end(), marks.begin() + static_cast<std::ptrdiff_t>(at), marks.begin() + static_cast<std::ptrdiff_t>(part.start));
+        if (part.path.empty()) {
+            part.label = "[Pasted text #" + std::to_string(++pasted) + part.label;
+        } else {
+            std::vector<std::string>::const_iterator it = std::find(pictures.begin(), pictures.end(), part.path);
+            if (it == pictures.end()) it = pictures.insert(pictures.end(), part.path);
+            part.label = "[Image #" + std::to_string(it - pictures.begin() + 1) + "]";
+        }
+        at = part.end;
+        part.start = out.text.size();
+        out.text += part.label;
+        part.end = out.text.size();
+        out.marks.insert(out.marks.end(), part.label.size(), 1);
+        out.parts.push_back(std::move(part));
+    }
+    out.text += text.substr(std::min(at, text.size()));
+    out.marks.insert(out.marks.end(), marks.begin() + static_cast<std::ptrdiff_t>(std::min(at, marks.size())), marks.end());
+    if (out.text.starts_with("[voice] ")) { // the mark is for the agent
+        out.text.erase(0, 8);
+        out.marks.erase(out.marks.begin(), out.marks.begin() + 8);
+        for (cluster::SentPart& part: out.parts) {
+            part.start = part.start >= 8 ? part.start - 8 : 0;
+            part.end = part.end >= 8 ? part.end - 8 : 0;
+        }
+    }
+    return out;
 }
 
 _cold static std::vector<std::filesystem::path> recent_pictures_(void)

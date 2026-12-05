@@ -602,6 +602,7 @@ class SessionView: public QFrame {
         std::size_t olderSeen = 0;              // its entries left in the log at the last drawing (the kept line follows a load / a trim)
         std::int64_t olderAsked = 0;            // when its older entries were last asked to the core (ms)
         std::map<QString, QImage> pictures;     // the pictures of the displays (display:<entry>), given to the transcript
+        std::map<QString, std::pair<std::string, std::string>> pastes; // the long pastes of its prompts (cluster-paste:<hash>): their label, their text
 
         SessionView(Window* window, const std::string& sessionId, const bool compact);
         QString displayHtml(const cluster::Json& display, const std::string& key, const cluster::Style& style, const bool expanded);
@@ -2769,6 +2770,29 @@ class Window: public QMainWindow {
                     dialog.accept();
                 });
             }
+            dialog.exec();
+        }
+
+        void pasted(const std::string& label, const std::string& text)
+        {
+            // what was pasted in a prompt sent ([Pasted text #N] of the transcript clicked): the text as it is, copied by a button
+            QDialog dialog(this);
+            dialog.setWindowTitle(q_(label));
+            QVBoxLayout* layout = new QVBoxLayout(&dialog);
+            QPlainTextEdit* view = new QPlainTextEdit(q_(text), &dialog);
+            view->setReadOnly(true);
+            view->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            layout->addWidget(view);
+            QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            QPushButton* copy = buttons->addButton("Copy", QDialogButtonBox::ActionRole);
+            QObject::connect(copy, &QPushButton::clicked, &dialog, [text, copy]() {
+                QGuiApplication::clipboard()->setText(q_(text));
+                copy->setText("Copied");
+            });
+            layout->addWidget(buttons);
+            const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
+            dialog.resize(std::min(900, room.width() * 8 / 10), std::min(640, room.height() * 8 / 10));
             dialog.exec();
         }
 
@@ -7104,6 +7128,11 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
         // a display: tick / click (cluster-act:<display>/<item>), its form (cluster-form:<display>), its audio (cluster-play:<display>)
         const std::string scheme = url.scheme().toStdString();
         const std::string path = url.path().toStdString();
+        if (scheme == "cluster-paste") { // a long paste of a prompt sent: its whole text
+            const std::map<QString, std::pair<std::string, std::string>>::const_iterator it = this->pastes.find(url.toString());
+            if (it != this->pastes.end()) window->pasted(it->second.first, it->second.second);
+            return;
+        }
         if (scheme == "cluster-picture") { // a picture a tool read or made: the viewer (ui.image_viewer, else the desktop's)
             const std::string viewer = cluster::trim(window->manager.config().imageViewer);
             if (viewer.empty()) QDesktopServices::openUrl(QUrl::fromLocalFile(q_(path)));
@@ -7167,8 +7196,18 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
         return it == this->pictures.end() ? QVariant() : QVariant(it->second);
     };
     this->log->document()->setResourceProvider(picture);
-    const std::function<void(const QUrl&)> hover = [](const QUrl& url) {
-        if (url.isLocalFile() && !QImage(url.toLocalFile()).isNull()) QToolTip::showText(QCursor::pos(), "<img src=\"" + url.toLocalFile() + "\" width=\"420\">");
+    const std::function<void(const QUrl&)> hover = [this](const QUrl& url) {
+        const std::map<QString, std::pair<std::string, std::string>>::const_iterator pasted = this->pastes.find(url.toString());
+        if (pasted != this->pastes.end()) { // a long paste of a prompt sent: its first lines
+            QStringList lines = q_(pasted->second.second).split('\n');
+            const qsizetype total = lines.size();
+            if (total > 20) lines = lines.mid(0, 20);
+            for (QString& line: lines)
+                if (line.size() > 160) line = line.left(159) + "…";
+            QString tip = "<pre style=\"margin:0\">" + lines.join('\n').toHtmlEscaped() + "</pre>";
+            if (total > 20) tip += "<i>… " + QString::number(total - 20) + " more line(s)</i><br>";
+            QToolTip::showText(QCursor::pos(), tip + "<i>" + q_(pasted->second.first).toHtmlEscaped() + " · a click: the whole text</i>");
+        } else if (url.isLocalFile() && !QImage(url.toLocalFile()).isNull()) QToolTip::showText(QCursor::pos(), "<img src=\"" + url.toLocalFile() + "\" width=\"420\">");
         else QToolTip::hideText();
     };
     QObject::connect(this->log, &QTextBrowser::highlighted, hover);
@@ -7401,44 +7440,55 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             const std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
             switch (e.kind) {
                 case cluster::EntryKind::User: {
-                    // [Image: path] -> link, previewed on hover
-                    static const std::regex image(R"(\[Image: ([^\]]+)\]|@(/[^\s]+))");
+                    // an @/path of an attachment (a file that exists) -> link
+                    static const std::regex attached(R"(@(/[^\s]+))");
                     const std::function<QString(std::string)> linked = [](std::string rest) {
                         QString part;
                         std::smatch match;
-                        while (std::regex_search(rest, match, image)) {
-                            const bool file = match[1].str().empty(); // @/path of an attachment (a file that exists), else the [Image: path]
-                            const std::string path = file ? match[2].str() : match[1].str();
+                        while (std::regex_search(rest, match, attached)) {
+                            const std::string path = match[1].str();
                             std::error_code exists;
-                            if (file && !std::filesystem::is_regular_file(path, exists)) { // not a file: left as typed
+                            if (!std::filesystem::is_regular_file(path, exists)) { // not a file: left as typed
                                 part += esc_(match.prefix().str() + match[0].str());
                                 rest = match.suffix().str();
                                 continue;
                             }
-                            part += esc_(match.prefix().str()) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">" + (file ? "📄 " : "[Image: ")
-                                + esc_(std::filesystem::path(path).filename().string()) + (file ? "" : "]") + "</a>";
+                            part += esc_(match.prefix().str()) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">📄 " + esc_(std::filesystem::path(path).filename().string()) + "</a>";
                             rest = match.suffix().str();
                         }
                         return part + esc_(rest);
                     };
-                    const std::string said = text.starts_with("[voice] ") ? text.substr(8) : text; // the mark is for the agent
-                    if (said.find('/') != std::string::npos && this->knownAt != manager.version()) {
+                    if (text.find('/') != std::string::npos && this->knownAt != manager.version()) {
                         this->known = cluster::slash_known(manager, s.spec.id);
                         this->knownAt = manager.version();
                     }
-                    // its skills, files, pictures and pastes a little apart: a lighter weight, the tokens underlined (dotted)
-                    std::vector<std::uint8_t> marks = cluster::sent_marks(text, e.tool, this->known);
-                    if (said.size() < text.size()) marks.erase(marks.begin(), marks.begin() + static_cast<std::ptrdiff_t>(text.size() - said.size()));
+                    // its skills, files, pictures and pastes a little apart: a lighter weight, the tokens underlined (dotted); its pictures and long
+                    // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines]): links, previewed on hover, a click opens them
+                    const cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->known, manager.config().pasteLines, manager.config().pasteChars);
                     QString body;
-                    for (std::size_t b = 0; b < said.size();) {
-                        std::size_t end = b;
-                        while (end < said.size() && marks[end] == marks[b])
-                            ++end;
-                        const QString part = linked(said.substr(b, end - b));
-                        body += marks[b] == 1 ? "<span style=\"font-weight:500;text-decoration:underline\">" + part + "</span>"
-                            : marks[b] == 2 ? "<span style=\"font-weight:400\">" + part + "</span>" : part;
-                        b = end;
+                    const std::function<void(std::size_t, std::size_t)> runs = [&body, &sent, &linked](std::size_t b, const std::size_t to) {
+                        while (b < to) {
+                            std::size_t end = b;
+                            while (end < to && sent.marks[end] == sent.marks[b])
+                                ++end;
+                            const QString part = linked(sent.text.substr(b, end - b));
+                            body += sent.marks[b] == 1 ? "<span style=\"font-weight:500;text-decoration:underline\">" + part + "</span>"
+                                : sent.marks[b] == 2 ? "<span style=\"font-weight:400\">" + part + "</span>" : part;
+                            b = end;
+                        }
+                    };
+                    std::size_t done = 0;
+                    for (const cluster::SentPart& part: sent.parts) {
+                        runs(done, part.start);
+                        QString href = QUrl::fromLocalFile(q_(part.path)).toString();
+                        if (part.path.empty()) {
+                            href = "cluster-paste:" + QString::number(static_cast<qulonglong>(std::hash<std::string>{}(part.text)));
+                            this->pastes[href] = {part.label, part.text};
+                        }
+                        body += "<a href=\"" + href + "\" style=\"font-weight:500;text-decoration:underline\">" + esc_(part.label) + "</a>";
+                        done = part.end;
                     }
+                    runs(done, sent.text.size());
                     // coloured by its origin (mcp / task), with its label; the user: the accent, as before
                     std::string ink = st.accent;
                     QString lead = "› ";
