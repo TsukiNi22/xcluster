@@ -32,7 +32,7 @@ File Description:
 /* FUNCTION */
 
 _cold void cluster::Manager::askUser(const std::string& session, const std::string& header, const std::string& question,
-    const std::vector<std::pair<std::string, std::string>>& options, const std::function<void(const std::string&)>& onAnswer)
+    const std::vector<std::pair<std::string, std::string>>& options, const std::function<void(const std::string&)>& onAnswer, const std::vector<std::string>& previews)
 {
     // the question of an agent (AskUserQuestion) posed by the core on a session: every interface draws its popup, the answer
     // goes to the callback, never to an agent
@@ -42,8 +42,10 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
     permission.description = question;
     permission.time = cluster::now();
     cluster::Json choices = cluster::Json::array();
-    for (const auto &[label, description]: options)
+    for (const auto &[label, description]: options) {
         choices.push_back({{"label", label}, {"description", description}});
+        if (choices.size() <= previews.size() && !previews[choices.size() - 1].empty()) choices.back()["preview"] = previews[choices.size() - 1];
+    }
     permission.input = {{"questions", cluster::Json::array({{{"question", question}, {"header", header}, {"multiSelect", false}, {"options", choices}}})}};
     {
         std::lock_guard<std::mutex> lock(this->_mutex);

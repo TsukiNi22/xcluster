@@ -353,6 +353,32 @@ _cold cluster::Json cluster::mcp_tools(void)
             "direct` (the route of those servers: profile > the server's own route > the global one), optional `connection: shared`, then a line `---`, then the "
             "notes shown the first time the server comes up (what to do in one script, what to print, its pitfalls). Short and concrete.",
             {{"name", str_("its name: letters, digits, - and _")}, {"text", str_("the whole file: header, ---, notes")}}, {"name", "text"}),
+        tool_("skill_list", "The skills the agents see: xcluster's (its folder, linked for Claude Code, Codex... - [plugins] skill_links), the user's "
+            "(~/.claude/skills), the project's (.claude/skills), the plugin sources' and the other agents': name, description, where, path, the agents linked.", nullptr, {}),
+        tool_("skill_read", "The files of a skill and the text of one (SKILL.md by default).", {{"name", str_("its name")}, {"file", str_("a file of it: scripts/x.py, "
+            "references/y.md (default SKILL.md)")}}, {"name"}),
+        tool_("skill_check", "A skill against the Agent Skills format (Claude Code, Codex and opencode read the same): SKILL.md, its --- block (name = its folder, "
+            "a-z 0-9 -, description: what it does and when to use it, 1024 at most), the files it names, its scripts. {ok, errors, warnings}.", {{"name", str_("its name")}}, {"name"}),
+        tool_("skill_audit", "What a skill may do, before it is used or installed: each line of its files against rules (a script downloaded and run, a tree removed, "
+            "root, keys read, data sent out, starting itself later, an encoded blob, a SKILL.md telling the agent to ignore its instructions or hide from the user), "
+            "its permissions (setuid, writable by all, links out of it, the executables), its integrity (changed since xcluster wrote it). {verdict danger | review | clean, findings}.",
+            {{"name", str_("its name")}}, {"name"}),
+        tool_("skill_create", "Create a skill in xcluster's folder, linked at once for the agents of the user (Claude Code, Codex...): SKILL.md written from name, "
+            "description and body, other files given in files. Make one when a way of working repeats (a procedure, a checklist, scripts); description: what it does "
+            "AND when to use it (the agent picks it by this); body: short instructions, details in references/, code in scripts/. Checked and audited: its result says.",
+            {{"name", str_("a-z, 0-9 and -, 64 at most (its folder)")}, {"description", str_("what it does and when to use it, one line, 1024 at most")},
+             {"body", str_("the instructions (Markdown) after the --- block")}, {"files", {{"type", "object"}, {"description", "other files: {\"scripts/run.py\": \"text\", "
+             "\"references/api.md\": \"...\"} (a #! script made executable)"}}}}, {"name", "description", "body"}),
+        tool_("skill_write", "Change or add one file of an existing skill (not a plugin source's): the user is asked Allow / Deny beside the diff; returns {asked}, "
+            "the answer comes back to you as a message ([reply] ...). One call per file; give the whole new text.",
+            {{"name", str_("its name")}, {"file", str_("SKILL.md (default) or scripts/x.py...")}, {"text", str_("the whole new text of the file")},
+             {"reason", str_("why, one sentence (shown to the user)")}}, {"name", "text"}),
+        tool_("skill_install", "Install a skill from a folder, a .zip or a repository (owner/repo, an https URL): copied apart, checked and audited, then the user is "
+            "asked Allow / Deny beside the audit; returns {asked, verdict, findings}, the answer comes back to you as a message. Several skills in the source: name picks one.",
+            {{"source", str_("a folder (~/... or /...), a .zip, owner/repo or a git URL")}, {"name", str_("the skill in the source (several in it)")}}, {"source"}),
+        tool_("skill_remove", "Remove a skill (xcluster's, the user's or the project's; a plugin source's: Settings > Plugins): the user is asked Allow / Deny; "
+            "moved to the trash of xcluster, unlinked. Returns {asked}, the answer comes back to you as a message.",
+            {{"name", str_("its name")}, {"reason", str_("why, one sentence (shown to the user)")}}, {"name"}),
         tool_("remote_control", "Remote Control of the global session (you): on, the user can go on with you from claude.ai / the Claude app (live both ways); off.",
             {{"on", {{"type", "boolean"}, {"description", "true: on, false: off"}}}}, {"on"}),
         tool_("ui_state", "What the interface of xcluster shows: the session shown, the layout, the style, Remote Control, vim; the choices.", nullptr, {}),
@@ -588,6 +614,8 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
+        {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
+        {"skill_write", "skill_write"}, {"skill_install", "skill_install"}, {"skill_remove", "skill_remove"},
     };
     auto it = commands.find(name);
     const std::string orchestrator = cluster::orchestrator_command(name); // heavy_run, jobs_*, job_*, hardware_scan, orchestrator_config

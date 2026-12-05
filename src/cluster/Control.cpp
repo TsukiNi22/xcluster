@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #include <utils/utils.hpp>
 #include "cluster/CodeExternal.hpp"
+#include "cluster/Skills.hpp"
 #include "cluster/Mcp.hpp"
 #include "cluster/VoiceEngines.hpp"
 #include "cluster/Orchestrator.hpp"
@@ -571,11 +572,178 @@ _cold static void ensure_schedule_(cluster::Manager& manager, const std::string&
 }
 
 // the tools a sub-session gets (the settings [agent] sub_*), and what they may do
+// the skills of the sessions: read, checked, audited and created at once; a change, a removal or an install asks the user first (the diff, the
+// files, the audit beside Allow), the answer comes back to the session that asked as a message
+_cold static std::string skill_verdict_(const cluster::Json& check, const cluster::Json& audit)
+{
+    std::string text = "check: " + std::string(check.value("ok", false) ? "ok" : "errors");
+    for (const cluster::Json& e: check.value("errors", cluster::Json::array()))
+        text += "\n  - " + e.get<std::string>();
+    for (const cluster::Json& w: check.value("warnings", cluster::Json::array()))
+        text += "\n  ~ " + w.get<std::string>();
+    text += "\naudit: " + audit.value("verdict", std::string("?"));
+    std::size_t shown = 0;
+    for (const cluster::Json& f: audit.value("findings", cluster::Json::array())) {
+        if (f.value("level", "") == "info" || ++shown > 12) continue;
+        text += "\n  " + f.value("level", std::string()) + " " + f.value("kind", std::string()) + " " + f.value("file", std::string())
+            + (f.value("line", 0) > 0 ? ":" + std::to_string(f.value("line", 0)) : std::string()) + " - " + f.value("what", std::string())
+            + (f.value("text", std::string()).empty() ? std::string() : ": " + f.value("text", std::string()));
+    }
+    return text;
+}
+
+_cold static void skill_tell_(cluster::Manager& manager, const std::string& caller, const std::string& said)
+{
+    // the answer of the user told to the session that asked (gone: nobody to tell)
+    if (!manager.snapshot(caller)) return;
+    try {
+        manager.send(caller, said, true, {}, "mcp");
+    } catch (const utils::exception::IException&) {}
+}
+
+_cold static cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::Json& request, const std::string& cmd, const std::string& caller, const bool from_web)
+{
+    const cluster::Config& config = manager.config();
+    const std::optional<cluster::Snapshot> snap = manager.snapshot(caller);
+    const std::string cwd = snap ? snap->spec.cwd : std::string();
+    const std::string name = arg_(request, "name");
+    const std::function<cluster::SkillInfo()> found = [&]() {
+        const std::optional<cluster::SkillInfo> skill = cluster::skill_find(config, name, cwd);
+        if (!skill) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "no skill " + name + " (skill_list)");
+        return *skill;
+    };
+    if (cmd == "skill_list") {
+        cluster::Json out = cluster::Json::array();
+        for (const cluster::SkillInfo& s: cluster::skills_list(config, cwd))
+            out.push_back({{"name", s.name}, {"description", cluster::one_line(s.description, 300)}, {"where", s.where}, {"path", s.path.string()}, {"linked", s.linked},
+                {"managed", s.managed}});
+        return {{"skills", out}, {"home", cluster::skills_home(config).string()}, {"agents", [&config]() {
+            cluster::Json agents = cluster::Json::object();
+            for (const auto &[agent, folder]: cluster::skill_targets(config))
+                agents[agent] = folder.string();
+            return agents;
+        }()}};
+    }
+    if (cmd == "skill_read") return cluster::skill_read(found(), arg_(request, "file"));
+    if (cmd == "skill_check") return cluster::skill_check(found().path);
+    if (cmd == "skill_audit") {
+        const cluster::SkillInfo skill = found();
+        return cluster::skill_audit(skill.path, skill.name);
+    }
+    if (from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the skills are written by the sessions (their tools skill_*)");
+    if (cmd == "skill_create") {
+        const std::filesystem::path dir = cluster::skill_create(config, name, arg_(request, "description"), arg_(request, "body"),
+            request.contains("files") ? request["files"] : cluster::Json());
+        const std::optional<cluster::SkillInfo> made = cluster::skill_find(config, name, cwd);
+        const cluster::Json check = cluster::skill_check(dir);
+        const cluster::Json audit = cluster::skill_audit(dir, name);
+        return {{"path", dir.string()}, {"linked", made ? made->linked : std::vector<std::string>()}, {"check", check}, {"verdict", audit.value("verdict", std::string())},
+            {"findings", audit.value("findings", cluster::Json::array())}, {"note", "created and linked: the agents see it in their next session (Claude Code: at once)"}};
+    }
+    if (cmd == "skill_write") {
+        const cluster::SkillInfo skill = found();
+        if (skill.where.starts_with("plugin"))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a skill of a plugin source: change it in its source, not here");
+        const std::string file = arg_(request, "file", "SKILL.md");
+        const std::string text = arg_(request, "text");
+        const std::filesystem::path path = cluster::skill_file(skill, file);
+        std::error_code error;
+        const bool exists = std::filesystem::is_regular_file(path, error);
+        std::string before;
+        if (exists) {
+            std::ifstream in(path, std::ios::binary);
+            std::stringstream read;
+            read << in.rdbuf();
+            before = read.str();
+        }
+        if (exists && before == text) return {{"unchanged", true}, {"note", "the file is already this text"}};
+        std::string diff = cluster::skill_diff(before, text, file);
+        const long lines = std::count(diff.begin(), diff.end(), '\n');
+        if (diff.size() > 24000) diff = diff.substr(0, 24000) + "\n... (the rest of the diff cut)";
+        const std::string question = "A session asks to " + std::string(exists ? "change" : "add") + " " + file + " of the skill " + skill.name + " (" + skill.where + ", "
+            + skill.path.string() + "): " + std::to_string(lines) + " lines of diff" + (request.contains("reason") ? "\nWhy: " + cluster::one_line(arg_(request, "reason"), 300) : "");
+        manager.askUser(caller, "Skill", question, {{"Allow", "write " + file + " of " + skill.name}, {"Deny", "leave the skill as it is"}},
+            [&manager, caller, skill, file, text](const std::string& answer) {
+                if (answer != "Allow") {
+                    skill_tell_(manager, caller, "[reply] the user refused the change of " + file + " of the skill " + skill.name + ": nothing written; do not write it again unless they ask");
+                    return;
+                }
+                try {
+                    cluster::skill_write_apply(skill, file, text);
+                    skill_tell_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + ": written. "
+                        + skill_verdict_(cluster::skill_check(skill.path), cluster::skill_audit(skill.path, skill.name)));
+                } catch (const utils::exception::IException& e) {
+                    skill_tell_(manager, caller, "[reply] the user allowed the change of " + file + " of the skill " + skill.name + " but it was not written: " + e.info());
+                }
+            }, {"```diff\n" + diff + "\n```", ""});
+        return {{"asked", question}, {"note", "the user answers Allow / Deny beside the diff; the answer comes back to you as a message"}};
+    }
+    if (cmd == "skill_remove") {
+        const cluster::SkillInfo skill = found();
+        if (skill.where.starts_with("plugin"))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a skill of a plugin source: Settings > Plugins turns it off");
+        std::string listing = "**" + skill.name + "** (" + skill.where + ")\n\n" + skill.description + "\n\n`" + skill.path.string() + "`\n";
+        for (const cluster::Json& f: cluster::skill_read(skill, "").value("files", cluster::Json::array()))
+            listing += "\n- " + f.value("file", std::string()) + " (" + std::to_string(f.value("bytes", 0)) + " B)";
+        const std::string question = "A session asks to remove the skill " + skill.name + " (" + skill.where + "): moved to the trash of xcluster ("
+            + (cluster::data_dir() / "skills-trash").string() + ")" + (skill.linked.empty() ? std::string() : ", unlinked for its agents")
+            + (request.contains("reason") ? "\nWhy: " + cluster::one_line(arg_(request, "reason"), 300) : "");
+        manager.askUser(caller, "Skill", question, {{"Allow", "remove " + skill.name}, {"Deny", "keep it"}},
+            [&manager, caller, skill](const std::string& answer) {
+                if (answer != "Allow") {
+                    skill_tell_(manager, caller, "[reply] the user refused to remove the skill " + skill.name + ": kept; do not ask again unless they do");
+                    return;
+                }
+                try {
+                    const std::filesystem::path trash = cluster::skill_remove_apply(manager.config(), skill);
+                    skill_tell_(manager, caller, "[reply] the user allowed it: the skill " + skill.name + " removed (" + trash.string() + ")");
+                } catch (const utils::exception::IException& e) {
+                    skill_tell_(manager, caller, "[reply] the user allowed the removal of the skill " + skill.name + " but it failed: " + e.info());
+                }
+            }, {listing, ""});
+        return {{"asked", question}, {"note", "the user answers Allow / Deny; the answer comes back to you as a message"}};
+    }
+    if (cmd == "skill_install") {
+        const cluster::SkillStaged staged = cluster::skill_stage(config, arg_(request, "source"), name);
+        std::string head;
+        {
+            std::ifstream in(staged.dir / "SKILL.md");
+            std::string line;
+            for (int i = 0; i < 30 && std::getline(in, line); ++i)
+                head += line + "\n";
+        }
+        const std::string verdict = skill_verdict_(staged.check, staged.audit);
+        const std::string question = "A session asks to install the skill " + staged.name + " from " + staged.source + " (" + std::to_string(staged.audit.value("files", 0))
+            + " files; audit: " + staged.audit.value("verdict", std::string()) + "): copied into " + cluster::skills_home(config).string() + ", linked for its agents. "
+            "Its scripts run with your rights when an agent uses it.";
+        manager.askUser(caller, "Skill", question, {{"Allow", "install " + staged.name}, {"Deny", "do not install it"}},
+            [&manager, caller, staged](const std::string& answer) {
+                if (answer != "Allow") {
+                    cluster::skill_unstage(staged);
+                    skill_tell_(manager, caller, "[reply] the user refused to install the skill " + staged.name + ": nothing installed; do not ask again unless they do");
+                    return;
+                }
+                try {
+                    const std::filesystem::path dir = cluster::skill_install_apply(manager.config(), staged);
+                    skill_tell_(manager, caller, "[reply] the user allowed it: the skill " + staged.name + " installed (" + dir.string() + ") and linked");
+                } catch (const utils::exception::IException& e) {
+                    cluster::skill_unstage(staged);
+                    skill_tell_(manager, caller, "[reply] the user allowed the install of the skill " + staged.name + " but it failed: " + e.info());
+                }
+            }, {"```\n" + verdict + "\n```\n\n" + head, ""});
+        return {{"asked", question}, {"name", staged.name}, {"check", staged.check}, {"verdict", staged.audit.value("verdict", std::string())},
+            {"findings", staged.audit.value("findings", cluster::Json::array())}, {"note", "the user answers Allow / Deny beside the audit; the answer comes back to you as a message"}};
+    }
+    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command " + cmd);
+}
+
 _cold static cluster::Json sub_tools_(const cluster::Config& config)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
     for (const char* tool: {"code_profile_list", "code_profile_read", "code_profile_write"}) // its own profiles of the code mode (how a server is used well)
         tools.push_back(tool);
+    for (const char* tool: {"skill_list", "skill_read", "skill_check", "skill_audit", "skill_create", "skill_write", "skill_install", "skill_remove"}) // the skills:
+        tools.push_back(tool);                                                                                              // a change asks the user
     if (config.questions == "xcluster") tools.push_back("ask"); // its questions to the user (AskUserQuestion taken away from it)
     if (config.subRead) {
         tools.push_back("task_list");
@@ -823,6 +991,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const std::filesystem::path path = cluster::code_profile_write(arg_(request, "name"), arg_(request, "text"));
             data = {{"path", path.string()}, {"routes", cluster::code_routes_text(manager.config())},
                 {"note", "written; its notes show the first time its server comes up, a mode: is taken at the next start of the global session"}};
+        } else if (cmd.starts_with("skill_")) {
+            data = skill_cmd_(manager, request, cmd, from_sub ? owner : arg_(request, "session", GLOBAL_ID), from_web);
         } else if (cmd == "code_mode_reset") { // the profile forgotten: the user's
             if (from_sub || from_web || from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the profile of the code mode is reset by the user (Settings > MCP)");
             manager.codeMode().reset();

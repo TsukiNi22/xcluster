@@ -404,6 +404,9 @@ class Config {
         std::map<std::string, bool> pluginAuto; // [plugins.auto] "<slug>" = false: never pulled by itself (synced by hand only)
         std::map<std::string, bool> pluginPaused; // [plugins.paused] "<slug>" = true: every item of the source turned off, kept installed
         int pluginSyncHours = 24;               // [plugins] sync_hours: the sources pulled again every N hours (0: at the start of the core only)
+        std::string pluginSkillsDir;            // [plugins] skills_dir: the skills of the sessions (skill_create / skill_install); empty: <data>/skills
+        std::vector<std::string> pluginSkillLinks = {"claude", "codex"}; // [plugins] skill_links: the agents they are linked for (claude | codex |
+                                                // opencode | qwen | gemini | agents | a folder)
 
         cluster::VoiceConf voice;
         cluster::ServiceConf service;

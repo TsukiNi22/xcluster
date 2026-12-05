@@ -23,6 +23,7 @@ File Description:
 #include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
 #include "cluster/Plugins.hpp"
+#include "cluster/Skills.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Machine.hpp"
 #include "cluster/Method.hpp"
@@ -975,6 +976,33 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         page.settings.push_back({"plugins", "sync_hours", "Sync every (hours)", SettingKind::Int, {}, "the sources with auto sync pulled again every N hours (and at "
             "each start of the core); 0: at the start only. A source with auto sync off is pulled only by hand (Sync in its page)", false,
             [](const cluster::Config& cf) {return std::to_string(cf.pluginSyncHours);}});
+        // the skills of the sessions (skill_create / skill_install): their folder, the agents they are linked for, each one checked and audited
+        page.settings.push_back({"plugins", "skills_dir", "Skills · folder", SettingKind::Text, {}, "where the skills made or installed by the sessions are kept "
+            "(their tools skill_create / skill_install); empty: " + (cluster::data_dir() / "skills").string() + ". Moved: linked again from the new one", false,
+            [](const cluster::Config& cf) {return cf.pluginSkillsDir;}});
+        page.settings.push_back({"plugins", "skill_links", "Skills · linked for", SettingKind::List, {}, "the agents that get them (a link in their skills folder): "
+            "claude (~/.claude/skills; opencode reads it too), codex (~/.codex/skills), opencode (~/.config/opencode/skill), qwen, gemini, agents (~/.agents/skills), "
+            "or a folder; an agent not installed is left out. A name already taken there is left alone (told)", false,
+            [](const cluster::Config& cf) {return join_(cf.pluginSkillLinks);}});
+        const std::map<std::string, std::filesystem::path> targets = cluster::skill_targets(config);
+        for (const cluster::SkillInfo& skill: cluster::skills_list(config, "")) {
+            if (!skill.managed) continue;
+            const cluster::Json check = cluster::skill_check(skill.path);
+            const cluster::Json audit = cluster::skill_audit(skill.path, skill.name);
+            std::string help = skill.description + "\n\n" + skill.path.string() + "\nlinked for: " + (skill.linked.empty() ? std::string("none") : join_(skill.linked))
+                + "\ncheck: " + (check.value("ok", false) ? "ok" : "errors");
+            for (const char* group: {"errors", "warnings"})
+                for (const cluster::Json& line: check.value(group, cluster::Json::array()))
+                    help += "\n  " + line.get<std::string>();
+            help += "\naudit: " + audit.value("verdict", std::string());
+            for (const cluster::Json& f: audit.value("findings", cluster::Json::array()))
+                help += "\n  " + f.value("level", std::string()) + " " + f.value("file", std::string()) + (f.value("line", 0) > 0 ? ":" + std::to_string(f.value("line", 0))
+                    : std::string()) + " - " + f.value("what", std::string());
+            const std::string value = std::string(audit.value("verdict", "") == "danger" ? "✗ danger · " : audit.value("verdict", "") == "review" ? "⚠ to review · " : "")
+                + (check.value("ok", false) ? "" : "format errors · ") + std::to_string(skill.linked.size()) + "/" + std::to_string(targets.size()) + " agents";
+            page.settings.push_back({"plugins", "sk_" + skill.name, "Skill · " + skill.name, SettingKind::Action, {}, help + "\n\n(the sessions change it with "
+                "skill_write, remove it with skill_remove: you are asked each time)", false, [value](const cluster::Config&) {return value;}});
+        }
         const auto mcp = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "mcp";});
         pages.insert(mcp == pages.end() ? pages.end() : mcp + 1, page);
     }

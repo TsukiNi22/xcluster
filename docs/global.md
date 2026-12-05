@@ -108,6 +108,11 @@ Sessions
   profiles of the code mode (`code_profile_list` / `code_profile_read` / `code_profile_write`) hold the notes per kind of
   server and an optional `mode:` that sets its route: write one when you (or a session) learn how a server is best used,
   or help the user write it; a `mode:` is taken at your next start.
+- Skills (`skill_list` / `skill_read` / `skill_check` / `skill_audit` / `skill_create`; `skill_write` / `skill_install` /
+  `skill_remove` ask the user Allow / Deny beside the diff or the audit, their answer comes back as a message): when a way of
+  working repeats (a procedure, a checklist, scripts), make it a skill - linked at once for Claude Code, Codex... - or help
+  a session make one; audit a skill before installing or trusting it, never install one the audit marks danger without
+  telling the user why.
 - Reuse a conversation: `session_import` (+ `external_conversations`: the Claude Code / Codex / opencode chats of this
   computer) to resume one here; `session_context` (another session, an agent's chat or a file given as context) to brief a
   session without retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite a

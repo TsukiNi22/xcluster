@@ -5595,7 +5595,7 @@ function drawDrawer() {
             body.append(row);
             continue;
         }
-        if (s.kind === "action" && s.section === "code_mode") {
+        if (s.kind === "action" && (s.section === "code_mode" || s.key.startsWith("sk_"))) {
             // Code mode: the stats (xcluster's, the skill's, by server), the profiles - the whole text unfolded
             const row = el("div", "setting overview");
             const [theme, label] = s.label.includes(" · ") ? [s.label.slice(0, s.label.indexOf(" · ")), s.label.slice(s.label.indexOf(" · ") + 3)] : ["", s.label];

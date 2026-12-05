@@ -45,3 +45,26 @@ The settings page keeps only the sources and the sync period. The control comman
 counts, dates and items), `plugins_set` (several ticks / settings at once: `{"items": [{"table": "select" | "off" | "auto" |
 "paused", "key", "value"}], "repos": [...], "sync_hours": N}`), `plugins_refresh` (`source`: one, empty: all); from the web
 page `plugins_set` / `plugins_refresh` need `[web] settings` to allow `plugins`. Test: `tests/plugins_sources.py`.
+
+## The skills of the sessions
+
+Every session (the global one and the sub-sessions) handles skills through MCP tools of xcluster:
+
+| Tool | What it does | Asked first |
+|---|---|---|
+| `skill_list` | xcluster's skills, the user's (`~/.claude/skills`), the project's (`.claude/skills`), a plugin source's, the other agents': where, path, linked for | no |
+| `skill_read` | its files and the text of one (`SKILL.md` by default), never a file out of the skill | no |
+| `skill_check` | the Agent Skills format: `SKILL.md` and its `---` block (`name` = its folder, `a-z 0-9 -`; `description` 1024 at most), the files it names, its scripts | no |
+| `skill_audit` | each line against rules (a script downloaded and run, a tree of the home removed, root, keys read and sent out, starting itself later, an encoded blob, a `SKILL.md` telling the agent to ignore its instructions or hide from the user), its permissions (setuid, writable by all, links out of it), its integrity (the files against what xcluster wrote: changed or added outside it): `danger`, `review` or `clean` | no |
+| `skill_create` | a new skill in xcluster's folder (`SKILL.md` from name, description, body; other files; a `#!` script made executable), checked, audited, linked at once | no |
+| `skill_write` | one file of a skill changed or added (not a plugin source's) | the user: Allow / Deny beside the diff |
+| `skill_install` | from a folder, a `.zip` or a repository (`owner/repo`, an URL; `name` picks one of several): copied apart, checked and audited first | the user: Allow / Deny beside the audit |
+| `skill_remove` | moved to `<data>/skills-trash/<name>-<time>`, unlinked | the user: Allow / Deny |
+
+The answer of the user comes back to the session that asked as a message (`[reply] ...`). xcluster's skills live in
+`[plugins] skills_dir` (empty: `<data>/skills`) and are **linked for each agent** of `[plugins] skill_links` (`claude`,
+`codex` by default; `opencode`, `qwen`, `gemini`, `agents` for `~/.agents/skills`, or a folder): a link in its skills folder,
+the same `SKILL.md` for all (opencode reads `~/.claude/skills` too); an agent not installed is left out, a name already used
+there is left alone (told). Its links are put back at the start of the core and when these settings change, and taken
+away once the skill, the agent or the folder goes. *Settings > Plugins* shows these two settings and a row per skill of
+xcluster (the agents linked, its check and its audit; Enter: in full). Test: `tests/skills_mcp.py`.

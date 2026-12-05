@@ -246,6 +246,7 @@ class Manager {
         std::map<std::string, bool> _pluginPaused;
         std::set<std::string> _pluginPull;         // the sources to pull at the next tick ("*": every one), under _mutex
         std::int64_t _pluginSyncAt = 0;            // the last pull of the auto ones (every [plugins] sync_hours)
+        std::optional<std::pair<std::string, std::vector<std::string>>> _skillsApplied; // [plugins] skills_dir / skill_links last linked
         std::atomic<std::uint64_t> _machineRequest{0};  // the global session asked to map this computer again (the UI asks)
         std::atomic<bool> _restartAfterTurn{false};     // its system prompt changed by itself: started again after its turn
         std::deque<cluster::Json> _pushLog;             // the last notifications published to the app (100)
@@ -356,6 +357,7 @@ class Manager {
         _cold _nodiscard std::int64_t resetAt_(const std::string& window) const;   // the next reset of the 5h / 7d limit (0: unknown; the lock held)
         _cold _nodiscard std::size_t spawnedBy_(const std::string& by) const;      // the sessions of its tasks waiting or open (the lock held)
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
+        _cold void skillsSync_(void);                       // [plugins] skills_dir / skill_links changed (or the first tick): the skills linked again
         _cold void upgradeCheck_(void);                     // the binary on disk newer: offered (Manager-Upgrade.cpp)
         _cold bool hold_(const std::string& id, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // held: true
         _cold void holdQueues_(void);                       // the prompts queued in the sessions: held too (none starts a turn before the switch)
@@ -423,7 +425,8 @@ class Manager {
         _cold _nodiscard cluster::Json pluginsJson(void);        // the sources: their settings, dates, counts, items (the plugins page of every interface)
         _cold void pluginsSet(const cluster::Json& changes);    // [{"table": select|off|auto|paused, "key", "value": bool}], {"repos": [...]}: written at once
         _cold void askUser(const std::string& session, const std::string& header, const std::string& question, const std::vector<std::pair<std::string, std::string>>& options,
-            const std::function<void(const std::string&)>& onAnswer);                 // the core asks the user (a popup on every interface): the label chosen, or "deny"
+            const std::function<void(const std::string&)>& onAnswer, const std::vector<std::string>& previews = {}); // the core asks the user (a popup on every
+                                                                                // interface): the label chosen, or "deny"; previews: beside each option (a diff...)
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string modelChange(const std::string& id, const std::string& model, const std::string& effort, const bool gated); // gated: the policy of the global session
         _cold std::function<void(const std::string&)> takeCoreAsk_(const std::string& requestId);   // the callback of a question of the core, once

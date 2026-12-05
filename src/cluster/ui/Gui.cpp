@@ -5185,10 +5185,10 @@ class Window: public QMainWindow {
                 this->run({"code_mode", "", "", "", false}, "");
                 return;
             }
-            if (key.starts_with("cm_")) { // Settings > Code mode: the stats of a server, a profile in full
+            if (key.starts_with("cm_") || key.starts_with("sk_")) { // Settings > Code mode / Plugins: the stats of a server, a profile, a skill in full
                 for (const cluster::SettingsPage& page: cluster::settings_pages(this->manager.config()))
                     for (const cluster::Setting& s: page.settings)
-                        if (s.section == "code_mode" && s.key == key) QMessageBox::information(nullptr, q_(s.label), q_(s.value(this->manager.config()) + "\n\n" + s.description));
+                        if ((s.section == "code_mode" || s.section == "plugins") && s.key == key) QMessageBox::information(nullptr, q_(s.label), q_(s.value(this->manager.config()) + "\n\n" + s.description));
                 return;
             }
             if (key.starts_with("account_")) {

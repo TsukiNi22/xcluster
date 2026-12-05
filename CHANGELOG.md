@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.14.0 - 2026-12-05
+### Added
+- **The skills of the sessions**, MCP tools of xcluster for the global session and the sub-sessions: `skill_list` (xcluster's, the user's, the project's, a plugin source's, the other agents'), `skill_read` (never a file out of the skill), `skill_check` (the Agent Skills format: the `---` block, the name of the folder, the description, the files it names, its scripts), `skill_audit` (each line against rules - a script downloaded and run, a tree of the home removed, root, keys read and sent out, starting itself later, an encoded blob, a `SKILL.md` telling the agent to ignore its instructions or to hide from the user -, its permissions, its integrity against what xcluster wrote: `danger` / `review` / `clean`) and `skill_create` at once; `skill_write`, `skill_install` (a folder, a `.zip`, a repository, checked and audited first) and `skill_remove` (to `<data>/skills-trash`) only after the user's Allow, the diff or the audit beside it, the answer told to the session.
+- `[plugins] skills_dir` (empty: `<data>/skills`) and `[plugins] skill_links` (`claude`, `codex` by default; `opencode`, `qwen`, `gemini`, `agents`, a folder): xcluster's skills linked in the skills folder of each agent installed, put back at the start and when these settings change, taken away once the skill, the agent or the folder goes; *Settings > Plugins* shows them with a row per skill (the agents linked, its check, its audit).
+- The questions of the core may carry a preview beside an option (the diff of a skill, its audit).
+
 ## v2.13.0 - 2026-12-05
 ### Added
 - **Settings > Code mode**, a special page with *Overview* and *Debug*: the stats of xcluster's code mode (its scripts, what they saved, the heavy turns, each tool) and of the code-mode skill (`codemode.py stats --format json`, read in the background every minute, never waited for) for a period - `[mcp] code_stats_period` = `1d` | `7d` (default) | `30d` | `all` - in total, by server and by profile; the skill's settings (priority `tokens` / `cost`, sandbox - protected -, `remind_after`, `compress_over_tokens`) written in its own `config.json`.

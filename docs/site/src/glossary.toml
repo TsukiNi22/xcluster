@@ -226,6 +226,11 @@ en = "Notes per kind of MCP server shared by xcluster and the code-mode skill (`
 fr = "Notes par type de serveur MCP partagées par xcluster et le skill code-mode (en-tête `tools:` / `server:`, `mode:` facultatif, `---`, notes) ; écrites par toute session avec `code_profile_write`."
 
 [[term]]
+name = "Skill audit"
+en = "What `skill_audit` tells of a skill before it is trusted: dangerous lines (a script downloaded and run, keys sent out, a prompt override), its permissions and its integrity; `danger`, `review` or `clean`."
+fr = "Ce que `skill_audit` dit d'un skill avant de lui faire confiance : les lignes dangereuses (un script téléchargé puis lancé, des clés envoyées dehors, une consigne qui écrase les instructions), ses permissions et son intégrité ; `danger`, `review` ou `clean`."
+
+[[term]]
 name = "Settings change note"
 en = "A hidden note (`<xcluster-settings-change>`) telling a session that a setting driving it changed, with its next prompt or at the next step of its turn (`[agent] change_notes`)."
 fr = "Une note cachée (`<xcluster-settings-change>`) qui dit à une session qu'un réglage qui la pilote a changé, avec son prochain prompt ou à l'étape suivante de son tour (`[agent] change_notes`)."

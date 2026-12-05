@@ -484,6 +484,8 @@ _cold void cluster::Config::load(void)
         for (const auto &[name, value]: *paused)
             if (value.is_boolean()) this->pluginPaused[std::string(name.str())] = value.as_boolean()->get();
     this->pluginSyncHours = std::max(0, table["plugins"]["sync_hours"].value_or(this->pluginSyncHours));
+    this->pluginSkillsDir = cluster::trim(table["plugins"]["skills_dir"].value_or(std::string()));
+    this->pluginSkillLinks = strings_(table["plugins"]["skill_links"], {"claude", "codex"});
     this->mcpTools.clear();
     if (const toml::table* toolsTable = table["mcp_tools"].as_table())
         for (const auto &[tool, on]: *toolsTable)

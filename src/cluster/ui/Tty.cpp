@@ -1238,11 +1238,11 @@ class TtyUi {
                 this->_mode = Mode::Normal;
                 return;
             }
-            if (key.starts_with("ovn:") || key.starts_with("cm_")) { // a note given, the stats of a server, a profile: in full
+            if (key.starts_with("ovn:") || key.starts_with("cm_") || key.starts_with("sk_")) { // a note given, the stats of a server, a profile, a skill: in full
                 for (const cluster::SettingsPage& page: this->_pages)
                     for (const cluster::Setting& s: page.settings)
                         if (s.key == key) {
-                            this->_message = "# " + s.label + "\n\n" + (key.starts_with("cm_") ? s.value(this->_manager.config()) + "\n\n" : std::string()) + s.description;
+                            this->_message = "# " + s.label + "\n\n" + (key.starts_with("cm_") || key.starts_with("sk_") ? s.value(this->_manager.config()) + "\n\n" : std::string()) + s.description;
                             this->_messageError = false;
                             this->_messageScroll = 0;
                             this->_messageReturn = Mode::Settings;

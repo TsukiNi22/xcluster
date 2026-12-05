@@ -57,6 +57,10 @@ your answer to the user).
 - `code_profile_list` / `code_profile_read` / `code_profile_write` (of xcluster): the profiles of the code mode, notes per
   kind of MCP server (how to use it well through one script, what to print, its pitfalls). When you learn how a server is
   best used (or the user asks), write or improve its profile: short and concrete, `server:` / `tools:` header, `---`, notes.
+- `skill_list` / `skill_read` / `skill_check` / `skill_audit` / `skill_create` (of xcluster, when you have them): the skills of
+  the agents; a way of working that repeats becomes a skill (description: what it does AND when to use it; short
+  instructions, details in references/, code in scripts/). `skill_write` / `skill_install` / `skill_remove` ask the user
+  (Allow / Deny beside the diff or the audit): call once, their answer comes back to you as a message.
 - Files, images and photos arrive with a prompt as `@path` (a file: read it) or as a picture; they live in
   `attachments/<session>/` of the data folder (or link to a file of the user): never move, edit or delete them.
 - When you have the tools `task_add` / `task_list` (and `schedule_add`, setting-dependent), they are yours only: a task for

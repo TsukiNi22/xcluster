@@ -20,6 +20,7 @@ File Description:
 #include "cluster/Settings.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Plugins.hpp"
+#include "cluster/Skills.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Showcase.hpp"
 #include "cluster/Stats.hpp"
@@ -1583,6 +1584,21 @@ _cold void cluster::Manager::pluginsSet(const cluster::Json& changes)
     ++this->_version;
 }
 
+_cold void cluster::Manager::skillsSync_(void)
+{
+    // the skills of xcluster's folder linked for the agents of [plugins] skill_links: at the first tick, then when one of them changes
+    const cluster::Config& config = this->config();
+    std::pair<std::string, std::vector<std::string>> now = {cluster::skills_home(config).string(), config.pluginSkillLinks};
+    if (this->_skillsApplied == now) return;
+    this->_skillsApplied = now;
+    try {
+        if (const std::string done = cluster::skills_link(config); !done.empty())
+            this->notice_("", "skills: " + done, done.find("a name taken") != std::string::npos);
+    } catch (const std::exception& e) {
+        this->notice_("", std::string("skills: ") + e.what(), true);
+    }
+}
+
 _cold void cluster::Manager::pluginsSync_(void)
 {
     // the repositories changed (or the first tick): cloned / pulled and listed, then the ticks applied; the ticks only: applied
@@ -1862,6 +1878,7 @@ _cold void cluster::Manager::tick(void)
             this->notice_("", "name: " + (applied.lines.empty() ? std::string("not applied") : applied.lines.front()), true);
     }
     this->pluginsSync_();
+    this->skillsSync_();
     // the previous run not decided yet (its question waits, its answer runs): the sessions they name are not back, a task would fail on them, a schedule be consumed
     const bool waiting = this->_restoreAsk || !this->_startDecided;
     if (this->_holding) { // an update switching: the questions it put on hold open again at once (no turn started), kept for the new version

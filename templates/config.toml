@@ -223,6 +223,11 @@ code_stats_period = "7d"   # the period of the stats of the Code mode page: 1d |
 
 [mcp_sources]              # the route of one custom server, over code_default: <name> = "auto" | "internal" | "external" | "direct"
 
+[plugins]                  # plugins / skills of sources (settings > Plugins); the skills of the sessions:
+skills_dir = ""            # where skill_create / skill_install keep them (empty: <data>/skills)
+skill_links = ["claude", "codex"] # the agents they are linked for: claude (~/.claude/skills; opencode reads it too) | codex
+                           # | opencode | qwen | gemini | agents (~/.agents/skills) | a folder; an agent not installed: left out
+
 [mcp_tools]                # a tool of xcluster off for the global session: <tool> = false (refused at once, out of
                            # its list at its next start); every tool on when missing
 
