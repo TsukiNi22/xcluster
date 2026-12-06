@@ -83,8 +83,10 @@ Local commands: `/pwd` (where the session runs: its folder, the computer, its pi
 conversation, another model), `/cost`, `/context` (a popup, below), `/rewind` (= Esc Esc on an empty prompt), `/exit` (= `/close`),
 `/settings`, `/vim`, `/help`; the header of the session in focus shows how it runs: its provider / model, **api** (an API key, billed per
 token) | **auth** (a login, a subscription) | **local**, its thinking (`think high`) and its mode (terminal, window, web page, app); the commands that only show something are answered here, in a popup, never asked to the
-agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d windows of the account with their reset, then a table by scope - this
-session, this run of xcluster, xcluster over every instance of the computer, each window, today, 7 days, lifetime -
+agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d windows of the account with their reset, then a table by scope, the first
+four inside each other - this session (named), this run of xcluster (every session of this instance since its core started,
+since when), this instance (every run of it: its `●` line below), xcluster over every instance of the computer, then each
+window, today, 7 days, lifetime -
 with its tokens (the cache read included), the ones the limits count (priced as input: cache read x0.1, cache written
 x1.25 / x2, output x5), its estimated cost and its share of each window (its counted tokens among every use of the window
 on this computer, Claude Code outside xcluster included); then a compact table **by instance** (the main one and the

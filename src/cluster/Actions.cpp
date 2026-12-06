@@ -1592,7 +1592,12 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     result.message += "\n\n" + row_(head) + "\n" + rule;
                     for (const cluster::Json& row: rows) {
                         const cluster::Json cost = row.value("cost_usd", cluster::Json());
-                        std::vector<std::string> cells = {row.value("scope", std::string()), cluster::human_tokens(row.value("tokens", std::int64_t{0})),
+                        // what each scope is: the session asking (its name), this run (since when), this instance (its ● line below)
+                        std::string scope = row.value("scope", std::string());
+                        const std::int64_t since = row.value("since", std::int64_t{0});
+                        if (scope == "this session") scope += " (" + cluster::one_line(snap->spec.name, 24) + ")";
+                        else if (since > 0) scope += cluster::now() - since < 86400 ? " (since " + cluster::clock_time(since) + ")" : " (up " + cluster::human_age(since) + ")";
+                        std::vector<std::string> cells = {scope, cluster::human_tokens(row.value("tokens", std::int64_t{0})),
                             cluster::human_tokens(row.value("counted", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
                         const cluster::Json percent = row.value("window_percent", cluster::Json::object());
                         for (const cluster::Json& w: windows) {

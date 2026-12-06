@@ -591,24 +591,12 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
             }
         }
     }
-    // a share of a window: what the scope spent in it among everything spent in it, times what the account used of it
-    const std::function<cluster::Json(const std::vector<cluster::UsageSum>&)> shares = [&](const std::vector<cluster::UsageSum>& part) {
-        cluster::Json json = cluster::Json::object();
-        for (std::size_t i = 0; i < windows.size(); ++i) {
-            const double all = weight(inWindow[i]);
-            json[windows[i].name] = all > 0.0 ? cluster::Json(std::round(1000.0 * windows[i].used * std::min(1.0, weight(part[i]) / all)) / 10.0) : cluster::Json();
-        }
-        return json;
-    };
+    // the scopes inside each other: this session, in this run of xcluster (every session of this instance since its core started),
+    // in this instance (every run of it), in every instance; their shares of the windows set below, all over the same whole
     cluster::Json rows = cluster::Json::array();
-    if (!id.empty()) {
-        cluster::Json row = scope_json_("this session", mine);
-        row["window_percent"] = shares(mineIn);
-        rows.push_back(row);
-    }
+    if (!id.empty()) rows.push_back(scope_json_("this session", mine));
     cluster::Json row = scope_json_("this run of xcluster", run);
     row["since"] = this->_startedAt;
-    row["window_percent"] = shares(runIn);
     rows.push_back(row);
     for (std::size_t i = 0; i < windows.size(); ++i) {
         cluster::Json window = scope_json_(windows[i].name + " window", inWindow[i]);
@@ -667,9 +655,19 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
         }
         return json;
     };
+    if (!id.empty()) rows[0]["window_percent"] = part(mineIn);
+    rows[id.empty() ? 0 : 1]["window_percent"] = part(runIn);
+    std::size_t at = id.empty() ? 1 : 2;
+    for (const Instance& it: instances) {
+        if (!it.self) continue;
+        cluster::Json own = scope_json_("this instance (" + it.name + ")", it.total); // every session of it, every run (its ●line below)
+        own["instance"] = it.name;
+        own["window_percent"] = part(it.in);
+        rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(at++), own);
+    }
     cluster::Json every = scope_json_("xcluster, every instance (" + std::to_string(instances.size()) + ")", all);
     every["window_percent"] = part(allIn);
-    rows.insert(rows.begin() + (id.empty() ? 1 : 2), every);
+    rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(at), every);
     cluster::Json byInstance = cluster::Json::array();
     for (const Instance& it: instances) {
         cluster::Json line = {{"instance", it.name}, {"this", it.self}, {"today", it.today.tokens + it.today.cache}, {"week", it.week.tokens + it.week.cache},
@@ -682,8 +680,11 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     for (const Window& w: windows)
         names.push_back(w.name);
     return {{"rows", rows}, {"windows", names}, {"instances", byInstance}, {"source", report.source},
-        {"note", "tokens: everything read and written (the cache read included); counted: what the limits weigh, priced as input tokens (cache read x0.1, "
-            "cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
+        {"note", "the scopes are inside each other: this session (only the one asking) is part of this run of xcluster (every session of this instance since its "
+            "core started), part of this instance (every session, every run: its ● line below), part of every instance; the tokens of the windows, today, 7 days "
+            "and lifetime are read from " + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: everything read and written (the cache read included); "
+            "counted: what the limits weigh, priced as input tokens (cache read x0.1, cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate "
+            "on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
 }
 
 /* the sources read in the background */

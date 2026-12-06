@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.19.3 - 2026-12-06
+### Fixed
+- **`/usage`: the scopes say what they cover, and this instance has its row.** The share of a window of *this session* (~2 %) next to the `●` line of the instance (~7 %) looked wrong; it was the session asking alone, the instance being every session of it and every run. The table now names the session (`this session (name)`), says since when the run counts (`this run of xcluster (since 14:03)`, every session of this instance since its core started), adds `this instance (name)` (every run of it, its `●` line below) between this run and every instance, and its note says the four are inside each other and where the windows, today, 7 days and lifetime are read from. The shares of the four are taken over the same whole, so they never shrink from one to the next. The MCP tool `usage`, the FAQ and the readme say it.
+- `tests/usage_scopes.py`: this instance between this run and every instance, the shares growing, the names in `/usage`.
+
 ## v2.19.2 - 2026-12-06
 ### Fixed
 - **The history of the prompt keeps each prompt's own images and pastes** (terminal, window): ↑ / ↓ no longer piles up the chips of every prompt browsed (`[Image #1] a.png  [Image #1] b.png  ...` left above the prompt, back on the one being written too); each prompt shows only its own, and the prompt being written comes back with its own. In the window, an `[Image #1]` of the prompt being written could be sent as the picture of a prompt browsed meanwhile: it is its own again. In the terminal a prompt taken back from the queue (↑, Esc) gets only its own chips too.
