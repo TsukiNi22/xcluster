@@ -1792,7 +1792,7 @@ _cold std::string cluster::help_text(const cluster::Config& config)
         {"undo", "undo"}, {"redo", "redo"}, {"select_all", "select all"}, {"cut", "cut"}, {"paste", "paste (text or image)"},
         {"stash", "stash the prompt"}, {"unstash", "take the last stashed prompt back"}, {"stashes", "list of the stashed prompts"}, {"take_back", "take the prompt back / go back in the conversation"}, {"history", "history of the prompts"},
         {"search", "search in the transcript"}, {"edit", "edit the prompt in $EDITOR (Other / the chat of a question: that field)"},
-        {"expand", "thinking and tool results: in full / short"},
+        {"expand", "thinking and tool results: in full / short (a click on a folded line too)"},
         {"session_up", "session above (previous one in the list; the view follows)"}, {"session_down", "session below (next one)"},
         {"session_left", "session on the left (grid; previous one in the list)"}, {"session_right", "session on the right (grid; next one in the list)"},
         {"grid_open", "grid: open the focused session in the list layout"},

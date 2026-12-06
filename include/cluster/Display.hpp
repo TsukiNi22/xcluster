@@ -57,6 +57,9 @@ _cold _nodiscard std::vector<std::vector<cluster::Cell>> display_cells(const std
 // the bytes of its picture (image, diagram: its PNG, svg: its SVG), empty: none
 _cold _nodiscard std::string display_bytes(const cluster::Json& display);
 
+// the length in seconds of a sound read from its bytes (WAV, MP3, Ogg Vorbis / Opus, FLAC, MP4 / M4A), -1: unknown
+_cold _nodiscard double audio_seconds(const std::string& bytes);
+
 // a text with its ANSI colors (16, 256, 24-bit) as lines of colored runs (a terminal output, chafa)
 _cold _nodiscard std::vector<std::vector<cluster::Cell>> ansi_cells(const std::string& text);
 

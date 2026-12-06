@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.20.0 - 2026-12-06
+### Added
+- **A folded line of the transcript is clicked like Ctrl+O**: `… +12 lines (Ctrl+O to expand)`, `∴ Thinking (Ctrl+O to expand)`, `… N lines before` of a terminal display and the hint of a `details` are lit under the mouse in the terminal and a click shows every part in full; a click on `∴ Thinking…` shown folds them again. In the window, the same lines are links.
+- `tests/fold_click.py` (hover, unfold, fold again), and a fake tool result of 10 lines in `tests/fake_claude.py` (`toolout`).
+
+### Fixed
+- **The time of an audio that never moved**: only a WAV had its length, so an MP3, an Ogg or a FLAC showed `?:??` and its cursor stayed at the start. The length is now read from the headers (WAV, MP3 - its Xing / Info / VBRI count, else its frames -, Ogg Vorbis / Opus, FLAC, MP4 / M4A), else from `ffprobe` when installed, once when the display is made (`seconds`); the cursor moves with the time played. A length still unknown: the dot goes back and forth while it plays. The window shows the length next to ▶ play.
+- Unit checks of the length of each kind; `tests/display_bounds.py`: an MP3 shows `0:02`, files of every kind cut in their headers stay drawn.
+
 ## v2.19.4 - 2026-12-06
 ### Added
 - **`/usage`: a total under the table by instance**, apart under a rule and in bold: the tokens of today, 7 days and lifetime, the cost and the share of each window of every instance. With more instances than the popup holds, only the rows between the header and the total scroll, both always in sight: in the terminal ↑ / ↓, PgUp / PgDn, Home / End and the wheel move them (the popup's own scroll when it is still taller than the screen), the rows out of sight told in the rules (`▲ 5`, `▼ 22`) and the hint (`the rows (1-4 / 26)`); on the web page the body scrolls past 12 rows (its header and total sticky); the window shows the total the same way. Any table of a popup with a rule after its body gets that total row.

@@ -19,6 +19,7 @@ File Description:
 #include "cluster/LineEditor.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Actions.hpp"
+#include "cluster/Display.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <functional>
 #include <iostream>
@@ -262,6 +263,57 @@ int main(void)
         CHECK(editor.draft().pastes == written.pastes);
         (void)editor.addImage("/tmp/new.png");                                  // its numbers go on from its own
         CHECK(editor.shown(editor.text()).find("[Image #2]") != std::string::npos);
+    }
+    {
+        // the length of a sound from its headers (the time of the players): WAV, MP3 (frames walked, Xing), FLAC, Ogg Opus, MP4
+        const std::function<void(std::string&, std::size_t, std::uint64_t, int, bool)> put = [](std::string& b, const std::size_t at, const std::uint64_t v, const int n,
+            const bool big) {
+            for (int k = 0; k < n; ++k)
+                b[at + static_cast<std::size_t>(k)] = static_cast<char>(v >> (8 * (big ? n - 1 - k : k)) & 0xFF);
+        };
+        const std::function<bool(double, double)> near = [](const double a, const double b) {return a > b - 0.01 && a < b + 0.01;};
+        std::string wav(44 + 32000, '\0');
+        wav.replace(0, 4, "RIFF");
+        wav.replace(8, 8, "WAVEfmt ");
+        put(wav, 16, 16, 4, false);
+        put(wav, 28, 16000, 4, false);                                          // its byte rate
+        wav.replace(36, 4, "data");
+        put(wav, 40, 32000, 4, false);
+        CHECK(near(cluster::audio_seconds(wav), 2.0));
+        std::string mp3 = "ID3";                                                // a tag of 20 bytes, then 100 frames of 128 kb/s at 44.1 kHz
+        mp3 += std::string{'\x04', '\0', '\0', '\0', '\0', '\0', '\x14'} + std::string(20, ' ');
+        for (int k = 0; k < 100; ++k)
+            mp3 += std::string{'\xFF', '\xFB', '\x90', '\0'} + std::string(413, '\0');
+        CHECK(near(cluster::audio_seconds(mp3), 100 * 1152.0 / 44100.0));
+        std::string xing = std::string{'\xFF', '\xFB', '\x90', '\0'} + std::string(413, '\0');
+        xing.replace(36, 4, "Xing");
+        put(xing, 40, 1, 4, true);
+        put(xing, 44, 1000, 4, true);                                           // its count of frames
+        CHECK(near(cluster::audio_seconds(xing), 1000 * 1152.0 / 44100.0));
+        std::string flac(42, '\0');
+        flac.replace(0, 4, "fLaC");
+        flac[4] = '\x80';
+        put(flac, 18, 44100ULL << 4, 3, true);                                  // its rate (20 bits), then its samples (36 bits)
+        put(flac, 22, 441000, 4, true);
+        CHECK(near(cluster::audio_seconds(flac), 10.0));
+        std::string ogg(28, '\0');
+        ogg.replace(0, 4, "OggS");
+        ogg[26] = 1;
+        ogg[27] = 19;
+        ogg += "OpusHead";
+        ogg += std::string{'\x01', '\x02'} + std::string(9, '\0');
+        put(ogg, 28 + 10, 312, 2, false);                                       // its pre-skip
+        std::string last(27, '\0');
+        last.replace(0, 4, "OggS");
+        put(last, 6, 48000 * 3 + 312, 8, false);                                // the granule of its last page
+        CHECK(near(cluster::audio_seconds(ogg + last), 3.0));
+        std::string mp4(48, '\0');
+        mp4.replace(4, 4, "ftyp");
+        mp4.replace(16, 4, "mvhd");
+        put(mp4, 32, 1000, 4, true);                                            // its time scale, its duration
+        put(mp4, 36, 4500, 4, true);
+        CHECK(near(cluster::audio_seconds(mp4), 4.5));
+        CHECK(cluster::audio_seconds("not a sound at all") < 0);
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

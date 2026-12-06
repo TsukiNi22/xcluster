@@ -226,6 +226,24 @@ try:
             term.pump(0.3)
         term.pump(1.5)
         check("audio files cut in their header: drawn, the terminal alive", term.alive() and "short39" in term.text() and "could not be drawn" not in term.text(), term.text()[-400:])
+        # an MP3 (100 frames at 128 kb/s, 44.1 kHz: 2.6 s): its length read from its frames, its time not ?:??
+        with open(f"{box.T}/work/len.mp3", "wb") as out:
+            out.write((b"\xff\xfb\x90\x00" + b"\x00" * 413) * 100)
+        answer = box.ask({"cmd": "display", "session": box.sid, "display": {"type": "audio", "path": f"{box.T}/work/len.mp3", "alt": "mp3len"}})
+        term.pump(1.5)
+        line = next((l for l in term.text().splitlines() if "mp3len" in l), "")
+        check("an MP3: its length shown (0:02), not ?:??", "0:02" in line and "?:??" not in line, line or term.text()[-400:])
+        # other kinds cut in their headers (Ogg, FLAC, MP3 with a tag past its end or a Xing cut, MP4 without its mvhd whole): drawn, alive
+        cut = {"ogg": b"OggS" + b"\x00" * 22 + b"\xff" + b"\x01vorbis" + b"\x00" * 30, "flac": b"fLaC\x00" + b"\x00" * 37,
+               "mp3": b"ID3\x04\x00\x00\x7f\x7f\x7f\x7f", "xing": b"\xff\xfb\x90\x00" + b"\x00" * 32 + b"Xing\x00\x00", "m4a": b"\x00\x00\x00\x10ftypM4A mvhd\x01"}
+        for kind, data in cut.items():
+            for size in range(len(data) - 6, len(data) + 1):
+                with open(f"{box.T}/work/cut{kind}{size}.bin", "wb") as out:
+                    out.write(data[:size])
+                box.ask({"cmd": "display", "session": box.sid, "display": {"type": "audio", "path": f"{box.T}/work/cut{kind}{size}.bin", "alt": f"cut{kind}{size}"}})
+                term.pump(0.2)
+        term.pump(1.5)
+        check("other audio files cut in their headers: drawn, the terminal alive", term.alive() and f"cutm4a{len(cut['m4a'])}" in term.text(), term.text()[-400:])
         box.close()
 finally:
     for box in boxes:

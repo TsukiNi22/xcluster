@@ -86,6 +86,11 @@ for line in sys.stdin:
         import subprocess
         hog = subprocess.Popen([sys.executable, "-c", "x = bytearray(int(150e6)); x[::4096] = b'1' * len(x[::4096]); import time; time.sleep(600)"])
         log.write("HOG " + str(hog.pid) + "\n"); log.flush()
+    elif "toolout" in json.dumps(content):  # a thought and a tool whose result has 10 lines (folded in the transcript)
+        print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "thinking", "thinking": "deep thought"},
+            {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "seq 10"}}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
+        print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
+            "content": "\n".join(f"line{n}" for n in range(1, 11))}]}}), flush=True)
     elif "slow" in json.dumps(content):  # a long turn: a first message at once (the session is working), the end later
         print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "thinking"}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
         time.sleep(float(os.environ.get("FAKE_CLAUDE_DELAY", "0")))

@@ -347,7 +347,7 @@ take_back = "Escape"       # a prompt queued or running: taken back to the edito
                            # chooser of the point of the conversation to go back to (↑ ↓, Enter, Esc cancels); a prompt written: pressed twice clears it
 history = "Ctrl+R"         # prompts sent before
 edit = "Ctrl+E"            # the prompt in an editor ([ui] editor, else nvim, vim, vi, $VISUAL, $EDITOR, emacs, nano)
-expand = "Ctrl+O"          # transcript: thinking and tool results in full / short
+expand = "Ctrl+O"          # transcript: thinking and tool results in full / short (a click on a folded line too)
 search = "Ctrl+F"          # search in the transcript of the session
 mode_cycle = "Shift+Tab"   # next permission mode: auto, acceptEdits, plan, bypassPermissions, manual
 help = "F1"                # every key

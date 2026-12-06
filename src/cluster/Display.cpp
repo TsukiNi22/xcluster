@@ -31,6 +31,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <ctime>
+#include <cmath>
 #include <array>
 #include <map>
 #include <set>
@@ -323,7 +324,19 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
         const std::filesystem::path path = cluster::expand_home(display.value("path", std::string()));
         const std::string bytes = read_(path, 10 * 1024 * 1024);
         const std::string ext = path.extension().string();
-        display["mime"] = ext == ".mp3" ? "audio/mpeg" : ext == ".ogg" || ext == ".opus" ? "audio/ogg" : ext == ".flac" ? "audio/flac" : "audio/wav";
+        display["mime"] = ext == ".mp3" ? "audio/mpeg" : ext == ".ogg" || ext == ".opus" ? "audio/ogg" : ext == ".flac" ? "audio/flac"
+            : ext == ".m4a" || ext == ".mp4" || ext == ".aac" ? "audio/mp4" : "audio/wav";
+        // its length (the time of its players): read from its headers, else from ffprobe when there is one
+        double seconds = cluster::audio_seconds(bytes);
+        if (seconds <= 0 && cluster::has_command("ffprobe")) {
+            const cluster::Captured probe = cluster::capture({"ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path.string()}, "", 5);
+            try {
+                seconds = probe.code == 0 ? std::stod(cluster::trim(probe.out)) : -1.0;
+            } catch (const std::exception&) {
+                seconds = -1.0;
+            }
+        }
+        if (seconds > 0) display["seconds"] = std::round(seconds * 100.0) / 100.0;
         display["data"] = utils::smanip::codec::Base64Codec().encode(bytes);
         display.erase("path");
     }
@@ -768,6 +781,103 @@ _cold std::string cluster::display_bytes(const cluster::Json& d)
     if (type == "svg") return d.value("svg", std::string());
     if (type == "audio") return utils::smanip::codec::Base64Codec().decode(d.value("data", std::string()));
     return "";
+}
+
+_cold double cluster::audio_seconds(const std::string& bytes)
+{
+    // read from the headers, never decoded: WAV (its byte rate, its data), MP3 (its Xing / Info / VBRI count of frames, else its frames walked),
+    // Ogg (the granule of its last page, the rate of its Vorbis / Opus header), FLAC (its STREAMINFO), MP4 / M4A (its mvhd)
+    const std::size_t size = bytes.size();
+    const std::function<std::uint32_t(std::size_t)> byte = [&bytes](const std::size_t at) {return static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at]));};
+    const std::function<std::uint32_t(std::size_t)> le32 = [&byte](const std::size_t at) {return byte(at) | byte(at + 1) << 8 | byte(at + 2) << 16 | byte(at + 3) << 24;};
+    const std::function<std::uint32_t(std::size_t)> be32 = [&byte](const std::size_t at) {return byte(at) << 24 | byte(at + 1) << 16 | byte(at + 2) << 8 | byte(at + 3);};
+    if (size >= 44 && bytes.compare(0, 4, "RIFF") == 0 && bytes.compare(8, 4, "WAVE") == 0) {
+        std::uint32_t rate = 0;
+        for (std::size_t at = 12; at + 8 <= size;) {
+            const std::uint32_t chunk = le32(at + 4);
+            if (bytes.compare(at, 4, "fmt ") == 0 && at + 20 <= size) rate = le32(at + 16);
+            if (bytes.compare(at, 4, "data") == 0) return rate > 0 ? static_cast<double>(std::min<std::size_t>(chunk, size - at - 8)) / rate : -1.0;
+            at += 8 + static_cast<std::size_t>(chunk) + (chunk % 2);
+        }
+        return -1.0;
+    }
+    if (size >= 42 && bytes.compare(0, 4, "fLaC") == 0 && (byte(4) & 0x7F) == 0) { // its first block: STREAMINFO
+        const std::uint32_t rate = byte(18) << 12 | byte(19) << 4 | byte(20) >> 4;
+        const std::uint64_t samples = static_cast<std::uint64_t>(byte(21) & 0x0F) << 32 | be32(22);
+        return rate > 0 && samples > 0 ? static_cast<double>(samples) / rate : -1.0;
+    }
+    if (size >= 58 && bytes.compare(0, 4, "OggS") == 0) {
+        const std::size_t data = 27 + byte(26); // the first packet: its identification header
+        double rate = 0.0;
+        double skip = 0.0;
+        if (data + 16 <= size && bytes.compare(data, 7, "\x01vorbis") == 0) rate = le32(data + 12);
+        if (data + 12 <= size && bytes.compare(data, 8, "OpusHead") == 0) {
+            rate = 48000.0; // an Opus granule counts at 48 kHz, its pre-skip first
+            skip = static_cast<double>(byte(data + 10) | byte(data + 11) << 8);
+        }
+        const std::size_t last = bytes.rfind("OggS");
+        if (rate <= 0 || last == std::string::npos || last + 14 > size) return -1.0;
+        const std::uint64_t granule = static_cast<std::uint64_t>(le32(last + 10)) << 32 | le32(last + 6);
+        return granule > skip && granule != ~std::uint64_t{0} ? (static_cast<double>(granule) - skip) / rate : -1.0;
+    }
+    if (size >= 16 && bytes.compare(4, 4, "ftyp") == 0) {
+        const std::size_t at = bytes.find("mvhd");
+        if (at == std::string::npos || at + 24 > size) return -1.0;
+        const bool wide = byte(at + 4) == 1;
+        if (wide && at + 36 > size) return -1.0;
+        const std::uint32_t scale = be32(at + (wide ? 24 : 16));
+        const std::uint64_t length = wide ? static_cast<std::uint64_t>(be32(at + 28)) << 32 | be32(at + 32) : be32(at + 20);
+        return scale > 0 && length > 0 ? static_cast<double>(length) / scale : -1.0;
+    }
+    // MP3: past an ID3v2 tag, its frames
+    std::size_t at = 0;
+    if (size >= 10 && bytes.compare(0, 3, "ID3") == 0)
+        at = 10 + (byte(6) << 21 | byte(7) << 14 | byte(8) << 7 | byte(9)) + ((byte(5) & 0x10) ? 10 : 0);
+    static const std::array<std::array<int, 15>, 5> rates = {{
+        {0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448}, // MPEG 1, layer I
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384}, // MPEG 1, layer II
+        {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}, // MPEG 1, layer III
+        {0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256}, // MPEG 2 / 2.5, layer I
+        {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160}}}; // MPEG 2 / 2.5, layers II and III
+    static const std::array<std::array<int, 3>, 4> samplings = {{{11025, 12000, 8000}, {0, 0, 0}, {22050, 24000, 16000}, {44100, 48000, 32000}}};
+    struct Frame {
+        int length = 0;
+        int samples = 0;
+        int rate = 0;
+        bool mono = false;
+        bool first = false;
+    };
+    const std::function<Frame(std::size_t)> frame = [&](const std::size_t p) {
+        Frame f;
+        if (p + 4 > size || byte(p) != 0xFF || (byte(p + 1) & 0xE0) != 0xE0) return f;
+        const std::uint32_t version = byte(p + 1) >> 3 & 3;
+        const std::uint32_t layer = byte(p + 1) >> 1 & 3;
+        const std::uint32_t bitrate = byte(p + 2) >> 4;
+        const std::uint32_t sampling = byte(p + 2) >> 2 & 3;
+        if (version == 1 || layer == 0 || bitrate == 0 || bitrate == 15 || sampling == 3) return f;
+        const bool one = version == 3;
+        const int kbps = rates[one ? 3 - layer : layer == 3 ? 3 : 4][bitrate];
+        f.rate = samplings[version][sampling];
+        const int padding = static_cast<int>(byte(p + 2) >> 1 & 1);
+        f.samples = layer == 3 ? 384 : layer == 2 || one ? 1152 : 576;
+        f.length = layer == 3 ? (12 * kbps * 1000 / f.rate + padding) * 4 : f.samples / 8 * kbps * 1000 / f.rate + padding;
+        f.mono = (byte(p + 3) >> 6) == 3;
+        f.first = one;
+        return f;
+    };
+    for (std::size_t limit = std::min(size, at + 65536); at + 4 <= limit && frame(at).length == 0; ++at) {} // its first frame
+    const Frame first = frame(at);
+    if (first.length == 0) return -1.0;
+    const std::size_t side = at + 4 + (first.first ? (first.mono ? 17 : 32) : (first.mono ? 9 : 17));
+    if (side + 12 <= size && (bytes.compare(side, 4, "Xing") == 0 || bytes.compare(side, 4, "Info") == 0) && (byte(side + 7) & 1))
+        return static_cast<double>(be32(side + 8)) * first.samples / first.rate;
+    if (at + 36 + 18 <= size && bytes.compare(at + 36, 4, "VBRI") == 0) return static_cast<double>(be32(at + 36 + 14)) * first.samples / first.rate;
+    double seconds = 0.0;
+    for (Frame f = first; f.length > 0; f = frame(at)) {
+        seconds += static_cast<double>(f.samples) / f.rate;
+        at += static_cast<std::size_t>(f.length);
+    }
+    return seconds > 0 ? seconds : -1.0;
 }
 
 _cold std::string cluster::display_spark(const cluster::Json& values, const std::size_t width)

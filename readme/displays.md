@@ -35,7 +35,7 @@ The global session puts a display in the transcript of a session (a sub-session,
 | `compare` | `left` / `right` {title, text}, or `before` + `after` | two columns, the lines that differ colored | two columns | two columns |
 | `metrics` | `items` [{label, value, unit, delta, trend}] | ▲ ▼, a sparkline | tiles | tiles, a sparkline |
 | `heatmap` | `rows` [[n]] + `xlabels`, `ylabels`, or `days` {YYYY-MM-DD: n} (a calendar) | colored cells | drawn | SVG |
-| `audio` | `path`, or `text` (spoken by the voice of the settings) | ♪, palette: Play | ▶ (played here) | a player |
+| `audio` | `path`, or `text` (spoken by the voice of the settings) | ♪, its length, a bar of its progress, palette: Play | ▶ (played here), its length | a player |
 | `math` | `latex` | Unicode (∑ xᵢ² ≤ √(π)) | the same | the same |
 | `file` | `path` or `paths` (relative: the folder of the session) | a line per file, a click opens it | its preview, Open / Folder / Save as | its preview, Download / Open (the app: saved in Download/xcluster) |
 
@@ -49,8 +49,9 @@ to the global session as `[form "<title>" (<id>) filled by the user] {...}`), an
 `display_act`, the palette, the links of the window, the web page).
 
 In the terminal, every clickable part of a display (a button, a checklist item, an audio, a details, a file, the
-⧉ copy of a code block) is lit under the mouse and flashes when clicked. An audio shows its length and, while it
-plays, ⏸ and a bar of its progress (a click plays it, a click again stops it). A form is drawn as a form in the
+⧉ copy of a code block) is lit under the mouse and flashes when clicked. An audio shows its length (read from its
+headers: WAV, MP3, Ogg Vorbis / Opus, FLAC, M4A; else `ffprobe` when installed) and, while it plays, ⏸ and a bar of its
+progress (its length still unknown: a dot going back and forth); a click plays it, a click again stops it. A form is drawn as a form in the
 conversation (a slot per field, `(•)` choices, `☐` / `☑` yes-no, `[ ▶ Fill the form ]` / `[ ✓ Submit ]`); a click on a
 field opens its popup on that field (a choice or a yes-no clicked: set at once). The popup: a wide slot per
 field, ↑↓ / Tab between the fields, ←→ through the choices, Space for a yes / no, a click on a field or a choice, Enter

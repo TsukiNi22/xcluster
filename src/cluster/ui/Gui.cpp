@@ -6869,7 +6869,12 @@ QString SessionView::displayHtml(const cluster::Json& d, const std::string& key,
         }
         html += "</tr></table>";
     } else if (type == "audio") {
-        html += "<a href=\"cluster-play:" + q_(d.value("id", std::string())) + "\">" + span_(st.accent, "▶ <b>play</b>") + "</a> " + span_(st.muted, esc_(d.value("alt", d.value("text", std::string()))));
+        // ▶ play, its name and its length (read from its headers)
+        const double length = d.contains("seconds") && d["seconds"].is_number() ? d["seconds"].get<double>() : cluster::audio_seconds(cluster::display_bytes(d));
+        const int whole = static_cast<int>(std::lround(std::max(0.0, length)));
+        const std::string clock = length > 0 ? std::to_string(whole / 60) + ":" + (whole % 60 < 10 ? "0" : "") + std::to_string(whole % 60) : std::string();
+        html += "<a href=\"cluster-play:" + q_(d.value("id", std::string())) + "\">" + span_(st.accent, "▶ <b>play</b>") + "</a> " + span_(st.muted, esc_(d.value("alt", d.value("text", std::string()))))
+            + (clock.empty() ? QString() : " " + span_(st.muted, esc_("· " + clock)));
     } else if (type == "math") {
         html += "<span style=\"font-size:13pt\"><i>" + esc_(d.value("unicode", std::string())) + "</i></span>";
     } else if (type == "file") {
@@ -7141,6 +7146,10 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
         if (scheme == "cluster-paste") { // a long paste of a prompt sent: its whole text
             const std::map<QString, std::pair<std::string, std::string>>::const_iterator it = this->pastes.find(url.toString());
             if (it != this->pastes.end()) window->pasted(it->second.first, it->second.second);
+            return;
+        }
+        if (scheme == "cluster-expand") { // a part folded (… +12 lines, ∴ Thinking): every one shown in full / folded again, like the key
+            window->shortcut("expand");
             return;
         }
         if (scheme == "cluster-picture") { // a picture a tool read or made: the viewer (ui.image_viewer, else the desktop's)
@@ -7514,7 +7523,9 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 case cluster::EntryKind::Thinking:
                     // like Claude Code: folded, Ctrl+O shows it
                     if (compact) break;
-                    html += "<div style=\"margin-top:10px\">" + span_(st.muted, "<i>∴ Thinking" + (expanded ? QString("…") : more) + "</i>") + "</div>";
+                    // its line a link: clicked like the key (shown in full / folded again)
+                    html += "<div style=\"margin-top:10px\"><a href=\"cluster-expand:\" style=\"text-decoration:none\">" + span_(st.muted, "<i>∴ Thinking" + (expanded ? QString("…") : more) + "</i>")
+                        + "</a></div>";
                     if (expanded) html += "<div style=\"margin-left:16px\">" + span_(st.muted, "<i>" + pre(text) + "</i>") + "</div>";
                     break;
                 case cluster::EntryKind::Tool:
@@ -7530,7 +7541,9 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     const QString shown = parts.join('\n').trimmed().isEmpty() ? QString("(no output)") : parts.join('\n');
                     html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.muted, "<pre style=\"margin:0;white-space:pre-wrap\">"
                         + paths(("⎿  " + shown).replace("\n", "\n   ").toStdString()) + "</pre>") + "</div>";
-                    if (total > parts.size()) html += "<div style=\"margin-left:12px\">" + span_(st.muted, pre("   … +" + std::to_string(total - parts.size()) + " lines" + more.toStdString())) + "</div>";
+                    if (total > parts.size()) // a link: clicked like the key
+                        html += "<div style=\"margin-left:12px\"><a href=\"cluster-expand:\" style=\"text-decoration:none\">" + span_(st.muted, pre("   … +"
+                            + std::to_string(total - parts.size()) + " lines" + more.toStdString())) + "</a></div>";
                     break;
                 }
                 case cluster::EntryKind::System: html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.muted, "· " + esc_(text)) + "</div>"; break;

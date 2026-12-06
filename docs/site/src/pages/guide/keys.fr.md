@@ -37,7 +37,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | <kbd>Ctrl+E</kbd> | éditer le prompt dans votre éditeur (sur **Other** ou dans le chat d'une question : ce champ) |
 | <kbd>Ctrl+S</kbd> / <kbd>Ctrl+P</kbd> / <kbd>Ctrl+L</kbd> | mettre le prompt de côté / reprendre le dernier / lister la réserve |
 | <kbd>Échap</kbd> | reprendre un prompt en file ou en cours ; sur un prompt vide : revenir en arrière dans la conversation |
-| <kbd>Ctrl+O</kbd> | réflexion et résultats d'outils en entier / repliés |
+| <kbd>Ctrl+O</kbd> | réflexion et résultats d'outils en entier / repliés (un clic sur une ligne repliée - `… +12 lines`, `∴ Thinking` - fait pareil) |
 | <kbd>Ctrl+F</kbd> | chercher dans la transcription |
 | <kbd>Ctrl+Home</kbd> / <kbd>Ctrl+End</kbd> | début / fin de la transcription |
 

@@ -144,25 +144,6 @@ _cold std::uint32_t rgb_(const std::string& hex, const std::uint32_t fallback)
     }
 }
 
-_cold double audio_seconds_(const std::string& bytes)
-{
-    // the length of a WAV (its fmt byte rate, its data size); another format: unknown (-1)
-    if (bytes.size() < 44 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 4, "WAVE") != 0) return -1.0;
-    const std::function<std::uint32_t(std::size_t)> u32 = [&bytes](const std::size_t at) {
-        return static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at])) | static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + 1])) << 8
-            | static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + 2])) << 16 | static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[at + 3])) << 24;
-    };
-    std::uint32_t rate = 0;
-    for (std::size_t at = 12; at + 8 <= bytes.size();) {
-        const std::string id = bytes.substr(at, 4);
-        const std::uint32_t size = u32(at + 4);
-        if (id == "fmt " && at + 20 <= bytes.size()) rate = u32(at + 16);
-        if (id == "data") return rate > 0 ? static_cast<double>(std::min<std::size_t>(size, bytes.size() - at - 8)) / rate : -1.0;
-        at += 8 + size + (size % 2);
-    }
-    return -1.0;
-}
-
 _cold std::vector<cluster::Cell> highlight_(const std::string& line, const std::string& language, const CodePalette& p, bool& inComment)
 {
     // a light tokenizer: comments, strings, numbers, keywords, types (C-like: capitalized), calls; by family of language
@@ -5861,6 +5842,13 @@ class TtyUi {
                     for (std::size_t k = 0; k < wrapped.size(); ++k)
                         lines.push_back({(k == 0 ? first : next) + wrapped[k], style, joins[k]});
                 };
+            // a row of a part folded (… +12 lines (Ctrl+O to expand), ∴ Thinking...): its words clicked like the key (lit under the mouse), every part
+            // shown in full / folded again
+            const std::function<void(const std::string&, const ftxui::Decorator&)> foldRow = [&](const std::string& text, const ftxui::Decorator& style) {
+                lines.push_back({text, style, "\n"});
+                const std::size_t indent = std::min(text.find_first_not_of(' '), text.size());
+                lines.back().hits.emplace_back(static_cast<int>(indent), static_cast<int>(width_(text)) - 1, [this]() {(void)this->shortcut_("expand");});
+            };
             // the same, its bytes marked (cluster::sent_marks): the parts of a mark drawn with their own decorator over the style of the text; a
             // mark from 3 on is a label of a prompt sent (parts[mark - 3], drawn as a token): a click opens it, the mouse on it previews it
             const std::function<void(const std::string&, const std::string&, const std::string&, const ftxui::Decorator&, const std::vector<std::uint8_t>&,
@@ -6210,7 +6198,7 @@ class TtyUi {
                     if (!d.value("command", std::string()).empty()) lines.push_back({"  $ " + d.value("command", std::string()), ftxui::color(th.accent), "\n"});
                     const std::vector<std::vector<cluster::Cell>> output = cluster::ansi_cells(cluster::tail_utf8(d.value("output", std::string()), TERMINAL_TAIL)); // its end: read at every frame
                     const std::size_t from = this->_expanded || output.size() <= 30 ? 0 : output.size() - 30;
-                    if (from > 0) lines.push_back({"  … " + std::to_string(from) + " lines before" + more, ftxui::color(th.muted) | ftxui::dim, "\n"});
+                    if (from > 0) foldRow("  … " + std::to_string(from) + " lines before" + more, ftxui::color(th.muted) | ftxui::dim);
                     for (std::size_t k = from; k < output.size(); ++k) {
                         std::string text = "  ";
                         std::vector<cluster::Cell> cells = {{"  ", 0, 0, false, false}};
@@ -6390,7 +6378,7 @@ class TtyUi {
                         for (const std::string& line: lines_(text, TEXT_LINES))
                             add(line, "    ", "    ", ftxui::color(th.text));
                         cutNote(hidden_lines_(text), "lines");
-                    } else lines.push_back({"    " + more.substr(1), ftxui::color(th.muted) | ftxui::dim, "\n"});
+                    } else foldRow("    " + more.substr(1), ftxui::color(th.muted) | ftxui::dim);
                 } else if (type == "compare") {
                     // two columns, the lines that differ colored
                     const std::size_t half = std::max<std::size_t>(10, (room > 6 ? room - 6 : 20) / 2);
@@ -6436,8 +6424,9 @@ class TtyUi {
                     }
                     cutNote(d["rows"].size() - std::min(d["rows"].size(), rowsMost), "rows");
                 } else if (type == "audio") {
-                    // ▶ / ⏸, its name, the time played and its length, a bar of its progress; a click plays / stops it here
-                    const double length = audio_seconds_(cluster::display_bytes(d));
+                    // ▶ / ⏸, its name, the time played and its length, a bar of its progress (its length unknown: a dot going to and fro); a click
+                    // plays / stops it here
+                    const double length = d.contains("seconds") && d["seconds"].is_number() ? d["seconds"].get<double>() : cluster::audio_seconds(cluster::display_bytes(d));
                     const auto it = this->_audioStart.find(displayId);
                     const double played = it == this->_audioStart.end() ? -1.0 : static_cast<double>(now_ms_() - it->second) / 1000.0;
                     const bool playing = played >= 0 && played < (length > 0 ? length + 0.3 : 30.0);
@@ -6449,9 +6438,10 @@ class TtyUi {
                     };
                     std::string bar;
                     const int size = 24;
-                    const int done = playing && length > 0 ? static_cast<int>(std::min(1.0, played / length) * size) : 0;
+                    const int swing = static_cast<int>(played * 6.0) % (2 * (size - 1)); // 6 cells a second, back and forth
+                    const int done = !playing ? 0 : length > 0 ? static_cast<int>(std::min(1.0, played / length) * size) : swing < size ? swing : 2 * (size - 1) - swing;
                     for (int k = 0; k < size; ++k)
-                        bar += k < done ? "━" : k == done && playing ? "●" : "─";
+                        bar += k < done && length > 0 ? "━" : k == done && playing ? "●" : "─";
                     const std::string name = d.value("alt", d.value("text", std::string("audio")));
                     const std::string line = std::string("  ") + (playing ? "⏸" : "▶") + " ♪ " + cut_(name, std::min<std::size_t>(40, room / 3)) + "  " + clock(playing ? played : 0)
                         + " " + bar + " " + (length > 0 ? clock(length) : std::string("?:??")) + "  (a click: " + (playing ? "stop" : "play") + ")";
@@ -6625,10 +6615,10 @@ class TtyUi {
                         // like Claude Code: folded, Ctrl+O shows it
                         if (compact) break;
                         if (!this->_expanded) {
-                            lines.push_back({"∴ Thinking" + more, ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark, "\n"});
+                            foldRow("∴ Thinking" + more, ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
                             break;
                         }
-                        lines.push_back({"∴ Thinking…", ftxui::color(this->_theme.muted) | ftxui::italic | mark, "\n"});
+                        foldRow("∴ Thinking…", ftxui::color(this->_theme.muted) | ftxui::italic | mark); // clicked: folded again
                         add(text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
                         break;
                     case cluster::EntryKind::Tool:
@@ -6653,7 +6643,7 @@ class TtyUi {
                         add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
                         linkPaths(from);
                         if (parts.size() > keep)
-                            lines.push_back({"     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim, "\n"});
+                            foldRow("     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim);
                         break;
                     }
                     case cluster::EntryKind::System:
