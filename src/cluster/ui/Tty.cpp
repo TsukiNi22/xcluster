@@ -1610,6 +1610,10 @@ class TtyUi {
         std::int64_t _restartAsked = 0;             // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them
         std::string _messageShown;                  // the message drawn last (another one: its scroll back to the top)
         int _messageScroll = 0;                     // its first row shown (a message taller than the screen)
+        int _messageTableScroll = 0;                // its table with a total, taller than the room: the first row of its body shown
+        int _messageTableRows = 0;                  // that body: its rows (0: no such table, or it fits)
+        int _messageTableShown = 0;                 // and how many are shown
+        bool _messageFits = true;                   // the message fits the screen (↑↓ then scroll the rows of its table)
         int _selected = 0;
         int _paletteShift = 0;                  // Ctrl+K: the columns the selected title is scrolled by (← / →)
         mutable std::vector<cluster::Snapshot> _shown;  // the sessions of the lists (sessions_): their copy of this version
@@ -4832,11 +4836,14 @@ class TtyUi {
             return false;
         }
 
-        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false) const
+        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false,
+            const std::size_t foot = std::string::npos, const std::size_t first = 0, const std::size_t shown = 0) const
         {
             // a table fitted to the width in a frame with round corners: its columns padded to their widest cell (a column of numbers to the
             // right), the widest ones narrowed (their cells wrapped on several lines) when the whole is too wide, │ between the columns, a
-            // rule under the header; an empty cell kept as one; keys: its first column coloured (a table of "name | value")
+            // rule under the header; an empty cell kept as one; keys: its first column coloured (a table of "name | value"); foot: its rows
+            // from there (a total) under a rule, in bold; shown (> 0): only that many rows of the body from first, the ones hidden told in the
+            // rules around them (▲ n, ▼ n), the header and the foot always there
             const Theme& t = this->_theme;
             std::size_t columns = 0;
             for (const std::vector<std::string>& r: grid)
@@ -4855,17 +4862,32 @@ class TtyUi {
                 --*widest;
                 --total;
             }
-            const std::function<ftxui::Element(const char*, const char*, const char*)> rule = [&](const char* left, const char* middle, const char* right) {
+            const std::function<ftxui::Element(const char*, const char*, const char*, const std::string&)> rule = [&](const char* left, const char* middle, const char* right,
+                const std::string& label) {
                 std::string line = left;
                 for (std::size_t c = 0; c < columns; ++c) {
-                    for (std::size_t k = 0; k < widths[c] + 2; ++k)
+                    std::size_t k = 0;
+                    if (c == 0 && !label.empty() && width_(label) + 3 <= widths[c] + 2) { // ▲ n / ▼ n: rows of the body out of sight
+                        line += "─ " + label + " ";
+                        k = width_(label) + 3;
+                    }
+                    for (; k < widths[c] + 2; ++k)
                         line += "─";
                     line += c + 1 < columns ? middle : right;
                 }
                 return ftxui::text(line) | ftxui::color(t.border);
             };
-            ftxui::Elements rows = {rule("╭", "┬", "╮")};
+            const std::size_t bodyStart = header ? 1 : 0;
+            const std::size_t bodyEnd = std::min(foot, grid.size());
+            const std::size_t body = bodyEnd > bodyStart ? bodyEnd - bodyStart : 0;
+            const std::size_t from = shown > 0 && shown < body ? std::min(first, body - shown) : 0;
+            const std::size_t count = shown > 0 && shown < body ? shown : body;
+            const std::size_t above = from;
+            const std::size_t below = body - from - count;
+            ftxui::Elements rows = {rule("╭", "┬", "╮", "")};
             for (std::size_t r = 0; r < grid.size(); ++r) {
+                if (r >= bodyStart && r < bodyEnd && (r - bodyStart < from || r - bodyStart >= from + count)) continue; // out of the window of the body
+                if (r == foot && r > 0) rows.push_back(rule("├", "┼", "┤", below > 0 ? "▼ " + std::to_string(below) : ""));
                 std::vector<std::vector<std::string>> cells(columns);
                 std::size_t height = 1;
                 for (std::size_t c = 0; c < columns; ++c) {
@@ -4889,22 +4911,24 @@ class TtyUi {
                         }
                         ftxui::Element cell = ftxui::text(padded);
                         parts.push_back(head ? cell | ftxui::bold | ftxui::color(t.accent) : keys && c == 0 ? cell | ftxui::color(t.muted) | ftxui::bold
-                            : c == 0 && header ? cell | ftxui::bold | ftxui::color(t.text) : cell | ftxui::color(t.text));
+                            : r >= foot || (c == 0 && header) ? cell | ftxui::bold | ftxui::color(t.text) : cell | ftxui::color(t.text));
                     }
                     parts.push_back(ftxui::text(" │") | ftxui::color(t.border));
                     rows.push_back(ftxui::hbox(std::move(parts)));
                 }
-                if (head) rows.push_back(rule("├", "┼", "┤"));
+                if (head) rows.push_back(rule("├", "┼", "┤", above > 0 ? "▲ " + std::to_string(above) : ""));
             }
-            rows.push_back(rule("╰", "┴", "╯"));
+            rows.push_back(rule("╰", "┴", "╯", foot >= grid.size() && below > 0 ? "▼ " + std::to_string(below) : ""));
             return rows;
         }
 
-        _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width) const
+        _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0,
+            std::size_t* body = nullptr) const
         {
             // a text shown in a popup (/usage, /info, /jobs, /tokens, /skills...): a markdown of a few kinds, one element a row - # titles,
-            // tables (|...|, a rule under a header row; without one: a table of "name | value") boxed with round corners, > notes, - bullets,
-            // "key: value" lines (the key coloured), ``` blocks; the rest wrapped, its spaces kept when it lines things up
+            // tables (|...|, a rule under a header row; without one: a table of "name | value"; a rule after its body: the rows under it a
+            // total, apart) boxed with round corners, > notes, - bullets, "key: value" lines (the key coloured), ``` blocks; the rest wrapped,
+            // its spaces kept when it lines things up. The first table with a total: its body rows told in body, shown (> 0) of them from first
             const Theme& t = this->_theme;
             const std::size_t room = static_cast<std::size_t>(std::max(16, width));
             ftxui::Elements out;
@@ -4933,10 +4957,12 @@ class TtyUi {
                 if (trimmed.starts_with("|")) {
                     std::vector<std::vector<std::string>> grid;
                     bool header = false;
+                    std::size_t foot = std::string::npos; // a rule after the body: the rows under it (a total)
                     for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
                         std::vector<std::string> cells = cluster::table_cells(lines[i]);
                         if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
-                            header = header || grid.size() == 1;
+                            if (grid.size() == 1) header = true;
+                            else if (grid.size() > 1) foot = grid.size();
                             continue;
                         }
                         for (std::string& c: cells)
@@ -4944,7 +4970,11 @@ class TtyUi {
                         grid.push_back(cells);
                     }
                     --i;
-                    for (ftxui::Element& row: this->tableRows_(grid, header, width, !header))
+                    const bool windowed = foot != std::string::npos && body && *body == 0; // the first table with a total
+                    if (windowed) *body = foot - (header ? 1 : 0);
+                    const std::size_t from = windowed ? first : 0;
+                    const std::size_t count = windowed ? shown : 0;
+                    for (ftxui::Element& row: this->tableRows_(grid, header, width, !header, foot, from, count))
                         out.push_back(std::move(row));
                     continue;
                 }
@@ -8183,14 +8213,28 @@ class TtyUi {
                     rows.push_back(ftxui::text(""));
                     for (const std::string& line: wrap_(this->_message, static_cast<std::size_t>(width - 4)))
                         rows.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
-                } else {
-                    rows = this->infoLines_(this->_message, width - 4);
                 }
                 if (this->_message != this->_messageShown) {
                     this->_messageShown = this->_message;
                     this->_messageScroll = 0;
+                    this->_messageTableScroll = 0;
                 }
                 const int room = std::max(4, this->_screen.dimy() - 6);
+                this->_messageTableRows = 0;
+                if (!this->_messageError && this->_messageTitle.empty()) {
+                    // a table with a total taller than the room: its body scrolls (↑↓, the wheel), its header and its total stay in sight
+                    std::size_t body = 0;
+                    rows = this->infoLines_(this->_message, width - 4, 0, 0, &body);
+                    const int excess = static_cast<int>(rows.size()) - room;
+                    if (body > 3 && excess > 0) {
+                        const int shown = std::max(3, static_cast<int>(body) - excess);
+                        this->_messageTableScroll = std::clamp(this->_messageTableScroll, 0, static_cast<int>(body) - shown);
+                        this->_messageTableRows = static_cast<int>(body);
+                        this->_messageTableShown = shown;
+                        std::size_t again = 0;
+                        rows = this->infoLines_(this->_message, width - 4, static_cast<std::size_t>(shown), static_cast<std::size_t>(this->_messageTableScroll), &again);
+                    }
+                }
                 const int total = static_cast<int>(rows.size());
                 this->_messageScroll = std::clamp(this->_messageScroll, 0, std::max(0, total - room));
                 ftxui::Elements lines;
@@ -8200,7 +8244,10 @@ class TtyUi {
                 lines.push_back(ftxui::text(""));
                 const std::string other = !this->_message.starts_with("# Context") ? "" : this->_message.starts_with("# Context · every session") ? " · Tab: this session"
                     : " · Tab: every session";
-                lines.push_back(ftxui::text(" Escape / Enter: close" + other + (scrolled ? " · ↑↓ PgUp PgDn: scroll (" + std::to_string(this->_messageScroll + 1) + "-"
+                this->_messageFits = !scrolled;
+                const std::string tableScroll = this->_messageTableRows == 0 || scrolled ? std::string() : " · ↑↓ PgUp PgDn: the rows (" + std::to_string(this->_messageTableScroll + 1)
+                    + "-" + std::to_string(this->_messageTableScroll + this->_messageTableShown) + " / " + std::to_string(this->_messageTableRows) + ")";
+                lines.push_back(ftxui::text(" Escape / Enter: close" + other + tableScroll + (scrolled ? " · ↑↓ PgUp PgDn: scroll (" + std::to_string(this->_messageScroll + 1) + "-"
                     + std::to_string(std::min(total, this->_messageScroll + room)) + " / " + std::to_string(total) + ")" : std::string())) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 return this->block_(ftxui::vbox(std::move(lines)) | ftxui::size(ftxui::WIDTH, ftxui::LESS_THAN, width) | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 40)
                     | ftxui::borderRounded | ftxui::color(this->_theme.accent) | ftxui::bgcolor(this->_theme.surface) | ftxui::clear_under, 1) | ftxui::center; // as wide as its text
@@ -9753,8 +9800,9 @@ class TtyUi {
                 }
                 const bool wheel = mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown;
                 const int step = mouse.button == ftxui::Mouse::WheelUp ? -1 : 1;
-                if (wheel && this->_mode == Mode::Message) { // a long message: scrolled
-                    this->_messageScroll = std::max(0, this->_messageScroll + 3 * step);
+                if (wheel && this->_mode == Mode::Message) { // a long message: scrolled; one that fits with a table too tall: the rows of that table
+                    if (this->_messageTableRows > 0 && this->_messageFits) this->_messageTableScroll = std::max(0, this->_messageTableScroll + step);
+                    else this->_messageScroll = std::max(0, this->_messageScroll + 3 * step);
                     return true;
                 }
                 if (wheel && plain && this->_listBox.Contain(mouse.x, mouse.y)) { // the list of sessions: scrolled, the selection kept
@@ -9918,8 +9966,14 @@ class TtyUi {
                         this->_mode = this->_messageReturn;
                         this->_messageReturn = Mode::Normal;
                         this->_messageTitle.clear();
-                    }
-                    else if (event == ftxui::Event::ArrowDown) ++this->_messageScroll; // clamped at the drawing
+                    } else if (this->_messageTableRows > 0 && this->_messageFits && (event == ftxui::Event::ArrowDown || event == ftxui::Event::ArrowUp
+                        || event == ftxui::Event::PageDown || event == ftxui::Event::PageUp || event == ftxui::Event::Home || event == ftxui::Event::End)) {
+                        // the rows of its table between its header and its total (clamped at the drawing)
+                        const int page = std::max(1, this->_messageTableShown - 1);
+                        const int step = event == ftxui::Event::ArrowDown ? 1 : event == ftxui::Event::ArrowUp ? -1 : event == ftxui::Event::PageDown ? page
+                            : event == ftxui::Event::PageUp ? -page : event == ftxui::Event::Home ? -(1 << 20) : 1 << 20;
+                        this->_messageTableScroll = std::clamp(this->_messageTableScroll + step, 0, 1 << 20);
+                    } else if (event == ftxui::Event::ArrowDown) ++this->_messageScroll; // clamped at the drawing
                     else if (event == ftxui::Event::ArrowUp) this->_messageScroll = std::max(0, this->_messageScroll - 1);
                     else if (event == ftxui::Event::PageDown) this->_messageScroll += std::max(4, this->_screen.dimy() - 8);
                     else if (event == ftxui::Event::PageUp) this->_messageScroll = std::max(0, this->_messageScroll - std::max(4, this->_screen.dimy() - 8));

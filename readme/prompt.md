@@ -91,7 +91,9 @@ with its tokens (the cache read included), the ones the limits count (priced as 
 x1.25 / x2, output x5), its estimated cost and its share of each window (its counted tokens among every use of the window
 on this computer, Claude Code outside xcluster included); then a compact table **by instance** (the main one and the
 independent ones, stopped ones too, each from its own ledger, this one marked `●`: today, 7 days, lifetime, cost, share
-of each window); the popup scrolls with the arrows, PgUp / PgDn and the wheel; the MCP tool `usage` gives the same
+of each window; a **total** of the columns under a rule; more instances than the popup holds: only the rows between the
+header and the total scroll - ↑ / ↓, PgUp / PgDn, Home / End, the wheel; terminal, the rows out of sight told `▲ n` /
+`▼ n`; web page: past 12 rows -, both always in sight); the popup scrolls with the arrows, PgUp / PgDn and the wheel; the MCP tool `usage` gives the same
 `scopes`, with `instances`), `/context` (the session in focus: a gauge of its context - used / window, the auto-compact,
 the free room, the model -, what fills it as Claude Code tells it - each part with its tokens and its share, the room
 kept for the auto-compact, the deferred parts apart -, its messages by kind, the tokens and cost of its last turn, the

@@ -149,6 +149,9 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .styled-table th { background: var(--surface); color: var(--accent); font-weight: 600; }
 .styled-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .styled-table .key { color: var(--muted); font-weight: 600; white-space: nowrap; } .styled-table .lead { font-weight: 600; }
+.styled-table tr.total > * { font-weight: 700; background: var(--surface); } .styled-table tr.total.first > * { border-top: 2px solid var(--line); } /* a total, apart */
+.table-rows { max-height: min(60vh, 460px); overflow: auto; overscroll-behavior: contain; border-radius: 8px; } .table-rows > .styled-table { margin: 0; overflow: visible; }
+.table-rows tr.head > * { position: sticky; top: 0; z-index: 1; } .table-rows tr.total > * { position: sticky; bottom: 0; z-index: 1; } /* its header and its total in sight */
 .info-rich { padding: 12px 16px; overflow: auto; line-height: 1.5; }
 .info-rich h3 { margin: 0 0 8px; color: var(--accent); font-size: 16px; } .info-rich h4 { margin: 12px 0 4px; color: var(--accent); font-size: 14px; }
 .info-rich .note { color: var(--muted); font-style: italic; border-left: 2px solid var(--line); padding-left: 8px; margin: 6px 0; }
@@ -980,7 +983,8 @@ function barNodes(raw) {
 
 // a table of the page: framed with round corners, its header on the surface in the accent, a column of numbers to the right;
 // keys: its first column in the muted colour (a table of "name | value")
-function styledTable(rows, header, keys) {
+function styledTable(rows, header, keys, foot) {
+    // foot: its rows from there (a total) apart, in bold; past 12 rows of body the body scrolls inside, its header and its total kept in sight
     const table = el("table", "styled-table");
     const width = Math.max(0, ...rows.map((r) => r.length));
     const numeric = [];
@@ -990,6 +994,8 @@ function styledTable(rows, header, keys) {
     }
     rows.forEach((r, k) => {
         const tr = table.insertRow();
+        if (foot !== undefined && k >= foot) tr.className = k === foot ? "total first" : "total";
+        if (header && k === 0) tr.className = "head";
         for (let c = 0; c < width; c++) {
             const cell = document.createElement(header && k === 0 ? "th" : "td");
             if (header && k === 0) cell.textContent = r[c] === undefined ? "" : String(r[c]);
@@ -999,7 +1005,10 @@ function styledTable(rows, header, keys) {
             tr.append(cell);
         }
     });
-    return table;
+    if (foot === undefined || foot - (header ? 1 : 0) <= 12) return table;
+    const box = el("div", "table-rows"); // a long body: scrolled between its header and its total
+    box.append(table);
+    return box;
 }
 
 // the cells of a line of a markdown table (| a | b |, a \| kept as text)
@@ -1028,13 +1037,14 @@ function infoRich(text) {
         if (trimmed.startsWith("|")) {
             const rows = [];
             let header = false;
+            let foot; // a rule after the body: the rows under it (a total)
             for (; i < lines.length && lines[i].trim().startsWith("|"); i++) {
                 const cells = tableCells(lines[i]);
-                if (cells.length && cells.every((c) => c && /^[-: ]+$/.test(c))) { header = header || rows.length === 1; continue; }
+                if (cells.length && cells.every((c) => c && /^[-: ]+$/.test(c))) { if (rows.length === 1) header = true; else if (rows.length > 1) foot = rows.length; continue; }
                 rows.push(cells);
             }
             i--;
-            box.append(styledTable(rows, header, !header));
+            box.append(styledTable(rows, header, !header, foot));
             continue;
         }
         const heading = /^(#{1,4}) (.*)/.exec(trimmed);

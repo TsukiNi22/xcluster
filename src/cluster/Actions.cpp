@@ -1633,6 +1633,32 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                             }
                             result.message += "\n" + row_(cells);
                         }
+                        // the total of the columns, under a rule (kept in sight when the instances scroll): their shares the one of xcluster over every instance
+                        std::int64_t today = 0;
+                        std::int64_t week = 0;
+                        std::int64_t lifetime = 0;
+                        double spent = 0.0;
+                        bool priced = false;
+                        for (const cluster::Json& it: instances) {
+                            today += it.value("today", std::int64_t{0});
+                            week += it.value("week", std::int64_t{0});
+                            lifetime += it.value("tokens", std::int64_t{0});
+                            const cluster::Json cost = it.value("cost_usd", cluster::Json());
+                            if (cost.is_number()) spent += cost.get<double>();
+                            priced = priced || cost.is_number();
+                        }
+                        cluster::Json every = cluster::Json::object();
+                        for (const cluster::Json& row: rows)
+                            if (row.value("scope", std::string()).starts_with("xcluster, every instance")) every = row.value("window_percent", cluster::Json::object());
+                        std::vector<std::string> total = {"total (" + std::to_string(instances.size()) + ")", cluster::human_tokens(today), cluster::human_tokens(week),
+                            cluster::human_tokens(lifetime), priced ? cluster::human_cost(spent) : "?"};
+                        for (const cluster::Json& w: windows) {
+                            const std::string window = w.get<std::string>();
+                            std::array<char, 16> number{};
+                            if (every.contains(window) && every[window].is_number()) std::snprintf(number.data(), number.size(), "~%.1f%%", every[window].get<double>());
+                            total.push_back(every.contains(window) && every[window].is_number() ? std::string(number.data()) : "");
+                        }
+                        result.message += "\n" + under + "\n" + row_(total);
                     }
                     result.message += "\n\n> " + scopes.value("note", std::string());
                 }

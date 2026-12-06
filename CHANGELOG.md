@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.19.4 - 2026-12-06
+### Added
+- **`/usage`: a total under the table by instance**, apart under a rule and in bold: the tokens of today, 7 days and lifetime, the cost and the share of each window of every instance. With more instances than the popup holds, only the rows between the header and the total scroll, both always in sight: in the terminal ↑ / ↓, PgUp / PgDn, Home / End and the wheel move them (the popup's own scroll when it is still taller than the screen), the rows out of sight told in the rules (`▲ 5`, `▼ 22`) and the hint (`the rows (1-4 / 26)`); on the web page the body scrolls past 12 rows (its header and total sticky); the window shows the total the same way. Any table of a popup with a rule after its body gets that total row.
+- `tests/usage_total.py` (25 instances in a 40-row terminal: the total in sight, the rows scrolled, Home / End).
+
 ## v2.19.3 - 2026-12-06
 ### Fixed
 - **`/usage`: the scopes say what they cover, and this instance has its row.** The share of a window of *this session* (~2 %) next to the `●` line of the instance (~7 %) looked wrong; it was the session asking alone, the instance being every session of it and every run. The table now names the session (`this session (name)`), says since when the run counts (`this run of xcluster (since 14:03)`, every session of this instance since its core started), adds `this instance (name)` (every run of it, its `●` line below) between this run and every instance, and its note says the four are inside each other and where the windows, today, 7 days and lifetime are read from. The shares of the four are taken over the same whole, so they never shrink from one to the next. The MCP tool `usage`, the FAQ and the readme say it.

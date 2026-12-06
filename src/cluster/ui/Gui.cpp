@@ -226,10 +226,11 @@ _cold static QString bars_html_(const std::string& text, const cluster::Style& s
         + q_(st.border) + "\">" + q_(rest) + "</span>" + QString::fromStdString(text.substr(to)).toHtmlEscaped();
 }
 
-_cold static QString table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys = false)
+_cold static QString table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys = false,
+    const std::size_t foot = std::string::npos)
 {
     // a table of the window: bordered in the colour of the borders, its header on the surface in the accent, a column of numbers to the right;
-    // keys: its first column in the muted colour (a table of "name | value")
+    // keys: its first column in the muted colour (a table of "name | value"); foot: its rows from there (a total) on the surface, in bold
     const std::vector<bool> numeric = cluster::numeric_columns(grid, header);
     QString html = "<table cellspacing=\"0\" cellpadding=\"5\" border=\"1\" style=\"border-collapse:collapse; border-style:solid; border-color:" + q_(st.border) + ";\">";
     for (std::size_t r = 0; r < grid.size(); ++r) {
@@ -240,6 +241,7 @@ _cold static QString table_html_(const std::vector<std::vector<std::string>>& gr
                 : bars_html_(c < grid[r].size() ? grid[r][c] : std::string(), st); // a gauge, a share: coloured
             const QString align = numeric[c] ? "right" : "left";
             if (head) html += "<th align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"color:" + q_(st.accent) + "\">" + text + "</th>";
+            else if (r >= foot) html += "<td align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"font-weight:700\">" + text + "</td>";
             else if (keys && c == 0) html += "<td style=\"color:" + q_(st.muted) + "; font-weight:600\">" + text + "</td>";
             else html += "<td align=\"" + align + "\"" + (c == 0 && header ? QString(" style=\"font-weight:600\"") : QString()) + ">" + text + "</td>";
         }
@@ -270,16 +272,18 @@ _cold static QString info_html_(const std::string& text, const cluster::Style& s
         if (trimmed.starts_with("|")) {
             std::vector<std::vector<std::string>> grid;
             bool header = false;
+            std::size_t foot = std::string::npos; // a rule after the body: the rows under it (a total)
             for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
                 const std::vector<std::string> cells = cluster::table_cells(lines[i]);
                 if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
-                    header = header || grid.size() == 1;
+                    if (grid.size() == 1) header = true;
+                    else if (grid.size() > 1) foot = grid.size();
                     continue;
                 }
                 grid.push_back(cells);
             }
             --i;
-            html += "<p>" + table_html_(grid, header, st, !header) + "</p>";
+            html += "<p>" + table_html_(grid, header, st, !header, foot) + "</p>";
             continue;
         }
         const std::size_t hashes = trimmed.find_first_not_of('#');
