@@ -530,7 +530,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "pictures and display blocks in it): its oldest entries dropped beyond this size (the conversation of the agent itself untouched); 0: no "
                 "limit", false, [](const cluster::Config& cf) {return std::to_string(cf.transcriptLimitMb);}},
             {"sessions", "memory_mb", "Transcript in memory (MB)", SettingKind::Int, {}, "each conversation shown: its newest entries kept in memory within "
-                "this size (1 to 1024); scrolled to its top, the older ones are read again from its log, up to its very start", false,
+                "this size (1 to 1024; its last 60 kept past it while under 8 MB); scrolled to its top or too short to fill its view, the older ones "
+                "are read again from its log, up to its very start", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.memoryMb);}},
             {"sessions", "memory_total_mb", "Transcripts in memory, all (MB)", SettingKind::Int, {}, "every conversation in memory together: past this size, the "
                 "oldest entries of each are dropped from memory (still in their log, read again on demand)", false,

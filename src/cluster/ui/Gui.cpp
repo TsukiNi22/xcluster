@@ -7637,10 +7637,11 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         else if (bar->maximum() > maximum) this->newCue->setVisible(true);
     }
     {
-        // its top reached: more entries drawn, or more read again from the log of the core (every interface sees them)
+        // its top reached, or too short to fill its view (its older entries not in memory): more entries drawn, or more read again from the
+        // log of the core (every interface sees them), never a view almost empty until it is scrolled
         QScrollBar* bar = this->log->verticalScrollBar();
         const std::size_t start = s.entries.size() > this->shownEntries ? s.entries.size() - this->shownEntries : 0;
-        if (bar->maximum() > 0 && bar->value() <= bar->minimum()) {
+        if ((bar->maximum() > 0 && bar->value() <= bar->minimum()) || (bar->maximum() == 0 && this->log->isVisible())) {
             if (start > 0) {
                 this->shownEntries += 400;
                 this->lastKey.clear();

@@ -6773,7 +6773,9 @@ class TtyUi {
                 }
             }
             scroll = std::clamp(scroll, 0, std::max(0, total - height));
-            if (scroll > 0 && total > height && scroll == total - height && !searching) { // its top reached: more drawn, or more read from the log
+            // its top reached, or a transcript too short to fill its view (its older entries not in memory): more drawn, or more read from the
+            // log, never a screen almost empty until it is scrolled
+            if (((scroll > 0 && total > height && scroll == total - height) || total <= height) && !searching) {
                 if (start > 0) {
                     window += 300;
                 } else if (s.older > 0 && cluster::now_ms() - this->_olderAsked[s.spec.id] >= 3000) {

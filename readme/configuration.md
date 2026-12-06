@@ -131,9 +131,12 @@ others: `auto` by default, `100k` to `1M`): the conversation is compacted once i
 200k tokens, not 1M. The global session may give a sub-session its own when it starts it (`session_spawn` `context`: `150k` for a
 small fix, more for a long refactor); kept with the session, out of 100k..1M refused. **In memory** (what the interfaces show) each transcript keeps its newest entries
 within **1 MB** (`memory_mb`) and all of them together within **100 MB** (`memory_total_mb`: past it, the oldest entries of each
-leave the memory); the size counts, not a number of entries (`memory_entries`, off by default, adds one). Scrolled to its top, a
-transcript draws more of its entries, then reads the older ones again from its log (`older`: the core keeps them while they are
-read, every interface sees them), up to its very first entry; a `↑ N older entries` mark tells how many are left.
+leave the memory); the size counts, not a number of entries (`memory_entries`, off by default, adds one). A few heavy entries
+(file cards and the pictures of their previews) never leave the screen almost empty: past the budget its **last 60 entries** stay
+while under 8 MB. Scrolled to its top, a transcript draws more of its entries, then reads the older ones again from its log
+(`older`: the core keeps them while they are read, every interface sees them), up to its very first entry; a `↑ N older entries`
+mark tells how many are left. A transcript too short to fill its view (terminal, window, web page) reads them **at once**, without
+scrolling.
 
 **The core lost** by a terminal, a window or the page (killed, crashed, being restarted): a *Reconnecting* popup over
 everything - since when, the tries, the next one (1, 2, 4... 10 s apart; the core started again when it is gone, its

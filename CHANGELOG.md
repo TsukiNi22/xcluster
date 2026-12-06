@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.20.1 - 2026-12-06
+### Fixed
+- **A transcript shown almost empty (`↑ 43 older entries - scroll up to see them` and two file cards)**: each transcript keeps its newest entries in memory within `memory_mb` (1 MB), and a file card carries the picture of its preview, so two cards of ~600 KB pushed every entry before them out of memory; the session then showed only them until scrolled up. Past its budget a transcript now keeps its last 60 entries while they stay under 8 MB, and a transcript too short to fill its view reads its older entries at once (terminal, window, web page), never waiting for a scroll.
+- `tests/older_fill.py` (two heavy cards after 43 answers: all kept; 20 cards of 1.2 MB: a few kept, then the terminal fills its view with the older ones).
+
 ## v2.20.0 - 2026-12-06
 ### Added
 - **A folded line of the transcript is clicked like Ctrl+O**: `… +12 lines (Ctrl+O to expand)`, `∴ Thinking (Ctrl+O to expand)`, `… N lines before` of a terminal display and the hint of a `details` are lit under the mouse in the terminal and a click shows every part in full; a click on `∴ Thinking…` shown folds them again. In the window, the same lines are links.

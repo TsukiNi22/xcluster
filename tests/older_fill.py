@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# A transcript never left almost empty by its memory budget: with [sessions] memory_mb = 1, a few heavy entries (file cards and their
+# pictures) at its end no longer push every entry before them out of memory - its last 60 entries stay while under 8 MB -, and a terminal
+# whose transcript is too short to fill its view reads its older entries at once (no scrolling up needed).
+# Usage: tests/older_fill.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
+"""The transcripts kept on screen past a budget eaten by heavy entries."""
+import fcntl
+import json
+import os
+import pty
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+
+import pyte
+
+T = tempfile.mkdtemp(prefix="xc-olderfill-")
+BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
+FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
+           XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", TERM="xterm-256color", FAKE_CLAUDE_LOG=f"{T}/fake.log")
+failed = False
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    global failed
+    failed = failed or not ok
+    print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
+
+def ask(request: dict) -> dict:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(20)
+    s.connect(f"{T}/sock")
+    s.sendall((json.dumps(request) + "\n").encode())
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = s.recv(1 << 20)
+        if not chunk:
+            break
+        data += chunk
+    s.close()
+    return json.loads(data)
+
+def serve(*extra: str) -> subprocess.Popen:
+    core = subprocess.Popen([BIN, "serve", "--no-global", *extra], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if os.path.exists(f"{T}/sock"):
+            try:
+                ask({"cmd": "hello"})
+                return core
+            except OSError:
+                pass
+        time.sleep(0.1)
+    return core
+
+def stop(core: subprocess.Popen) -> None:
+    core.terminate()
+    try:
+        core.wait(20)
+    except subprocess.TimeoutExpired:
+        core.kill()
+
+def in_memory(sid: str) -> int:
+    return (ask({"cmd": "transcript", "session": sid, "from": 0, "count": 1}).get("data") or {}).get("total", -1)
+
+class Term:
+    def __init__(self) -> None:
+        self.pid, self.fd = pty.fork()
+        if self.pid == 0:
+            os.execve(BIN, [BIN, "--tty"], ENV)
+        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
+        self.screen = pyte.Screen(160, 50)
+        self.stream = pyte.ByteStream(self.screen)
+
+    def pump(self, sec: float) -> None:
+        end = time.time() + sec
+        while time.time() < end:
+            if select.select([self.fd], [], [], 0.05)[0]:
+                try:
+                    self.stream.feed(os.read(self.fd, 65536))
+                except OSError:
+                    return
+
+    def text(self) -> str:
+        return "\n".join(line.rstrip() for line in self.screen.display)
+
+    def send(self, data: bytes, wait: float = 0.5) -> None:
+        os.write(self.fd, data)
+        self.pump(wait)
+
+    def kill(self) -> None:
+        try:
+            os.kill(self.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+def card(i: int, size: int) -> str:
+    # a file card of a picture: its preview (base64) of that size
+    return json.dumps({"type": "file", "id": f"d{i}", "files": [{"name": f"pic{i}.png", "path": f"/nowhere/pic{i}.png", "size": size, "mime": "image/png",
+                                                                  "preview": "A" * size}]})
+
+def write_log(sid: str, entries: list) -> None:
+    with open(f"{T}/data/logs/{sid}.jsonl", "a", encoding="utf-8") as log:
+        for i, (kind, text) in enumerate(entries):
+            log.write(json.dumps({"time": 1700000000 + i, "kind": kind, "text": text, "tool": "", "origin": ""}) + "\n")
+
+for folder in ("cfg", "data", "run", "cache", "home", "work"):
+    os.makedirs(f"{T}/{folder}")
+with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
+    config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\ntypewriter = false\n[user]\nname = "t"\nemail = "t@t.t"\n'
+                 '[usage]\naccount = false\n[sessions]\nmemory_mb = 1\nmemory_total_mb = 100\ntranscript_limit_mb = 0\n'
+                 f'[commands]\nclaude = "{FAKE}"\n')
+core = serve()
+term = None
+try:
+    mixed = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "mixed"}).get("data") or {}).get("id", "s1")
+    heavy = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "heavy"}).get("data") or {}).get("id", "s2")
+    time.sleep(2)
+    stop(core)
+    # 43 short answers, then two cards of pictures of ~600 KB (together past 1 MB); 20 cards of 1.2 MB (24 MB)
+    write_log(mixed, [(1, f"answer {i}") for i in range(43)] + [(7, card(100, 600_000)), (7, card(101, 600_000))])
+    write_log(heavy, [(7, card(i, 1_200_000)) for i in range(20)])
+    core = serve("--restore")
+    time.sleep(2)
+    check("two heavy entries at the end: every entry before them still in memory", in_memory(mixed) == 45, str(in_memory(mixed)))
+    kept = in_memory(heavy)
+    check("only heavy entries: kept up to 8 MB (a few, not all, not one)", 3 <= kept <= 8, str(kept))
+    term = Term()
+    term.pump(5)
+    if "asked again at the next start" in term.text():  # the popup of the start (restore / map this computer): no
+        term.send(b"n", 1.5)
+    for _ in range(4):
+        if "pic19.png" in term.text():
+            break
+        term.send(b"\x1bn", 1.5)  # Alt+N: the next session
+    term.pump(5)
+    shown = term.text()
+    cards = sum(1 for n in range(20) if f" pic{n}.png " in shown)
+    check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown[-1800:])
+    check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
+finally:
+    if term:
+        term.kill()
+    stop(core)
+    os.system(f"pkill -f {T} > /dev/null 2>&1")
+sys.exit(1 if failed else 0)

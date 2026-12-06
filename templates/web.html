@@ -2841,6 +2841,8 @@ function renderTranscript(messages, error, s) {
     olderSeen[current] = older;
     const displays = messages.filter((m) => m.kind === "display").reduce((n, m) => n + m.text.length, 0); // a display ticked / updated: drawn again
     const key = messages.length + ":" + (messages.length ? messages[messages.length - 1].text.length : 0) + ":" + displays + ":" + (error || "") + ":" + above;
+    // too short to fill its view, older entries left: asked at once (never a view almost empty until it is scrolled)
+    if (above > 0 && box.clientHeight > 0 && box.scrollHeight <= box.clientHeight + 4) moreAbove(false);
     if (key === lastKey) return;
     const first = lastKey === -1;
     lastKey = key;

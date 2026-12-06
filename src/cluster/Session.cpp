@@ -2658,6 +2658,11 @@ _cold void cluster::Session::togglePanel(const std::string& panel)
     this->touch_();
 }
 
+// a transcript in memory keeps at least its last entries (a screen of them and more) past its budget, while they stay under a size: a few
+// heavy ones (the pictures of file cards) never leave the screen almost empty
+static constexpr std::size_t MEMORY_FLOOR_ENTRIES = 60;
+static constexpr std::uintmax_t MEMORY_FLOOR_BYTES = 8 * 1024 * 1024;
+
 _cold static std::uintmax_t entry_bytes_(const cluster::Entry& entry)
 {
     return entry.text.size() + entry.tool.size() + entry.origin.size() + sizeof(cluster::Entry);
@@ -2749,14 +2754,17 @@ _cold void cluster::Session::trimTo(const std::uintmax_t bytes)
 
 _cold void cluster::Session::trim_(void)
 {
-    // the newest entries within the budget (the last one always kept); the ones dropped stay in the log, counted in older
+    // the newest entries within the budget (the last one always kept, the last MEMORY_FLOOR_ENTRIES while under MEMORY_FLOOR_BYTES, a count
+    // of memory_entries kept to); the ones dropped stay in the log, counted in older
     std::vector<cluster::Entry>& entries = this->_data.entries;
     const std::uintmax_t budget = this->_keepUntil > cluster::now() ? std::max(this->_memBytes, this->_keptBytes) : this->_memBytes;
+    const std::uintmax_t floor = std::max(budget, MEMORY_FLOOR_BYTES);
     std::uintmax_t used = 0;
     std::size_t keep = 0;
     for (auto it = entries.rbegin(); it != entries.rend(); ++it, ++keep) {
         used += entry_bytes_(*it);
-        if (keep > 0 && (used > budget || (this->_memEntries > 0 && keep >= this->_memEntries))) break;
+        if (keep > 0 && this->_memEntries > 0 && keep >= this->_memEntries) break;
+        if (keep > 0 && used > budget && (keep >= MEMORY_FLOOR_ENTRIES || used > floor)) break;
     }
     if (keep >= entries.size()) return;
     const std::size_t drop = entries.size() - keep;
