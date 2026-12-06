@@ -27,7 +27,7 @@ La complétion de `/` liste chaque commande et skill avec sa source (`local`, `b
 
 ## Historique {#history}
 
-`↑` / `↓` se déplacent par **ligne visuelle** dans un prompt replié, en gardant la colonne ; sur la première ou dernière ligne l'**historique** de la session s'affiche, jamais en boucle ; ce que vous écriviez est gardé pendant la navigation. `Ctrl+R` ouvre la liste de l'historique (tapez pour filtrer, `Tab` : toutes les sessions). Il garde les 1000 derniers prompts (`history_limit`) avec leurs images et textes collés.
+`↑` / `↓` se déplacent par **ligne visuelle** dans un prompt replié, en gardant la colonne ; sur la première ou dernière ligne l'**historique** de la session s'affiche, jamais en boucle ; ce que vous écriviez est gardé pendant la navigation. Chaque prompt s'affiche avec ses seules images et textes collés (ses pastilles) : ceux des prompts parcourus avant ne restent jamais, et de retour sur le prompt en cours seuls les siens sont là. `Ctrl+R` ouvre la liste de l'historique (tapez pour filtrer, `Tab` : toutes les sessions). Il garde les 1000 derniers prompts (`history_limit`) avec leurs images et textes collés.
 
 ## Touches de l'éditeur de ligne {#keys}
 

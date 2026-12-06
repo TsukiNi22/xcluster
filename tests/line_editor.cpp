@@ -20,6 +20,7 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/Actions.hpp"
 #include <ftxui/screen/screen.hpp>
+#include <functional>
 #include <iostream>
 #include <string>
 
@@ -235,6 +236,32 @@ int main(void)
         CHECK(cluster::sent_shown(shown, ranges, {}, 0, 0).parts.size() == 3);         // a paste never collapsed: inline, as sent
         CHECK(cluster::sent_shown(shown, ranges, {}, 0, 5).text.find("[Pasted text #1 +4 lines]") != std::string::npos); // longer than 5 characters
         CHECK(cluster::sent_shown("[Image: no path] x", "", {}, 3, 800).parts.empty());  // typed, not a picture of the session
+    }
+    {
+        // the history browsed (Up / Down): each prompt with its own blocks only, the one being written back with its own
+        const std::function<std::vector<std::string>(const cluster::Editor&)> chips = [](const cluster::Editor& editor) {
+            std::vector<std::string> list;
+            for (const std::size_t i: editor.promptAtoms())
+                list.push_back(editor.atom(i).image.empty() ? editor.atom(i).label : editor.atom(i).image);
+            return list;
+        };
+        cluster::Editor editor;
+        editor.insert("mine ");
+        (void)editor.addImage("/tmp/mine.png");
+        editor.paste("p1\np2\np3\np4");
+        const cluster::Draft written = editor.draft();
+        editor.load({"old [Image #1]", {"/tmp/old.png"}, {}});
+        CHECK(chips(editor) == std::vector<std::string>{"/tmp/old.png"});       // not the picture nor the paste of the prompt written
+        CHECK(editor.images() == std::vector<std::string>{"/tmp/old.png"});
+        editor.load({"older", {}, {}});
+        CHECK(chips(editor).empty());                                           // nothing of the two others
+        editor.load(written);
+        CHECK(chips(editor) == (std::vector<std::string>{"/tmp/mine.png", "[Pasted text #1 +4 lines]"}));
+        CHECK(editor.images() == std::vector<std::string>{"/tmp/mine.png"});
+        CHECK(editor.expand(editor.text()) == written.text);                    // the same prompt, sent the same way
+        CHECK(editor.draft().pastes == written.pastes);
+        (void)editor.addImage("/tmp/new.png");                                  // its numbers go on from its own
+        CHECK(editor.shown(editor.text()).find("[Image #2]") != std::string::npos);
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

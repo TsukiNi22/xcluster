@@ -27,7 +27,7 @@ The completion of `/` lists every command and skill with its source (`local`, `b
 
 ## History {#history}
 
-`↑` / `↓` move by **visual row** in a wrapped prompt, keeping the column; on the first or last row the **history** of the session shows, never looped; what you were writing is kept while browsing. `Ctrl+R` opens the history list (type to filter, `Tab`: every session). It keeps the newest 1000 prompts (`history_limit`) with their images and pasted texts.
+`↑` / `↓` move by **visual row** in a wrapped prompt, keeping the column; on the first or last row the **history** of the session shows, never looped; what you were writing is kept while browsing. Each prompt shows with its own images and pasted texts only (its chips): those of the prompts browsed before never stay, and back on the prompt being written only its own are there. `Ctrl+R` opens the history list (type to filter, `Tab`: every session). It keeps the newest 1000 prompts (`history_limit`) with their images and pasted texts.
 
 ## Line editor keys {#keys}
 

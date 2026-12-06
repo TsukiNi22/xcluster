@@ -1577,7 +1577,7 @@ class Window: public QMainWindow {
         std::string simpleFilter;               // a chip clicked: the cards of that state only
         std::string simplePage = "general";     // the page of its settings (reopened there)
         bool simplePanel = false;               // a session opened on the right
-        std::map<int, QString> historyEdits;    // the texts changed while browsing (forgotten when a prompt is sent)
+        std::map<int, cluster::Draft> historyEdits; // the prompts left while browsing, their images and pastes (forgotten when a prompt is sent)
 
         bool historyStep(const int delta)
         {
@@ -1593,11 +1593,11 @@ class Window: public QMainWindow {
             }
             const int to = this->historyAt + delta;
             if (to < -1 || to >= static_cast<int>(this->historyList.size())) return false;
-            this->historyEdits[this->historyAt] = this->input->text();
+            // each prompt with its own blocks: the images and pastes of the others are never its chips (nor sent with it)
+            this->historyEdits[this->historyAt] = this->input->draft();
             this->historyAt = to;
             const auto edited = this->historyEdits.find(to);
-            if (edited != this->historyEdits.end()) this->input->setText(edited->second);
-            else this->input->loadDraft(this->historyList[static_cast<std::size_t>(to)]);
+            this->input->loadDraft(edited != this->historyEdits.end() ? edited->second : this->historyList[static_cast<std::size_t>(to)]);
             this->message(to == -1 ? "back to the prompt being written" : "history " + std::to_string(to + 1) + "/" + std::to_string(this->historyList.size()) + " (↓ newer)", false);
             return true;
         }
@@ -6311,8 +6311,12 @@ void PromptEdit::loadDraft(const cluster::Draft& draft)
         this->addImage(image, false);
     std::string text = draft.text;
     for (const std::string& paste: draft.pastes) {
-        const std::size_t at = text.find(paste);
-        if (at != std::string::npos) text.replace(at, paste.size(), this->completion.shown(this->completion.pasteAtom(paste)));
+        // its marks with it (a draft of the prompt: its block told as pasted), else the text alone: the block brings them back
+        const std::string marked = cluster::paste_mark(paste);
+        std::size_t at = text.find(marked);
+        const std::size_t size = at != std::string::npos ? marked.size() : paste.size();
+        if (at == std::string::npos) at = text.find(paste);
+        if (at != std::string::npos) text.replace(at, size, this->completion.shown(this->completion.pasteAtom(paste)));
     }
     this->setText(q_(text));
 }

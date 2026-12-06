@@ -454,12 +454,19 @@ cluster::Draft cluster::Editor::draftOf(const std::string& text) const
 
 _cold void cluster::Editor::load(const cluster::Draft& draft)
 {
-    // its [Image #N] and its pasted texts are blocks again (images: one per path, in the order of the text)
+    // its [Image #N] and its pasted texts are blocks again (images: one per path, in the order of the text); a prompt of its
+    // own: the blocks of the one it replaces are not its chips any more (an undo brings that one back with its blocks)
     this->setText(draft.text);
+    this->_firstAtom = this->_atoms.size();
+    this->_pasteCount = 0;
     this->setImages(draft.images);
     for (const std::string& paste: draft.pastes) {
-        const std::size_t at = this->_text.find(paste);
-        if (at != std::string::npos) this->_text.replace(at, paste.size(), this->pasteAtom(paste));
+        // its marks with it (a draft of the editor: its block told as pasted), else the text alone: the block brings them back
+        const std::string marked = cluster::paste_mark(paste);
+        std::size_t at = this->_text.find(marked);
+        const std::size_t size = at != std::string::npos ? marked.size() : paste.size();
+        if (at == std::string::npos) at = this->_text.find(paste);
+        if (at != std::string::npos) this->_text.replace(at, size, this->pasteAtom(paste));
     }
     this->_cursor = this->_text.size();
     this->dismiss();

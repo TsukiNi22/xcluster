@@ -1370,7 +1370,7 @@ class TtyUi {
         int _historyAt = -1;                        // Up / Down: -1 the prompt being written, else an index of the history
         std::vector<cluster::Draft> _historyList;   // the history when the browsing started (newest first)
         std::string _historySession;                // the session of that list
-        std::map<int, std::string> _historyEdits;   // the texts changed while browsing (forgotten when a prompt is sent)
+        std::map<int, cluster::Draft> _historyEdits;    // the prompts left while browsing, their images and pastes (forgotten when a prompt is sent)
 
         bool historyStep_(const int delta)
         {
@@ -1386,11 +1386,11 @@ class TtyUi {
             }
             const int to = this->_historyAt + delta;
             if (to < -1 || to >= static_cast<int>(this->_historyList.size())) return false;
-            this->_historyEdits[this->_historyAt] = this->_editor.text();
+            // each prompt with its own blocks: the images and pastes of the others are never its chips (nor sent with it)
+            this->_historyEdits[this->_historyAt] = this->_editor.draft();
             this->_historyAt = to;
             const auto edited = this->_historyEdits.find(to);
-            if (edited != this->_historyEdits.end()) this->_editor.setText(edited->second);
-            else this->_editor.load(this->_historyList[static_cast<std::size_t>(to)]); // its images and pasted texts as blocks
+            this->_editor.load(edited != this->_historyEdits.end() ? edited->second : this->_historyList[static_cast<std::size_t>(to)]);
             this->status_(to == -1 ? "back to the prompt being written" : "history " + std::to_string(to + 1) + "/" + std::to_string(this->_historyList.size()) + " (↓ newer)");
             return true;
         }
@@ -1498,8 +1498,7 @@ class TtyUi {
                 }
                 return false;
             }
-            this->_editor.setText(queued->text);
-            this->_editor.setImages(queued->images);
+            this->_editor.load({queued->text, queued->images, {}});
             this->status_(std::string("prompt taken back from the queue (Enter: queue it again)") + (stashed ? " · the one written is stashed (" + this->_manager.config().keys.at("unstash") + ")" : ""));
             return true;
         }
@@ -1515,8 +1514,7 @@ class TtyUi {
             const bool empty = cluster::trim(this->_editor.text()).empty();
             if (queued) {
                 if (!empty) (void)this->_manager.stashPush(this->_editor.draft(), this->_active);
-                this->_editor.setText(queued->text);
-                this->_editor.setImages(queued->images);
+                this->_editor.load({queued->text, queued->images, {}});
                 this->status_("prompt taken back (Enter: queue it again)");
             } else if (snap && (snap->state == cluster::State::Working || snap->state == cluster::State::Waiting)) {
                 if (this->armed_("esc", "Esc again: take back the prompt of the turn running (it stops)")) this->takeBackRunning_(unanswered_(*snap));

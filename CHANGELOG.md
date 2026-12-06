@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.19.2 - 2026-12-06
+### Fixed
+- **The history of the prompt keeps each prompt's own images and pastes** (terminal, window): ↑ / ↓ no longer piles up the chips of every prompt browsed (`[Image #1] a.png  [Image #1] b.png  ...` left above the prompt, back on the one being written too); each prompt shows only its own, and the prompt being written comes back with its own. In the window, an `[Image #1]` of the prompt being written could be sent as the picture of a prompt browsed meanwhile: it is its own again. In the terminal a prompt taken back from the queue (↑, Esc) gets only its own chips too.
+- A prompt loaded again (stash, history, a queued prompt) with a pasted text kept its marks twice around its block: once now.
+- `tests/history_chips.py` (↑ / ↓ over two prompts with a picture each, back to the prompt being written), the unit test of the editor (each prompt loaded with its own blocks, the one written back the same).
+
 ## v2.19.1 - 2026-12-05
 ### Changed
 - **Ctrl+C clears the prompt before it stops the turn** (terminal, window): a prompt written (a selection: copied, like before) is cleared and the running turn goes on, told by *prompt cleared (Ctrl+C again: stop the turn)*; on an empty prompt Ctrl+C stops the turn as before, and with nothing running a second one within 2 s quits. A reading of the voice after its turn stops on an empty prompt too. The help of the keys (F1), the keys page, the FAQ, the voice page and `config.toml` say it.
