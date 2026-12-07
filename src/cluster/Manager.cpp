@@ -648,6 +648,7 @@ _cold void cluster::Manager::close(const std::string& id)
 
 _cold std::string cluster::Manager::restore(const std::string& id)
 {
+    if (this->_replica) return this->call({{"cmd", "restore"}, {"session", id}}).value("id", id); // an interface: its core restores it (a ::name clicked)
     cluster::SessionSpec spec;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);

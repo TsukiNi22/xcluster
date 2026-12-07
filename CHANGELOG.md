@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.22.0 - 2026-12-07
+### Added
+- **`::name` session links in the transcript**: a `::name` or `::id` of a session (open or closed) in a prompt or an answer is a link - underlined in the terminal (mouse on), the window, the web page and the Android app; an unknown name stays text, punctuation after the name is left out, `std::string` and the like are never links. Hover (a long press on touch): a card from what the core holds, no model call - name, id, state, category and tags, summary, last activity, folder, model, turns. Click: the session shown; a closed one restored after a confirmation (terminal: a second click within 5 s, window and web page: a question). One parser / resolver in the core (`cluster::session_refs`, `cluster::session_ref_pick`, `cluster::session_card`), the web page gets the cards with the transcript (`session_refs`); the `::name` mark of the prompt stops before its punctuation the same way. Unit checks and `tests/session_link.py`.
+
 ## v2.21.0 - 2026-12-07
 ### Added
 - **A cost badge on each entry of the `/` completion**: `local · 0 tok` (bold green: xcluster alone, no token, the session not woken - `/clear`, `/model`, `/mode`, `/rename`, `/cd`, `/close`, `/cost`, `/context`, `/export`...), `agent · 0 tok` (the agent's CLI answers without its model: its own `/context`, `/cost`, `/status`, `/todos`, `/release-notes`, `/mcp`...), `tokens` (orange: a turn of the model - the skills, the plugins, the agent's `/compact`, `/init`, `/review`, any command not listed, and xcluster's `/continue`, `/retry`, `/now`, `/keepwarm`, `/schedule`, `/describe` that make the session or a small model work). Terminal, window (its legend in the tooltip), web page and Android app (its legend under the list). One table in the core (`cluster::slash_cost`), a new command counted as `tokens` until listed.

@@ -319,7 +319,7 @@ int main(void)
         // what picking a /command or a skill costs: every command of xcluster classified, local unless it makes the session (or a model) work
         const std::function<std::string(const std::string&, const std::string&, const bool)> cost = [](const std::string& name, const std::string& source,
             const bool command) {
-            return cluster::slash_cost({name, source, "", command, command ? "c" : source == "built-in" ? "a" : "s"});
+            return cluster::slash_cost({name, source, "", command, command ? "c" : source == "built-in" ? "a" : "s", false, ""});
         };
         for (const auto &[name, description]: cluster::slash_commands()) {
             const bool works = name == "continue" || name == "retry" || name == "now" || name == "keepwarm" || name == "schedule" || name == "describe";
@@ -340,6 +340,58 @@ int main(void)
         CHECK(cluster::slash_cost_label("tokens") == "tokens");
         CHECK(cluster::slash_cost_label("").empty());
         CHECK(cluster::slash_cost_legend().find("local · 0 tok") != std::string::npos);
+    }
+    {
+        // the ::name references of a text: found where the rule of xcluster finds them, punctuation after the name left out
+        const std::function<std::vector<std::string>(const std::string&)> names = [](const std::string& text) {
+            std::vector<std::string> out;
+            for (const cluster::SessionRef& ref: cluster::session_refs(text)) {
+                CHECK(text.substr(ref.start, ref.end - ref.start) == "::" + ref.name);
+                out.push_back(ref.name);
+            }
+            return out;
+        };
+        CHECK(names("::xcluster fix the bar") == std::vector<std::string>{"xcluster"});
+        CHECK(names("ask ::s34, then ::web-ui.") == (std::vector<std::string>{"s34", "web-ui"}));
+        CHECK(names("see (::docs)! and ::api?") == (std::vector<std::string>{"docs", "api"}));
+        CHECK(names("done by ::s7...") == std::vector<std::string>{"s7"});
+        CHECK(names("::v2.1.0-") == std::vector<std::string>{"v2.1.0"});
+        CHECK(names("::été ok") == std::vector<std::string>{"été"});
+        CHECK(names("std::string and a:::b and x::y").empty()); // inside a word: C++ and the like
+        CHECK(names(":: alone, ::- and ::.").empty());
+        CHECK(names("no reference at all").empty());
+        // the mark of the prompt: the same end (the dot after it out), a bare :: not marked
+        const std::vector<cluster::PromptMark> marks = cluster::prompt_marks("ask ::s34. now :: and ::-", {});
+        CHECK(marks.size() == 1 && marks[0].start == 4 && marks[0].end == 9 && marks[0].kind == cluster::MarkKind::Session);
+        // its session: the name or the id (any case), the open ones first, then the closed ones; unknown: none
+        const std::vector<std::pair<std::string, std::string>> open = {{GLOBAL_ID, "global"}, {"s3", "xcluster"}, {"s34", "Web-UI"}};
+        const std::vector<std::pair<std::string, std::string>> closed = {{"s12", "old-docs"}, {"s40", "xcluster"}};
+        CHECK(cluster::session_ref_pick("xcluster", open, closed) == std::make_optional(std::make_pair(std::string("s3"), false)));
+        CHECK(cluster::session_ref_pick("WEB-UI", open, closed) == std::make_optional(std::make_pair(std::string("s34"), false)));
+        CHECK(cluster::session_ref_pick("s34", open, closed) == std::make_optional(std::make_pair(std::string("s34"), false)));
+        CHECK(cluster::session_ref_pick("S34", open, closed) == std::make_optional(std::make_pair(std::string("s34"), false)));
+        CHECK(cluster::session_ref_pick("global", open, closed) == std::make_optional(std::make_pair(std::string(GLOBAL_ID), false)));
+        CHECK(cluster::session_ref_pick("old-docs", open, closed) == std::make_optional(std::make_pair(std::string("s12"), true)));
+        CHECK(cluster::session_ref_pick("s40", open, closed) == std::make_optional(std::make_pair(std::string("s40"), true)));
+        CHECK(!cluster::session_ref_pick("nobody", open, closed));
+        CHECK(!cluster::session_ref_pick("", open, closed));
+        // its card as text: name, id, state, labels, summary, folder, model, turns
+        cluster::SessionCard card;
+        card.id = "s34";
+        card.name = "web-ui";
+        card.state = "idle";
+        card.category = "front";
+        card.tags = {"web", "css"};
+        card.summary = "the web page";
+        card.cwd = "/tmp/project";
+        card.model = "opus";
+        card.turns = 3;
+        const std::string text = cluster::session_card_text(card);
+        CHECK(text.starts_with("web-ui (s34) · idle"));
+        CHECK(text.find("front #web #css") != std::string::npos);
+        CHECK(text.find("the web page") != std::string::npos);
+        CHECK(text.find("/tmp/project · opus · 3 turn(s)") != std::string::npos);
+        CHECK(cluster::session_card_json(card)["closed"] == false);
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

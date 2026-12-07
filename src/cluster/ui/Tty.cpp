@@ -1613,6 +1613,8 @@ class TtyUi {
             int fresh = 0;                          // lines added below the view since it left the end
         };
         std::map<std::string, Anchor> _anchors;     // per session: the first line shown stays where it is when text is added or resized
+        std::map<std::string, std::pair<std::int64_t, std::optional<cluster::SessionCard>>> _refCards;  // the cards of the ::names drawn (by name), read again after 2 s
+        std::pair<std::string, std::int64_t> _refRestore;       // a closed session's ::name clicked once (its id, when): a second click restores it
         std::map<std::string, std::size_t> _window; // per session: the newest entries drawn (300 more each time its top is reached)
         std::map<std::string, std::size_t> _olderSeen;  // per session: its entries left in the log at the last drawing (the anchor follows a load / a trim)
         std::map<std::string, std::int64_t> _olderAsked; // per session: when its older entries were last asked to the core (ms)
@@ -1754,6 +1756,46 @@ class TtyUi {
             // why the terminal page, its shell off, starts no program of this computer ("": it may): an editor is a shell (:!cmd, :w ~/.bashrc), whatever its name;
             // a viewer, a file manager: a program of the desktop of the computer, on what a device names
             return this->_webTty && !this->_manager.config().web.shell ? "the shell from the page is off (settings of the computer: Web > Shell from the page)" : "";
+        }
+
+        _nodiscard std::optional<cluster::SessionCard> sessionCard_(const std::string& name)
+        {
+            // the card of the session a ::name points at (none: not a link), kept 2 s: a transcript drawn at each frame never reads them all again
+            const std::string key = cluster::lower(name);
+            const std::int64_t now = now_ms_();
+            const auto found = this->_refCards.find(key);
+            if (found != this->_refCards.end() && now - found->second.first < 2000) return found->second.second;
+            if (this->_refCards.size() > 200) this->_refCards.clear();
+            std::optional<cluster::SessionCard> card;
+            try {
+                card = cluster::session_card(this->_manager, name);
+            } catch (const std::exception&) {} // the core gone: not a link this time
+            this->_refCards[key] = {now, card};
+            return card;
+        }
+
+        void openRef_(const std::string& id, const bool closed, const std::string& name)
+        {
+            // a ::name clicked: its session shown; a closed one: a second click within 5 s restores it, then shows it
+            if (!closed) {
+                this->_active = id;
+                this->status_("::" + name + " shown");
+                return;
+            }
+            const std::int64_t now = now_ms_();
+            if (this->_refRestore.first != id || now - this->_refRestore.second > 5000) {
+                this->_refRestore = {id, now};
+                this->status_("::" + name + " is closed (" + id + "): click it again to restore it");
+                return;
+            }
+            this->_refRestore = {};
+            try {
+                this->_active = this->_manager.restore(id);
+                this->_refCards.clear();
+                this->status_("::" + name + " restored");
+            } catch (const std::exception& e) {
+                this->status_(e.what(), true);
+            }
         }
 
         void openPicture_(const std::string& path)
@@ -5827,6 +5869,7 @@ class TtyUi {
                 std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
                 std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
                 std::vector<std::tuple<int, std::string, std::string>> pastes{}; // its hits that are pastes of a prompt (the cell, the label, the text): the same
+                std::vector<std::tuple<int, std::string, std::string>> cards{};  // its hits that are ::names of sessions (the cell, the footer, the card): the same
             };
             std::vector<Row> lines;
             const bool searching = this->_mode == Mode::Search && s.spec.id == this->_active && !this->_matches.empty();
@@ -5835,6 +5878,7 @@ class TtyUi {
             std::string hoverPicture;   // a picture of a line under the mouse: previewed over the transcript
             std::string hoverLabel;     // a paste of a prompt under the mouse ([Pasted text #N]): its first lines, the same way
             std::string hoverText;
+            bool hoverCard = false;     // a ::name under the mouse: the card of its session (hoverLabel its footer)
             int hoverY = 0;
             std::size_t& window = this->_window.try_emplace(s.spec.id, 300).first->second;
             const std::size_t start = s.entries.size() > window && !searching ? s.entries.size() - window : 0;
@@ -5923,6 +5967,29 @@ class TtyUi {
                             cluster::detach({"xdg-open", path});
                             this->status_("opened " + cluster::short_path(path));
                         });
+                    }
+                    std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
+                        const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
+                }
+            };
+            // the ::names of a prompt or an answer that point at a session (rows from `from`): underlined, a click shows it (a closed one: a second
+            // click restores it), the mouse on one: its card (what the core knows of it, never its agent asked)
+            const std::function<void(std::size_t)> linkSessions = [&](const std::size_t from) {
+                for (std::size_t r = from; r < lines.size(); ++r) {
+                    Row& row = lines[r];
+                    if (row.text.find("::") == std::string::npos) continue;
+                    for (const cluster::SessionRef& ref: cluster::session_refs(row.text)) {
+                        const std::optional<cluster::SessionCard> card = this->sessionCard_(ref.name);
+                        if (!card) continue; // an unknown name: no link
+                        const int x0 = static_cast<int>(width_(row.text.substr(0, ref.start)));
+                        const int x1 = static_cast<int>(width_(row.text.substr(0, ref.end))) - 1;
+                        const bool free = row.cells.empty() && std::none_of(row.spans.begin(), row.spans.end(), [&](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& span) {
+                            return std::get<0>(span) < ref.end && ref.start < std::get<1>(span);
+                        });
+                        if (free) row.spans.emplace_back(ref.start, ref.end, ftxui::underlined);
+                        row.cards.emplace_back(x0, "::" + ref.name + (card->closed ? " · closed: a click, then another, restores it " : " · a click: show it "),
+                            cluster::session_card_text(*card));
+                        row.hits.emplace_back(x0, x1, [this, id = card->id, closed = card->closed, name = ref.name]() {this->openRef_(id, closed, name);});
                     }
                     std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
                         const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
@@ -6671,6 +6738,7 @@ class TtyUi {
                         break;
                     }
                 }
+                if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(starts.back().first); // its ::names
             }
             // the text streamed (typed), the live thinking, the state of the turn (like Claude Code)
             if (!lines.empty() && !lines.back().text.empty() && ((frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) || !s.thinking.empty()
@@ -6857,6 +6925,13 @@ class TtyUi {
                             hoverText = pasted;
                             hoverY = y;
                         }
+                    for (const auto &[at, foot, card]: row.cards)
+                        if (at == this->_hitFrom) {
+                            hoverLabel = foot;
+                            hoverText = card;
+                            hoverY = y;
+                            hoverCard = true;
+                        }
                 }
                 const Hit* lit = nullptr;
                 const auto owned = std::upper_bound(starts.begin(), starts.end(), std::make_pair(static_cast<std::size_t>(k), std::numeric_limits<std::size_t>::max()));
@@ -6976,7 +7051,7 @@ class TtyUi {
                 for (std::size_t k = 0; k < wrapped.size() && k < room; ++k)
                     card.push_back(ftxui::text(" " + wrapped[k] + " ") | ftxui::color(this->_theme.text));
                 if (wrapped.size() > room) card.push_back(ftxui::text(" … " + std::to_string(wrapped.size() - room) + " more line(s) ") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                card.push_back(ftxui::text(" " + hoverLabel + " · a click: the whole text ") | ftxui::color(this->_theme.muted));
+                card.push_back(ftxui::text(" " + hoverLabel + (hoverCard ? std::string() : " · a click: the whole text ")) | ftxui::color(this->_theme.muted));
                 ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg);
                 const bool low = hoverY < height / 2;
                 return ftxui::dbox({body, ftxui::vbox({low ? ftxui::filler() : ftxui::emptyElement(), ftxui::hbox({ftxui::filler(), framed}),

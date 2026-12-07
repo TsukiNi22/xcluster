@@ -61,6 +61,28 @@ struct SlashEntry {
     std::string cost;       // what picking it costs (cluster::slash_cost): local, agent or tokens
 };
 
+// A ::name written in a text (a prompt, an answer): bytes [start, end) hold "::name" (cluster::session_refs)
+struct SessionRef {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    std::string name;
+};
+
+// What xcluster knows of the session a ::name points at, open or closed, read from the core without asking its agent: the preview of its link
+struct SessionCard {
+    std::string id;
+    std::string name;
+    std::string state;          // working, idle, waiting... or closed
+    bool closed = false;
+    std::string category;
+    std::vector<std::string> tags;
+    std::string summary;        // its short description
+    std::int64_t active = 0;    // its last activity (closed: when), unix seconds
+    std::string cwd;
+    std::string model;
+    std::int64_t turns = 0;
+};
+
 enum class MarkKind {
     File,       // @path
     Session,    // ::name
@@ -122,6 +144,18 @@ _cold _nodiscard std::vector<cluster::SlashEntry> slash_entries(cluster::Manager
 _cold _nodiscard std::string slash_cost(const cluster::SlashEntry& entry);
 _cold _nodiscard std::string slash_cost_label(const std::string& cost);
 _cold _nodiscard const std::string& slash_cost_legend(void);
+// the ::names of a text: after a line start, a space or a mark (never inside a word: std::string is not one), a name of letters, digits, - _ .
+// (a final . left out: the end of a sentence)
+_cold _nodiscard std::vector<cluster::SessionRef> session_refs(const std::string& text);
+// the session a ::name points at: its id or its name exactly (any case; "global": the global session), an open one first, else a closed one
+// (open / closed: <id, name>); none: not a link. <id, closed>
+_cold _nodiscard std::optional<std::pair<std::string, bool>> session_ref_pick(const std::string& name, const std::vector<std::pair<std::string, std::string>>& open,
+    const std::vector<std::pair<std::string, std::string>>& closed);
+_cold _nodiscard std::optional<cluster::SessionCard> session_card(cluster::Manager& manager, const std::string& name);
+_cold _nodiscard std::string session_card_text(const cluster::SessionCard& card);   // its preview: a few lines (terminal, window)
+_cold _nodiscard cluster::Json session_card_json(const cluster::SessionCard& card);  // the same for the web page
+// the cards of the ::names of these texts that point at a session (by the name as written, lower case): what the web page links
+_cold _nodiscard cluster::Json session_cards_json(cluster::Manager& manager, const std::vector<std::string>& texts);
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);

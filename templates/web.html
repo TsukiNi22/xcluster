@@ -111,6 +111,13 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg.user[data-origin] { background: color-mix(in srgb, var(--o) 12%, var(--surface)); border-right: 3px solid var(--o); }
 .msg.user .sent-token { text-decoration: underline dotted; text-underline-offset: 3px; } .msg.user .sent-paste { opacity: .8; }
 .msg a.tool-path { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+/* a ::name of a known session: a link, its card on hover / a long press */
+.msg a.sref { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.msg a.sref.closed { text-decoration-style: dashed; }
+#srefCard { position: fixed; z-index: 60; max-width: min(92vw, 420px); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 10px);
+    background: var(--surface); color: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); font-size: 13px; line-height: 1.45; pointer-events: none; }
+#srefCard b { color: var(--accent); }
+#srefCard .muted { color: var(--muted); }
 .picture-tip { position: fixed; z-index: 60; max-width: 420px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); pointer-events: none; }
 .picture-tip img { display: block; max-width: 410px; max-height: 320px; }
 .text-tip { position: fixed; z-index: 60; max-width: min(560px, 92vw); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); pointer-events: none; }
@@ -2838,6 +2845,7 @@ document.addEventListener("keydown", (e) => {
 
 function renderTranscript(messages, error, s) {
     const box = $("transcript");
+    sessionRefs = (s && s.session_refs) || {};
     const spot = viewSpot(box);
     const older = s ? s.older || 0 : 0;
     const above = (s ? s.above || 0 : 0) + older;
@@ -2869,6 +2877,7 @@ function renderTranscript(messages, error, s) {
         else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
         else if (m.kind === "assistant") renderAnswer(div, m.text || "");
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
+        if (m.kind === "user" || m.kind === "assistant") linkSessionRefs(div);
         box.append(div);
     }
     if (error) {
@@ -4654,6 +4663,80 @@ for (const b of document.querySelectorAll("#tabbar button"))
 function openSession(id) {
     setView("chat");
     select(id);
+}
+
+// the ::names of a known session (open or closed) in the prompts and answers: links (the core finds them, session_refs: their cards), the card
+// on hover or a long press, a click shows the session (a closed one: restored when asked); the others left as typed
+let sessionRefs = {};
+const SESSION_REF = /(^|[^A-Za-z0-9_:\u0080-\uffff])::([A-Za-z0-9_\u0080-\uffff][A-Za-z0-9_.\-\u0080-\uffff]*)/g;
+function linkSessionRefs(root) {
+    if (!root.textContent.includes("::") || !Object.keys(sessionRefs).length) return;
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT,
+        {acceptNode: (n) => n.parentElement.closest("a, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeValue.includes("::")) nodes.push(n);
+    for (const node of nodes) {
+        const text = node.nodeValue;
+        const parts = [];
+        let last = 0;
+        SESSION_REF.lastIndex = 0;
+        for (let m; (m = SESSION_REF.exec(text));) {
+            const name = m[2].replace(/[.\-]+$/, "");
+            const card = sessionRefs[name.replace(/[A-Z]/g, (c) => c.toLowerCase())];
+            const at = m.index + m[1].length;
+            SESSION_REF.lastIndex = at + 2 + name.length;
+            if (!card) continue;
+            parts.push(document.createTextNode(text.slice(last, at)), sessionLink(name, card));
+            last = at + 2 + name.length;
+        }
+        if (!parts.length) continue;
+        parts.push(document.createTextNode(text.slice(last)));
+        node.replaceWith(...parts);
+    }
+}
+
+function sessionLink(name, card) {
+    const link = el("a", "sref" + (card.closed ? " closed" : ""), "::" + name);
+    link.href = "#";
+    let press = 0, pressed = false;
+    link.addEventListener("mouseenter", () => sessionCardShow(link, card));
+    link.addEventListener("mouseleave", sessionCardHide);
+    link.addEventListener("touchstart", () => { pressed = false; press = setTimeout(() => { pressed = true; sessionCardShow(link, card); }, 500); }, {passive: true});
+    link.addEventListener("touchend", () => { clearTimeout(press); if (pressed) setTimeout(sessionCardHide, 2500); });
+    link.addEventListener("touchmove", () => clearTimeout(press), {passive: true});
+    link.addEventListener("contextmenu", (e) => { if (pressed) e.preventDefault(); });
+    link.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (pressed) { pressed = false; return; } // a long press: the card only
+        sessionCardHide();
+        if (!card.closed) { openSession(card.id); return; }
+        confirmBox("::" + card.name + " (" + card.id + ") is closed.\nRestore it?", "Restore", async () => {
+            try { openSession((await cmd({cmd: "restore", session: card.id}))?.id || card.id); } catch (error) { toast(error.message); }
+        });
+    });
+    return link;
+}
+
+function sessionCardShow(link, card) {
+    let box = $("srefCard");
+    if (!box) { box = el("div"); box.id = "srefCard"; document.body.append(box); }
+    box.textContent = "";
+    // its lines as the core writes them (the same card in every front-end): the name first, in bold
+    const lines = String(card.text || card.name).split("\n");
+    const head = el("div");
+    head.append(el("b", "", card.name), document.createTextNode(lines[0].slice(card.name.length)));
+    box.append(head);
+    for (const line of lines.slice(1)) box.append(el("div", "", line));
+    box.append(el("div", "muted", card.closed ? "closed · a click: restore it" : "a click: show it"));
+    const r = link.getBoundingClientRect();
+    box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px";
+    box.style.top = (r.bottom + 6 + box.offsetHeight < innerHeight ? r.bottom + 6 : Math.max(8, r.top - box.offsetHeight - 6)) + "px";
+}
+
+function sessionCardHide() {
+    const box = $("srefCard");
+    if (box) box.remove();
 }
 
 function el(tag, cls, text) {

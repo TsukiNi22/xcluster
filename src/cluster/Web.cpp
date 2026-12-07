@@ -614,6 +614,14 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
         std::string text = e.text.size() > (long_text ? 30000 : 600) ? e.text.substr(0, long_text ? 30000 : 600) + " [...]" : e.text;
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
     }
+    {
+        // the ::names of its prompts and answers that point at a session: their links and the cards shown on hover (by the name as written)
+        std::vector<std::string> texts;
+        for (std::size_t i = start; i < snap->entries.size(); ++i)
+            if ((snap->entries[i].kind == cluster::EntryKind::User || snap->entries[i].kind == cluster::EntryKind::Assistant) && snap->entries[i].text.find("::") != std::string::npos)
+                texts.push_back(snap->entries[i].text);
+        json["session_refs"] = texts.empty() ? cluster::Json::object() : cluster::session_cards_json(manager, texts);
+    }
     // the pinned item, drawn at the bottom of the view: the display as it is now (its entry index for a picture), or the message
     if (const cluster::Json block = cluster::display_pinned(*snap); block.is_object()) {
         json["pin_block"] = light_display_(block);

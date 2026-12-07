@@ -607,8 +607,11 @@ class SessionView: public QFrame {
         std::int64_t olderAsked = 0;            // when its older entries were last asked to the core (ms)
         std::map<QString, QImage> pictures;     // the pictures of the displays (display:<entry>), given to the transcript
         std::map<QString, std::pair<std::string, std::string>> pastes; // the long pastes of its prompts (cluster-paste:<hash>): their label, their text
+        std::map<std::string, std::pair<std::optional<cluster::SessionCard>, std::int64_t>> refCards; // its ::name links (lower name): their card, read again after 2 s
 
         SessionView(Window* window, const std::string& sessionId, const bool compact);
+        std::optional<cluster::SessionCard> sessionCard(cluster::Manager& manager, const std::string& name); // a ::name: its card (cached), none when unknown
+        QString sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color); // a text escaped, its known ::names links
         QString displayHtml(const cluster::Json& display, const std::string& key, const cluster::Style& style, const bool expanded);
         void displayForm(Window* window, const std::string& displayId);    // a form of a display filled, its values sent
         void entryMenu(Window* window, QTextBrowser* from, const QPoint& at);   // right click on a message / block: Pin / Unpin
@@ -7149,6 +7152,26 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
         // a display: tick / click (cluster-act:<display>/<item>), its form (cluster-form:<display>), its audio (cluster-play:<display>)
         const std::string scheme = url.scheme().toStdString();
         const std::string path = url.path().toStdString();
+        if (scheme == "cluster-session") { // a ::name of a text: that session shown; a closed one: restored when asked
+            const std::optional<cluster::SessionCard> card = this->sessionCard(window->manager, path);
+            if (!card) {
+                window->message("::" + path + ": no such session", true);
+                return;
+            }
+            if (card->closed) {
+                if (QMessageBox::question(this, "Closed session", q_("::" + card->name + " (" + card->id + ") is closed. Restore it?")) != QMessageBox::Yes) return;
+                try {
+                    window->active = window->manager.restore(card->id);
+                    this->refCards.clear();
+                    window->message("::" + card->name + " restored", false);
+                } catch (const std::exception& e) {
+                    window->message(e.what(), true);
+                    return;
+                }
+            } else window->active = card->id;
+            window->refresh(true);
+            return;
+        }
         if (scheme == "cluster-paste") { // a long paste of a prompt sent: its whole text
             const std::map<QString, std::pair<std::string, std::string>>::const_iterator it = this->pastes.find(url.toString());
             if (it != this->pastes.end()) window->pasted(it->second.first, it->second.second);
@@ -7221,9 +7244,14 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
         return it == this->pictures.end() ? QVariant() : QVariant(it->second);
     };
     this->log->document()->setResourceProvider(picture);
-    const std::function<void(const QUrl&)> hover = [this](const QUrl& url) {
+    const std::function<void(const QUrl&)> hover = [window, this](const QUrl& url) {
         const std::map<QString, std::pair<std::string, std::string>>::const_iterator pasted = this->pastes.find(url.toString());
-        if (pasted != this->pastes.end()) { // a long paste of a prompt sent: its first lines
+        if (url.scheme() == "cluster-session") { // a ::name: its card, read from what the core holds (no model call)
+            const std::optional<cluster::SessionCard> card = this->sessionCard(window->manager, url.path().toStdString());
+            if (card)
+                QToolTip::showText(QCursor::pos(), esc_(cluster::session_card_text(*card)) + "<br><i>" + (card->closed ? "closed · a click: restore it" : "a click: show it") + "</i>");
+            else QToolTip::hideText();
+        } else if (pasted != this->pastes.end()) { // a long paste of a prompt sent: its first lines
             QStringList lines = q_(pasted->second.second).split('\n');
             const qsizetype total = lines.size();
             if (total > 20) lines = lines.mid(0, 20);
@@ -7334,6 +7362,37 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
     layout->addWidget(card, 1);
     this->outline = new Outline(this);
     this->outline->raise();
+}
+
+std::optional<cluster::SessionCard> SessionView::sessionCard(cluster::Manager& manager, const std::string& name)
+{
+    // read from the sessions the core holds, kept 2 s (a transcript drawn again does not list them for each link)
+    const std::string key = cluster::lower(name);
+    const std::int64_t now = cluster::now_ms();
+    const std::map<std::string, std::pair<std::optional<cluster::SessionCard>, std::int64_t>>::const_iterator it = this->refCards.find(key);
+    if (it != this->refCards.end() && now - it->second.second < 2000) return it->second.first;
+    if (this->refCards.size() > 200) this->refCards.clear();
+    std::optional<cluster::SessionCard> card;
+    try {
+        card = cluster::session_card(manager, name);
+    } catch (const std::exception&) {}
+    this->refCards[key] = {card, now};
+    return card;
+}
+
+QString SessionView::sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color)
+{
+    // the ::names of a known session (open or closed): links (cluster-session:<name>), the others left as typed
+    if (text.find("::") == std::string::npos) return esc_(text);
+    QString out;
+    std::size_t at = 0;
+    for (const cluster::SessionRef& ref: cluster::session_refs(text)) {
+        if (!this->sessionCard(manager, ref.name)) continue;
+        out += esc_(text.substr(at, ref.start - at)) + "<a href=\"cluster-session:" + QString::fromLatin1(QUrl::toPercentEncoding(q_(ref.name))) + "\" style=\"color:" + q_(color)
+            + ";text-decoration:underline\">" + esc_(text.substr(ref.start, ref.end - ref.start)) + "</a>";
+        at = ref.end;
+    }
+    return out + esc_(text.substr(at));
 }
 
 void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at)
@@ -7469,21 +7528,22 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 case cluster::EntryKind::User: {
                     // an @/path of an attachment (a file that exists) -> link
                     static const std::regex attached(R"(@(/[^\s]+))");
-                    const std::function<QString(std::string)> linked = [](std::string rest) {
+                    const std::function<QString(std::string)> linked = [this, &manager, &st](std::string rest) {
                         QString part;
                         std::smatch match;
                         while (std::regex_search(rest, match, attached)) {
                             const std::string path = match[1].str();
                             std::error_code exists;
                             if (!std::filesystem::is_regular_file(path, exists)) { // not a file: left as typed
-                                part += esc_(match.prefix().str() + match[0].str());
+                                part += this->sessionLinks(manager, match.prefix().str() + match[0].str(), st.accent);
                                 rest = match.suffix().str();
                                 continue;
                             }
-                            part += esc_(match.prefix().str()) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">📄 " + esc_(std::filesystem::path(path).filename().string()) + "</a>";
+                            part += this->sessionLinks(manager, match.prefix().str(), st.accent) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString() + "\">📄 "
+                                + esc_(std::filesystem::path(path).filename().string()) + "</a>";
                             rest = match.suffix().str();
                         }
-                        return part + esc_(rest);
+                        return part + this->sessionLinks(manager, rest, st.accent);
                     };
                     if (text.find('/') != std::string::npos && this->knownAt != manager.version()) {
                         this->known = cluster::slash_known(manager, s.spec.id);
@@ -7527,7 +7587,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     html += "<p>" + entryAnchor(i) + span_(ink, lead + body, true) + "</p>";
                     break;
                 }
-                case cluster::EntryKind::Assistant: html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + esc_(text)) + "</p>"; break;
+                case cluster::EntryKind::Assistant: html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, text, st.accent)) + "</p>"; break;
                 case cluster::EntryKind::Thinking:
                     // like Claude Code: folded, Ctrl+O shows it
                     if (compact) break;

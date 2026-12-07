@@ -817,7 +817,7 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
 {
     std::vector<cluster::SlashEntry> entries;
     for (const auto &[name, description]: cluster::slash_commands())
-        entries.push_back({name, "local", description, true, "c"});
+        entries.push_back({name, "local", description, true, "c", false, ""});
     const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
     if (!snap) return entries;
     const std::map<std::string, std::string> imported = cluster::plugin_skill_sources();
@@ -828,17 +828,17 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
     for (const std::string& skill: snap->skillsAvailable) {
         const std::size_t colon = skill.find(':');
         const std::string text = help(skill).empty() ? "skill" : help(skill);
-        if (colon != std::string::npos) entries.push_back({skill, skill.substr(0, colon), text, false, "p"});         // a plugin: "<plugin>:<skill>" (Claude Code)
-        else if (imported.contains(skill)) entries.push_back({imported.at(skill) + ":" + skill, imported.at(skill), text, false, "l"}); // an imported link
-        else entries.push_back({skill, "local", text, false, "s"});
+        if (colon != std::string::npos) entries.push_back({skill, skill.substr(0, colon), text, false, "p", false, ""});         // a plugin: "<plugin>:<skill>" (Claude Code)
+        else if (imported.contains(skill)) entries.push_back({imported.at(skill) + ":" + skill, imported.at(skill), text, false, "l", false, ""}); // an imported link
+        else entries.push_back({skill, "local", text, false, "s", false, ""});
     }
     for (const std::string& command: snap->slashCommands) {
         if (skills.contains(command)) continue;
         const std::size_t colon = command.find(':');
         const std::string text = help(command).empty() ? "command of the agent" : help(command);
-        if (colon != std::string::npos) entries.push_back({command, command.substr(0, colon), text, false, "p"});
-        else if (imported.contains(command)) entries.push_back({imported.at(command) + ":" + command, imported.at(command), text, false, "l"});
-        else entries.push_back({command, "built-in", text, false, "a"});
+        if (colon != std::string::npos) entries.push_back({command, command.substr(0, colon), text, false, "p", false, ""});
+        else if (imported.contains(command)) entries.push_back({imported.at(command) + ":" + command, imported.at(command), text, false, "l", false, ""});
+        else entries.push_back({command, "built-in", text, false, "a", false, ""});
     }
     // the same name more than once (a command of xcluster and the agent's own, a skill of the same name...): each one its id
     std::map<std::string, int> names;
@@ -954,6 +954,125 @@ _cold std::set<std::string> cluster::slash_known(cluster::Manager& manager, cons
     return known;
 }
 
+_cold std::vector<cluster::SessionRef> cluster::session_refs(const std::string& text)
+{
+    // a name: letters (any of UTF-8), digits, - _ . ; it starts with a letter, a digit or _
+    const std::function<bool(const unsigned char)> part = [](const unsigned char c) {return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c >= 0x80;};
+    std::vector<cluster::SessionRef> refs;
+    for (std::size_t at = text.find("::"); at != std::string::npos; at = text.find("::", at + 1)) {
+        if (at > 0) {
+            const unsigned char before = static_cast<unsigned char>(text[at - 1]);
+            if (std::isalnum(before) || before == '_' || before == ':' || before >= 0x80) continue; // inside a word (std::string, a:::b)
+        }
+        std::size_t end = at + 2;
+        if (end >= text.size() || !(std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_' || static_cast<unsigned char>(text[end]) >= 0x80)) continue;
+        while (end < text.size() && part(static_cast<unsigned char>(text[end])))
+            ++end;
+        while (end > at + 2 && (text[end - 1] == '.' || text[end - 1] == '-')) // the end of a sentence
+            --end;
+        refs.push_back({at, end, text.substr(at + 2, end - at - 2)});
+        at = end - 1;
+    }
+    return refs;
+}
+
+_cold std::optional<std::pair<std::string, bool>> cluster::session_ref_pick(const std::string& name, const std::vector<std::pair<std::string, std::string>>& open,
+    const std::vector<std::pair<std::string, std::string>>& closed)
+{
+    const std::string wanted = cluster::lower(name);
+    if (wanted.empty()) return std::nullopt;
+    for (const auto &[id, title]: open)
+        if (id == wanted || cluster::lower(title) == wanted || (wanted == "global" && id == GLOBAL_ID)) return std::make_pair(id, false);
+    for (const auto &[id, title]: closed)
+        if (id == wanted || cluster::lower(title) == wanted) return std::make_pair(id, true);
+    return std::nullopt;
+}
+
+_cold std::optional<cluster::SessionCard> cluster::session_card(cluster::Manager& manager, const std::string& name)
+{
+    // the sessions without their entries (cheap), the closed ones only when no open one has that name
+    const std::vector<cluster::Snapshot> sessions = manager.listLight(true);
+    std::vector<std::pair<std::string, std::string>> open;
+    for (const cluster::Snapshot& s: sessions)
+        open.emplace_back(s.spec.id, s.spec.name);
+    std::optional<std::pair<std::string, bool>> found = cluster::session_ref_pick(name, open, {});
+    std::vector<cluster::SessionSpec> trash;
+    if (!found) {
+        trash = manager.trash();
+        std::vector<std::pair<std::string, std::string>> closed;
+        for (const cluster::SessionSpec& spec: trash)
+            closed.emplace_back(spec.id, spec.name);
+        found = cluster::session_ref_pick(name, {}, closed);
+    }
+    if (!found) return std::nullopt;
+    const std::function<cluster::SessionCard(const cluster::SessionSpec&)> card = [](const cluster::SessionSpec& spec) {
+        cluster::SessionCard c;
+        c.id = spec.id;
+        c.name = spec.name;
+        c.category = spec.category;
+        c.tags = spec.tags;
+        c.summary = spec.summary;
+        c.active = std::max({spec.usedAt, spec.cachedAt, spec.created});
+        c.cwd = spec.cwd;
+        c.model = spec.model;
+        c.turns = spec.turns;
+        return c;
+    };
+    if (found->second) {
+        for (const cluster::SessionSpec& spec: trash)
+            if (spec.id == found->first) {
+                cluster::SessionCard c = card(spec);
+                c.closed = true;
+                c.state = "closed";
+                c.active = spec.deleted;
+                return c;
+            }
+        return std::nullopt;
+    }
+    for (const cluster::Snapshot& s: sessions)
+        if (s.spec.id == found->first) {
+            cluster::SessionCard c = card(s.spec);
+            c.state = cluster::state_name(s.state);
+            if (!s.modelUsed.empty()) c.model = s.modelUsed;
+            return c;
+        }
+    return std::nullopt;
+}
+
+_cold std::string cluster::session_card_text(const cluster::SessionCard& card)
+{
+    std::string text = card.name + " (" + card.id + ") · " + card.state + (card.active > 0 ? (card.closed ? " " : ", active ") + cluster::human_age(card.active) + " ago" : std::string());
+    if (!card.category.empty() || !card.tags.empty()) {
+        std::string labels = card.category;
+        for (const std::string& tag: card.tags)
+            labels += (labels.empty() ? "#" : " #") + tag;
+        text += "\n" + labels;
+    }
+    if (!cluster::trim(card.summary).empty()) text += "\n" + cluster::one_line(card.summary, 300);
+    text += "\n" + cluster::short_path(card.cwd) + (card.model.empty() ? std::string() : " · " + card.model) + " · " + std::to_string(card.turns) + " turn(s)";
+    return text;
+}
+
+_cold cluster::Json cluster::session_card_json(const cluster::SessionCard& card)
+{
+    return {{"id", card.id}, {"name", card.name}, {"state", card.state}, {"closed", card.closed}, {"category", card.category}, {"tags", card.tags},
+        {"summary", card.summary}, {"active", card.active}, {"cwd", cluster::short_path(card.cwd)}, {"model", card.model}, {"turns", card.turns},
+        {"text", cluster::session_card_text(card)}};
+}
+
+_cold cluster::Json cluster::session_cards_json(cluster::Manager& manager, const std::vector<std::string>& texts)
+{
+    cluster::Json cards = cluster::Json::object();
+    std::set<std::string> seen;
+    for (const std::string& text: texts)
+        for (const cluster::SessionRef& ref: cluster::session_refs(text)) {
+            const std::string key = cluster::lower(ref.name);
+            if (!seen.insert(key).second) continue;
+            if (const std::optional<cluster::SessionCard> card = cluster::session_card(manager, ref.name)) cards[key] = cluster::session_card_json(*card);
+        }
+    return cards;
+}
+
 _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& text, const std::set<std::string>& known)
 {
     // @path and ::name after a space / a line start; /word: coloured when it exists, flagged when it is the first word of the prompt and unknown
@@ -970,8 +1089,10 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
             while (end < text.size() && text[end] == ' ' && text[end - 1] == '\\')
                 end = std::min(text.find_first_of(" \n", end + 1), text.size());
         if (text[at] == '@') marks.push_back({at, end, cluster::MarkKind::File});
-        else if (text.compare(at, 2, "::") == 0) marks.push_back({at, end, cluster::MarkKind::Session});
-        else if (text[at] == '/' && end - at > 1) {
+        else if (text.compare(at, 2, "::") == 0) { // its punctuation after left out, as its link in the transcript
+            const std::vector<cluster::SessionRef> refs = cluster::session_refs(text.substr(at, end - at));
+            if (!refs.empty() && refs.front().start == 0) marks.push_back({at, at + refs.front().end, cluster::MarkKind::Session});
+        } else if (text[at] == '/' && end - at > 1) {
             const std::string word = cluster::slash_untag(text.substr(at + 1, end - at - 1)); // its hidden id (several of that name) left out
             if (known.contains(word)) marks.push_back({at, end, cluster::MarkKind::Slash});
             else if (at == first && word.find('/') == std::string::npos) marks.push_back({at, end, cluster::MarkKind::Unknown});
