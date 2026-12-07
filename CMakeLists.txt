@@ -130,6 +130,7 @@ set(SRC
     src/cluster/Manager-Images.cpp
     src/cluster/Manager-Jobs.cpp
     src/cluster/Manager-Notes.cpp
+    src/cluster/Manager-Tree.cpp
     src/cluster/Orchestrator.cpp
     src/cluster/Orchestrator-Control.cpp
     src/cluster/Orchestrator-Settings.cpp

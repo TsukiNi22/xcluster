@@ -41,7 +41,7 @@ File Description:
 #include <thread>
 
 /* tools */
-_cold static bool sub_only_(const std::string& tool) {return tool == "report_status" || tool == "lead_push";} // the tools of a sub-session, never the global one's
+_cold static bool sub_only_(const std::string& tool) {return tool == "report_status" || tool == "lead_push" || tool == "session_request_split";} // a sub-session's only
 
 _cold static cluster::Json tool_(const std::string& name, const std::string& description, const cluster::Json& properties, const std::vector<std::string>& required)
 {
@@ -391,6 +391,26 @@ _cold cluster::Json cluster::mcp_tools(void)
             "pushes on their Allow; their answer and the outcome come back to you as a message. Call it once per push, after the build and the checks.",
             {{"cwd", str_("a folder of the repository (default: yours)")}, {"remote", str_("the remote (default: the upstream)")}, {"branch", str_("the branch (default: the current one)")},
             {"reason", str_("what goes out, in a few words, shown to the user")}}, {}),
+        tool_("session_promote", "Make a sub-session under you a sub-global: the same session and conversation, it may then have sessions of its own (session_split). "
+            "Done at the end of its running turn (never interrupted); it is told its new place (hidden). [agent] orchestration ultra: at once; hybrid / compact: the user "
+            "decides first, their answer comes back to you as a message.", {{"session", session}, {"reason", str_("why, in a few words, shown to the user")}}, {"session"}),
+        tool_("session_demote", "Make a sub-global under you a sub-session again; its children go to its parent (children: reattach, the default) or are closed with "
+            "it (close). Asked to the user like session_promote.", {{"session", session}, {"children", str_("reattach (default: to its parent) | close")},
+            {"reason", str_("why, shown to the user")}}, {"session"}),
+        tool_("session_split", "Split the work of a session under you in parts: each part a task that starts its own sub-session under it, with a written "
+            "brief (no fork of its conversation: name the files to read, session_context of it if useful), their answers going back to it. A sub-session split "
+            "becomes a sub-global first. Asked to the user like session_promote; [global] max_leads and [agent] sub_spawn_cap kept.",
+            {{"session", session}, {"parts", {{"type", "array"}, {"description", "1 to 8 parts"}, {"items", {{"type", "object"}, {"properties", {
+                {"name", str_("the name of its session")}, {"prompt", str_("its brief: the part it takes, what to read, what to answer")},
+                {"cwd", str_("its folder (default: the one of the session split)")}, {"backend", str_("<provider>[/<model>] (default: the one of the session split)")}}},
+                {"required", {"name", "prompt"}}}}}}, {"reason", str_("why, shown to the user")}}, {"session", "parts"}),
+        tool_("session_reparent", "Move a session of your tree under another parent (a global or a sub-global), or out of the trees (parent empty: a global if it has "
+            "children, else an annex). kind: its kind there (default: kept when it fits). Asked to the user like session_promote.",
+            {{"session", session}, {"parent", str_("its new parent (empty: no parent)")}, {"kind", str_("global | sub-global | sub-session | annex (default: kept when it fits)")},
+            {"reason", str_("why, shown to the user")}}, {"session"}),
+        tool_("session_request_split", "Your work is too big for one session (its context fills, it runs for long, several parts could run side by side): asks your "
+            "parent to split it (session_split). It decides; its answer comes back as a message. Never stops your turn.",
+            {{"reason", str_("why: what is too big")}, {"parts", str_("the parts you see, in a few words each")}}, {"reason"}),
         tool_("skill_list", "The skills the agents see: xcluster's (its folder, linked for Claude Code, Codex... - [plugins] skill_links), the user's "
             "(~/.claude/skills), the project's (.claude/skills), the plugin sources' and the other agents': name, description, where, path, the agents linked.", nullptr, {}),
         tool_("skill_read", "The files of a skill and the text of one (SKILL.md by default).", {{"name", str_("its name")}, {"file", str_("a file of it: scripts/x.py, "
@@ -652,7 +672,8 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},
-        {"review_request", "review_request"}, {"image_generate", "image_generate"}, {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
+        {"review_request", "review_request"}, {"image_generate", "image_generate"}, {"lead_spawn", "lead_spawn"}, {"lead_push", "lead_push"}, {"session_promote", "promote"}, {"session_demote", "demote"}, {"session_split", "split"}, {"session_reparent", "reparent"},
+        {"session_request_split", "request_split"}, {"skill_list", "skill_list"}, {"skill_read", "skill_read"}, {"skill_check", "skill_check"}, {"skill_audit", "skill_audit"}, {"skill_create", "skill_create"},
         {"skill_write", "skill_write"}, {"skill_install", "skill_install"}, {"skill_remove", "skill_remove"},
     };
     auto it = commands.find(name);
@@ -1036,6 +1057,28 @@ _cold int cluster::mcp_serve(void)
                 {"serverInfo", {{"name", "xcluster"}, {"version", CLUSTER_VERSION}}},
                 {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
             };
+            if (!global && !std::exchange(watching, true)) {
+                // a sub-session: its tools follow its place in the trees and the session policy (session_promote, the settings): asked every 5 s, the
+                // client told to list them again (list_changed) - no new agent
+                std::thread([&write, owner]() {
+                    const std::function<std::string(void)> names = [owner]() {
+                        try {
+                            return cluster::Control::request({{"cmd", "sub_tools"}, {"origin", "sub"}, {"owner", owner}}).value("data", cluster::Json::object())
+                                .value("tools", cluster::Json::array()).dump();
+                        } catch (const utils::exception::IException&) {
+                            return std::string(); // xcluster not reached: unknown
+                        }
+                    };
+                    std::string seen = names();
+                    while (true) {
+                        std::this_thread::sleep_for(std::chrono::seconds(5));
+                        const std::string now = names();
+                        if (now.empty()) continue;
+                        if (!seen.empty() && now != seen) write({{"jsonrpc", "2.0"}, {"method", "notifications/tools/list_changed"}});
+                        seen = now;
+                    }
+                }).detach();
+            }
             if (global && !std::exchange(watching, true)) {
                 // the code mode asked every 3 s: a switch (the settings, auto) refreshes the tool list of the client (list_changed)
                 std::thread([&write, &codeMutex, &latest, &listed]() {

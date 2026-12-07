@@ -241,24 +241,37 @@ _cold void cluster::Manager::describe(const std::string& id, const std::string& 
 
 _cold std::vector<cluster::Snapshot> cluster::Manager::shown(void) const
 {
-    // the order of the lists of the interfaces: the global session first, then (grouped by category: [ui] group_by_category, the palette)
-    // the category in alphabetical order, none last, the order of the sessions kept in a group
+    // the order of the lists of the interfaces: each tree (its global, then its sessions depth first), the primary's first, then the
+    // annexes, the neutral ones (a scratch folder) last; grouped by category ([ui] group_by_category, the palette): the siblings of a
+    // tree and the annexes by category in alphabetical order, none last, the order of the sessions kept in a group
     std::vector<cluster::Snapshot> all = this->list(true);
-    if (this->ui("group_by_category", this->config().groupByCategory ? "true" : "false") != "true") return all;
-    // nested: the path of each session in the taxonomy (its category, else its first tag, under its parents), alphabetical level by level
-    const cluster::Taxonomy taxonomy = this->taxonomy();
-    std::vector<std::vector<std::string>> paths;
-    for (const cluster::Snapshot& s: all)
-        paths.push_back(s.spec.global ? std::vector<std::string>() : taxonomy.group(s.spec));
     std::vector<std::size_t> order(all.size());
     std::iota(order.begin(), order.end(), static_cast<std::size_t>(0));
-    const std::function<int(const std::size_t)> rank = [&](const std::size_t i) {return all[i].spec.global ? 0 : paths[i].empty() ? 2 : 1;};
-    std::stable_sort(order.begin(), order.end(), [&](const std::size_t a, const std::size_t b) {
-        return rank(a) != rank(b) ? rank(a) < rank(b) : rank(a) == 1 && paths[a] < paths[b];
-    });
+    if (this->ui("group_by_category", this->config().groupByCategory ? "true" : "false") == "true") {
+        // nested: the path of each session in the taxonomy (its category, else its first tag, under its parents), alphabetical level by level
+        const cluster::Taxonomy taxonomy = this->taxonomy();
+        std::vector<std::vector<std::string>> paths;
+        for (const cluster::Snapshot& s: all)
+            paths.push_back(s.spec.global ? std::vector<std::string>() : taxonomy.group(s.spec));
+        const std::function<int(const std::size_t)> rank = [&](const std::size_t i) {return all[i].spec.global ? 0 : paths[i].empty() ? 2 : 1;};
+        std::stable_sort(order.begin(), order.end(), [&](const std::size_t a, const std::size_t b) {
+            return rank(a) != rank(b) ? rank(a) < rank(b) : rank(a) == 1 && paths[a] < paths[b];
+        });
+    }
+    const std::string scratch = (cluster::data_dir() / "scratch").string() + "/";
+    std::vector<cluster::SessionSpec> specs;
+    std::vector<std::string> ids;
+    std::set<std::string> neutral;
+    std::map<std::string, std::size_t> at;
+    for (const std::size_t i: order) {
+        specs.push_back(all[i].spec);
+        ids.push_back(all[i].spec.id);
+        at[all[i].spec.id] = i;
+        if (cluster::kind_of(all[i].spec) == cluster::SessionKind::Annex && all[i].spec.cwd.starts_with(scratch)) neutral.insert(all[i].spec.id);
+    }
     std::vector<cluster::Snapshot> sorted;
-    for (const std::size_t i: order)
-        sorted.push_back(std::move(all[i])); // moved: a session's entries never copied twice
+    for (const cluster::TreeRow& row: cluster::tree_rows(cluster::tree_forest(specs), ids, neutral))
+        sorted.push_back(std::move(all[at[row.id]])); // moved: a session's entries never copied twice
     return sorted;
 }
 

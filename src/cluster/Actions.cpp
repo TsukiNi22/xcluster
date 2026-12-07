@@ -110,7 +110,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"taxonomy_merge", "Taxonomy: merge a category / tag into another", "node into", "", false},
         {"taxonomy_delete", "Taxonomy: delete a node (its children go to its parent; the sessions keep the label)", "node", "", false},
         {"vim", std::string("Vim mode of the prompt: ") + (manager.ui("vim", config.vim ? "true" : "false") == "true" ? "turn off" : "turn on"), "", "", true},
-        {"new_session", "New session: folder [backend]", "folder [backend]", ".", false},
+        {"new_session", "New session: folder [backend] (empty: a scratch session)", "folder [backend]", "", false},
         {"new_project", "New session on a project of this computer (search it by its name)", "", "", true},
         {"tasks_view", "Tasks: the todo lists of the sessions, the task queue, the schedules", "", "", false},
         {"sched_new", "Schedule a prompt… (at a time or repeated: to the global session, this one, another or a new one)", "", "", false},
@@ -284,6 +284,63 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
     return list;
 }
 
+_cold void cluster::new_session_folder(cluster::Manager& manager, cluster::SpawnRequest& request)
+{
+    if (!cluster::trim(request.cwd).empty() || !request.profile.empty()) return;
+    const std::optional<cluster::SessionKind> kind = request.kind.empty() ? std::nullopt : cluster::kind_parse(request.kind);
+    if ((!kind && request.parent.empty()) || kind == cluster::SessionKind::Annex) {
+        request.scratch = true;
+    } else if (kind == cluster::SessionKind::Global) {
+        request.cwd = "~";
+    } else {
+        const std::optional<cluster::Snapshot> above = manager.snapshot(request.parent.empty() ? std::string(GLOBAL_ID) : request.parent);
+        request.cwd = above ? above->spec.cwd : "~";
+    }
+}
+
+_cold cluster::SpawnRequest cluster::new_session_request(cluster::Manager& manager, const std::string& input)
+{
+    cluster::SpawnRequest request;
+    const std::string text = cluster::trim(input);
+    if (text.starts_with("{")) {
+        const cluster::Json form = cluster::Json::parse(text, nullptr, false);
+        if (!form.is_object()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "the form of a new session is not JSON");
+        const std::function<std::string(const char*)> field = [&form](const char* key) {
+            return form.contains(key) && form[key].is_string() ? cluster::trim(form[key].get<std::string>()) : std::string();
+        };
+        request.cwd = field("cwd");
+        request.name = field("name");
+        request.backend = field("backend");
+        const std::string kind = cluster::lower(field("kind").substr(0, field("kind").find(' '))); // "session (annex)": session
+        const std::optional<cluster::SessionKind> parsed = kind.empty() ? std::optional<cluster::SessionKind>(cluster::SessionKind::Annex) : cluster::kind_parse(kind);
+        if (!parsed) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "kind: global, sub-global, sub-session or session (not " + kind + ")");
+        request.kind = cluster::kind_name(*parsed);
+        const std::string parent = field("parent").substr(0, field("parent").find(' ')); // "s4 · lead (sub-global)": s4
+        if (*parsed == cluster::SessionKind::SubGlobal || *parsed == cluster::SessionKind::SubSession)
+            request.parent = manager.resolve(parent.empty() ? std::string(GLOBAL_ID) : parent);
+    } else {
+        const std::vector<std::string> parts = cluster::split(text, ' ');
+        if (!parts.empty()) request.cwd = parts[0];
+        if (parts.size() > 1) request.backend = parts[1];
+    }
+    cluster::new_session_folder(manager, request);
+    return request;
+}
+
+_cold std::vector<std::string> cluster::new_session_parents(cluster::Manager& manager)
+{
+    std::vector<std::string> out;
+    const cluster::Forest forest = manager.forest();
+    for (const cluster::Snapshot& snap: manager.list(true)) {
+        const auto at = forest.find(snap.spec.id);
+        if (at == forest.end() || !cluster::kind_has_children(at->second.kind)) continue;
+        const std::string line = snap.spec.id + " · " + snap.spec.name + " (" + cluster::kind_name(at->second.kind) + ")";
+        if (snap.spec.id == GLOBAL_ID) out.insert(out.begin(), line);
+        else out.push_back(line);
+    }
+    return out;
+}
+
 _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluster::Voice& voice, const std::string& id,
     const std::string& session, const std::string& input)
 {
@@ -303,9 +360,9 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
 
     try {
         if (base == "new_session") {
-            const std::vector<std::string> parts = cluster::split(input, ' ');
-            result.focus = manager.spawn({parts.empty() ? "." : parts[0], "", parts.size() > 1 ? parts[1] : "", "", "", "", ""});
-            result.message = "session " + result.focus + " started";
+            const cluster::SpawnRequest request = cluster::new_session_request(manager, input);
+            result.focus = manager.spawn(request);
+            result.message = "session " + result.focus + " started" + (request.scratch ? " (a scratch folder of its own)" : "");
         } else if (base == "send") {
             // a local /command runs like typed in the prompt, the others go to the agent
             const std::optional<cluster::ActionResult> local = cluster::run_slash(manager, session, cluster::trim(input));
@@ -768,7 +825,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
     static const std::vector<std::pair<std::string, std::string>> list = {
         {"cd", "<folder>: move the session to another project"},
         {"pwd", "where the session runs (its folder, the computer, its pid) - shown here only, nothing sent to the agent"},
-        {"new", "<folder> [backend]: new session"},
+        {"new", "[folder] [backend]: new session (no folder: a scratch session)"},
         {"mode", "[mode]: permission mode of the session; none: pick it"},
         {"rename", "<name>: rename the session"},
         {"describe", "[text]: its short description (none: written again)"},
@@ -1854,9 +1911,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 result.focus = GLOBAL_ID;
             }
         } else if (name == "new") {
-            const std::vector<std::string> parts = cluster::split(arg, ' ');
-            result.focus = manager.spawn({parts.empty() ? "." : parts[0], "", parts.size() > 1 ? parts[1] : "", "", "", "", ""});
-            result.message = "session " + result.focus + " started";
+            const cluster::SpawnRequest request = cluster::new_session_request(manager, arg);
+            result.focus = manager.spawn(request);
+            result.message = "session " + result.focus + " started" + (request.scratch ? " (a scratch folder of its own)" : "");
         } else if (name == "mode" && cluster::trim(arg).empty()) {
             result.ui = "pick:mode:"; // its choices to pick from (like Claude Code)
         } else if (name == "mode") {

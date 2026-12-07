@@ -366,18 +366,24 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
         if (req.mode.empty()) req.mode = profile.mode;
         if (req.prompt.empty()) req.prompt = profile.prompt;
     }
-    const std::filesystem::path cwd = cluster::resolve_folder(req.cwd); // a folder, or a project of the map by its name
+    std::filesystem::path cwd = req.scratch ? cluster::data_dir() / "scratch" : cluster::resolve_folder(req.cwd); // a folder, or a project of the map by its name
 
     cluster::SessionSpec spec;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->place_(req, spec); // its place in the trees first: a parent against the rules is refused before an id is taken
         spec.id = "s" + std::to_string(this->_next++);
-        std::string name = req.name.empty() ? cwd.filename().string() : req.name;
+        if (req.scratch) cwd /= spec.id; // a neutral session: a folder of its own
+        std::string name = req.name.empty() ? (req.scratch ? std::string("scratch") : cwd.filename().string()) : req.name;
         const std::string base = name;
         for (int n = 2; std::any_of(this->_sessions.begin(), this->_sessions.end(), [&](const std::pair<const std::string, std::shared_ptr<cluster::Session>>& s) {return s.second->spec().name == name;}); ++n)
             name = base + "-" + std::to_string(n);
         spec.name = name;
+    }
+    if (req.scratch) {
+        std::error_code error;
+        std::filesystem::create_directories(cwd, error);
+        if (error) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its scratch folder " + cwd.string() + ": " + error.message());
     }
     spec.cwd = cwd.string();
     spec.backend = req.backend.empty() ? config.backend : req.backend;
@@ -2115,6 +2121,7 @@ _cold void cluster::Manager::tick(void)
     }
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
+    this->treeTick_(); // a change of place asked during a turn: done at its end; the splits suggested
     if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();
     if (const std::string name = this->config().uiName; name != *this->_nameApplied) { // ui.name changed (the settings, the file): its command made
         this->_nameApplied = name;

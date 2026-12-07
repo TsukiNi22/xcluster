@@ -1313,7 +1313,26 @@ class HubView: public QGraphicsView {
             for (const std::string& node: names)
                 kids[taxonomy.parent(node)].push_back(node);
             std::map<std::string, std::vector<const Item*>> own;        // a node -> the sessions hanging directly under it ("": under global)
+            std::map<std::string, std::vector<const Item*>> sub;        // a session -> the sessions of its tree under it (a sub-global's)
+            std::vector<const Item*> others;                            // the other globals: a tree each, below the primary's
+            std::vector<const Item*> annexes;                           // the annexes: a group of their own, at the bottom
+            std::set<std::string> present;
+            for (const Item& item: items)
+                present.insert(item.spec->id);
             for (const Item& item: items) {
+                const cluster::SessionKind kind = cluster::kind_of(*item.spec);
+                if (kind == cluster::SessionKind::Global) {
+                    others.push_back(&item);
+                    continue;
+                }
+                if (kind == cluster::SessionKind::Annex || (item.spec->parent != GLOBAL_ID && !present.contains(item.spec->parent))) {
+                    annexes.push_back(&item);
+                    continue;
+                }
+                if (item.spec->parent != GLOBAL_ID) {
+                    sub[item.spec->parent].push_back(&item);
+                    continue;
+                }
                 std::set<std::string> labels;
                 if (this->byTags) {
                     if (!item.spec->category.empty()) labels.insert(item.spec->category);
@@ -1343,7 +1362,7 @@ class HubView: public QGraphicsView {
             bold.setBold(true);
             const QFontMetricsF boldMetrics(bold);
             struct Node {
-                int kind = 0;               // 0: the root (global), 1: a category / tag, 2: a session
+                int kind = 0;               // 0: the root (global), 1: a category / tag, 2: a session, 3: the group of the annexes
                 std::string name;
                 const Item* item = nullptr;
                 bool top = false;           // the node in focus (the root of the graph)
@@ -1367,6 +1386,21 @@ class HubView: public QGraphicsView {
                 if (kind == 2) {
                     nodes[index].text = QString::fromStdString(cluster::one_line(item->spec->name, 28) + (item->archived ? " (archived)" : ""));
                     nodes[index].w = 26 + boldMetrics.horizontalAdvance(nodes[index].text) + 8;
+                    if (depth > 40) return index;
+                    std::vector<std::size_t> children; // its sessions in the tree (a sub-global, another global)
+                    for (const Item* leaf: sub[item->spec->id])
+                        children.push_back(grow(2, leaf->spec->name, leaf, depth + 1));
+                    nodes[index].children = children;
+                    return index;
+                }
+                if (kind == 3) {
+                    nodes[index].text = QString("Annexes · ") + QString::number(annexes.size());
+                    nodes[index].pw = boldMetrics.horizontalAdvance(nodes[index].text) + 24;
+                    nodes[index].w = nodes[index].pw;
+                    std::vector<std::size_t> children;
+                    for (const Item* leaf: annexes)
+                        children.push_back(grow(2, leaf->spec->name, leaf, depth + 1));
+                    nodes[index].children = children;
                     return index;
                 }
                 nodes[index].top = kind == 1 && depth == 0;
@@ -1388,6 +1422,12 @@ class HubView: public QGraphicsView {
                 return index;
             };
             const std::size_t root = grow(focusNode.empty() ? 0 : 1, focusNode, nullptr, 0);
+            std::vector<std::size_t> roots = {root}; // the primary's tree, the other trees below it, the annexes at the bottom
+            if (focusNode.empty()) {
+                for (const Item* other: others)
+                    roots.push_back(grow(2, other->spec->name, other, 0));
+                if (!annexes.empty()) roots.push_back(grow(3, "", nullptr, 0));
+            }
             // the rows: a leaf a row, a node in the middle of its children; the columns: as wide as their widest node
             double row = 0;
             int deepest = 0;
@@ -1402,7 +1442,10 @@ class HubView: public QGraphicsView {
                     place(child);
                 nodes[index].y = (nodes[nodes[index].children.front()].y + nodes[nodes[index].children.back()].y) / 2;
             };
-            place(root);
+            for (const std::size_t top: roots) {
+                place(top);
+                if (top != roots.back()) row += 30; // a gap between two trees
+            }
             std::vector<double> width(static_cast<std::size_t>(deepest) + 1, 0.0);
             for (const Node& n: nodes)
                 width[static_cast<std::size_t>(n.depth)] = std::max(width[static_cast<std::size_t>(n.depth)], n.w);
@@ -1451,6 +1494,16 @@ class HubView: public QGraphicsView {
                     if (global != nullptr)
                         for (QGraphicsItem* item: std::vector<QGraphicsItem*>{circle, faceItem, count})
                             item->setData(0, QString::fromStdString(global->spec.id));
+                } else if (n.kind == 3) {
+                    QPainterPath pill;
+                    pill.addRoundedRect(QRectF(x, y - 12, n.pw, 24), 12, 12);
+                    QGraphicsPathItem* shape = this->_scene.addPath(pill, QPen(QColor(QString::fromStdString(st.border)), 1.5), QBrush(surface));
+                    shape->setZValue(1);
+                    shape->setToolTip("the annexes: sessions on their own, outside the trees");
+                    QGraphicsSimpleTextItem* text = this->_scene.addSimpleText(n.text, bold);
+                    text->setBrush(QColor(QString::fromStdString(st.muted)));
+                    text->setPos(x + 12, y - text->boundingRect().height() / 2);
+                    text->setZValue(2);
                 } else if (n.kind == 1) {
                     const QColor c(QString::fromStdString(chip_color_(n.name)));
                     const QString id = QString::fromStdString("label:" + n.name);
@@ -1505,7 +1558,8 @@ class HubView: public QGraphicsView {
                     }
                 }
             };
-            draw(root);
+            for (const std::size_t top: roots)
+                draw(top);
             this->setSceneRect(QRectF(-1400, -1000, 2800, 2000).united(this->_scene.itemsBoundingRect().adjusted(-100, -100, 100, 100)));
         }
 
@@ -2996,6 +3050,52 @@ class Window: public QMainWindow {
             if (ok) this->run(action, value.toStdString());
         }
 
+        void newSession(void)
+        {
+            // Ctrl+T: its folder (empty: a scratch folder of its own), its kind, its parent (a sub-global / sub-session only: a global or a
+            // sub-global, the session shown when it is one, else its parent), its name and backend; made like the action (its core)
+            QDialog dialog(this);
+            dialog.setWindowTitle("New session");
+            QFormLayout* form = new QFormLayout(&dialog);
+            QLineEdit* cwd = new QLineEdit(&dialog);
+            cwd->setPlaceholderText("empty: a scratch folder of its own (a sub-session: its parent's)");
+            QComboBox* kind = new QComboBox(&dialog);
+            kind->addItems({"session (annex)", "sub-session", "sub-global", "global"});
+            QComboBox* parent = new QComboBox(&dialog);
+            const cluster::Forest forest = this->manager.forest();
+            std::string near = this->active;
+            if (const auto at = forest.find(near); at != forest.end() && !cluster::kind_has_children(at->second.kind)) near = at->second.parent;
+            for (const std::string& p: cluster::new_session_parents(this->manager)) {
+                parent->addItem(q_(p));
+                if (!near.empty() && p.starts_with(near + " ")) parent->setCurrentIndex(parent->count() - 1);
+            }
+            QLineEdit* name = new QLineEdit(&dialog);
+            name->setPlaceholderText("empty: the folder's");
+            QLineEdit* backend = new QLineEdit(&dialog);
+            backend->setPlaceholderText("provider[/model], empty: the default");
+            form->addRow("Folder", cwd);
+            form->addRow("Kind", kind);
+            form->addRow("Parent", parent);
+            form->addRow("Name", name);
+            form->addRow("Backend", backend);
+            const std::function<void(void)> rowsShown = [form, kind, parent]() { // (setRowVisible: Qt 6.4, 6.2 is enough here)
+                const bool sub = kind->currentText().startsWith("sub-");
+                parent->setVisible(sub);
+                if (QWidget* label = form->labelForField(parent); label != nullptr) label->setVisible(sub);
+            };
+            QObject::connect(kind, &QComboBox::currentTextChanged, &dialog, [rowsShown](const QString&) {rowsShown();});
+            rowsShown();
+            QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+            buttons->button(QDialogButtonBox::Ok)->setText("Create");
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            form->addRow(buttons);
+            if (dialog.exec() != QDialog::Accepted) return;
+            const cluster::Json values = {{"cwd", cwd->text().toStdString()}, {"kind", kind->currentText().toStdString()}, {"parent", parent->currentText().toStdString()},
+                {"name", name->text().toStdString()}, {"backend", backend->text().toStdString()}};
+            this->run({"new_session", "New session", "", "", false}, values.dump());
+        }
+
         void openRestore(void)
         {
             if (this->manager.trash().empty()) this->message("the trash is empty: no closed session to reopen", false);
@@ -3391,6 +3491,13 @@ class Window: public QMainWindow {
                     if (setting.danger || setting.section == "keys") marks.push_back(mark);
                     form->addRow(label, widget);
                     if (info != nullptr) form->addRow(info);
+                    if (const std::string greyed = setting.greyed ? setting.greyed(this->manager.config()) : std::string(); !greyed.empty()) {
+                        // no effect with the other settings of the moment: greyed, why under it (still editable)
+                        label->setStyleSheet("color:" + q_(this->theme().muted));
+                        QLabel* note = new QLabel(q_("(" + greyed + ")"), tab);
+                        note->setStyleSheet("color:" + q_(this->theme().muted) + ";font-style:italic");
+                        form->addRow(note);
+                    }
                     {
                         // what its value needs and is missing: red under it, its Install button
                         QWidget* needRow = new QWidget(tab);
@@ -3678,7 +3785,7 @@ class Window: public QMainWindow {
             else if (action == "global") {
                 this->active = GLOBAL_ID;
                 this->refresh(true);
-            } else if (action == "new_session") this->choose({"new_session", "New session", "folder [backend]", ".", false});
+            } else if (action == "new_session") this->newSession();
             else if (action == "close_session") this->run({"close_session", "", "", "", false}, "");
             else if (action == "allow" || action == "deny" || action == "mute") this->run({action, "", "", "", false}, "");
             else if (action == "stats") this->run({"stats", "", "", "", false}, "");
@@ -4533,6 +4640,8 @@ class Window: public QMainWindow {
             std::string sig = layout + "|" + cluster::simple_lang(this->manager);
             for (const cluster::Snapshot& s: sessions)
                 sig += "|" + s.spec.id;
+            for (const std::string& head: this->manager.shownHeads(sessions)) // the bars of the grid
+                sig += "|" + head;
             if (sig == this->signature) return;
             this->signature = sig;
             this->applyStyle();
@@ -4685,10 +4794,17 @@ class Window: public QMainWindow {
                     widget->setProperty("ccCell", q_(id));
                     widget->installEventFilter(this);
                 };
+                const std::vector<std::string> heads = this->manager.shownHeads(sessions);
                 for (std::size_t i = 0; i < sessions.size(); ++i) {
                     SessionView* view = new SessionView(this, sessions[i].spec.id, true);
                     this->views[sessions[i].spec.id] = view;
                     cell(view, sessions[i].spec.id);
+                    if (!heads[i].empty()) { // the first cell of a tree / of the annexes: its bar on top
+                        QLabel* bar = new QLabel(view);
+                        bar->setTextFormat(Qt::RichText);
+                        bar->setText(span_(heads[i] == "Annexes" ? this->theme().muted : this->theme().accent, "<b>━ " + esc_(heads[i]) + "</b>"));
+                        if (QVBoxLayout* box = qobject_cast<QVBoxLayout*>(view->layout()); box != nullptr) box->insertWidget(0, bar);
+                    }
                     for (QWidget* part: {static_cast<QWidget*>(view->header), view->log->viewport()}) {
                         part->setProperty("ccCell", q_(sessions[i].spec.id));
                         part->installEventFilter(this);
@@ -4994,14 +5110,26 @@ class Window: public QMainWindow {
                 bold.setBold(true);
                 const QFontMetrics smallMetrics(small);
                 const QFontMetrics boldMetrics(bold);
-                for (const cluster::Snapshot& s: sessions) {
+                const std::vector<std::string> heads = this->manager.shownHeads(sessions);
+                std::string head;  // the bar of a tree / of the annexes, drawn over the first session of its group shown
+                for (std::size_t at = 0; at < sessions.size(); ++at) {
+                    const cluster::Snapshot& s = sessions[at];
+                    if (!heads[at].empty()) head = heads[at];
                     // grouped: the category over the first session of each group; its chips (category, tags) under its description
                     if (!this->labelFilter.empty() && !s.spec.global && !taxonomy.under(s.spec, this->labelFilter, true)) continue;   // a node chosen in the hub
                     QString header;
-                    if (grouped && !s.spec.global) {
+                    const bool barred = !head.empty();
+                    if (barred) {
+                        header += "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"3\" style=\"margin-bottom:4px\"><tr><td bgcolor=\"" + q_(mix_(st.surface, head == "Annexes"
+                            ? st.muted : st.accent, 0.25)) + "\">" + span_(head == "Annexes" ? st.muted : st.accent, "<b>━ " + esc_(head) + "</b>") + "</td></tr></table>";
+                        head.clear();
+                    }
+                    const bool root = cluster::kind_of(s.spec) == cluster::SessionKind::Global;
+                    if (grouped && !root) {
                         // the heads of the taxonomy: the levels of its path the previous session did not have, nested (none: "no category")
                         const std::vector<std::string> path = taxonomy.group(s.spec);
-                        const std::vector<std::string> beforePath = before == nullptr || before->spec.global ? std::vector<std::string>{"\x01"} : taxonomy.group(before->spec);
+                        const std::vector<std::string> beforePath = before == nullptr || barred || cluster::kind_of(before->spec) == cluster::SessionKind::Global
+                            ? std::vector<std::string>{"\x01"} : taxonomy.group(before->spec);
                         if (path != beforePath)
                             for (std::size_t depth = path.empty() ? 0: cluster::Taxonomy::common_prefix(beforePath, path); depth < std::max<std::size_t>(path.size(), 1); ++depth) {
                                 const std::string node = depth < path.size() ? path[depth] : std::string();

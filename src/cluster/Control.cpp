@@ -675,6 +675,90 @@ _cold static cluster::Json lead_spawn_(cluster::Manager& manager, const cluster:
     return {{"asked", "the user decides in their interface; their answer comes back to you as a message"}, {"category", category}};
 }
 
+_cold static std::string tree_named_(cluster::Manager& manager, const std::string& id)
+{
+    const std::optional<cluster::Snapshot> snap = id.empty() ? std::nullopt : manager.snapshot(id);
+    return (snap ? snap->spec.name : id) + " (" + id + ")";
+}
+
+_cold static cluster::Json tree_move_(cluster::Manager& manager, const cluster::Json& request, const std::string& asker)
+{
+    // session_promote / demote / split / reparent: by its parent, the global of its tree or the user; [agent] orchestration ultra (or the user): done,
+    // hybrid / compact: asked to the user first, their answer told to the session that asked
+    const std::string cmd = arg_(request, "cmd");
+    cluster::TreeChange change;
+    change.id = manager.resolve(arg_(request, "session"));
+    change.action = cmd;
+    change.by = asker;
+    change.kind = cluster::lower(cluster::trim(arg_(request, "kind")));
+    if (!arg_(request, "parent").empty()) change.parent = manager.resolve(arg_(request, "parent"));
+    if (!arg_(request, "children").empty()) change.children = cluster::lower(cluster::trim(arg_(request, "children")));
+    cluster::Json parts = request.value("parts", cluster::Json::array());
+    if (parts.is_string()) parts = cluster::Json::parse(parts.get<std::string>(), nullptr, false); // a model that sends the array as a text
+    if (!parts.is_array()) parts = cluster::Json::array();
+    for (const cluster::Json& part: parts)
+        if (part.is_object()) change.parts.push_back({arg_(part, "name"), arg_(part, "prompt"), arg_(part, "cwd"), arg_(part, "backend")});
+    if (!asker.empty()) {
+        const cluster::Forest forest = manager.forest();
+        const auto at = forest.find(change.id);
+        const std::string root = cluster::tree_root(forest, change.id);
+        if (at != forest.end() && at->second.kind == cluster::SessionKind::Annex)
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: " + change.id
+                + " is an annex session, outside every tree (no parent, nothing under it): only the user moves it (Ctrl+K, the tree command)");
+        if (at == forest.end() || (at->second.parent != asker && root != asker))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: session_" + cmd + " of " + change.id + " is for its parent"
+                + (at == forest.end() || at->second.parent.empty() ? std::string() : " (" + at->second.parent + ")") + (root.empty() ? std::string() : " or the global of its tree (" + root + ")")
+                + " only, or the user");
+        if (!change.parent.empty() && change.parent != asker && !cluster::tree_under(forest, change.parent, asker))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: " + change.parent + " is not under you: you move a session under yourself or a session of yours");
+    }
+    if (const std::string why = manager.treeCheck(change); !why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
+    if (asker.empty() || manager.config().orchestration == "ultra") return manager.treeChange(change);
+    const std::string target = tree_named_(manager, change.id);
+    std::string what = cmd == "promote" ? "make " + target + " a sub-global (sessions of its own under it)"
+        : cmd == "demote" ? "make " + target + " a sub-session again, its children " + (change.children == "close" ? "closed" : "moved to its parent")
+        : cmd == "split" ? "split the work of " + target + " in " + std::to_string(change.parts.size()) + " sub-session(s)"
+        : "move " + target + (change.parent.empty() ? std::string(" out of its tree") : " under " + tree_named_(manager, change.parent))
+            + (change.kind.empty() ? std::string() : " as a " + change.kind);
+    std::string preview;
+    for (const cluster::TreeSplitPart& part: change.parts)
+        preview += "- **" + part.name + "**: " + cluster::head_utf8(cluster::trim(part.prompt), 300) + "\n";
+    const std::string reason = cluster::trim(arg_(request, "reason"));
+    manager.askUser(asker, "Session tree", tree_named_(manager, asker) + " asks to " + what + "." + (reason.empty() ? "" : " Why: " + reason),
+        {{"Allow", "done at the end of its running turn"}, {"Deny", "nothing changes"}}, [&manager, change, what](const std::string& answer) {
+            if (answer != "Allow") {
+                tell_back_(manager, change.by, "[reply] the user refused to " + what + ": do not ask it again unless they ask");
+                return;
+            }
+            try {
+                const cluster::Json done = manager.treeChange(change);
+                tell_back_(manager, change.by, "[reply] the user allowed to " + what + ": " + done.dump());
+            } catch (const utils::exception::IException& e) {
+                tell_back_(manager, change.by, "[reply] the user allowed to " + what + " but it was not done: " + e.info());
+            }
+        }, {preview, ""});
+    return {{"asked", "the user decides in their interface ([agent] orchestration " + manager.config().orchestration + "); their answer comes back to you as a message"},
+        {"session", change.id}, {"action", cmd}};
+}
+
+_cold static cluster::Json request_split_(cluster::Manager& manager, const cluster::Json& request, const std::string& asker)
+{
+    // a sub-session too big for itself: its parent told (a message: it decides, its answer comes back), its own turn goes on
+    const cluster::Forest forest = manager.forest();
+    const auto at = asker.empty() ? forest.end() : forest.find(asker);
+    if (at == forest.end() || at->second.kind != cluster::SessionKind::SubSession || at->second.parent.empty())
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "session_request_split: a sub-session asks its parent");
+    const std::string reason = cluster::trim(arg_(request, "reason"));
+    if (reason.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "reason: what is too big for one session");
+    const std::string parts = cluster::trim(arg_(request, "parts"));
+    const std::string parent = at->second.parent;
+    manager.wrote(asker, parent);
+    tell_back_(manager, parent, "[split asked by " + tree_named_(manager, asker) + "]\n" + cluster::head_utf8(reason, 2000)
+        + (parts.empty() ? std::string() : "\nthe parts it sees: " + cluster::head_utf8(parts, 2000))
+        + "\nIf it is worth it: session_split it (a brief for each part); else tell it to go on (session_send).");
+    return {{"asked", parent}, {"note", "your parent decides; its answer comes back to you as a message: go on with your work meanwhile"}};
+}
+
 _cold static cluster::Json lead_push_(cluster::Manager& manager, const cluster::Json& request, const std::string& owner)
 {
     // a push of a sub-global (git push is taken away from it): what goes out shown to the user, pushed on Allow in the background, the outcome told to it
@@ -921,13 +1005,16 @@ _cold static bool of_category_(cluster::Manager& manager, const std::string& ses
 _cold static cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
-    if (lead) { // a sub-global: the sessions under it (and of its category), their tasks and schedules, a push asked to the user
+    if (lead) { // a sub-global: the sessions under it (and of its category), their tasks and schedules, their places, a push asked to the user
         for (const char* tool: {"session_list", "session_status", "session_read", "session_send", "session_wait", "session_interrupt", "session_close", "session_describe",
-            "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act"})
+            "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act",
+            "session_promote", "session_demote", "session_split", "session_reparent"})
             tools.push_back(tool);
-    } else if (peers_(config)) { // a sub-session: the sessions its session policy lets it reach (siblings...), to see and to write to
-        for (const char* tool: {"session_list", "session_status", "session_read", "session_send"})
-            tools.push_back(tool);
+    } else {
+        tools.push_back("session_request_split"); // a sub-session: its work too big, its parent asked to split it
+        if (peers_(config)) // the sessions its session policy lets it reach (siblings...), to see and to write to
+            for (const char* tool: {"session_list", "session_status", "session_read", "session_send"})
+                tools.push_back(tool);
     }
     for (const char* tool: {"code_profile_list", "code_profile_read", "code_profile_write"}) // its own profiles of the code mode (how a server is used well)
         tools.push_back(tool);
@@ -1260,6 +1347,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "lead_spawn") {
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a sub-global is started by the global session or the user");
             data = lead_spawn_(manager, request, from_global);
+        } else if (cmd == "promote" || cmd == "demote" || cmd == "split" || cmd == "reparent") {
+            data = tree_move_(manager, request, asker);
+        } else if (cmd == "request_split") {
+            data = request_split_(manager, request, asker);
         } else if (cmd == "lead_push") {
             if (!from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "lead_push: a sub-global only (the user pushes in their shell)");
             data = lead_push_(manager, request, owner);
@@ -1354,6 +1445,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             made.role = arg_(request, "role");
             made.kind = arg_(request, "kind");
             made.parent = arg_(request, "parent").empty() ? asker : manager.resolve(arg_(request, "parent")); // the child of the one asking, unless told
+            if (!from_global && !from_sub) cluster::new_session_folder(manager, made); // you, no folder: a scratch annex, a global in the home...
             data = {{"id", manager.spawn(made)}};
             if (from_global && manager.methodSpawned()) data["work_method_due"] = "the user enabled the detection of their work method: call work_method (action sample), then propose if their habits differ from the current one";
             if (!wanted.empty() || !wantedEffort.empty()) {

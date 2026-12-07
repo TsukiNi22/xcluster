@@ -434,6 +434,7 @@ static constexpr std::size_t PASTE_MAX = 64 * 1024 * 1024;  // a pasted text pas
 static constexpr std::size_t PASTE_TOLD = 64 * 1024;        // its popup told its size at each of these
 static constexpr std::int64_t PASTE_LOST_MS = 10000;        // its end never came (nothing of it for so long): it ends here, the keys are keys again
 static constexpr std::size_t PASTE_FIELD_MAX = 2000;        // a paste in a field of one line, in the chat of a question: what is kept of it
+static constexpr const char* NEW_FORM = "@new_session";     // the form of Ctrl+T (a form of no display): a new session, its kind and parent
 static constexpr std::size_t OSC_COPY_MAX = 256 * 1024;     // a text given to the clipboard of the terminal (OSC 52): what terminals take
 static constexpr std::size_t DISPLAY_ROWS = 400;            // what a frame draws of a display, rebuilt at each of them whatever its JSON holds (Ctrl+O: DISPLAY_ROWS_FULL): a few KB must never cost rows x columns
 static constexpr std::size_t DISPLAY_ROWS_FULL = 4000;
@@ -1600,6 +1601,7 @@ class TtyUi {
         int _selected = 0;
         int _paletteShift = 0;                  // Ctrl+K: the columns the selected title is scrolled by (← / →)
         mutable std::vector<cluster::Snapshot> _shown;  // the sessions of the lists (sessions_): their copy of this version
+        mutable std::vector<std::string> _shownHeads;   // the header bar over each of them (its tree, the annexes; "": none)
         mutable std::uint64_t _shownVersion = 0;
         mutable std::string _shownGrouped;
         mutable bool _shownSet = false;
@@ -1663,6 +1665,16 @@ class TtyUi {
 
         // ---------- Pre-Function -------- //
         _nodiscard bool grouped_(void) const                            {return this->_manager.ui("group_by_category", this->_manager.config().groupByCategory ? "true" : "false") == "true";};
+        // the bar over the first session of a tree (the name of its global) or of the annexes, as wide as given
+        _nodiscard ftxui::Element groupBar_(const std::string& head, const int width) const
+        {
+            const std::string name = cluster::one_line(head, std::max(4, width - 6));
+            std::string rule;
+            for (int i = static_cast<int>(width_(name)) + 4; i < width; ++i)
+                rule += "━";
+            return ftxui::hbox({ftxui::text(" ━ ") | ftxui::color(this->_theme.border), ftxui::text(name) | ftxui::bold | ftxui::color(head == "Annexes" ? this->_theme.muted : this->_theme.accent),
+                ftxui::text(" " + rule) | ftxui::color(this->_theme.border)});
+        };
         // the sessions in the order of the lists: copied from the core's state once per version (not at each call: their
         // transcripts are big), refreshed at the start of a frame or of a key only (never under a loop walking them)
         _nodiscard const std::vector<cluster::Snapshot>& sessions_(void) const
@@ -1676,6 +1688,7 @@ class TtyUi {
             const std::string grouped = this->_manager.ui("group_by_category", "");
             if (this->_shownSet && this->_manager.version() == this->_shownVersion && grouped == this->_shownGrouped) return;
             this->_shown = this->_manager.shown();
+            this->_shownHeads = this->_manager.shownHeads(this->_shown);
             this->_shownVersion = this->_manager.version();
             this->_shownGrouped = grouped;
             this->_shownSet = true;
@@ -2806,9 +2819,43 @@ class TtyUi {
             this->_mode = Mode::Form;
         }
 
+        void newSessionForm_(void)
+        {
+            // Ctrl+T: its folder (empty: a scratch folder of its own), its kind, its parent (a sub-global / sub-session: a global or a sub-global; the
+            // session shown when it is one, else its parent), its name and backend
+            const std::vector<std::string> parents = cluster::new_session_parents(this->_manager);
+            const cluster::Forest forest = this->_manager.forest();
+            std::string parent = this->_active;
+            if (const auto at = forest.find(parent); at != forest.end() && !cluster::kind_has_children(at->second.kind)) parent = at->second.parent;
+            const auto chosen = std::find_if(parents.begin(), parents.end(), [&parent](const std::string& p) {return !parent.empty() && p.starts_with(parent + " ");});
+            const cluster::Json fields = cluster::Json::array({
+                {{"name", "cwd"}, {"label", "Folder (empty: a scratch folder of its own; a sub-session: its parent's)"}, {"type", "text"}},
+                {{"name", "kind"}, {"label", "Kind"}, {"options", {"session (annex)", "sub-session", "sub-global", "global"}}},
+                {{"name", "parent"}, {"label", "Parent"}, {"options", parents}, {"value", chosen == parents.end() ? (parents.empty() ? std::string() : parents.front()) : *chosen}},
+                {{"name", "name"}, {"label", "Name (empty: the folder's)"}, {"type", "text"}},
+                {{"name", "backend"}, {"label", "Backend: provider[/model] (empty: the default)"}, {"type", "text"}}});
+            this->openForm_("", NEW_FORM, "New session", fields, cluster::Json::object(), 0);
+        }
+
+        _nodiscard bool formHidden_(const std::size_t i) const
+        {
+            // the form of a new session: its parent asked for a sub-global / sub-session only
+            if (this->_formDisplay != NEW_FORM || i >= this->_form.size() || this->_form[i].name != "parent") return false;
+            const auto kind = std::find_if(this->_form.begin(), this->_form.end(), [](const FormField& f) {return f.name == "kind";});
+            return kind == this->_form.end() || !kind->value.starts_with("sub-");
+        }
+
         void formSubmit_(void)
         {
             // its values typed (a number, yes / no) to the display: sent to the global session
+            if (this->_formDisplay == NEW_FORM) { // Ctrl+T: the session made like the action (its core when this is an interface of another process)
+                cluster::Json form = cluster::Json::object();
+                for (const FormField& f: this->_form)
+                    form[f.name] = f.value;
+                this->_mode = Mode::Normal;
+                this->run_({"new_session", "New session", "", "", false}, form.dump());
+                return;
+            }
             cluster::Json values = cluster::Json::object();
             for (const FormField& f: this->_form) {
                 if (f.type == "bool") {
@@ -2846,13 +2893,19 @@ class TtyUi {
             } else if (event.input() == std::string(1, '\x13')) { // Ctrl+S
                 this->formSubmit_();
             } else if (event == ftxui::Event::ArrowDown || event == ftxui::Event::Tab) {
-                this->_formFocus = (this->_formFocus + 1) % (count + 2);
+                do
+                    this->_formFocus = (this->_formFocus + 1) % (count + 2);
+                while (this->formHidden_(this->_formFocus));
             } else if (event == ftxui::Event::ArrowUp || event == ftxui::Event::TabReverse) {
-                this->_formFocus = (this->_formFocus + count + 1) % (count + 2);
+                do
+                    this->_formFocus = (this->_formFocus + count + 1) % (count + 2);
+                while (this->formHidden_(this->_formFocus));
             } else if (event == ftxui::Event::Return) {
                 if (this->_formFocus == count + 1) this->_mode = Mode::Normal;
                 else if (this->_formFocus + 1 >= count) this->formSubmit_();     // the last field or Submit
-                else ++this->_formFocus;
+                else do
+                    ++this->_formFocus;
+                while (this->formHidden_(this->_formFocus));
             } else if (!f) {
                 if (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) this->_formFocus = this->_formFocus == count ? count + 1 : count;
             } else if (f->type == "choice" && (event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight) && !f->options.empty()) {
@@ -3967,11 +4020,7 @@ class TtyUi {
             } else if (action == "question") {
                 this->askToggle_();
             } else if (action == "new_session") {
-                this->_pending = {"new_session", "New session", "folder [backend]", ".", false};
-                this->_prompt = ".";
-                this->_password = false;
-                this->_promptReturn = Mode::Normal;
-                this->_mode = Mode::Prompt;
+                this->newSessionForm_();
             } else if (action == "close_session") {
                 this->run_({"close_session", "", "", "", false}, "");
             } else if (action == "allow" || action == "deny" || action == "interrupt" || action == "mute") {
@@ -4041,7 +4090,8 @@ class TtyUi {
                 this->_active = id;
                 this->_mode = Mode::Normal;
             };
-            this->_graph.onMenu = [this](const std::string& id) { // the menu of a session (its right click in the lists)
+            this->_graph.onMenu = [this](const std::string& id) { // the menu of a session (its right click in the lists); a group, a label: none
+                if (!this->_manager.snapshot(id)) return;
                 this->_mode = Mode::Normal;
                 this->_active = id;
                 this->pick_("menu:" + id);
@@ -4051,28 +4101,42 @@ class TtyUi {
 
         _nodiscard ftxui::Element graph_(const ftxui::Dimensions& size)
         {
-            // the sessions around global: its state colours (permission waiting, working, error, idle), read only
+            // the trees: each global a root, its sessions under their parents; the annexes in a group of their own (a root "Annexes");
+            // the states in colours (permission waiting, working, error, idle), read only
             std::vector<cluster::GraphNode> nodes;
             bool global = false;
             std::set<std::string> labels;
             std::map<std::string, int> under;   // the sessions below a label
+            std::set<std::string> present;
+            for (const cluster::Snapshot& s: this->sessions_())
+                present.insert(s.spec.id);
             for (const cluster::Snapshot& s: this->sessions_()) {
+                const cluster::SessionKind kind = cluster::kind_of(s.spec);
                 cluster::GraphNode node;
                 node.id = s.spec.id;
                 node.name = s.spec.global ? "global" : s.spec.name;
-                node.kind = s.spec.id == GLOBAL_ID ? cluster::GraphKind::Global : cluster::GraphKind::Session;
+                node.kind = kind == cluster::SessionKind::Global ? cluster::GraphKind::Global : cluster::GraphKind::Session;
                 node.tone = !s.permissions.empty() ? cluster::GraphTone::Waiting : s.state == cluster::State::Working || s.state == cluster::State::Starting ? cluster::GraphTone::Working
                     : s.state == cluster::State::Error ? cluster::GraphTone::Error : cluster::background_busy(s) ? cluster::GraphTone::Busy : cluster::GraphTone::Idle;
                 node.detail = !s.permissions.empty() ? "waiting for you" : cluster::background_busy(s) ? "~_~ background" : cluster::state_name(s.state);
-                node.info = cluster::short_path(s.spec.cwd);
+                node.info = cluster::short_path(s.spec.cwd) + (kind == cluster::SessionKind::Global ? std::string() : " · " + cluster::kind_name(kind));
                 node.tokens = s.spec.tokens;
-                node.parent = node.kind == cluster::GraphKind::Global ? "" : GLOBAL_ID;
+                node.parent = kind == cluster::SessionKind::Global ? "" : kind != cluster::SessionKind::Annex && present.contains(s.spec.parent) ? s.spec.parent : "annexes";
                 global = global || node.kind == cluster::GraphKind::Global;
+                if (node.parent == "annexes" && labels.insert("annexes").second) {
+                    cluster::GraphNode group;
+                    group.id = "annexes";
+                    group.name = "Annexes";
+                    group.kind = cluster::GraphKind::Label;
+                    group.detail = "sessions on their own, outside the trees";
+                    nodes.push_back(group);
+                }
+                if (node.parent == "annexes") ++under["annexes"];
                 if (!this->_graphHub && node.kind == cluster::GraphKind::Session) {
-                    // the graph: the session under its category (else its first tag), the levels of the taxonomy between it and the global session
-                    std::string up = GLOBAL_ID;
+                    // the graph: the session under its category (else its first tag), the levels of the taxonomy between it and its parent
+                    std::string up = node.parent;
                     for (const std::string& level: this->_manager.groupPath(s.spec)) {
-                        const std::string id = "label:" + level;
+                        const std::string id = "label:" + up + ":" + level;
                         if (labels.insert(id).second) {
                             cluster::GraphNode label;
                             label.id = id;
@@ -5491,6 +5555,9 @@ class TtyUi {
                     need.problem.empty() ? ftxui::text("") : ftxui::text("  ✗ " + cluster::one_line(need.problem.substr(0, need.problem.find(':')), 34)) | ftxui::color(t.error) | ftxui::bold,
                     ftxui::filler(),
                 });
+                // no effect with the other settings of the moment: greyed, why on its right (still editable)
+                const std::string greyed = setting.greyed ? setting.greyed(this->_manager.config()) : std::string();
+                if (!greyed.empty()) line = ftxui::hbox({line | ftxui::dim, ftxui::text("  (" + greyed + ")") | ftxui::color(t.muted) | ftxui::dim});
                 rows.push_back(selected ? line | ftxui::focus : line);
                 if (selected && !clashes.empty()) { // a key another action has too: which one, under it
                     std::string told;
@@ -8019,8 +8086,12 @@ class TtyUi {
                     }
                     const bool active = list[i].spec.id == this->_active;
                     const std::string id = list[i].spec.id;
+                    // the first cell of a tree / of the annexes: its bar on its first line
+                    const std::string head = i < this->_shownHeads.size() ? this->_shownHeads[i] : std::string();
+                    ftxui::Element cell = head.empty() ? this->session_(list[i], cellWidth, cellHeight, true)
+                        : ftxui::vbox({this->groupBar_(head, cellWidth), this->session_(list[i], cellWidth, std::max(1, cellHeight - 1), true)});
                     // clicked: shown (the one shown: its text selected as usual)
-                    grid.back().push_back(this->click_(this->session_(list[i], cellWidth, cellHeight, true) | ftxui::borderStyled(active ? ftxui::HEAVY : ftxui::ROUNDED)
+                    grid.back().push_back(this->click_(std::move(cell) | ftxui::borderStyled(active ? ftxui::HEAVY : ftxui::ROUNDED)
                         | ftxui::color(active ? this->_theme.accent : this->_theme.border) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, outerWidth)
                         | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, outerHeight), 0, [this, id]() {
                             if (this->_active == id) return false;
@@ -8053,7 +8124,9 @@ class TtyUi {
                 categories.insert(s.spec.global ? std::string("\x01") : s.spec.category);
                 labelled += s.spec.category.empty() && s.spec.tags.empty() ? 0 : 1;
             }
-            const std::size_t spare = (grouped ? categories.size() : 0) + labelled / 2;   // the lines taken by the headers and the chips, on average
+            const std::vector<std::string>& heads = this->_shownHeads;  // the bars of the trees and of the annexes
+            const std::size_t bars = static_cast<std::size_t>(std::count_if(heads.begin(), heads.end(), [](const std::string& h) {return !h.empty();}));
+            const std::size_t spare = (grouped ? categories.size() : 0) + labelled / 2 + bars;   // the lines taken by the headers and the chips, on average
             // the room really there: the height the list had in the last frame (the chrome around it taken off), else the estimate
             const int measured = this->_listBox.y_max - this->_listBox.y_min + 1;
             const int usable = measured > 6 && measured <= height ? measured - 4 : height - 6; // the title, the Tasks row and the two "more" lines
@@ -8070,10 +8143,15 @@ class TtyUi {
             if (first > 0) rows.push_back(ftxui::text(" ↑ " + std::to_string(first) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
             const cluster::Taxonomy taxonomy = this->_manager.taxonomy();
             for (std::size_t i = first; i < list.size() && i < first + room; ++i) {
-                if (grouped && !list[i].spec.global) {
+                const std::string head = i < heads.size() ? heads[i] : std::string();
+                if (!head.empty()) // a tree (its global's name), the annexes: a bar over its first session
+                    rows.push_back(this->groupBar_(head, 29));
+                const bool root = cluster::kind_of(list[i].spec) == cluster::SessionKind::Global;
+                if (grouped && !root) {
                     // the heads of the taxonomy: the levels of its path the previous session did not have, one line each, nested (none: "no category")
                     const std::vector<std::string> path = taxonomy.group(list[i].spec);
-                    const std::vector<std::string> before = i == first || list[i - 1].spec.global ? std::vector<std::string>{"\x01"} : taxonomy.group(list[i - 1].spec);
+                    const std::vector<std::string> before = i == first || !head.empty() || cluster::kind_of(list[i - 1].spec) == cluster::SessionKind::Global
+                        ? std::vector<std::string>{"\x01"} : taxonomy.group(list[i - 1].spec);
                     if (path != before)
                         for (std::size_t depth = path.empty() ? 0: cluster::Taxonomy::common_prefix(before, path); depth < std::max<std::size_t>(path.size(), 1); ++depth) {
                             const std::string node = depth < path.size() ? path[depth] : std::string();
@@ -8392,6 +8470,7 @@ class TtyUi {
                 const int slot = width - 6;
                 ftxui::Elements rows = {ftxui::text(" " + this->_formTitle) | ftxui::bold | ftxui::color(this->_theme.text), ftxui::text("")};
                 for (std::size_t i = 0; i < this->_form.size(); ++i) {
+                    if (this->formHidden_(i)) continue;
                     const FormField& f = this->_form[i];
                     const bool on = i == this->_formFocus;
                     const ftxui::Color edge = on ? this->_theme.accent : this->_theme.border;

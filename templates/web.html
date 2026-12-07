@@ -76,6 +76,9 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .chip.role { --chip: var(--muted); }
 .chip.warn { --chip: var(--warn); } .chip.ok { --chip: var(--ok); }
 .group-head { font-size: 12px; font-weight: 600; margin: 6px 4px 0; color: var(--chip, var(--muted)); }
+.tree-head { font-size: 12px; font-weight: 700; margin: 10px 2px 2px; padding: 3px 8px; border-radius: 6px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-left: 3px solid var(--accent); }
+.tree-head.annexes { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); border-left-color: var(--muted); }
+.board-head { grid-column: 1 / -1; margin: 4px 0 0; }
 #groupToggle { align-self: flex-end; font-size: 11px; padding: 0 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.busy { background: var(--busy); } .card.busy { border-color: var(--busy); }
@@ -417,6 +420,8 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .setting.lit { animation: lit 2.4s ease-out; } @keyframes lit { from { background: var(--accent); } to { background: transparent; } }
 .setting .help { white-space: pre-line; }
 .danger-mark { color: #e5b400; font-weight: 700; }
+.setting.greyed > label, .setting.greyed > input, .setting.greyed > select { opacity: 0.55; }
+.greyed-note { color: var(--muted); font-size: 12px; font-style: italic; }
 .setting .need { grid-column: 1 / -1; color: var(--error); font-weight: 600; font-size: 13px; } .setting .need button { margin-left: 8px; font-size: 12px; padding: 3px 8px; }
 .danger-now { color: var(--error); font-weight: 600; }
 .twice-mark { color: var(--warn); font-weight: 800; }
@@ -801,8 +806,16 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <div id="sessions"></div>
         <form id="newSession" autocomplete="off">
             <div class="title">New session</div>
-            <label class="field">Folder it works in (from your home folder)
+            <label class="field">Folder it works in (from your home folder; empty: a scratch folder of its own)
                 <input id="newCwd" placeholder="~/projects/app" spellcheck="false">
+            </label>
+            <label class="field">Kind
+                <select id="newKind" title="session: on its own, outside the trees; sub-session: a worker under a global or a sub-global; sub-global: it may have sessions under it; global: the root of a new tree">
+                    <option value="annex">session (annex)</option><option value="sub-session">sub-session</option><option value="sub-global">sub-global</option><option value="global">global</option>
+                </select>
+            </label>
+            <label class="field hidden" id="newParentField">Parent
+                <select id="newParent"></select>
             </label>
             <label class="field">Name (optional)
                 <input id="newName" placeholder="app">
@@ -1566,9 +1579,16 @@ function render(state) {
         bar.addEventListener("click", () => setLabelFilter(labelFilter));
         list.append(bar);
     }
+    let bar = "";  // the bar of a tree / of the annexes, over the first session of its group shown
     for (const s of state.sessions) {
+        if (s.head) bar = s.head;
         if (labelFilter && s.id !== "g" && !sessionUnder(s, labelFilter, true)) continue;
-        if (state.group && s.id !== "g") {
+        if (bar) {
+            list.append(el("div", "tree-head" + (bar === "Annexes" ? " annexes" : ""), bar));
+            bar = "";
+            beforePath = null;
+        }
+        if (state.group && s.kind !== "global") {
             const path = groupPath(s);
             if (beforePath === null || beforePath.length !== path.length || beforePath.some((n, i) => n !== path[i])) {
                 for (let i = path.length ? taxCommon(beforePath || [], path) : 0; i < Math.max(path.length, 1); i++) {
@@ -4095,12 +4115,34 @@ $("closeSession").addEventListener("click", async () => {
     if (await act({cmd: "close", session: current}) !== null) select("g");
 });
 
+// the parents a new session may have (a sub-global / sub-session): the globals and sub-globals, g first, the one shown (or its parent) chosen
+function newParents() {
+    const box = $("newParent");
+    const sessions = (lastState && lastState.sessions) || [];
+    const shown = sessions.find(s => s.id === current);
+    const near = shown && (shown.kind === "global" || shown.kind === "sub-global") ? shown.id : (shown && shown.parent) || "g";
+    const keep = box.value;
+    box.textContent = "";
+    for (const s of sessions.filter(s => s.kind === "global" || s.kind === "sub-global").sort((a, b) => (a.id === "g" ? -1 : b.id === "g" ? 1 : 0))) {
+        const option = el("option", "", s.name + " (" + s.kind + ")");
+        option.value = s.id;
+        box.append(option);
+    }
+    box.value = keep && [...box.options].some(o => o.value === keep) ? keep : near;
+}
+$("newKind").addEventListener("change", () => {
+    const sub = $("newKind").value.startsWith("sub-");
+    $("newParentField").classList.toggle("hidden", !sub);
+    if (sub) newParents();
+});
+
 $("newSession").addEventListener("submit", async (e) => {
     e.preventDefault();
     closeComplete();
-    const cwd = $("newCwd").value.trim();
-    if (!cwd) { toast("The folder of the session first"); $("newCwd").focus(); return; }
-    const data = await act({cmd: "spawn", cwd: cwd, name: $("newName").value.trim()});
+    const kind = $("newKind").value;
+    const request = {cmd: "spawn", cwd: $("newCwd").value.trim(), name: $("newName").value.trim(), kind: kind};
+    if (kind.startsWith("sub-")) request.parent = $("newParent").value || "g";
+    const data = await act(request);
     if (data && data.id) { $("newCwd").value = ""; $("newName").value = ""; select(data.id); }
 });
 
@@ -4837,7 +4879,14 @@ function renderBoard(pane, sessions) {
     const ids = sessions.map((s) => s.id);
     board.order = board.order.filter((id) => ids.includes(id)).concat(ids.filter((id) => !board.order.includes(id)));
     const grid = el("div", "board");
-    for (const id of board.order) {
+    // its trees: a bar over each (a tree, the annexes), your order kept inside a group
+    const groupOf = new Map();
+    let group = "";
+    for (const s of sessions) { if (s.head) group = s.head; groupOf.set(s.id, group); }
+    const groups = [...new Set(sessions.map((s) => groupOf.get(s.id)))];
+    const shownOrder = groups.flatMap((name) => (name ? [{head: name}] : []).concat(board.order.filter((id) => groupOf.get(id) === name)));
+    for (const id of shownOrder) {
+        if (typeof id === "object") { grid.append(el("div", "tree-head board-head" + (id.head === "Annexes" ? " annexes" : ""), id.head)); continue; }
         if (board.hidden.includes(id)) continue;
         const s = sessions.find((x) => x.id === id);
         const tools = el("span", "tile-tools");
@@ -5151,7 +5200,7 @@ function hubBind(svg, drag) {
     svg.addEventListener("dblclick", (e) => { if (e.target === svg) hubReset(); });
 }
 function renderHubTree(pane, sessions, graph) {
-    const radial = !graph || store.get("xc-graph-radial", "1") === "1";
+    let radial = !graph || store.get("xc-graph-radial", "1") === "1";
     const state = lastState || {};
     const parents = taxParents();
     const showArchived = store.get("xc-hub-archived", "") === "1";
@@ -5168,7 +5217,13 @@ function renderHubTree(pane, sessions, graph) {
     const kids = new Map(), own = new Map();
     const push = (map, key, value) => { if (!map.has(key)) map.set(key, []); map.get(key).push(value); };
     for (const name of [...names].sort()) push(kids, parents[name] || "", name);
+    // the trees: the sessions of a sub-global under it, the other globals a tree each below, the annexes a group at the bottom
+    const present = new Set(items.map((it) => it.s.id));
+    const sub = new Map(), others = [], annexes = [];
     for (const it of items) {
+        if (it.s.kind === "global") { others.push(it); continue; }
+        if (it.s.kind === "annex" || (it.s.parent && it.s.parent !== "g" && !present.has(it.s.parent))) { annexes.push(it); continue; }
+        if (it.s.parent && it.s.parent !== "g") { push(sub, it.s.parent, it); continue; }
         const labels = byTags ? sessionLabels(it.s) : [primaryLabel(it.s)].filter(Boolean);
         for (const label of labels.length ? labels : [""]) push(own, label, it);
     }
@@ -5184,7 +5239,15 @@ function renderHubTree(pane, sessions, graph) {
     const root = focus ? {kind: "label", name: focus, children: [], top: true} : {kind: "root", name: "", children: []};
     const grow = (node, depth) => {
         node.depth = depth;
-        if (node.kind === "session") { node.w = 20; return; }
+        if (node.kind === "session" || node.kind === "group") {
+            node.w = 20;
+            if (node.kind === "group") { node.text = "Annexes · " + annexes.length; node.pw = 34 + node.text.length * 7; node.w = node.pw; }
+            if (depth > 40) return;
+            for (const it of node.kind === "group" ? annexes : sub.get(node.it.s.id) || []) {
+                const leaf = {kind: "session", it, children: []}; node.children.push(leaf); grow(leaf, depth + 1);
+            }
+            return;
+        }
         node.has = (kids.get(node.name) || []).length + (own.get(node.name) || []).length > 0;
         if (node.kind === "root") node.w = 44;
         else {
@@ -5200,6 +5263,12 @@ function renderHubTree(pane, sessions, graph) {
         for (const it of own.get(node.name) || []) { const leaf = {kind: "session", it, children: []}; node.children.push(leaf); grow(leaf, depth + 1); }
     };
     grow(root, 0);
+    const roots = [root]; // the primary's tree, the other trees below, the annexes at the bottom
+    if (!focus) {
+        for (const it of others) { const top = {kind: "session", it, children: []}; grow(top, 0); roots.push(top); }
+        if (annexes.length) { const group = {kind: "group", children: []}; grow(group, 0); roots.push(group); }
+    }
+    if (roots.length > 1) radial = false; // several trees: left to right, one under the other
     const GAP = 46, COL = 290;
     let row = 0, deepest = 0;
     const place = (node) => {
@@ -5208,7 +5277,7 @@ function renderHubTree(pane, sessions, graph) {
         node.children.forEach(place);
         node.y = (node.children[0].y + node.children[node.children.length - 1].y) / 2;
     };
-    place(root);
+    roots.forEach((top, i) => { place(top); if (i + 1 < roots.length) row += 0.7; });
     // radial: the leaves spread on the circle, each node at the middle angle of its own, its ring by its depth (the global session in the middle)
     const RING = Math.max(110, Math.min(190, row * 14));   // more leaves: wider rings
     const span = Math.max(1, row);
@@ -5236,7 +5305,7 @@ function renderHubTree(pane, sessions, graph) {
     const draw = (node) => {
         for (const child of node.children) {
             const x1 = CX(node), y1 = CY(node), x2 = radial ? CX(child) : X(child), y2 = CY(child), xm = (x1 + x2) / 2;
-            const stroke = child.kind === "label" ? chipColor(child.name) : child.it.archived ? "var(--line)" : color(child.it.s);
+            const stroke = child.kind === "label" ? chipColor(child.name) : child.kind === "group" || child.it.archived ? "var(--line)" : color(child.it.s);
             const d = radial ? `M${x1},${y1} Q${(x1 + x2) / 2 + (W / 2 - (x1 + x2) / 2) * 0.15},${(y1 + y2) / 2 + (H / 2 - (y1 + y2) / 2) * 0.15} ${x2},${y2}`
                 : `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`;
             edges.append(svgOf("path", {d, fill: "none", stroke, "stroke-width": 1.6, opacity: 0.7,
@@ -5255,6 +5324,12 @@ function renderHubTree(pane, sessions, graph) {
             title.textContent = global ? "The global session (click: open it)" : "@@XC_NAME@@";
             g.append(face, label, title);
             if (global) g.addEventListener("click", () => { if (!drag.moved) openSession("g"); });
+        } else if (node.kind === "group") {
+            g.append(svgOf("rect", {x: 0, y: -12, width: node.pw, height: 24, rx: 12, fill: "var(--surface)", stroke: "var(--line)", "stroke-width": 1.5}));
+            const text = svgOf("text", {x: 12, y: 4, "font-size": 12.5, "font-weight": 600, fill: "var(--muted)"});
+            text.textContent = node.text;
+            title.textContent = "the annexes: sessions on their own, outside the trees";
+            g.append(text, title);
         } else if (node.kind === "label") {
             const selected = labelFilter === node.name;
             g.append(svgOf("rect", {x: 0, y: -12, width: node.pw, height: 24, rx: 12, fill: chipColor(node.name), stroke: selected ? "var(--accent)" : "none", "stroke-width": 3}));
@@ -5288,7 +5363,7 @@ function renderHubTree(pane, sessions, graph) {
         }
         nodes.append(g);
     };
-    draw(root);
+    roots.forEach(draw);
     hubWorld = world;
     hubApply();
     hubBind(svg, drag);
@@ -5900,6 +5975,7 @@ function drawDrawer() {
         if (twice) input.classList.add("twice");
         row.append(label, input, el("div", "help" + (s.at_next_start ? " next" : ""), s.help + (s.at_next_start ? " · applied at the next start" : "")));
         if (twice) row.append(el("div", "twice-note", "! " + twice.map(([k, o]) => k + " is also " + o.join(", ")).join(" · ") + " (only one of them works)"));
+        if (s.greyed) { row.classList.add("greyed"); row.append(el("div", "greyed-note", s.greyed)); } // no effect with the other settings now: why (still editable)
         if (s.problem) { // what its value needs and is missing, its install
             const need = el("div", "need", "✗ " + s.problem);
             if (s.package) {

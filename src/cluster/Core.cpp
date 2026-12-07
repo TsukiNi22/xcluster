@@ -924,6 +924,20 @@ _cold int cluster::Core::headless_(void)
         } else if (sub != "list") {
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "task " + sub + ": add | list | cancel | retry | force");
         }
+    } else if (cmd == "tree") {
+        const std::string sub = word(1, "promote|demote|reparent|split");
+        shown = "tree " + sub;
+        request.update({{"cmd", sub}, {"session", word(2, "session")}});
+        if (sub == "demote") {
+            request["children"] = w.size() > 3 ? w[3] : "reattach";
+        } else if (sub == "reparent") {
+            request.update({{"parent", w.size() > 3 ? w[3] : ""}, {"kind", w.size() > 4 ? w[4] : ""}});
+        } else if (sub == "split") {
+            request["parts"] = cluster::Json::array({{{"name", word(3, "name")}, {"prompt", rest(4)}}});
+            if (rest(4).empty()) word(4, "prompt");
+        } else if (sub != "promote") {
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "tree " + sub + ": promote | demote | reparent | split");
+        }
     } else {
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command '" + cmd + cluster::display_named("' (xcluster --help)"));
     }

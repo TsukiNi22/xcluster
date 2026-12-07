@@ -37,6 +37,7 @@ File Description:
     #include <string>                       // std::string
     #include <vector>                       // std::vector
     #include <map>                          // std::map
+    #include <set>                          // std::set
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -67,6 +68,13 @@ struct TreeVerdict {
     std::string why;                // refused: why, the policy named
 };
 
+// A row of the lists of the interfaces: a session, the group it is drawn in, how deep in its tree
+struct TreeRow {
+    std::string id;
+    std::string group;              // the global of its tree, "": the annexes (and a session no tree holds)
+    int depth = 0;                  // its global: 0, its children: 1...
+};
+
 //----------------------------------------------------------------//
 /* FUNCTION */
 
@@ -86,6 +94,11 @@ _cold _nodiscard int tree_depth(const cluster::Forest& forest, const std::string
 _cold _nodiscard std::vector<std::string> tree_children(const cluster::Forest& forest, const std::string& id);
 _cold _nodiscard bool tree_under(const cluster::Forest& forest, const std::string& id, const std::string& ancestor); // a descendant of it
 _nodiscard inline bool kind_has_children(const cluster::SessionKind kind) {return kind == cluster::SessionKind::Global || kind == cluster::SessionKind::SubGlobal;};
+
+// the order of the lists: each tree (the globals in the order given, the primary first when it comes first: the global, then its sessions
+// depth first, the order given kept between siblings), then the annexes, the neutral ones (in neutral: their scratch folder) last
+_cold _nodiscard std::vector<cluster::TreeRow> tree_rows(const cluster::Forest& forest, const std::vector<std::string>& order,
+    const std::set<std::string>& neutral = {});
 
 // a kind under a parent: "" allowed, else why not (self: the session moved, never under itself or its own descendants)
 _cold _nodiscard std::string tree_parent_error(const cluster::Forest& forest, const cluster::SessionKind kind, const std::string& parent,

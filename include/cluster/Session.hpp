@@ -120,6 +120,8 @@ class Session {
         std::string _note;                  // a change of settings to tell its agent (hidden): with its next prompt, or at a step of its turn
         std::string _noteLine;              // what the transcript shows of it: [agent] change_notes line (full: the note itself)
         std::string _noteShow = "hidden";   // [agent] change_notes: hidden | line | full
+        std::string _placeNote;             // its place in the trees changed (session_promote...): told its agent like a change of settings (hidden)
+        std::string _placeLine;             // what the transcript shows of it ([agent] change_notes line)
         std::int64_t _made = 0;             // when this object was made (ms): its launch (args, system prompt) is the settings of then
         std::string _delegate = "off";      // [agent] delegate_reminder (the global session): off | prompt | work | both
         std::string _remind;                // a reminder to give its agent at the next step of its turn (hidden)
@@ -177,6 +179,7 @@ class Session {
         _cold void codex_(const cluster::Json& event);
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void noteGiven_(void);    // the note handed to its agent: shown as [agent] change_notes says, then cleared (the lock held)
+        _cold void placeGiven_(void);   // the note of its place handed to its agent (the lock held)
         _cold bool hidden_(const std::string& text);    // a message of the user claude takes at its next step, its replay never shown (the lock held)
         _cold void delegateWork_(const std::string& name, const cluster::Json& input); // the global session working on a project itself: reminded once a turn
         _cold void tool_(const std::string& id, const std::string& name, const cluster::Json& input);
@@ -262,6 +265,8 @@ class Session {
         _cold void togglePanel(const std::string& panel);
         _cold void setKeepWarm(const bool on);
         _cold void setPlace(const std::string& kind, const std::string& parent); // its place in the trees (Tree.hpp)
+        _cold void tellPlace(const std::string& text, const std::string& line, const std::string& show); // told with its next prompt or at a step (hidden; added to the ones not given yet)
+        _cold _nodiscard bool placePending(void) const;
         _cold void loadHistory(void);                      // the last entries of the log within the memory budget (restored session)
         _cold std::size_t loadOlder(const std::size_t count);  // up to count entries of the log before the first one in memory: loaded again (returns how many)
         _cold void limitMemory(const std::uintmax_t bytes, const std::size_t entries); // the memory budget of its entries (the settings of the moment)

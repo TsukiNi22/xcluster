@@ -165,6 +165,12 @@ _cold _nodiscard bool action_matches(const cluster::Action& action, const std::s
 _cold _nodiscard cluster::ActionResult run_action(cluster::Manager& manager, cluster::Voice& voice, const std::string& id,
     const std::string& session, const std::string& input);
 _cold _nodiscard std::string key_action(const cluster::Config& config, const std::string& key);   // "Ctrl+K" -> "palette"
+// a new session asked in an interface (Ctrl+T): its form {cwd, name, backend, kind, parent} or "folder [backend]" typed; no folder: a neutral
+// annex in a scratch folder of its own, a global in the home, a sub-global / sub-session in the folder of its parent
+_cold _nodiscard cluster::SpawnRequest new_session_request(cluster::Manager& manager, const std::string& input);
+_cold void new_session_folder(cluster::Manager& manager, cluster::SpawnRequest& request);   // the folder of one made without a folder (above)
+// the parents a new session may have: the globals and sub-globals, "<id> · <name> (<kind>)", g first
+_cold _nodiscard std::vector<std::string> new_session_parents(cluster::Manager& manager);
 _cold _nodiscard cluster::CompletionProvider completion_provider(cluster::Manager& manager, std::function<std::string(void)> session);
 _cold _nodiscard std::optional<cluster::ActionResult> run_slash(cluster::Manager& manager, const std::string& session, const std::string& line);
 _cold _nodiscard std::string prompt_refused(const cluster::Config& config, const std::string& tagged, const bool web, const bool global); // why a device of the page / the global session may not run this prompt ("": allowed)

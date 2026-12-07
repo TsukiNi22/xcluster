@@ -115,6 +115,24 @@ struct SpawnRequest {
     std::string role{};         // its role in a team of providers (a badge; review: never reviewed itself)
     std::string kind{};         // its place in the trees (Tree.hpp): global | sub-global | sub-session | annex; empty: a lead a sub-global, a parent a sub-session, else an annex
     std::string parent{};       // the session it is under: the one that spawned it (a sub-session's own: its parent's); empty: none
+    bool scratch = false;       // a neutral session: no folder given, a new one of its own (<data dir>/scratch/<id>, kept when it closes)
+};
+
+struct TreeSplitPart {
+    std::string name;
+    std::string prompt;         // its brief: the part of the work it takes, what to read (no fork of the conversation)
+    std::string cwd{};          // empty: the folder of the session split
+    std::string backend{};      // empty: the one of the session split
+};
+
+struct TreeChange {
+    std::string id;                         // the session changed
+    std::string action;                     // promote | demote | reparent | split
+    std::string kind{};                     // reparent: its kind there (empty: kept when it fits)
+    std::string parent{};                   // reparent: its new parent
+    std::string children = "reattach";      // demote: its children reattached to its parent | close (closed with it)
+    std::vector<cluster::TreeSplitPart> parts{}; // split: the sessions made under it
+    std::string by{};                       // who asked (empty: the user)
 };
 
 struct Notice {
@@ -284,6 +302,8 @@ class Manager {
         // the changes of an agent (model, effort, billing) asked while its turn runs: applied at its end, in their order (what: shown)
         std::map<std::string, std::vector<std::pair<std::string, std::function<void(cluster::SessionSpec&)>>>> _deferred;
         std::set<std::string> _deferring;               // their new agent being made (out of the tick): not twice
+        std::vector<cluster::TreeChange> _treeWaiting;  // the changes of place asked during a turn: applied at its end (Manager-Tree.cpp)
+        std::map<std::string, std::int64_t> _splitSuggested; // a split suggested to the parent of a session: when (once in SPLIT_AGAIN)
         std::set<std::string> _restartIdle;             // asked to start again (Restart): as soon as it is idle, whatever its cache
         std::deque<cluster::Json> _noteLog;             // the notes given (50, the newest last): {at, session, name, text}
         std::atomic<pid_t> _notifyMonitorPid{0};        // its process: stopped with this manager (it never ends by itself: it only writes when a signal comes)
@@ -396,6 +416,9 @@ class Manager {
         _cold void refreshAccount_(void);                   // in a thread: the windows of the account
         _cold void limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions);
         _cold void notesTick_(void);                        // Manager-Notes.cpp: the settings changed told, the sessions behind started again, the Overview
+        _cold void treeTick_(void);                         // Manager-Tree.cpp: the changes of place waiting applied once idle, the splits suggested
+        _cold cluster::Json applyTree_(const cluster::TreeChange& change); // done now (checked again): what it did
+        _cold void tellTree_(const std::string& id, const std::string& what); // its place told to its agent (hidden, at its next prompt or step)
         _cold _nodiscard std::string promptPart_(const std::string& key, const bool global) const; // the part of the system prompt a setting writes (empty: none)
         _cold void restartYoung_(std::set<std::string>& restarted);  // an update: the young safe background items stopped (run again after it), noted
         _cold void wake_(const std::string& id);                     // a keep-warm wake-up: the previous one taken back first if it is still the last prompt
@@ -503,6 +526,9 @@ class Manager {
         _cold _nodiscard cluster::Forest forest(void) const;   // the trees of the open sessions (Tree.hpp: kinds and parents)
         _cold void wrote(const std::string& from, const std::string& to);              // a message of one session to another (its answer allowed later)
         _cold _nodiscard bool answers(const std::string& from, const std::string& to); // from answers a message to it of to (taken: once)
+        _cold _nodiscard std::string treeCheck(const cluster::TreeChange& change) const; // why it can't be done ("": it can)
+        // a change of place (Manager-Tree.cpp): now when the session is idle, else at the end of its turn; {id, action, when: now | end of turn, ...}
+        _cold cluster::Json treeChange(const cluster::TreeChange& change);
         _cold void send(const std::string& id, const std::string& text, const bool force = false,
             const std::vector<std::string>& images = {}, const std::string& origin = {}); // origin: mcp | task | schedule (empty: the user); not in the history: the prompts typed by the user only (addHistory)
         _cold void clear(const std::string& id);                         // /clear: a new conversation, the transcript archived (empty)
@@ -605,7 +631,9 @@ class Manager {
         /* state */
         _nodiscard std::vector<cluster::Snapshot> list(const bool withGlobal = true) const;
         _nodiscard std::vector<cluster::Snapshot> listLight(const bool withGlobal = true) const; // the same, their entries not copied
-        _nodiscard std::vector<cluster::Snapshot> shown(void) const;    // list(), in the order of the interfaces (grouped by category when asked)
+        _nodiscard std::vector<cluster::Snapshot> shown(void) const;    // list(), in the order of the interfaces: by tree, the annexes last (Tree.hpp)
+        // the header bar over each row of shown(): the name of its tree's global, "Annexes", "" (the group of the row before; one group only: none)
+        _cold _nodiscard std::vector<std::string> shownHeads(const std::vector<cluster::Snapshot>& shown) const;
         // the taxonomy of the categories / tags (Manager-Taxonomy.cpp): categories and tags form a forest under the root "global"; replicated
         _cold _nodiscard cluster::Taxonomy taxonomy(void) const;
         _cold _nodiscard bool globalBypass(void) const;     // the global session runs in bypassPermissions (configured when it is not running)

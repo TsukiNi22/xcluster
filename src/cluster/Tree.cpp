@@ -156,6 +156,27 @@ _cold std::vector<std::string> cluster::tree_children(const cluster::Forest& for
     return out;
 }
 
+_cold std::vector<cluster::TreeRow> cluster::tree_rows(const cluster::Forest& forest, const std::vector<std::string>& order, const std::set<std::string>& neutral)
+{
+    std::vector<cluster::TreeRow> rows;
+    std::set<std::string> placed;
+    std::map<std::string, std::vector<std::string>> kids; // a parent -> its children, in the order given
+    for (const std::string& id: order)
+        if (const cluster::TreeNode* at = node_(forest, id); at != nullptr && !at->parent.empty()) kids[at->parent].push_back(id);
+    const std::function<void(const std::string&, const std::string&, const int)> walk = [&](const std::string& id, const std::string& group, const int depth) {
+        if (depth > 256 || !placed.insert(id).second) return;
+        rows.push_back({id, group, depth});
+        for (const std::string& kid: kids[id])
+            walk(kid, group, depth + 1);
+    };
+    for (const std::string& id: order)
+        if (const cluster::TreeNode* at = node_(forest, id); at != nullptr && at->kind == cluster::SessionKind::Global) walk(id, id, 0);
+    for (const bool last: {false, true}) // the annexes (with a session whose tree is gone), the neutral ones at the end
+        for (const std::string& id: order)
+            if (neutral.contains(id) == last && placed.insert(id).second) rows.push_back({id, "", 0});
+    return rows;
+}
+
 _cold bool cluster::tree_under(const cluster::Forest& forest, const std::string& id, const std::string& ancestor)
 {
     const cluster::TreeNode* at = node_(forest, id);

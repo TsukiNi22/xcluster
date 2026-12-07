@@ -1785,6 +1785,10 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         const bool typed = prompt.origin != "mcp" && prompt.origin != "task" && prompt.origin != "wake" && prompt.origin != "schedule";
         if (this->_data.spec.global && typed && (this->_delegate == "prompt" || this->_delegate == "both"))
             prompt.context += (prompt.context.empty() ? "" : "\n\n") + std::string(REMIND_PROMPT);
+        if (!this->_placeNote.empty()) { // its place in the trees changed: told first, hidden
+            prompt.context = this->_placeNote + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
+            this->placeGiven_();
+        }
         if (this->_note.empty()) return; // a change of settings not told yet: before it, hidden from the transcript
         prompt.context = this->_note + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
         this->noteGiven_();
@@ -2005,6 +2009,28 @@ _cold void cluster::Session::noteGiven_(void)
     this->_noteLine.clear();
 }
 
+_cold void cluster::Session::placeGiven_(void)
+{
+    if (this->_noteShow != "hidden") this->entry_(cluster::EntryKind::System, this->_noteShow == "full" ? this->_placeNote : this->_placeLine);
+    this->_placeNote.clear();
+    this->_placeLine.clear();
+}
+
+_cold void cluster::Session::tellPlace(const std::string& text, const std::string& line, const std::string& show)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_placeNote += (this->_placeNote.empty() ? "" : "\n\n") + text; // several before it is given: all of them, in their order
+    this->_placeLine += (this->_placeLine.empty() ? "" : " · ") + line;
+    this->_noteShow = show;
+    this->giveQueued_(); // a tool running: at its next step
+}
+
+_cold bool cluster::Session::placePending(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return !this->_placeNote.empty();
+}
+
 _cold void cluster::Session::giveQueued_(void)
 {
     // like the queue of Claude Code: a prompt typed while the turn runs is given to claude (its stdin) once a tool of the turn runs
@@ -2014,6 +2040,7 @@ _cold void cluster::Session::giveQueued_(void)
     if (this->_in == -1 || (this->_data.state != cluster::State::Working && this->_data.state != cluster::State::Waiting)) return;
     if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
     if (!this->_note.empty() && !this->_data.warming && this->hidden_(this->_note)) this->noteGiven_(); // a change of settings: at its next step too (never into a wake-up)
+    if (!this->_placeNote.empty() && !this->_data.warming && this->hidden_(this->_placeNote)) this->placeGiven_();
     if (!this->_remind.empty() && !this->_data.warming && this->hidden_(this->_remind)) this->_remind.clear();
     if (this->_giveDelay < 0 || this->_hold) return; // a change of its agent waiting: its queue goes to the new one
     const std::int64_t delayMs = this->_giveDelay;
@@ -2720,6 +2747,7 @@ _cold void cluster::Session::setPlace(const std::string& kind, const std::string
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_data.spec.kind = kind;
     this->_data.spec.parent = parent;
+    if (kind != "sub-global") this->_data.spec.lead.clear(); // a lead demoted: it drives its category no more
     this->touch_();
 }
 

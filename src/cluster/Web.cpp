@@ -1808,8 +1808,12 @@ self.addEventListener("notificationclick", (e) => {
         } catch (const std::exception&) {}
         // each session: its state, its last messages (the cards of the grid and the board), its turn
         cluster::Json sessions = cluster::Json::array();
-        for (const cluster::Snapshot& snap: this->_manager.shown()) {
+        const std::vector<cluster::Snapshot> shown = this->_manager.shown();
+        const std::vector<std::string> heads = this->_manager.shownHeads(shown);
+        for (std::size_t i = 0; i < shown.size(); ++i) {
+            const cluster::Snapshot& snap = shown[i];
             cluster::Json item = this->_manager.toJson(snap, false);
+            item["head"] = heads[i]; // the header bar over it in the list and the grid: its tree, the annexes ("": the group of the one before)
             item["origin"] = this->_manager.origin(snap.spec.id); // who is notified for it: this device or not
             cluster::Json recent = cluster::Json::array();
             for (auto it = snap.entries.rbegin(); it != snap.entries.rend() && recent.size() < 6; ++it) {

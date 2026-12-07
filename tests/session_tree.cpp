@@ -193,6 +193,23 @@ int main(void)
             CHECK(cluster::tree_parent_error(fixed, cluster::kind_of(s), s.parent, s.id).empty());
         CHECK(cluster::tree_root(fixed, "s1") == "g" && cluster::tree_root(fixed, "s2") == "g");
     }
+    {
+        // the order of the lists: each tree depth first (the order given kept between siblings), the annexes last, the neutral ones at the end
+        const std::vector<cluster::SessionSpec> listed = {spec("g", "global", ""), spec("a1", "annex", ""), spec("s1", "sub-global", "g"), spec("n1", "annex", ""),
+            spec("s2", "sub-session", "s1"), spec("h", "global", ""), spec("s3", "sub-session", "g"), spec("s4", "sub-session", "h"), spec("a2", "annex", ""),
+            spec("o1", "sub-session", "gone")};
+        std::vector<std::string> order;
+        for (const cluster::SessionSpec& s: listed)
+            order.push_back(s.id);
+        const std::vector<cluster::TreeRow> rows = cluster::tree_rows(cluster::tree_forest(listed), order, {"n1"});
+        std::string got;
+        for (const cluster::TreeRow& row: rows)
+            got += row.id + "/" + row.group + "/" + std::to_string(row.depth) + " ";
+        CHECK(got == "g/g/0 s1/g/1 s2/g/2 s3/g/1 h/h/0 s4/h/1 a1//0 a2//0 o1//0 n1//0 ");
+        CHECK(rows.size() == listed.size());
+        // no global: the annexes only, nothing lost
+        CHECK(cluster::tree_rows(cluster::tree_forest({spec("a1", "annex", "")}), {"a1", "unknown"}).size() == 2);
+    }
     if (failures == 0) std::cout << "session_tree: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }
