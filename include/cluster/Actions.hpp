@@ -83,6 +83,42 @@ struct SessionCard {
     std::int64_t turns = 0;
 };
 
+// The Markdown of a short text (a question, its options, a reply in a popup): a piece of a line and its look (cluster::md_spans)
+enum class MdSpanKind {
+    Text,
+    Bold,       // **x**, __x__
+    Italic,     // *x*, _x_
+    Code,       // `x`
+    Link,       // [x](http...), a bare http(s) address: target the address
+    Session,    // ::name: target the name as written (a link when a session has it)
+};
+
+struct MdSpan {
+    cluster::MdSpanKind kind = cluster::MdSpanKind::Text;
+    std::string text;       // as shown, its marks out
+    std::string target;     // a link: its address; a session: its name
+};
+
+enum class MdBlockKind {
+    Paragraph,  // a line of text (an empty one: a blank line)
+    Bullet,     // - x, * x, + x, 1. x
+    Heading,    // # x
+    Code,       // ```lang ... ```
+    Table,      // | a | b | then | --- | --- |
+    Rule,       // ---
+};
+
+struct MdBlock {
+    cluster::MdBlockKind kind = cluster::MdBlockKind::Paragraph;
+    std::vector<cluster::MdSpan> spans;     // a paragraph, a bullet, a heading
+    std::string marker;                     // a bullet: "•" or its number ("2.")
+    int depth = 0;                          // a bullet: its level (2 spaces of indent each)
+    std::string language;                   // a code block
+    std::vector<std::string> lines;         // a code block: its lines as they are
+    std::vector<std::vector<std::vector<cluster::MdSpan>>> rows;  // a table: its rows of cells, the header first (the separator out)
+    std::size_t more = 0;                   // a table: the rows left out (past maxRows)
+};
+
 enum class MarkKind {
     File,       // @path
     Session,    // ::name
@@ -156,6 +192,15 @@ _cold _nodiscard std::string session_card_text(const cluster::SessionCard& card)
 _cold _nodiscard cluster::Json session_card_json(const cluster::SessionCard& card);  // the same for the web page
 // the cards of the ::names of these texts that point at a session (by the name as written, lower case): what the web page links
 _cold _nodiscard cluster::Json session_cards_json(cluster::Manager& manager, const std::vector<std::string>& texts);
+// the Markdown of the questions, options and replies of a popup, one parser for every interface: the pieces of a line (code first, then
+// links, ::names, bold, italic; no nesting), its blocks (fenced code, tables of at most maxRows rows, bullets, headings, rules, lines)
+_cold _nodiscard std::vector<cluster::MdSpan> md_spans(const std::string& line);
+_cold _nodiscard std::vector<cluster::MdBlock> md_blocks(const std::string& text, const std::size_t maxRows = 12);
+_cold _nodiscard std::string md_plain(const std::vector<cluster::MdSpan>& spans);     // its text alone (widths, a tooltip, the voice)
+// the same as HTML for the window (Qt rich text) and the tests: escaped, <b> <i> <code>, links <a href> (a ::name: cluster-session:<name>,
+// only for the names known when given), bullets, small tables, code in <pre>; colours: code text / background, link
+_cold _nodiscard std::string md_html(const std::string& text, const std::set<std::string>& sessions, const std::string& codeInk = "", const std::string& codeBg = "",
+    const std::string& linkInk = "");
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);

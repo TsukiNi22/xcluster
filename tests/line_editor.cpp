@@ -439,6 +439,49 @@ int main(void)
         CHECK(cluster::keep_warm_due(60, 600, 1000, 1000 + 4) == -1);    // a margin over the cache: its life - 5 s (woken 5 s after)
         CHECK(cluster::keep_warm_due(60, 600, 1000, 1000 + 5) == 0);
     }
+    {
+        // the Markdown of the question popups (cluster::md_*: the parser of the terminal and the window): its pieces, its blocks, its HTML
+        const std::function<std::string(const std::vector<cluster::MdSpan>&)> kinds = [](const std::vector<cluster::MdSpan>& spans) {
+            std::string out;
+            for (const cluster::MdSpan& span: spans)
+                out += std::string(span.kind == cluster::MdSpanKind::Bold ? "B" : span.kind == cluster::MdSpanKind::Italic ? "I" : span.kind == cluster::MdSpanKind::Code ? "C"
+                    : span.kind == cluster::MdSpanKind::Link ? "L" : span.kind == cluster::MdSpanKind::Session ? "S" : "T") + "(" + span.text + ")";
+            return out;
+        };
+        CHECK(kinds(cluster::md_spans("a **bold** and *it* and `co*de*`")) == "T(a )B(bold)T( and )I(it)T( and )C(co*de*)");
+        CHECK(kinds(cluster::md_spans("see [the docs](https://x.y/z) or https://a.b/c.")) == "T(see )L(the docs)T( or )L(https://a.b/c)T(.)");
+        CHECK(cluster::md_spans("[d](https://x.y/z)")[0].target == "https://x.y/z");
+        CHECK(kinds(cluster::md_spans("ask ::web-ui now")) == "T(ask )S(::web-ui)T( now)");
+        CHECK(cluster::md_spans("ask ::web-ui now")[1].target == "web-ui");
+        CHECK(kinds(cluster::md_spans("snake_case_name and 2 * 3 * 4")) == "T(snake_case_name and 2 * 3 * 4)");   // no mark inside a word or between spaces
+        CHECK(kinds(cluster::md_spans("**open and `never")) == "T(**open and `never)");                         // never closed: as typed
+        CHECK(kinds(cluster::md_spans("[x](javascript:alert(1)) and std::string")) == "T([x](javascript:alert(1)) and std::string)");
+        CHECK(kinds(cluster::md_spans("_one_ and __two__")) == "I(one)T( and )B(two)");
+        CHECK(cluster::md_plain(cluster::md_spans("a **b** `c` [d](https://e.f)")) == "a b c d");
+        CHECK(cluster::md_spans("").empty());
+        const std::vector<cluster::MdBlock> blocks = cluster::md_blocks("\n# Title\n\n\n- one\n  - two\n1. first\n\n```cpp\nint x;\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n---\nend\n\n", 1);
+        CHECK(blocks.size() == 10);
+        if (blocks.size() == 10) {
+            CHECK(blocks[0].kind == cluster::MdBlockKind::Heading && cluster::md_plain(blocks[0].spans) == "Title");
+            CHECK(blocks[1].kind == cluster::MdBlockKind::Paragraph && blocks[1].spans.empty());     // blank lines: one kept, none at the start
+            CHECK(blocks[2].kind == cluster::MdBlockKind::Bullet && blocks[2].marker == "•" && blocks[2].depth == 0);
+            CHECK(blocks[3].kind == cluster::MdBlockKind::Bullet && blocks[3].depth == 1 && cluster::md_plain(blocks[3].spans) == "two");
+            CHECK(blocks[4].kind == cluster::MdBlockKind::Bullet && blocks[4].marker == "1.");
+            CHECK(blocks[6].kind == cluster::MdBlockKind::Code && blocks[6].language == "cpp" && blocks[6].lines == std::vector<std::string>{"int x;"});
+            CHECK(blocks[7].kind == cluster::MdBlockKind::Table && blocks[7].rows.size() == 2 && blocks[7].more == 1);   // its header and 1 row, 1 more told
+            CHECK(blocks[8].kind == cluster::MdBlockKind::Rule);
+            CHECK(blocks[9].kind == cluster::MdBlockKind::Paragraph && cluster::md_plain(blocks[9].spans) == "end");    // the blank lines at the end left out
+        }
+        CHECK(cluster::md_blocks("```\nnot closed").size() == 1);
+        CHECK(cluster::md_blocks("```\n  indented\n```").front().lines == std::vector<std::string>{"  indented"});   // the code as typed
+        CHECK(cluster::md_blocks("| a |  | c |\n|---|---|---|\n| 1 |  | 3 |").front().rows[1].size() == 3);   // an empty cell keeps its column
+        CHECK(cluster::md_blocks("| only | a row |").front().kind == cluster::MdBlockKind::Paragraph);   // no rule under it: not a table
+        CHECK(cluster::md_html("**a** <b> ::web-ui ::nobody [x](https://e.f)", {"web-ui"})
+            == "<b>a</b> &lt;b&gt; <a href=\"cluster-session:web-ui\">::web-ui</a> ::nobody <a href=\"https://e.f\">x</a>");
+        CHECK(cluster::md_html("- a\n  - b", {}) == "• a<br>&nbsp;&nbsp;&nbsp;&nbsp;• b");
+        CHECK(cluster::md_html("`x`", {}, "#f00", "", "") == "<code style=\"color:#f00;\">x</code>");
+        CHECK(cluster::md_html("| h |\n|---|\n| \"q\" |", {}).find("<th>h</th></tr><tr><td>&quot;q&quot;</td>") != std::string::npos);
+    }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

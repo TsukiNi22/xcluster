@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.24.0 - 2026-12-07
+### Added
+- **Markdown in the question popups**: the question, the labels and descriptions of the options, the chat about them and the *Other* answer are drawn as Markdown (bold, italic, inline code, links, `::name` session links, bullets, short tables, fenced code) in the terminal (`mdRows_`), the window (rich text, `md_html`), the web page and the Android app (the renderer of the transcript). A click on a link opens it (a `::name`: that session shown or restored) and never selects nor submits the option of its row; the previews are unchanged. One parser for the terminal and the window: `cluster::md_spans` / `md_blocks` / `md_html` (unit tests in `tests/line_editor.cpp`).
+
 ## v2.23.1 - 2026-12-07
 ### Fixed
 - **A change of settings never sends a prompt again**: `/model`, `/effort`, the billing, the models policy, a restart for a setting (work method, orchestration...) or of the global session restarted the agent at once, dropped the running turn and sent its prompt again (`Manager::replace_` gave back `Session::unfinished()`, which held the prompt of the running turn). Now the prompt of a turn is never sent again; the model changes live on an Anthropic provider (control request `set_model`: the same agent, from its next request); the effort, the billing and a model claude refuses live wait for the end of the running turn (the queue held, `Manager::agentChange_` / `deferredTick_`), then a new agent on the same conversation takes the prompts queued meanwhile, once. `tests/no_replay.py` (model, effort, permission mode, settings notes, a restart for a setting, a model refused live, the global session; idle and working). `model_warn`, `model_change`, `relaunch_prompt` follow the live model (no new agent for a model).

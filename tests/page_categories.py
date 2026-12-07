@@ -44,7 +44,8 @@ const sandbox = {console, JSON, Math, Array, Promise, Error, String, Object, Num
     $: (id) => id === "ask" ? box : null, el: (tag, cls, text) => new Node(tag, cls, text),
     document: {createElement: (tag) => new Node(tag), createTextNode: (text) => new Node("#text", "", text), activeElement: null, querySelectorAll: () => []},
     act: (request) => { sent.push(request); return Promise.resolve({}); }, cmd: (request) => { sent.push(request); return Promise.resolve({}); },
-    toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1", took: (ms) => Math.floor(ms / 1000) + "s"};
+    toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1", took: (ms) => Math.floor(ms / 1000) + "s",
+    askMarkdown: (text) => new Node("span", "", text)};   // the Markdown of a question: its text here (drawn by the page)
 vm.createContext(sandbox);
 vm.runInContext(process.argv[1] + "\nthis.api_ = {renderQuestion};", sandbox);
 const page = sandbox.api_;

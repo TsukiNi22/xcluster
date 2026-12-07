@@ -968,7 +968,9 @@ class TtyUi {
             int layer = 0;                          // 0: the screen, 1: a dialog over it, 2: the settings page
             int clip = -1;                          // the box it must be in too (a list that scrolls): its index
             std::function<bool(void)> act{};        // false: not for it (the mouse selection goes on); none: a dialog that stops the click
+            bool link = false;                      // a link in a text (a question, an option): the row under it never takes the click
         };
+        ftxui::Mouse _clickMouse{};                 // where the click being given is (a row asks if a link of it is under)
         std::deque<Click> _clicks;                  // what the mouse clicks, made again by each drawing
         std::string _title;                         // the title of the terminal set (its face)
         bool _askChat = false;                      // a question: its chat being typed ("Chat about this")
@@ -2919,6 +2921,7 @@ class TtyUi {
                 return true;
             }
             const int layer = this->_mode == Mode::Settings ? 2 : this->_mode == Mode::Normal ? 0 : 1;
+            this->_clickMouse = mouse;
             for (std::size_t i = this->_clicks.size(); i-- > 0;) {
                 const Click& c = this->_clicks[i];
                 if (c.layer != layer || !c.act || !c.box.Contain(mouse.x, mouse.y)) continue;
@@ -5073,6 +5076,160 @@ class TtyUi {
             if (below > 0) out.push_back(ftxui::text("… " + std::to_string(below) + " more line(s) (Ctrl+↓ or the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
             this->_askPreviewMore = below;
             return ftxui::vbox(std::move(out));
+        }
+
+        _nodiscard bool onLink_(void) const
+        {
+            // the click being given is on a link of a text (an option clicked there: the link opened, the option not chosen)
+            return std::any_of(this->_clicks.begin(), this->_clicks.end(), [this](const Click& c) {return c.link && c.box.Contain(this->_clickMouse.x, this->_clickMouse.y);});
+        }
+
+        void openUrl_(const std::string& url)
+        {
+            // a link of a question clicked: the browser of the desktop (the terminal page: its address told, nothing started on the computer)
+            if (this->_webTty) {
+                this->status_("link: " + url);
+                return;
+            }
+            cluster::detach({"xdg-open", url});
+            this->status_("opened " + url);
+        }
+
+        _nodiscard ftxui::Element mdPiece_(const std::string& text, const cluster::MdSpan* span, const ftxui::Decorator& base, const int layer)
+        {
+            // a piece of a line of Markdown with its look; a link or a ::name of a session: clicked, opened (never the row under it)
+            const Theme& t = this->_theme;
+            ftxui::Element piece = ftxui::text(text) | base;
+            if (span == nullptr) return piece;
+            switch (span->kind) {
+                case cluster::MdSpanKind::Bold: return piece | ftxui::bold;
+                case cluster::MdSpanKind::Italic: return piece | ftxui::italic;
+                case cluster::MdSpanKind::Code: return ftxui::text(text) | ftxui::color(t.accent);
+                case cluster::MdSpanKind::Link: {
+                    ftxui::Element link = this->tap_(ftxui::text(text) | ftxui::color(t.accent) | ftxui::underlined, layer, [this, url = span->target]() {this->openUrl_(url);});
+                    this->_clicks.back().link = true;
+                    return link;
+                }
+                case cluster::MdSpanKind::Session: {
+                    const std::optional<cluster::SessionCard> card = this->sessionCard_(span->target);
+                    if (!card) return piece;
+                    ftxui::Element link = this->tap_(ftxui::text(text) | ftxui::color(t.accent) | ftxui::underlined, layer,
+                        [this, id = card->id, closed = card->closed, name = span->target]() {this->openRef_(id, closed, name);});
+                    this->_clicks.back().link = true;
+                    return link;
+                }
+                default: return piece;
+            }
+        }
+
+        _nodiscard ftxui::Elements mdRows_(const std::string& source, const int width, const ftxui::Decorator& base, const std::string& lead, const std::string& indent,
+            const int layer = 1)
+        {
+            // the Markdown of a question, an option, a reply in the popup (cluster::md_blocks: the parser of the window and the page): bold, italic,
+            // code, links and ::names (clicked: opened), bullets, headings, short tables, fenced code; wrapped on width like the transcript (lead:
+            // before its first row, indent: before the others)
+            const Theme& t = this->_theme;
+            ftxui::Elements rows;
+            bool first = true;
+            const std::function<std::string(void)> head = [&first, &lead, &indent]() {
+                const std::string out = first ? lead : indent;
+                first = false;
+                return out;
+            };
+            const std::function<void(const std::vector<cluster::MdSpan>&, const std::string&, const std::string&, const ftxui::Decorator&)> spansRows =
+                [&](const std::vector<cluster::MdSpan>& spans, const std::string& firstLead, const std::string& nextLead, const ftxui::Decorator& look) {
+                    std::string text;
+                    std::vector<std::uint8_t> marks;
+                    for (std::size_t k = 0; k < spans.size(); ++k) {
+                        text += spans[k].text;
+                        marks.insert(marks.end(), spans[k].text.size(), static_cast<std::uint8_t>(k < 250 ? k + 1 : 0));
+                    }
+                    std::vector<std::vector<std::uint8_t>> lineMarks;
+                    const std::size_t room = static_cast<std::size_t>(std::max(10, width - static_cast<int>(width_(firstLead))));
+                    std::vector<std::string> lines = wrap_(text, room, nullptr, &marks, &lineMarks);
+                    if (lines.empty()) lines.emplace_back();
+                    for (std::size_t l = 0; l < lines.size(); ++l) {
+                        ftxui::Elements parts = {ftxui::text(l == 0 ? firstLead : nextLead) | look};
+                        const std::string& line = lines[l];
+                        const std::vector<std::uint8_t> none;
+                        const std::vector<std::uint8_t>& m = l < lineMarks.size() ? lineMarks[l] : none;
+                        for (std::size_t from = 0; from < line.size();) {
+                            const std::uint8_t mark = from < m.size() ? m[from] : 0;
+                            std::size_t to = from + 1;
+                            while (to < line.size() && (to < m.size() ? m[to] : 0) == mark)
+                                ++to;
+                            parts.push_back(this->mdPiece_(line.substr(from, to - from), mark == 0 ? nullptr : &spans[mark - 1], look, layer));
+                            from = to;
+                        }
+                        rows.push_back(ftxui::hbox(std::move(parts)));
+                    }
+                };
+            for (const cluster::MdBlock& block: cluster::md_blocks(source, 8)) {
+                switch (block.kind) {
+                    case cluster::MdBlockKind::Heading: {
+                        const std::string at = head();
+                        spansRows(block.spans, at, indent, base | ftxui::bold | ftxui::color(t.accent));
+                        break;
+                    }
+                    case cluster::MdBlockKind::Bullet: {
+                        const std::string at = head();
+                        const std::string pad = (at == lead ? at : indent) + std::string(static_cast<std::size_t>(block.depth) * 2, ' ');
+                        spansRows(block.spans, pad + block.marker + " ", pad + std::string(width_(block.marker) + 1, ' '), base);
+                        break;
+                    }
+                    case cluster::MdBlockKind::Rule:
+                        rows.push_back(ftxui::text(head() + std::string(static_cast<std::size_t>(std::clamp(width - static_cast<int>(width_(indent)), 4, 40)), '-'))
+                            | ftxui::color(t.border));
+                        break;
+                    case cluster::MdBlockKind::Code: {
+                        const std::string at = head();
+                        const std::size_t room = static_cast<std::size_t>(std::max(8, width - static_cast<int>(width_(at)) - 2));
+                        rows.push_back(ftxui::text(at + "╭ " + (block.language.empty() ? std::string("code") : block.language)) | ftxui::color(t.border));
+                        for (std::size_t l = 0; l < block.lines.size() && l < 16; ++l)
+                            for (const std::string& part: wrap_(block.lines[l], room))
+                                rows.push_back(ftxui::hbox({ftxui::text(indent + "│ ") | ftxui::color(t.border), ftxui::text(part) | ftxui::color(t.accent)}));
+                        if (block.lines.size() > 16) rows.push_back(ftxui::text(indent + "│ … " + std::to_string(block.lines.size() - 16) + " more lines") | ftxui::color(t.muted));
+                        rows.push_back(ftxui::text(indent + "╰") | ftxui::color(t.border));
+                        break;
+                    }
+                    case cluster::MdBlockKind::Table: {
+                        // its cells as text, the columns as wide as their widest cell (shared out when the table is wider than the room)
+                        const std::string at = head();
+                        std::vector<std::size_t> widths;
+                        for (const std::vector<std::vector<cluster::MdSpan>>& row: block.rows)
+                            for (std::size_t c = 0; c < row.size(); ++c) {
+                                if (widths.size() <= c) widths.push_back(1);
+                                widths[c] = std::max(widths[c], width_(cluster::md_plain(row[c])));
+                            }
+                        const std::size_t room = static_cast<std::size_t>(std::max(10, width - static_cast<int>(width_(at))));
+                        std::size_t total = 0;
+                        for (const std::size_t w: widths)
+                            total += w + 3;
+                        if (total > room && !widths.empty())
+                            for (std::size_t& w: widths)
+                                w = std::max<std::size_t>(3, w * room / total);
+                        for (std::size_t r = 0; r < block.rows.size(); ++r) {
+                            ftxui::Elements cells = {ftxui::text(r == 0 ? at : indent)};
+                            for (std::size_t c = 0; c < widths.size(); ++c) {
+                                std::string cell = c < block.rows[r].size() ? cluster::md_plain(block.rows[r][c]) : std::string();
+                                cell = cut_(cell, widths[c]);
+                                cells.push_back(ftxui::text((c == 0 ? "" : " │ ") + cell + std::string(widths[c] - std::min(widths[c], width_(cell)), ' '))
+                                    | (r == 0 ? base | ftxui::bold : base));
+                            }
+                            rows.push_back(ftxui::hbox(std::move(cells)));
+                        }
+                        if (block.more > 0) rows.push_back(ftxui::text(indent + "… " + std::to_string(block.more) + " more rows") | ftxui::color(t.muted));
+                        break;
+                    }
+                    default: {
+                        const std::string at = head();
+                        spansRows(block.spans, at, indent, base);
+                        break;
+                    }
+                }
+            }
+            if (rows.empty()) rows.push_back(ftxui::text(lead) | base);
+            return rows;
         }
 
         _nodiscard ftxui::Elements askPreviewRows_(const std::string& source, const int width, const int maxRows)
@@ -8405,8 +8562,9 @@ class TtyUi {
                             }
                         const cluster::Json& each = a.questions[n];
                         const std::string header = each.value("header", std::string());
-                        for (const std::string& line: wrap_((header.empty() ? "" : header + " · ") + each.value("question", std::string()), width - 2))
-                            lines.push_back(ftxui::text(" " + line + " ") | ftxui::color(this->_theme.muted));
+                        for (ftxui::Element& line: this->mdRows_((header.empty() ? "" : header + " · ") + each.value("question", std::string()), static_cast<int>(width) - 1,
+                            ftxui::color(this->_theme.muted), " ", " "))
+                            lines.push_back(std::move(line));
                         const std::string answer = sent.value(each.value("question", std::string()), std::string());
                         const std::vector<std::string> said = wrap_(answer.empty() ? std::string("(no answer)") : answer, width - 7);
                         const bool adapted = a.adapted.contains(n); // carried over a rewrite of the session: to check
@@ -8468,6 +8626,9 @@ class TtyUi {
                 if (a.menu) { // sorted in categories: the menu of them (the chat, the keys of the popup below it as on a question)
                     lines = this->askMenu_(a, inner);
                 } else {
+                    const bool anyPreview = std::any_of(options.begin(), options.end(), [](const cluster::Json& o) {return o.is_object() && !o.value("preview", std::string()).empty();});
+                    const int questionWidth = std::max(30, std::min(anyPreview ? std::clamp(this->_screen.dimx() - 4, 96, 150) : 96, this->_screen.dimx() - 2) - 1);
+                    const ftxui::Elements questionLines = this->mdRows_(q.value("question", std::string()), questionWidth, ftxui::color(this->_theme.text), " ", " ");
                     lines = {ftxui::hbox({ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text(sorted ? "  · " + within->name : "") | ftxui::color(this->_theme.accent),
                         ftxui::text(to - from > 1 ? "  (" + std::to_string(a.index - from + 1) + "/" + std::to_string(to - from) + ")" : "") | ftxui::color(this->_theme.muted),
                         [&a, from, to, this]() { // the questions (of its category): ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite
@@ -8479,7 +8640,7 @@ class TtyUi {
                         }(),
                         ftxui::text(a.session != this->_active ? "  (it waits for your answer)" : "") | ftxui::color(this->_theme.warn),
                         ftxui::filler(), ftxui::text(q.value("header", std::string()) + " ") | ftxui::color(this->_theme.accent)}), ftxui::text(""),
-                        ftxui::paragraph(" " + q.value("question", std::string())) | ftxui::color(this->_theme.text), ftxui::text("")};
+                        ftxui::vbox(questionLines), ftxui::text("")};
                     if (a.adapted.contains(a.index)) { // its answer carried over a rewrite of the session: the user checks it (Enter validates it as it is)
                         lines.pop_back();
                         lines.push_back(ftxui::paragraph(" ⚠ its answer was adapted to the rewritten question: check it (Enter keeps it)") | ftxui::color(this->_theme.warn));
@@ -8487,7 +8648,6 @@ class TtyUi {
                     }
                     // the options: the label, then its description, each wrapped on the width of the popup (never cut); Other: what
                     // is typed, wrapped too, the cursor at its end
-                    const bool anyPreview = std::any_of(options.begin(), options.end(), [](const cluster::Json& o) {return o.is_object() && !o.value("preview", std::string()).empty();});
                     const bool sideBySide = anyPreview && this->_screen.dimx() >= 120;
                     boxWidth = anyPreview ? std::clamp(this->_screen.dimx() - 4, 96, 150) : 96;
                     const int leftWidth = 54; // the list of the options when the preview is beside it
@@ -8502,18 +8662,16 @@ class TtyUi {
                         const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
                         const std::string label = other ? "Other: " + a.other : options[static_cast<std::size_t>(i)].value("label", std::string()) + (recorded ? "  ✔" : "");
                         const std::string description = other ? "" : options[static_cast<std::size_t>(i)].value("description", std::string());
-                        std::vector<std::string> labelLines = wrap_(label, inner - static_cast<std::size_t>(width_(head)));
-                        if (labelLines.empty()) labelLines.push_back("");
                         ftxui::Elements rows;
                         if (typing && this->_askEdit == "other") { // its field: the editor of the prompt (completion, blocks, pictures, colours), its list under it
                             rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head)) - 7), true)
                                 | ftxui::flex}));
                             rows.push_back(this->completion_(true));
-                        } else for (std::size_t l = 0; l < labelLines.size(); ++l)
-                            rows.push_back(ftxui::text((l == 0 ? head : indent) + labelLines[l]));
-                        const std::vector<std::string> descriptionLines = description.empty() ? std::vector<std::string>() : wrap_(description, inner - static_cast<std::size_t>(width_(head)) - 2);
-                        for (std::size_t l = 0; l < descriptionLines.size(); ++l)
-                            rows.push_back(ftxui::text(indent + (l == 0 ? "- " : "  ") + descriptionLines[l]) | ftxui::color(this->_theme.muted));
+                        } else for (ftxui::Element& line: this->mdRows_(label, static_cast<int>(inner), ftxui::nothing, head, indent))
+                            rows.push_back(std::move(line));
+                        if (!description.empty())
+                            for (ftxui::Element& line: this->mdRows_(description, static_cast<int>(inner) - 2, ftxui::color(this->_theme.muted), indent + "- ", indent + "  "))
+                                rows.push_back(std::move(line));
                         const auto noted = a.notes.find(a.index);
                         const auto note = noted == a.notes.end() ? std::map<int, std::string>::const_iterator() : noted->second.find(i);
                         if (!other && this->_askNote == i && this->_askEdit == "note") { // its note written here: the editor of the prompt
@@ -8528,11 +8686,13 @@ class TtyUi {
                         }
                         ftxui::Element row = ftxui::vbox(std::move(rows));
                         const int count = static_cast<int>(options.size());
-                        // clicked: chosen (one choice: answered; several: ticked; Other: typed on)
-                        optionRows.push_back(this->tap_(i == a.cursor ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row | ftxui::color(this->_theme.text), 1,
+                        // clicked: chosen (one choice: answered; several: ticked; Other: typed on); on a link of its text: the link only
+                        optionRows.push_back(this->click_(i == a.cursor ? row | ftxui::bold | ftxui::bgcolor(this->_theme.border) : row | ftxui::color(this->_theme.text), 1,
                             [this, i, count, multi]() {
+                                if (this->onLink_()) return false;
                                 this->_manager.asking().choose(i);
                                 if (!multi && i < count) this->askNext_();
+                                return true;
                             }));
                     }
                     if (multi) { // like Claude Code: a row after Other to go on (the ticks kept): the next question, the review, or sent
@@ -8547,7 +8707,7 @@ class TtyUi {
                     {
                         // any number of options (the agent is not held to 4): the list scrolled around the cursor when it is taller than
                         // the room the screen leaves (the question, the hints and the frame counted), a mark of the ones above / below
-                        const int questionRows = static_cast<int>(wrap_(q.value("question", std::string()), static_cast<std::size_t>(std::max(30, boxWidth - 6))).size());
+                        const int questionRows = static_cast<int>(questionLines.size());
                         const int listRoom = std::max(6, this->_screen.dimy() - 13 - questionRows - (anyPreview && !sideBySide ? std::clamp(this->_screen.dimy() / 3, 6, 14) : 0));
                         std::vector<int> heights;
                         int total = 0;
@@ -8601,9 +8761,10 @@ class TtyUi {
                         this->_askPreviewMore = 0;
                         if (onOption && previewText.empty()) {
                             const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
-                            ftxui::Elements about = {ftxui::text(option.value("label", std::string())) | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
-                            for (const std::string& line: wrap_(option.value("description", std::string()), static_cast<std::size_t>(std::max(10, paneWidth))))
-                                about.push_back(ftxui::text(line) | ftxui::color(this->_theme.text));
+                            ftxui::Elements about = this->mdRows_(option.value("label", std::string()), std::max(10, paneWidth), ftxui::bold | ftxui::color(this->_theme.accent), "", "");
+                            about.push_back(ftxui::text(""));
+                            for (ftxui::Element& line: this->mdRows_(option.value("description", std::string()), std::max(10, paneWidth), ftxui::color(this->_theme.text), "", ""))
+                                about.push_back(std::move(line));
                             about.push_back(ftxui::text(""));
                             about.push_back(ftxui::text("(no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim);
                             pane = ftxui::vbox(std::move(about));
@@ -8648,36 +8809,19 @@ class TtyUi {
                         this->_askChatSeen = a.chat.size();
                         this->_askChatScroll = 0;
                     }
-                    struct ChatLine {
-                        std::string head;
-                        std::string text;
-                        bool user;
-                        bool session = false;           // what the session said back (Alt+R)
-                        bool local = false;             // a line of xcluster: a command of the chat (/model, /help)
-                    };
-                    std::vector<ChatLine> chat;
+                    ftxui::Elements chat; // its lines (each said in Markdown: the replies of the session, its rewrites, what the user typed)
                     for (const auto &[role, said]: a.chat) {
                         const bool user = role == "user" || role == "told";
-                        const bool session = role == "session";
-                        const bool local = role == "xcluster";
-                        if (!chat.empty()) chat.push_back({"", "", user});
-                        std::string clean = said;
-                        for (std::size_t at = clean.find("**"); at != std::string::npos; at = clean.find("**", at))
-                            clean.erase(at, 2); // the markdown stars: the text alone
+                        const bool session = role == "session";     // what the session said back (Alt+R)
+                        const bool local = role == "xcluster";      // a line of xcluster: a command of the chat (/model, /help)
+                        const ftxui::Color ink = local ? this->_theme.muted : session ? this->_theme.ok : user ? this->_theme.text : this->_theme.accent;
+                        if (!chat.empty()) chat.push_back(ftxui::text(""));
                         const std::string head = role == "told" ? " you → " + a.name + " › " : session ? " ⟲ " + a.name + " › " : user ? " you › " : local ? " · " : " ✻ ";
-                        const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
-                        bool first = true;
-                        for (const std::string& paragraph: cluster::split(clean, '\n')) {
-                            std::vector<std::string> wrapped = wrap_(paragraph, inner - static_cast<std::size_t>(width_(head)) - 2);
-                            if (wrapped.empty()) wrapped.push_back("");
-                            for (const std::string& line: wrapped) {
-                                chat.push_back({first ? head : indent, line, user, session, local});
-                                first = false;
-                            }
-                        }
+                        for (ftxui::Element& line: this->mdRows_(said, static_cast<int>(inner) - 2, ftxui::color(ink), head, std::string(width_(head), ' ')))
+                            chat.push_back(std::move(line));
                     }
                     if (a.chatting) { // its line: its time, its tokens as they come (drawn at the pace of the spinners)
-                        chat.push_back({" ✻ ", cluster::chat_thinking(a), false});
+                        chat.push_back(ftxui::hbox({ftxui::text(" ✻ ") | ftxui::color(this->_theme.accent) | ftxui::bold, ftxui::text(cluster::chat_thinking(a)) | ftxui::color(this->_theme.accent)}));
                         this->_spinning = true;
                     }
                     // the room left: the screen minus the rest of the popup (its frame, the question, the options, the hints)
@@ -8696,11 +8840,8 @@ class TtyUi {
                     ftxui::Elements area;
                     if (first > 0)
                         area.push_back(ftxui::text(" ▲ " + std::to_string(first) + " line(s) above (PgUp, the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                    for (int k = first; k < last; ++k) {
-                        const ChatLine& c = chat[static_cast<std::size_t>(k)];
-                        const ftxui::Color ink = c.local ? this->_theme.muted : c.session ? this->_theme.ok : c.user ? this->_theme.text : this->_theme.accent;
-                        area.push_back(ftxui::hbox({ftxui::text(c.head) | ftxui::color(ink) | ftxui::bold, ftxui::text(c.text) | ftxui::color(ink)}));
-                    }
+                    for (int k = first; k < last; ++k)
+                        area.push_back(chat[static_cast<std::size_t>(k)]);
                     if (this->_askChatScroll > 0)
                         area.push_back(ftxui::text(" ▼ " + std::to_string(this->_askChatScroll) + " newer line(s) (PgDn)") | ftxui::color(this->_theme.muted) | ftxui::dim);
                     lines.push_back(ftxui::text(""));
@@ -8767,10 +8908,16 @@ class TtyUi {
             }
             if (this->_mode == Mode::Normal && asked && asked->session == this->_active && !this->askShown_(*asked)) {
                 const cluster::Json& q = asked->questions[asked->index];
-                return box(this->tap_(ftxui::vbox({ftxui::text(" " + asked->name + " waits for your answer") | ftxui::bold, ftxui::text(""),
-                    ftxui::paragraph(" " + q.value("question", std::string())) | ftxui::color(this->_theme.muted), ftxui::text(""),
-                    ftxui::text(" its question is on the global session: " + this->_manager.config().keys.at("global") + " (or a click) to answer it") | ftxui::color(this->_theme.warn)})
-                    | ftxui::dim, 0, [this]() {(void)this->shortcut_("global");}), 80);
+                ftxui::Elements waits = {ftxui::text(" " + asked->name + " waits for your answer") | ftxui::bold, ftxui::text("")};
+                for (ftxui::Element& line: this->mdRows_(q.value("question", std::string()), std::min(80, this->_screen.dimx() - 2) - 1, ftxui::color(this->_theme.muted), " ", " ", 0))
+                    waits.push_back(std::move(line));
+                waits.push_back(ftxui::text(""));
+                waits.push_back(ftxui::text(" its question is on the global session: " + this->_manager.config().keys.at("global") + " (or a click) to answer it") | ftxui::color(this->_theme.warn));
+                return box(this->click_(ftxui::vbox(std::move(waits)) | ftxui::dim, 0, [this]() {
+                    if (this->onLink_()) return false;
+                    (void)this->shortcut_("global");
+                    return true;
+                }), 80);
             }
             const std::optional<cluster::WebStatus> webNow = this->_mode == Mode::WebApprove ? cluster::web_status(this->_manager) : std::nullopt;
             if (this->_mode == Mode::WebApprove && webNow) {

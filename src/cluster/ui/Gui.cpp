@@ -5381,6 +5381,44 @@ class Window: public QMainWindow {
             });
         }
 
+        QString askHtml(const std::string& text)
+        {
+            // a text of a question (the question, an option, its description) in rich text: bold, italic, code, links, the ::names of a known
+            // session, bullets, short tables, fenced code (cluster::md_html: the parser of the terminal and the page)
+            std::set<std::string> known;
+            for (const cluster::SessionRef& ref: cluster::session_refs(text))
+                try {
+                    if (cluster::session_card(this->manager, ref.name)) known.insert(cluster::lower(ref.name));
+                } catch (const std::exception&) {}
+            const cluster::Style style = this->theme();
+            return q_(cluster::md_html(text, known, style.accent, style.surface, style.accent));
+        }
+
+        void askLink(const QString& link)
+        {
+            // a link of a question clicked: the page in the browser; a ::name: that session shown behind the dialog (a closed one: restored when asked)
+            const QUrl url(link);
+            if (url.scheme() != "cluster-session") {
+                QDesktopServices::openUrl(url);
+                return;
+            }
+            std::optional<cluster::SessionCard> card;
+            try {
+                card = cluster::session_card(this->manager, QUrl::fromPercentEncoding(url.path().toUtf8()).toStdString());
+            } catch (const std::exception&) {}
+            if (!card) return;
+            if (card->closed) {
+                if (QMessageBox::question(this, "Closed session", q_("::" + card->name + " (" + card->id + ") is closed. Restore it?")) != QMessageBox::Yes) return;
+                try {
+                    this->active = this->manager.restore(card->id);
+                } catch (const std::exception& e) {
+                    this->message(e.what(), true);
+                    return;
+                }
+            } else this->active = card->id;
+            this->refresh(true);
+        }
+
         void askQuestions(const cluster::Ask& ask)
         {
             // each question: its options (radio, or check boxes for a multi choice) and Other (typed); Decline: denied; the
@@ -5405,6 +5443,17 @@ class Window: public QMainWindow {
                     return true;
                 }
             } enterTicks;
+            struct LabelClicks: QObject {
+                bool eventFilter(QObject* watched, QEvent* event) override
+                {
+                    // the text of an option clicked: its box clicked (chosen, ticked); on a link of the text: the link only
+                    if (event->type() != QEvent::MouseButtonRelease || static_cast<QMouseEvent*>(event)->button() != Qt::LeftButton) return false;
+                    if (!watched->property("link").toString().isEmpty()) return false;
+                    QAbstractButton* button = qobject_cast<QAbstractButton*>(watched->property("button").value<QObject*>());
+                    if (button != nullptr) button->click();
+                    return false;
+                }
+            } labelClicks;
             QDialog dialog(this);
             dialog.setWindowTitle(q_(ask.name + " asks"));
             dialog.setMinimumWidth(620);
@@ -5449,8 +5498,12 @@ class Window: public QMainWindow {
                 QVBoxLayout* askList = askTabs ? lists[cluster::ask_category(categories, n)] : plainList; // its category: its tab
                 const bool multi = q.value("multiSelect", false);
                 const bool adapted = ask.adapted.contains(n); // its answer carried over a rewrite of the session: to check
-                QLabel* title = new QLabel(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")
-                    + q.value("question", std::string()) + (adapted ? "  (its answer adapted by the session: check it)" : "")), &dialog);
+                QLabel* title = new QLabel(&dialog); // the question in rich text (Markdown), its links opened
+                title->setTextFormat(Qt::RichText);
+                title->setText(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")).toHtmlEscaped()
+                    + this->askHtml(q.value("question", std::string())) + (adapted ? "  (its answer adapted by the session: check it)" : ""));
+                title->setTextInteractionFlags(Qt::TextBrowserInteraction);
+                QObject::connect(title, &QLabel::linkActivated, &dialog, [this](const QString& link) {this->askLink(link);});
                 title->setWordWrap(true);
                 title->setStyleSheet(adapted ? "font-weight: bold; margin-top: 8px; color: #b7791f;" : "font-weight: bold; margin-top: 8px;");
                 askList->addWidget(title);
@@ -5460,13 +5513,26 @@ class Window: public QMainWindow {
                 int optionAt = 0;
                 for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
                     const std::string description = option.value("description", std::string());
-                    const QString label = q_(option.value("label", std::string()) + (description.empty() ? "" : "   -  " + description));
-                    QAbstractButton* button = multi ? static_cast<QAbstractButton*>(new QCheckBox(label, &dialog)) : new QRadioButton(label, &dialog);
+                    QAbstractButton* button = multi ? static_cast<QAbstractButton*>(new QCheckBox(&dialog)) : new QRadioButton(&dialog);
+                    button->setAccessibleName(q_(option.value("label", std::string())));
                     group->addButton(button);
                     if (multi) button->installEventFilter(&enterTicks); // Enter ticks / unticks (never the Answer button)
+                    // its label and description in rich text (Markdown) beside the box: clicked, the box clicked; a link of it: opened only
+                    QLabel* text = new QLabel(&dialog);
+                    text->setTextFormat(Qt::RichText);
+                    text->setText(this->askHtml(option.value("label", std::string()))
+                        + (description.empty() ? QString() : "<div style=\"color:gray\">" + this->askHtml(description) + "</div>"));
+                    text->setWordWrap(true);
+                    text->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+                    text->setCursor(Qt::PointingHandCursor);
+                    text->setProperty("button", QVariant::fromValue(static_cast<QObject*>(button)));
+                    text->installEventFilter(&labelClicks);
+                    QObject::connect(text, &QLabel::linkHovered, text, [text](const QString& link) {text->setProperty("link", link);});
+                    QObject::connect(text, &QLabel::linkActivated, &dialog, [this](const QString& link) {this->askLink(link);});
                     // ✎: a note on this option, sent with its answer ("Red (note: ...)"), shown under it
                     QHBoxLayout* line = new QHBoxLayout();
-                    line->addWidget(button, 1);
+                    line->addWidget(button);
+                    line->addWidget(text, 1);
                     QToolButton* noteButton = new QToolButton(&dialog);
                     noteButton->setText("✎");
                     noteButton->setToolTip("A note on this option, sent with its answer");
@@ -5497,7 +5563,7 @@ class Window: public QMainWindow {
                 std::vector<QString> abouts; // an option without a preview: its label and its whole description there
                 for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
                     previews.push_back(option.value("preview", std::string()));
-                    abouts.push_back("<p><b>" + q_(option.value("label", std::string())).toHtmlEscaped() + "</b></p><p>" + q_(option.value("description", std::string())).toHtmlEscaped()
+                    abouts.push_back("<p><b>" + this->askHtml(option.value("label", std::string())) + "</b></p><p>" + this->askHtml(option.value("description", std::string()))
                         + "</p><p><i style=\"color:gray\">(no preview for this option)</i></p>");
                 }
                 if (std::any_of(previews.begin(), previews.end(), [](const std::string& p) {return !p.empty();})) {
