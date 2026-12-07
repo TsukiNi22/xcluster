@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v2.24.0): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.0.0): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.
@@ -31,6 +31,7 @@ A **global session** drives the others through its MCP server, by text or voice.
 ## Features
 - **Sessions:** many Claude Code sessions per project, each with its queue, trash and costs.
 - **Global session:** spawns, prompts and steers the others through its own MCP server.
+- **Session trees:** globals, sub-globals, sub-sessions and annexes, with a policy of who may act on whom.
 - **Interfaces:** terminal, Qt6 window, web page on the LAN, Android app.
 - **Backends:** Claude Code by default; Ollama, Qwen Code, opencode and Codex too.
 - **Voice:** push-to-talk, always on or a wake phrase, spoken answers.
@@ -238,7 +239,7 @@ tests/name.sh                             # any other script of tests/ (python3 
 ### Documentation
 
 ```bash
-python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 2.24.0 --split
+python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 3.0.0 --split
 python3 ~/.claude/skills/better-html-doc/scripts/check_site.py docs   # links, anchors, both languages
 node ~/.claude/skills/better-html-doc/scripts/test_search.js docs     # every page found by its title
 ```

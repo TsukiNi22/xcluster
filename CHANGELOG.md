@@ -20,6 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.0.0 - 2026-12-07
+### Changed
+- **Breaking: sessions are restricted by default.** The new `[sessions] session_policy` defaults to `parent-child`: a session acts only on its own children (send, read, spawn, close, model, mode, tasks, pins...), a child writes to its parent, reports and replies always pass. The global session no longer reaches the annexes you create in the interfaces. `cross-tree` gives back what any session reached before 3.0.0. You are never limited.
+- **The lists ordered by tree**: each global with its sessions depth first, the annexes at the bottom, the neutral sessions last; a header bar per tree and an *Annexes* bar in the list and the grid of the terminal, the window, the web page and the app (shown once there are two groups).
+- **The graph by tree**: one root per global, the annexes in a group of their own (terminal, window, web page).
+### Added
+- **Session trees**: every session has a kind (global, sub-global, sub-session, annex) and a parent. Several globals may exist; `g` stays the primary one. `session_spawn` and `xcluster spawn` in a session's shell make a child of the caller; a lead is a sub-global of the global that asked.
+- **Session policies**: `[sessions] session_policy` (`parent-child-strict`, `parent-child`, `siblings`, `all-levels`, `cross-tree`) checked by one function for the MCP tools and the CLI run in a session's shell, a refusal naming the policy; `[sessions] annex_to_global` (`none`, `globals`, `sub-globals`) for the annexes, greyed with `cross-tree`. From `siblings` on, a sub-session gets `session_list`, `session_status`, `session_read` and `session_send`.
+- **Promote, demote, reparent, split**: the MCP tools `session_promote`, `session_demote` (children reattached or closed), `session_reparent`, `session_split` (parts started as children with a written brief) and `session_request_split` (a sub-session asks its parent), and `xcluster tree promote|demote|reparent|split`. Callers: the parent, the global of the tree, you. Applied at the end of the running turn; `ultra` orchestration does it at once, `hybrid` and `compact` ask you first. The sessions concerned get a hidden note with their new place, rights and tools.
+- **Split suggestions**: the parent of a sub-session is told (hidden note, once per 6 h) when its context is 70 % full, its turn runs for 45 min or 4 tasks wait for it.
+- **New session form** (Ctrl+T, the window, the web page, the app): kind and parent fields; an empty folder makes a **neutral** annex in a scratch folder of its own (`<data dir>/scratch/<id>`, kept when it closes), a global without a folder starts in the home, a sub-session or sub-global in its parent's folder.
+- Docs: the *Session trees and policies* page (EN / FR).
+### Migration
+- `state.json` is placed once when read: the global stays one, a lead becomes a sub-global of `g`, a session spawned by a known session its child, any other one a sub-session of `g`. An older version ignores the new fields (`kind`, `parent`).
+
 ## v2.24.0 - 2026-12-07
 ### Added
 - **Markdown in the question popups**: the question, the labels and descriptions of the options, the chat about them and the *Other* answer are drawn as Markdown (bold, italic, inline code, links, `::name` session links, bullets, short tables, fenced code) in the terminal (`mdRows_`), the window (rich text, `md_html`), the web page and the Android app (the renderer of the transcript). A click on a link opens it (a `::name`: that session shown or restored) and never selects nor submits the option of its row; the previews are unchanged. One parser for the terminal and the window: `cluster::md_spans` / `md_blocks` / `md_html` (unit tests in `tests/line_editor.cpp`).

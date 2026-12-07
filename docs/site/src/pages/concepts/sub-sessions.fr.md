@@ -14,6 +14,7 @@ Une sous-session est un vrai processus d'agent à part :
 
 - un **dossier** (un projet de la carte de votre ordinateur), une conversation qui survit aux redémarrages (`--resume`), un **mode** (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`), un **modèle** et un effort de réflexion ;
 - elle apparaît dans toutes les interfaces (terminal, fenêtre, page web, téléphone) comme une ligne avec son état, sa courte description, sa catégorie et ses tags ;
+- elle a une place dans un [arbre de sessions](page:session-trees) (une sub-session ou un sub-global sous son parent) ou est une annexe à part ;
 - elle est créée par vous (`/new`, Ctrl+T, `xcluster spawn`) ou par la session globale (`session_spawn`), et fermée vers la corbeille (restaurable pendant `trash_days`) ou supprimée pour de bon ;
 - le pilote claude garde **un processus par session** avec des permissions en direct et son propre petit serveur MCP ; les autres pilotes (Codex, opencode, Qwen Code) lancent un processus par tour et reprennent la conversation par son identifiant.
 

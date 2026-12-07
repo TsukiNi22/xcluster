@@ -14,6 +14,8 @@ Chaque interface est une vue d'un seul **cœur** (`xcluster serve --linger`, lan
 
 - Dispositions (`F2`, `--layout`) : `list` (liste plus panneau actif) et `grid` (chaque session dans une cellule ; les flèches passent d'une cellule à l'autre sur un prompt vide, `Shift+Entrée` / `Alt+O` en ouvre une). Voir [Dispositions](page:layouts).
 - `Alt+G` ouvre la [vue graphe](page:taxonomy#graph) : la session globale au milieu, les sessions autour.
+- `Ctrl+T` ouvre le formulaire de nouvelle session : dossier, type, parent, nom, backend (un dossier vide : une session neutre dans un dossier scratch). Voir [Arbres de sessions](page:session-trees#new).
+- La liste et la grille montrent une barre d'en-tête par arbre et le groupe **Annexes** en bas.
 - Le terminal reste au premier plan : `Ctrl+Z` est « annuler » dans le prompt, jamais une suspension.
 - Les images de la transcription demandent `chafa` ou ImageMagick (`magick`).
 

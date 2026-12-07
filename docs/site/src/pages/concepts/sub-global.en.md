@@ -17,6 +17,8 @@ global
 └── sub-global · tools  ── session D
 ```
 
+Since 3.0.0 a sub-global is one kind of the [session trees](page:session-trees): it may also be made by `session_promote` or `session_split`, and have sub-globals under it.
+
 ## How one starts {#start}
 
 - The global session starts it with the MCP tool `lead_spawn` (a category, why it is useful now, optionally its folder, first prompt and model) when a category has several active sessions or a long running theme - never for one session. Categories are the ones `session_describe` sets.

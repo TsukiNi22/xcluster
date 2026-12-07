@@ -14,6 +14,8 @@ Every interface is a view of one **core** (`xcluster serve --linger`, started by
 
 - Layouts (`F2`, `--layout`): `list` (list plus active panel) and `grid` (every session in a cell; arrows move between cells on an empty prompt, `Shift+Enter` / `Alt+O` opens one). See [Layouts](page:layouts).
 - `Alt+G` opens the [graph view](page:taxonomy#graph): the global session in the middle, the sessions around it.
+- `Ctrl+T` opens the new session form: folder, kind, parent, name, backend (an empty folder: a neutral session in a scratch folder). See [Session trees](page:session-trees#new).
+- The list and the grid show one header bar per tree and the **Annexes** group at the bottom.
 - The terminal stays in the foreground: `Ctrl+Z` is undo in the prompt, never a suspend.
 - Images in the transcript need `chafa` or ImageMagick (`magick`).
 

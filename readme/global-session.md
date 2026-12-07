@@ -209,6 +209,17 @@ adds `templates/lead.md` (its category written in). `session_list` shows `lead` 
 `tests/prompt_tools.py` checks that every tool, argument and setting the system prompts name exists for the session that
 reads them.
 
+## Session trees and policies (3.0.0)
+
+Every session has a kind (`global`, `sub-global`, `sub-session`, `annex`) and a parent (`include/cluster/Tree.hpp`). A global and the
+sessions under it form a tree; the lists, grids and graphs of every interface group by tree, the annexes at the bottom.
+`[sessions] session_policy` (`parent-child` by default, up to `cross-tree`) and `annex_to_global` decide who may act on whom; one check
+(`tree_allows`) serves the MCP tools and the CLI run in a session's shell; the user is never limited. `session_promote`,
+`session_demote`, `session_reparent`, `session_split` and `session_request_split` (`xcluster tree ...`) change the places
+(`src/cluster/Manager-Tree.cpp`): at the end of the running turn, asked to the user unless `[agent] orchestration = "ultra"`.
+Tests: `tests/session_tree.cpp` (`tree_tests`), `tests/session_tree_state.py`, `tests/session_policy.py`,
+`tests/session_tree_change.py`, `tests/new_session_form.py`. Docs: the *Session trees and policies* page.
+
 ## Model and thinking policy
 
 The global session runs on `[global] model` / `effort` (until you change them) and sets the **model and the thinking of

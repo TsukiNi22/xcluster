@@ -14,6 +14,7 @@ A sub-session is a full agent process of its own:
 
 - one **folder** (a project of the map of your computer), one conversation that survives restarts (`--resume`), one **mode** (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`), one **model** and thinking effort;
 - it is shown in every interface (terminal, window, web page, phone) as a row with its state, its short description, its category and tags;
+- it has a place in a [session tree](page:session-trees) (a sub-session or a sub-global under its parent) or is an annex on its own;
 - it is created by you (`/new`, Ctrl+T, `xcluster spawn`) or by the global session (`session_spawn`), and closed to the trash (restorable for `trash_days`) or deleted for good;
 - the claude driver keeps **one process per session** with live permissions and its own small MCP server; the other drivers (Codex, opencode, Qwen Code) start one process per turn and resume the conversation by id.
 
