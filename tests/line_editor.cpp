@@ -315,6 +315,32 @@ int main(void)
         CHECK(near(cluster::audio_seconds(mp4), 4.5));
         CHECK(cluster::audio_seconds("not a sound at all") < 0);
     }
+    {
+        // what picking a /command or a skill costs: every command of xcluster classified, local unless it makes the session (or a model) work
+        const std::function<std::string(const std::string&, const std::string&, const bool)> cost = [](const std::string& name, const std::string& source,
+            const bool command) {
+            return cluster::slash_cost({name, source, "", command, command ? "c" : source == "built-in" ? "a" : "s"});
+        };
+        for (const auto &[name, description]: cluster::slash_commands()) {
+            const bool works = name == "continue" || name == "retry" || name == "now" || name == "keepwarm" || name == "schedule" || name == "describe";
+            CHECK(cost(name, "local", true) == (works ? "tokens" : "local"));
+        }
+        CHECK(cost("clear", "local", true) == "local");
+        CHECK(cost("model", "local", true) == "local");
+        CHECK(cost("context", "built-in", false) == "agent");    // the agent's own /context: its CLI, no model
+        CHECK(cost("cost", "built-in", false) == "agent");
+        CHECK(cost("compact", "built-in", false) == "tokens");   // a summary written by the model
+        CHECK(cost("init", "built-in", false) == "tokens");
+        CHECK(cost("review", "built-in", false) == "tokens");
+        CHECK(cost("a-new-command", "built-in", false) == "tokens"); // not listed: a turn of the model
+        CHECK(cost("context", "local", false) == "tokens");      // a skill of that name: a prompt
+        CHECK(cost("context", "some-plugin", false) == "tokens");
+        CHECK(cluster::slash_cost_label("local") == "local · 0 tok");
+        CHECK(cluster::slash_cost_label("agent") == "agent · 0 tok");
+        CHECK(cluster::slash_cost_label("tokens") == "tokens");
+        CHECK(cluster::slash_cost_label("").empty());
+        CHECK(cluster::slash_cost_legend().find("local · 0 tok") != std::string::npos);
+    }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

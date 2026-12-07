@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.21.0 - 2026-12-07
+### Added
+- **A cost badge on each entry of the `/` completion**: `local · 0 tok` (bold green: xcluster alone, no token, the session not woken - `/clear`, `/model`, `/mode`, `/rename`, `/cd`, `/close`, `/cost`, `/context`, `/export`...), `agent · 0 tok` (the agent's CLI answers without its model: its own `/context`, `/cost`, `/status`, `/todos`, `/release-notes`, `/mcp`...), `tokens` (orange: a turn of the model - the skills, the plugins, the agent's `/compact`, `/init`, `/review`, any command not listed, and xcluster's `/continue`, `/retry`, `/now`, `/keepwarm`, `/schedule`, `/describe` that make the session or a small model work). Terminal, window (its legend in the tooltip), web page and Android app (its legend under the list). One table in the core (`cluster::slash_cost`), a new command counted as `tokens` until listed.
+- Unit checks of the table (every command of xcluster, the agent's own, a skill of the same name, a command not listed); `tests/slash_cost.py` (the field of each entry, the badges and the legend drawn in a terminal).
+
 ## v2.20.2 - 2026-12-07
 ### Fixed
 - **The line of the turn floating in the middle of a short transcript**: the live block of a session (`✻ Running 2 tools… (turn 32s · ↓ 929 tokens · Ctrl+C to interrupt)` with its tools, the live thinking, the `⧗ queued:` / `↳ given:` prompts) was drawn right after the last entry, so a transcript shorter than its view showed it in the middle with an empty space under it. It is now pinned at the bottom of the transcript, just above the prompt, whatever its length; a longer transcript still scrolls above it. Terminal (blank rows above the block), window (a top margin, drawn again when the view is resized) and web page / Android app (`#turnState` pushed to the bottom).

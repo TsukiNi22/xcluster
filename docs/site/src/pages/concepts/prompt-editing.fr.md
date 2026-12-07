@@ -21,6 +21,14 @@ Ce qu'un retour a retiré est gardé dans `rewind/<session>-<heure>.json` du dos
 
 La complétion de `/` liste chaque commande et skill avec sa source (`local`, `built-in`, un plugin, un lien importé). Quand deux portent le même nom - le `/context` de xcluster et celui de l'agent, votre skill `export` et le `/export` de xcluster -, les deux sont listés, et celui choisi garde un identifiant caché après son nom : des caractères « tag » invisibles que le curseur et Retour arrière traitent comme un seul bloc avec la dernière lettre. Le cœur lance alors la commande de xcluster ou envoie la commande de l'agent / le skill à l'agent ; l'identifiant est retiré avant que quoi que ce soit n'atteigne l'agent ou le transcript. Un `/nom` tapé à la main reste la commande de xcluster.
 
+Chaque entrée dit aussi ce que la choisir coûte, dans un second badge (sa légende sous la liste, dans l'infobulle de la fenêtre) :
+
+| Badge | Ce qu'il veut dire | Entrées |
+| ----- | ------------------ | ------- |
+| `local · 0 tok` | xcluster seul : aucun token, la session pas réveillée | chaque commande de xcluster sauf les six ci-dessous |
+| `agent · 0 tok` | le CLI de l'agent répond sans son modèle | les `/context`, `/cost`, `/status`, `/todos`, `/release-notes`, `/mcp`... de l'agent |
+| `tokens` | un tour du modèle | les skills et plugins, `/compact`, `/init`, `/review` de l'agent et toute commande non listée ; `/continue`, `/retry`, `/now`, `/keepwarm`, `/schedule`, `/describe` de xcluster |
+
 ## La réserve {#stash}
 
 `Ctrl+S` met le prompt de côté et vide l'éditeur, `Ctrl+P` reprend le dernier, `Ctrl+L` ouvre la **liste** : du plus récent, avec l'heure, la première ligne et la session où il a été écrit. Entrée en charge un dans la session au premier plan et le retire de la réserve (avec un prompt déjà écrit : *Replace* - celui en cours d'écriture part dans la réserve -, *Append* ou *Cancel*) ; `Suppr` / `x` en retire un (`u` annule) ; `X` vide tout en deux étapes. La réserve est globale (`stash.json` du dossier de données, conservée entre les redémarrages) : au plus `[ui] stash_max` (10) ; pleine, `Ctrl+S` refuse et rien n'est perdu (`stash_full = drop_oldest` fait de la place à la place). Limites : 256 Ko par prompt, 4 Mo au total.

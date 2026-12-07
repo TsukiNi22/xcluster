@@ -21,6 +21,14 @@ What a rewind removed is kept in `rewind/<session>-<time>.json` of the data fold
 
 The completion of `/` lists every command and skill with its source (`local`, `built-in`, a plugin, an imported link). When two have the same name - xcluster's `/context` and the agent's, your skill `export` and xcluster's `/export` - both are listed, and the one you choose keeps a hidden id after its name: invisible tag characters that the cursor and Backspace treat as one block with the last letter. The core then runs xcluster's command or sends the agent's command / the skill to the agent; the id is removed before anything reaches the agent or the transcript. A `/name` typed by hand stays xcluster's command.
 
+Each entry also tells what picking it costs, in a second badge (its legend under the list, in the tooltip of the window):
+
+| Badge | What it means | Entries |
+| ----- | ------------- | ------- |
+| `local · 0 tok` | xcluster alone: no token, the session not woken | every command of xcluster but the six below |
+| `agent · 0 tok` | the agent's CLI answers without its model | the agent's own `/context`, `/cost`, `/status`, `/todos`, `/release-notes`, `/mcp`... |
+| `tokens` | a turn of the model | the skills and plugins, the agent's `/compact`, `/init`, `/review` and any command not listed; xcluster's `/continue`, `/retry`, `/now`, `/keepwarm`, `/schedule`, `/describe` |
+
 ## The stash {#stash}
 
 `Ctrl+S` puts the prompt aside and clears the editor, `Ctrl+P` takes the last one back, `Ctrl+L` opens the **list**: newest first with time, first line and the session it was written in. Enter loads one into the session in focus and removes it from the stash (with a prompt already written: *Replace* - the one being written goes to the stash -, *Append* or *Cancel*); `Del` / `x` removes one (`u` undoes); `X` clears all in two steps. The stash is global (`stash.json` of the data folder, over restarts): at most `[ui] stash_max` (10); when full `Ctrl+S` refuses and nothing is lost (`stash_full = drop_oldest` makes room instead). Limits: 256 KB a prompt, 4 MB in all.

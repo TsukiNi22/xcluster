@@ -58,6 +58,7 @@ struct SlashEntry {
     std::string id;         // which one among those of the same name: c (xcluster), a (the agent's own), s (a skill), p (a plugin), l (an
                             // imported link), a number after it for the same kind again; hidden in the prompt (slash_tag)
     bool shared = false;    // another entry has the same name: the completion writes its id after it
+    std::string cost;       // what picking it costs (cluster::slash_cost): local, agent or tokens
 };
 
 enum class MarkKind {
@@ -116,6 +117,11 @@ _cold _nodiscard const std::vector<std::pair<std::string, std::string>>& slash_c
 // the /commands and the skills of a session as they are typed, with where each comes from (local: ours or the user's skills, built-in: the agent,
 // a plugin name, the slug of an imported link); an imported skill is "<slug>:<skill>" (the plain "/<skill>" works too)
 _cold _nodiscard std::vector<cluster::SlashEntry> slash_entries(cluster::Manager& manager, const std::string& session);
+// what picking a /command or a skill costs, from what it does: local (xcluster alone, 0 tokens, the session not woken), agent (the agent answers
+// without its model, 0 tokens), tokens (a turn of the model); a command not listed: tokens. The badge of each interface and its legend
+_cold _nodiscard std::string slash_cost(const cluster::SlashEntry& entry);
+_cold _nodiscard std::string slash_cost_label(const std::string& cost);
+_cold _nodiscard const std::string& slash_cost_legend(void);
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);

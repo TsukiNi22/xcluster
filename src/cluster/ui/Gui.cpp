@@ -6070,11 +6070,17 @@ void PromptEdit::refreshCompletion(void)
             this->popup->addItem(q_(prefix + c.label + "    " + cluster::one_line(c.description, 80)));
             continue;
         }
-        // a /command or a skill: its source in a coloured badge at the side
+        // a /command or a skill: what picking it costs (0 tokens: a filled badge, green when xcluster alone; a turn of the model: orange text), its
+        // source in a coloured badge at the side; the legend in the tooltip
         QListWidgetItem* item = new QListWidgetItem();
         this->popup->addItem(item);
-        QLabel* row = new QLabel("&nbsp;" + esc_(prefix + c.label) + "&nbsp;&nbsp;<span style=\"background:" + q_(cluster::source_color(c.source)) + ";color:#fff;font-weight:600\">&nbsp;"
+        const QString cost = c.cost.empty() ? QString() : c.cost == "tokens"
+            ? "<span style=\"color:#c26a1c;font-weight:600\">&nbsp;" + esc_(cluster::slash_cost_label(c.cost)) + "&nbsp;</span>&nbsp;&nbsp;"
+            : "<span style=\"background:" + QString(c.cost == "local" ? "#2e7d4f" : "#4a68a8") + ";color:#fff;font-weight:700\">&nbsp;" + esc_(cluster::slash_cost_label(c.cost))
+                + "&nbsp;</span>&nbsp;&nbsp;";
+        QLabel* row = new QLabel("&nbsp;" + esc_(prefix + c.label) + "&nbsp;&nbsp;" + cost + "<span style=\"background:" + q_(cluster::source_color(c.source)) + ";color:#fff;font-weight:600\">&nbsp;"
             + esc_(c.source) + "&nbsp;</span>&nbsp;&nbsp;<small>" + esc_(cluster::one_line(c.description, 80)) + "</small>");
+        if (!c.cost.empty()) item->setToolTip(q_(cluster::slash_cost_legend()));
         row->setAttribute(Qt::WA_TransparentForMouseEvents);
         this->popup->setItemWidget(item, row);
         item->setSizeHint(row->sizeHint());

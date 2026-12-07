@@ -2994,15 +2994,22 @@ class TtyUi {
             const int start = std::max(0, std::min(selected - 4, static_cast<int>(items.size()) - 8));
             ftxui::Elements rows;
             const std::string prefix = this->_editor.kind() == cluster::CompletionKind::Session ? "::" : this->_editor.kind() == cluster::CompletionKind::File ? "@" : this->_editor.kind() == cluster::CompletionKind::Command || this->_editor.kind() == cluster::CompletionKind::Skill ? "/" : "";
-            int labelWidth = 0; // the columns (name, source, description) aligned over the rows shown
+            int labelWidth = 0; // the columns (name, cost, source, description) aligned over the rows shown
             int sourceWidth = 0;
+            int costWidth = 0;
             for (int i = start; i < static_cast<int>(items.size()) && i < start + 8; ++i) {
                 labelWidth = std::max(labelWidth, ftxui::string_width(prefix + items[static_cast<std::size_t>(i)].label));
                 sourceWidth = std::max(sourceWidth, ftxui::string_width(items[static_cast<std::size_t>(i)].source));
+                costWidth = std::max(costWidth, ftxui::string_width(cluster::slash_cost_label(items[static_cast<std::size_t>(i)].cost)));
             }
             for (int i = start; i < static_cast<int>(items.size()) && i < start + 8; ++i) {
                 const cluster::Candidate& c = items[static_cast<std::size_t>(i)];
                 ftxui::Elements cells = {ftxui::text("  " + prefix + c.label) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, labelWidth + 4)};
+                if (costWidth > 0) { // what picking it costs: 0 tokens in bold green (local) or the accent (the agent alone), a turn of the model in orange
+                    const ftxui::Decorator ink = i == selected ? ftxui::bold : c.cost == "local" ? ftxui::color(this->_theme.ok) | ftxui::bold
+                        : c.cost == "agent" ? ftxui::color(this->_theme.accent) : ftxui::color(this->_theme.warn);
+                    cells.push_back(ftxui::text(cluster::slash_cost_label(c.cost)) | ink | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, costWidth + 2));
+                }
                 if (sourceWidth > 0) // a /command or a skill: where it comes from (the colour of its source, no background)
                     cells.push_back((c.source.empty() ? ftxui::text("") : i == selected ? ftxui::text(c.source) : ftxui::text(c.source) | ftxui::color(hex_(cluster::source_color(c.source)))) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, sourceWidth + 2));
                 cells.push_back(ftxui::text(cluster::one_line(c.description, 70)) | ftxui::dim);
@@ -3011,6 +3018,7 @@ class TtyUi {
                 rows.push_back(i == selected ? row | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent) : row | ftxui::color(this->_theme.text));
             }
             rows.push_back(ftxui::text("  Tab complete · Enter accept · ↑↓ choose · Space / Esc close (\\ + Space: a space in the name)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            if (costWidth > 0) rows.push_back(ftxui::text("  " + cluster::slash_cost_legend()) | ftxui::color(this->_theme.muted) | ftxui::dim);
             return ftxui::vbox(std::move(rows)) | ftxui::bgcolor(this->_theme.surface);
         }
 

@@ -848,9 +848,38 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
         const int n = ++kinds[entry.name + "\n" + entry.id];
         if (n > 1) entry.id += std::to_string(n);
     }
-    for (cluster::SlashEntry& entry: entries)
+    for (cluster::SlashEntry& entry: entries) {
         entry.shared = names[entry.name] > 1;
+        entry.cost = cluster::slash_cost(entry);
+    }
     return entries;
+}
+
+_cold std::string cluster::slash_cost(const cluster::SlashEntry& entry)
+{
+    // from what it does, never its name alone: a command of xcluster runs here (but these make the session work now or later, or ask a small
+    // model); a command of the agent answered by its CLI without the model; anything else (a skill, a plugin, a command of the agent not
+    // listed, a new one) is a turn of the model
+    static const std::set<std::string> turns = {"continue", "retry", "now", "keepwarm", "schedule", "describe"};
+    static const std::set<std::string> agent = {"add-dir", "clear", "config", "context", "cost", "doctor", "exit", "export", "heapdump", "help",
+        "hooks", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "privacy-settings", "release-notes", "status", "todos",
+        "upgrade", "usage", "vim"};
+    if (entry.command) return turns.contains(entry.name) ? "tokens" : "local";
+    if (entry.source == "built-in" && agent.contains(entry.name)) return "agent";
+    return "tokens";
+}
+
+_cold std::string cluster::slash_cost_label(const std::string& cost)
+{
+    if (cost == "local") return "local · 0 tok";
+    if (cost == "agent") return "agent · 0 tok";
+    return cost.empty() ? std::string() : "tokens";
+}
+
+_cold const std::string& cluster::slash_cost_legend(void)
+{
+    static const std::string legend = "local · 0 tok: xcluster alone, the session not woken · agent · 0 tok: the agent answers without its model · tokens: a turn of the model";
+    return legend;
 }
 
 _cold std::string cluster::source_color(const std::string& source)
@@ -1140,7 +1169,7 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
         if (manager.replica()) { // a replica: completed by its core
             try {
                 for (const cluster::Json& c: manager.call({{"cmd", "complete"}, {"session", session()}, {"kind", static_cast<int>(kind)}, {"query", query}}))
-                    items.push_back({c.value("value", std::string()), c.value("label", std::string()), c.value("description", std::string()), c.value("directory", false), c.value("source", std::string())});
+                    items.push_back({c.value("value", std::string()), c.value("label", std::string()), c.value("description", std::string()), c.value("directory", false), c.value("source", std::string()), c.value("cost", std::string())});
             } catch (const utils::exception::IException&) {}
             return items;
         }
@@ -1265,7 +1294,7 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
                     if (!score) continue;
                     const std::string value = entry.shared ? entry.name + cluster::slash_tag(entry.id) : entry.name;
                     if (std::any_of(items.begin(), items.end(), [&](const cluster::Candidate& c) {return c.value == value;})) continue;
-                    items.push_back({value, entry.name, entry.description, false, entry.source});
+                    items.push_back({value, entry.name, entry.description, false, entry.source, entry.cost});
                     scores.push_back(*score);
                 }
                 break;
