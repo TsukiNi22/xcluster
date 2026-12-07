@@ -8,7 +8,7 @@ keywords = "tâche file planification cron after on_event priorité voie réessa
 
 ## La session Tasks {#tasks-session}
 
-`☰ Tasks` est la première entrée de la liste (`/tasks`, palette *Tasks*) : elle montre ce que font les sessions et ce qui attend, à la place d'une conversation.
+`☰ Tasks` (`≡ Tasks` dans le terminal) est la première entrée de la liste (`/tasks`, palette *Tasks*) : elle montre ce que font les sessions et ce qui attend, à la place d'une conversation.
 
 - **Listes à faire** de chaque session (les listes de ses propres outils TodoWrite).
 - **File de tâches** : en cours, en attente, faites, échouées, annulées, avec qui a créé chaque tâche, où elle va et pourquoi elle a été annulée.

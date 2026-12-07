@@ -431,6 +431,31 @@ _cold QString esc_(const std::string& text)
     return QString::fromStdString(text).toHtmlEscaped().replace("\n", "<br>");
 }
 
+_cold QString breakable_(const QString& text)
+{
+    // a long word (a path, an address, a hash) given places to break (zero width spaces) in its text, never inside a tag or an entity:
+    // a label wrapped on its width never pushes the popup wider than the window
+    QString out;
+    int run = 0;
+    bool tag = false;
+    bool entity = false;
+    for (const QChar c: text) {
+        if (c == '<') tag = true;
+        if (c == '&' && !tag) entity = true;
+        if (!tag && !entity && !c.isSpace()) {
+            if (run >= 16) {
+                out += QChar(0x200B);
+                run = 0;
+            }
+            ++run;
+        } else if (c.isSpace()) run = 0;
+        out += c;
+        if (c == '>') tag = false;
+        if (c == ';') entity = false;
+    }
+    return out;
+}
+
 _cold QString engine_html_(const std::string& help)
 {
     // the help of an engine: its name in bold, its links clickable
@@ -5584,7 +5609,9 @@ class Window: public QMainWindow {
             } labelClicks;
             QDialog dialog(this);
             dialog.setWindowTitle(q_(ask.name + " asks"));
-            dialog.setMinimumWidth(620);
+            const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
+            dialog.setMinimumWidth(std::min(620, room.width() - 40));
+            dialog.setMaximumHeight(room.height()); // never taller than the screen: the parts share it, each scrolled in its own area
             QVBoxLayout* layout = new QVBoxLayout(&dialog);
             // the questions and their options in a scrolled area (any number of them: the tool ask of xcluster has no limit of 4), the
             // buttons always under it
@@ -5593,6 +5620,7 @@ class Window: public QMainWindow {
             QVBoxLayout* plainList = new QVBoxLayout(questions);
             askScroll->setWidgetResizable(true);
             askScroll->setFrameShape(QFrame::NoFrame);
+            askScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); // the texts wrapped on its width (never wider, never cut on the right)
             // sorted in categories (the tool ask of xcluster): a tab each (✓ answered, ◐ partial, ○ empty, its count), its description on top; Answer
             // sends all of them, the review tells the ones left
             const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions);
@@ -5611,6 +5639,7 @@ class Window: public QMainWindow {
                 }
                 scroll->setWidgetResizable(true);
                 scroll->setFrameShape(QFrame::NoFrame);
+                scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
                 askTabs->addTab(scroll, q_(category.name));
                 lists.push_back(pageList);
                 pages.push_back(page);
@@ -5628,8 +5657,8 @@ class Window: public QMainWindow {
                 const bool adapted = ask.adapted.contains(n); // its answer carried over a rewrite of the session: to check
                 QLabel* title = new QLabel(&dialog); // the question in rich text (Markdown), its links opened
                 title->setTextFormat(Qt::RichText);
-                title->setText(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")).toHtmlEscaped()
-                    + this->askHtml(q.value("question", std::string())) + (adapted ? "  (its answer adapted by the session: check it)" : ""));
+                title->setText(breakable_(q_(std::string(adapted ? "⚠ " : "") + (q.value("header", std::string()).empty() ? "" : q.value("header", std::string()) + "  ·  ")).toHtmlEscaped()
+                    + this->askHtml(q.value("question", std::string())) + (adapted ? "  (its answer adapted by the session: check it)" : "")));
                 title->setTextInteractionFlags(Qt::TextBrowserInteraction);
                 QObject::connect(title, &QLabel::linkActivated, &dialog, [this](const QString& link) {this->askLink(link);});
                 title->setWordWrap(true);
@@ -5648,8 +5677,8 @@ class Window: public QMainWindow {
                     // its label and description in rich text (Markdown) beside the box: clicked, the box clicked; a link of it: opened only
                     QLabel* text = new QLabel(&dialog);
                     text->setTextFormat(Qt::RichText);
-                    text->setText(this->askHtml(option.value("label", std::string()))
-                        + (description.empty() ? QString() : "<div style=\"color:gray\">" + this->askHtml(description) + "</div>"));
+                    text->setText(breakable_(this->askHtml(option.value("label", std::string()))
+                        + (description.empty() ? QString() : "<div style=\"color:gray\">" + this->askHtml(description) + "</div>")));
                     text->setWordWrap(true);
                     text->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
                     text->setCursor(Qt::PointingHandCursor);
@@ -5679,7 +5708,7 @@ class Window: public QMainWindow {
                         if (!ok) return;
                         this->manager.asking().note(static_cast<int>(n), at, text.toStdString());
                         noteLabel->setProperty("note", text);
-                        noteLabel->setText("✎ " + text);
+                        noteLabel->setText(breakable_("✎ " + text));
                         noteLabel->setVisible(!text.isEmpty());
                     });
                     row.options.push_back(button);
@@ -5732,8 +5761,8 @@ class Window: public QMainWindow {
                 static_cast<QScrollArea*>(askTabs->widget(static_cast<int>(c)))->setWidget(pages[c]);
                 tallest = std::max(tallest, pages[c]->sizeHint().height() + askTabs->tabBar()->sizeHint().height());
             }
-            if (const QScreen* screen = this->screen(); screen != nullptr)
-                (askTabs ? static_cast<QWidget*>(askTabs) : askScroll)->setMinimumHeight(std::min(tallest + 8, static_cast<int>(screen->availableGeometry().height() * 0.6)));
+            // the questions: all of them when they fit, else half the screen (the chat, its field and the buttons keep their room under them)
+            (askTabs ? static_cast<QWidget*>(askTabs) : askScroll)->setMinimumHeight(std::min(tallest + 8, room.height() / 2));
             // a question answered here: what is chosen or typed (a category answered / partial / empty from it)
             const std::function<bool(const Row&)> rowAnswered = [](const Row& row) {
                 for (const QAbstractButton* option: row.options)
@@ -5949,7 +5978,7 @@ class Window: public QMainWindow {
                         const QString text = noted != now->notes.end() && note != noted->second.end() ? q_(note->second) : QString();
                         if (rows[k].notes[i]->property("note").toString() == text) continue;
                         rows[k].notes[i]->setProperty("note", text);
-                        rows[k].notes[i]->setText("✎ " + text);
+                        rows[k].notes[i]->setText(breakable_("✎ " + text));
                         rows[k].notes[i]->setVisible(!text.isEmpty());
                     }
                     if (k == now->index) {

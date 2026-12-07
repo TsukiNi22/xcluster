@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.1.1 - 2026-12-08
+### Fixed
+- **Question popup, terminal**: never wider than the screen, its texts and hints wrapped on its width.
+- Every line of a note shown (cut without a mark before).
+- The option under the cursor whole, or scrolled in itself (`Ctrl+↑` / `Ctrl+↓`, the wheel) with marks.
+- The chat within the room the rest leaves; under 114 columns the preview goes under the options.
+- A short screen: its keys on one short line, then the preview under the options left out.
+- **Terminal**: `≡` instead of `☰` (2 columns in recent terminals: its row shifted).
+- **Window**: wrapped on its width (long words broken), never taller than the screen.
+- **Page**: columns never pushed over each other; the preview under the options below 760 px.
+- **Page**: a long chat scrolls in its area, its field always in sight.
+### Added
+- Tests `ask_layout` (the layout computations) and `ask_popup_sizes` (the terminal popup, 80x24 to 220x60).
+
 ## v3.1.0 - 2026-12-07
 ### Changed
 - **View preferences shared by kind**: the panels of the side panel (skills, tokens, context, cost, usage, git, diff, tools, files, tasks) and the pinned item folded are a preference of a kind of session (global, sub-global, sub-session, annex), no longer of each session: shown, hidden or folded on one session (the palette, a click), every session of its kind follows, live in the terminal, the window, the web page and the app; a new session, a restored one or one whose kind changed takes the view of its kind. `[ui] panels` sets them for a kind never changed. The work of a session (model, effort, mode, permissions, folder, keep warm, labels, pin) stays its own.

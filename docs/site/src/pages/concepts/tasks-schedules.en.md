@@ -8,7 +8,7 @@ keywords = "task queue schedule cron after on_event priority lane retry timeout 
 
 ## The Tasks session {#tasks-session}
 
-`☰ Tasks` is the first entry of the list (`/tasks`, palette *Tasks*): it shows what the sessions do and what waits instead of a conversation.
+`☰ Tasks` (`≡ Tasks` in the terminal) is the first entry of the list (`/tasks`, palette *Tasks*): it shows what the sessions do and what waits instead of a conversation.
 
 - **Todo lists** of each session (the checklists of its own TodoWrite tools).
 - **Task queue**: running, waiting, done, failed, cancelled, with who made each task, where it goes and why it was cancelled.

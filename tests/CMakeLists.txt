@@ -20,10 +20,16 @@ target_include_directories(tree_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAK
 target_compile_definitions(tree_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(tree_tests PRIVATE ${XCLUSTER_LIBS})
 
+# layout_tests: the layout of the question popup in the terminal (ask_layout.cpp), with the only source it needs
+add_executable(layout_tests ask_layout.cpp ${CMAKE_SOURCE_DIR}/src/cluster/AskLayout.cpp)
+target_include_directories(layout_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
+target_compile_definitions(layout_tests PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(layout_tests PRIVATE ${XCLUSTER_LIBS})
+
 # =========================
 # Modes
 # =========================
-foreach(test unit_tests tree_tests)
+foreach(test unit_tests tree_tests layout_tests)
     target_compile_options(${test} PRIVATE
         $<$<CONFIG:Debug>:-g -ggdb3>
         $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
@@ -40,10 +46,11 @@ endforeach()
 # The checks of the binary (each one isolated: its own HOME, config, data, socket and ports), given the xcluster just built
 add_test(NAME line_editor COMMAND unit_tests)
 add_test(NAME session_tree COMMAND tree_tests)
+add_test(NAME ask_layout COMMAND layout_tests)
 foreach(script name docs)
     add_test(NAME ${script} COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/${script}.sh $<TARGET_FILE:${TARGET}>)
 endforeach()
-foreach(script close_fast command_shapes claude_settings_shape web_fuzz display_shapes ask_tool ask_restart ask_update ask_categories ask_global_live page_categories queue_taken queue_modes change_notes delegate_reminder code_mode_page skills_mcp sub_global prompt_tools team_review shared_connectors images settings_popup_back sent_short interrupt_prompt history_chips turn_line web_picture queue_step wipe context_parts usage_scopes usage_total fold_click older_fill live_bottom slash_cost session_link keep_warm_ttl no_replay session_tree_state session_policy session_tree_change new_session_form kind_views token_stats mcp_budget code_mode live_usage context_popup android_app)
+foreach(script close_fast command_shapes claude_settings_shape web_fuzz display_shapes ask_tool ask_restart ask_update ask_categories ask_global_live page_categories queue_taken queue_modes change_notes delegate_reminder code_mode_page skills_mcp sub_global prompt_tools team_review shared_connectors images settings_popup_back sent_short interrupt_prompt history_chips turn_line web_picture queue_step wipe context_parts usage_scopes usage_total fold_click older_fill live_bottom slash_cost session_link keep_warm_ttl no_replay session_tree_state session_policy session_tree_change new_session_form kind_views ask_popup_sizes token_stats mcp_budget code_mode live_usage context_popup android_app)
     add_test(NAME ${script} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${script}.py $<TARGET_FILE:${TARGET}>)
 endforeach()
 # the web page drawn by Firefox at three sizes (every size: tests/layout_audit.py by hand)
