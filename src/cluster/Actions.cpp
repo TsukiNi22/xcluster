@@ -147,8 +147,10 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
             for (const std::string& level: info.efforts)
                 list.push_back({"effort:" + level, "Effort (thinking): " + level + (info.effort == level ? " (current)" : "") + (info.defaultEffort == level ? " (default)" : ""), "", "", false});
         } catch (const utils::exception::IException&) {} // an unknown provider: no choice
+        const std::string kind = cluster::kind_name(cluster::kind_of(snap->spec)); // a view preference: shared by the sessions of its kind
         for (const char* panel: {"skills", "tokens", "context", "cost", "usage", "git", "diff", "tools", "files", "tasks"})
-            list.push_back({std::string("panel:") + panel, std::string("Panel ") + panel + (snap->spec.panels.contains(panel) ? ": hide" : ": show"), "", "", false});
+            list.push_back({std::string("panel:") + panel, std::string("Panel ") + panel + (snap->spec.panels.contains(panel) ? ": hide" : ": show") + " (every " + kind + " session)",
+                "", "", false});
         // a !command waiting: given to the agent or not
         if (manager.ui("share", "") == session) {
             list.push_back({"share:yes", "Give the !command and its output to the agent: this time", "", "", false});

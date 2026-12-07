@@ -444,7 +444,8 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("ui_layout", "Layout of the interface: list (the list + one session), grid (every session at once), tabs (window / web page only: the terminal shows the list).",
             {{"layout", str_("list | grid | tabs")}}, {"layout"}),
         tool_("ui_style", "Colors of the interface (ui_state: the styles).", {{"style", str_("a style name")}}, {"style"}),
-        tool_("ui_panel", "Show / hide a panel of a session: skills, tokens, context, cost, git, diff, tools, files.",
+        tool_("ui_panel", "Show / hide a panel for every session of the kind of the one given (global, sub-global, sub-session, annex): skills, tokens, "
+            "context, cost, git, diff, tools, files.",
             {{"session", session}, {"panel", str_("skills | tokens | context | cost | git | diff | tools | files")}}, {"session", "panel"}),
         tool_("settings_get", "The settings of xcluster (the settings page): section, key, value, choices, help. section: one section only.",
             {{"section", str_("ui | agent | commands | global | sessions | voice | service (optional)")}}, {}),

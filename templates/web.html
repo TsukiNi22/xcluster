@@ -2801,7 +2801,7 @@ function renderTurn(turn, ticking) {
 
 let shownSession = null; // the session drawn (its pin, for the menu of a message)
 let pinShown = "";       // the pinned block drawn (its JSON): drawn again only when it changed (a form being filled keeps its text)
-let pinFolded = false;   // collapsed (kept from one refresh to the next)
+let pinFolded = false;   // collapsed: the view of the kind of the session (pin_folded), shared by the sessions of its kind
 function renderPin(s) {
     shownSession = s;
     // the pinned item at the bottom of the view, above the prompt: live (a checklist ticks, a form submits), collapsible, scrolling inside
@@ -2810,7 +2810,10 @@ function renderPin(s) {
     if (!block || !s.pinned) { pinShown = ""; box.classList.add("hidden"); box.textContent = ""; return; }
     const key = s.id + "|" + JSON.stringify(block) + "|" + s.pinned.title;
     box.classList.remove("hidden");
+    pinFolded = !!s.pin_folded;
     box.classList.toggle("collapsed", pinFolded);
+    const shownFold = box.querySelector(".pin-head > span");
+    if (shownFold) shownFold.textContent = pinFolded ? "▸" : "▾"; // folded on another device, another session of its kind
     if (key === pinShown) return;
     const pinBody = pinShown.startsWith(s.id + "|") ? box.querySelector(".pin-body") : null;
     const pinTop = pinBody ? pinBody.scrollTop : 0; // the same pinned item drawn again: its inner scroll kept
@@ -2822,7 +2825,7 @@ function renderPin(s) {
     unpin.title = "Remove the pin (the item stays in the conversation)";
     unpin.addEventListener("click", (e) => { e.stopPropagation(); act({cmd: "unpin", session: s.id}); });
     head.append(fold, el("span", "", "📌"), el("b", "", s.pinned.title || "pinned"), el("span", "grow"), unpin);
-    head.addEventListener("click", () => { pinFolded = !pinFolded; box.classList.toggle("collapsed", pinFolded); fold.textContent = pinFolded ? "▸" : "▾"; });
+    head.addEventListener("click", () => { pinFolded = !pinFolded; box.classList.toggle("collapsed", pinFolded); fold.textContent = pinFolded ? "▸" : "▾"; act({cmd: "ui_pin_fold", session: s.id, folded: pinFolded}); });
     const body = el("div", "pin-body");
     const div = el("div", "msg display");
     const m = {kind: "display", text: JSON.stringify(block), time: 0, index: s.pin_index};

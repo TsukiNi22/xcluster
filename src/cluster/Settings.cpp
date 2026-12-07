@@ -293,7 +293,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.promptColorMcp;}},
             {"ui", "prompt_color_task", "Color of the task prompts", SettingKind::Text, {}, "#rrggbb, empty: magenta (#b3267a light, #f08ccb dark); tasks and schedules", false,
                 [](const cluster::Config& cf) {return cf.promptColorTask;}},
-            {"ui", "panels", "Panels of a new session", SettingKind::List, {}, "skills, tokens, context, cost, git, diff, tools, files", false,
+            {"ui", "panels", "Panels of a new session", SettingKind::List, {}, "skills, tokens, context, cost, git, diff, tools, files: the panels of a kind of "
+                "session (global, sub-global, sub-session, annex) until one is shown or hidden on a session of it (Ctrl+K), then every session of that kind shares them", false,
                 [](const cluster::Config& cf) {return join_(cf.panels);}},
             {"ui", "restore", "Previous sessions at start", SettingKind::Choice, {"ask", "always", "never"}, "ask at every start (default, like Firefox: r restore, n new, q quit), always restore, never (to the trash)", true,
                 [](const cluster::Config& cf) {return cf.restore;}},

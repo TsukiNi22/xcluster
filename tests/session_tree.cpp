@@ -20,6 +20,7 @@ File Description:
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 
 static int failures = 0;
 
@@ -209,6 +210,55 @@ int main(void)
         CHECK(rows.size() == listed.size());
         // no global: the annexes only, nothing lost
         CHECK(cluster::tree_rows(cluster::tree_forest({spec("a1", "annex", "")}), {"a1", "unknown"}).size() == 2);
+    }
+    {
+        // the view of each kind: a state before 3.1.0 takes the one of the session of each kind used last (its use, then its last request,
+        // then the newest), then every session of a kind gets it; a kind without a view keeps its sessions as they are
+        const std::function<cluster::SessionSpec(const std::string&, const std::string&, const std::set<std::string>&, const std::int64_t,
+            const std::int64_t, const std::int64_t)> used = [](const std::string& id, const std::string& kind, const std::set<std::string>& panels,
+            const std::int64_t usedAt, const std::int64_t cachedAt, const std::int64_t created) {
+            cluster::SessionSpec s = spec(id, kind, kind == "global" || kind == "annex" ? "" : "g");
+            s.panels = panels;
+            s.usedAt = usedAt;
+            s.cachedAt = cachedAt;
+            s.created = created;
+            return s;
+        };
+        std::vector<cluster::SessionSpec> kinds = {used("g", "global", {"tokens"}, 5, 0, 1), used("s1", "sub-session", {"git"}, 10, 0, 1),
+            used("s2", "sub-session", {"cost", "diff"}, 20, 0, 1), used("s3", "sub-session", {"files"}, 20, 0, 0), used("s4", "sub-global", {"tools"}, 0, 7, 1),
+            used("s5", "sub-global", {"skills"}, 0, 3, 9), used("a1", "annex", {}, 0, 0, 2), used("a2", "annex", {"usage"}, 0, 0, 1)};
+        kinds[0].pinFolded = true;
+        cluster::KindViews views = cluster::kind_views_migrate(kinds);
+        CHECK(views.size() == 4);
+        CHECK(views["global"].panels == std::set<std::string>({"tokens"}) && views["global"].pinFolded);
+        CHECK(views["sub-session"].panels == std::set<std::string>({"cost", "diff"}));    // s2: used last (s3 as late, made before it)
+        CHECK(views["sub-global"].panels == std::set<std::string>({"tools"}));            // nothing used: its last request
+        CHECK(views["annex"].panels.empty() && !views["annex"].pinFolded);                 // the newest made
+        CHECK(cluster::kind_views_apply(kinds, views) == 4);                                // s1, s3, s5, a2
+        CHECK(kinds[1].panels == kinds[2].panels && kinds[3].panels == kinds[2].panels && kinds[5].panels == std::set<std::string>({"tools"}));
+        CHECK(kinds[0].panels == std::set<std::string>({"tokens"}) && kinds[0].pinFolded && !kinds[1].pinFolded);   // the other kinds untouched
+        CHECK(cluster::kind_views_apply(kinds, views) == 0);                                // nothing more to do
+        // a change on one kind reaches its sessions only
+        views["sub-session"].panels.insert("git");
+        views["sub-session"].pinFolded = true;
+        CHECK(cluster::kind_views_apply(kinds, views) == 3);
+        CHECK(kinds[1].panels.contains("git") && kinds[2].pinFolded && kinds[3].pinFolded && !kinds[4].panels.contains("git") && !kinds[6].pinFolded);
+        // a kind without a view: its sessions kept
+        std::vector<cluster::SessionSpec> lone = {used("x", "annex", {"files"}, 0, 0, 1)};
+        CHECK(cluster::kind_views_apply(lone, {{"global", {{"tokens"}, true}}}) == 0 && lone[0].panels == std::set<std::string>({"files"}));
+        // state.json: written and read back, an item of another shape left out
+        const cluster::Json json = cluster::kind_views_json(views);
+        const cluster::KindViews back = cluster::kind_views_parse(json);
+        CHECK(back.size() == 4 && back.at("sub-session").panels == views["sub-session"].panels && back.at("sub-session").pinFolded && back.at("global").pinFolded);
+        cluster::Json odd = json;
+        odd["nonsense"] = {{"panels", {"git"}}};
+        odd["annex"] = "not an object";
+        odd["global"]["pin_folded"] = "yes";
+        odd["global"]["panels"] = {"tokens", 3};
+        const cluster::KindViews kept = cluster::kind_views_parse(odd);
+        CHECK(kept.size() == 3 && !kept.contains("annex") && !kept.at("global").pinFolded && kept.at("global").panels == std::set<std::string>({"tokens"}));
+        CHECK(cluster::kind_views_parse(cluster::Json::array()).empty());
+        CHECK(cluster::kind_views_migrate({}).empty());
     }
     if (failures == 0) std::cout << "session_tree: ok" << std::endl;
     return failures == 0 ? 0 : 1;

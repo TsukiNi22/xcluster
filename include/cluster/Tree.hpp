@@ -30,7 +30,7 @@ File Description:
     #include <utils/utils.hpp>              // _cold, _nodiscard
 
     /* project */
-    #include "Types.hpp"                    // cluster::SessionSpec
+    #include "Types.hpp"                    // cluster::SessionSpec, cluster::Json
 
     /* type */
     #include <optional>                     // std::optional
@@ -75,6 +75,15 @@ struct TreeRow {
     int depth = 0;                  // its global: 0, its children: 1...
 };
 
+// The view preferences shared by the sessions of one kind (the palette: the sections of the side panel, the pinned item folded): changed on
+// one session, every session of its kind follows; the work of a session (model, mode, permissions, folder, keep warm...) stays its own
+struct KindView {
+    std::set<std::string> panels;   // the sections of the side panel shown
+    bool pinFolded = false;         // the pinned item collapsed
+};
+
+using KindViews = std::map<std::string, cluster::KindView>;   // by kind name (global, sub-global, sub-session, annex)
+
 //----------------------------------------------------------------//
 /* FUNCTION */
 
@@ -112,6 +121,15 @@ _cold _nodiscard cluster::TreeVerdict tree_allows(const cluster::Forest& forest,
 // session its child (a session that has no children: the parent of it), the others sub-sessions of the primary (no primary: annexes);
 // spawners: session -> the session that spawned it (its tasks). Returns how many were placed
 _cold std::size_t tree_migrate(std::vector<cluster::SessionSpec>& specs, const std::map<std::string, std::string>& spawners, const std::string& primary);
+
+/* the view of each kind */
+// a state before 3.1.0 (a view per session): for each kind, the view of its most recently used session (its last use, then its last
+// request, then the newest made; the first one given on a tie)
+_cold _nodiscard cluster::KindViews kind_views_migrate(const std::vector<cluster::SessionSpec>& specs);
+// the specs given the view of their kind (a kind without one: kept as they are); returns how many changed
+_cold std::size_t kind_views_apply(std::vector<cluster::SessionSpec>& specs, const cluster::KindViews& views);
+_cold _nodiscard cluster::Json kind_views_json(const cluster::KindViews& views);   // state.json: {kind: {panels, pin_folded}}
+_cold _nodiscard cluster::KindViews kind_views_parse(const cluster::Json& json);   // an item of another shape left out
 
 } // namespace end
 #endif /* TREE_H */

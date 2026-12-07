@@ -249,7 +249,7 @@ their tokens in bursts, the text still appears a few characters at a time (faste
 behind, never more than ~1.5 s late), only what comes while a session is shown: switching to a session shows what it
 has at once; `typewriter = false`: shown as received.
 
-Panels of a session (each one enabled per session from the palette): **tokens** (last prompt, current one, total),
+Panels of a session (enabled from the palette for every session of its kind - global, sub-global, sub-session, annex): **tokens** (last prompt, current one, total),
 **context** (used / window; with Claude Code, like its `/context`, asked at its start, while a turn runs (every 15 s at
 most), after a compaction and after each turn, without a word in the conversation, what came since counted in Messages (`~`): the real window (settings, `[sessions] context`), the auto-compact threshold, a bar coloured by part -
 system prompt, tools, MCP, memory files, skills, messages -, the free room and the room kept for the compaction, the

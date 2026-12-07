@@ -83,6 +83,7 @@ Les rapports et les réponses à un message passent toujours. Un appel refusé d
 
 - **Liste et grille** (terminal, fenêtre, page web, app) : une barre d'en-tête par arbre (le nom de son global), le groupe **Annexes** toujours en bas, les sessions neutres à sa fin. Les barres apparaissent dès qu'il y a deux groupes.
 - **Graphe** : une racine par arbre ; les annexes dans un groupe *Annexes* à part.
+- **Vues partagées par type** (3.1.0) : les panneaux du panneau latéral et l'élément épinglé replié appartiennent à un type ; changés sur une session, toutes les sessions de son type suivent, en direct. Le travail d'une session (modèle, mode, dossier, maintien au chaud) reste le sien.
 
 ## Migration {#migration}
 

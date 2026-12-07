@@ -213,6 +213,7 @@ class Manager {
         int _nextSchedule = 1;
         std::deque<cluster::Notice> _notices;
         std::map<std::string, std::string> _ui;         // layout / style chosen live (state.json)
+        cluster::KindViews _views;                      // the view preferences of each kind of session (state.json views; under _mutex)
         cluster::Taxonomy _taxonomy;                    // the forest of the categories / tags (taxonomy.json)
         int _next = 1;
         int _nextTask = 1;
@@ -416,6 +417,7 @@ class Manager {
         _cold void refreshAccount_(void);                   // in a thread: the windows of the account
         _cold void limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions);
         _cold void notesTick_(void);                        // Manager-Notes.cpp: the settings changed told, the sessions behind started again, the Overview
+        _cold void viewsApply_(void);                       // each session given the view of its kind (a kind without one: its own kept)
         _cold void treeTick_(void);                         // Manager-Tree.cpp: the changes of place waiting applied once idle, the splits suggested
         _cold cluster::Json applyTree_(const cluster::TreeChange& change); // done now (checked again): what it did
         _cold void tellTree_(const std::string& id, const std::string& what); // its place told to its agent (hidden, at its next prompt or step)
@@ -565,7 +567,8 @@ class Manager {
         _cold void setMode(const std::string& id, const std::string& mode);
         _cold _nodiscard cluster::Queued rewind(const std::string& id, const int back = 1); // the last `back` prompts removed from the conversation, the oldest of them back (Esc)
         _cold void cd(const std::string& id, const std::string& cwd);
-        _cold void togglePanel(const std::string& id, const std::string& panel);
+        _cold void togglePanel(const std::string& id, const std::string& panel);  // a section of the side panel: for every session of its kind
+        _cold void pinFold(const std::string& id, const bool folded);              // the pinned item folded: for every session of its kind
         _cold cluster::Json loadOlder(const std::string& id, const std::size_t count); // older entries of its transcript loaded again from its log ({loaded, older})
         _cold std::string setKeepWarm(const std::string& id, const std::string& value); // on | off | toggle: the session kept warm (the mode chosen if off)
         _cold _nodiscard bool warmExpired(const std::string& id, const std::string& value);  // turned on by it while its prompt cache already expired (asked first)

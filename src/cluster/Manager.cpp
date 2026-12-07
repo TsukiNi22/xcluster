@@ -59,6 +59,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
+        {"pin_folded", spec.pinFolded}, // the view of its kind (3.1.0: state.json views)
     };
 }
 
@@ -79,6 +80,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.profile = json.value("profile", std::string());
     spec.extraArgs = json.value("extra_args", std::vector<std::string>());
     spec.panels = json.value("panels", std::set<std::string>());
+    spec.pinFolded = json.value("pin_folded", false);
     spec.global = json.value("global", false);
     spec.created = json.value("created", std::int64_t{0});
     spec.deleted = json.value("deleted", std::int64_t{0});
@@ -407,7 +409,12 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.lead = req.lead;
     spec.role = cluster::clean_label(req.role);
     if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
-    spec.panels = std::set<std::string>(config.panels.begin(), config.panels.end());
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const cluster::KindViews::const_iterator view = this->_views.find(cluster::kind_name(cluster::kind_of(spec)));
+        spec.panels = view != this->_views.end() ? view->second.panels : std::set<std::string>(config.panels.begin(), config.panels.end()); // its kind's, else the default
+        spec.pinFolded = view != this->_views.end() && view->second.pinFolded;
+    }
     spec.created = cluster::now();
     spec.claudeId = req.resume;     // a conversation resumed (another agent's, a fork of a session)
     spec.fork = req.fork && !req.resume.empty();
@@ -1294,8 +1301,51 @@ _cold void cluster::Manager::keepWarm_(void)
 
 _cold void cluster::Manager::togglePanel(const std::string& id, const std::string& panel)
 {
-    this->get_(id)->togglePanel(panel);
+    // a view preference: the one of its kind changed (from this session's when its kind has none yet), every session of the kind follows
+    if (this->_replica) {
+        (void)this->call({{"cmd", "ui_panel"}, {"session", id}, {"panel", panel}});
+        return;
+    }
+    const cluster::SessionSpec spec = this->get_(id)->spec();
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        cluster::KindView& view = this->_views.try_emplace(cluster::kind_name(cluster::kind_of(spec)), cluster::KindView{spec.panels, spec.pinFolded}).first->second;
+        if (!view.panels.erase(panel)) view.panels.insert(panel);
+    }
+    this->viewsApply_();
     this->save();
+}
+
+_cold void cluster::Manager::pinFold(const std::string& id, const bool folded)
+{
+    if (this->_replica) {
+        (void)this->call({{"cmd", "ui_pin_fold"}, {"session", id}, {"folded", folded}});
+        return;
+    }
+    const cluster::SessionSpec spec = this->get_(id)->spec();
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_views.try_emplace(cluster::kind_name(cluster::kind_of(spec)), cluster::KindView{spec.panels, spec.pinFolded}).first->second.pinFolded = folded;
+    }
+    this->viewsApply_();
+    this->save();
+}
+
+_cold void cluster::Manager::viewsApply_(void)
+{
+    std::vector<std::shared_ptr<cluster::Session>> sessions;
+    cluster::KindViews views;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_views.empty()) return;
+        views = this->_views;
+        for (const std::pair<const std::string, std::shared_ptr<cluster::Session>>& session: this->_sessions)
+            sessions.push_back(session.second);
+    }
+    for (const std::shared_ptr<cluster::Session>& session: sessions) {
+        const cluster::KindViews::const_iterator view = views.find(cluster::kind_name(cluster::kind_of(session->spec())));
+        if (view != views.end()) (void)session->setView(view->second.panels, view->second.pinFolded);
+    }
 }
 
 _cold void cluster::Manager::cd(const std::string& id, const std::string& cwd)
@@ -1971,6 +2021,15 @@ _cold void cluster::Manager::load(void)
             next_past_(this->_nextTask, task.id, 't');
         if (const std::size_t placed = migrate_tree_(this->_previous, this->_trash, this->_tasks); placed > 0)
             cluster::debug("core", "state.json: " + std::to_string(placed) + " session(s) placed in the session trees");
+        // the view preferences of each kind; a state before 3.1.0 (a view per session): the one of the session of each kind used last
+        (void)read("views", [&]() {this->_views = cluster::kind_views_parse(state->value("views", cluster::Json::object()));});
+        if (!state->contains("views")) {
+            std::vector<cluster::SessionSpec> all = this->_previous;
+            all.insert(all.end(), this->_trash.begin(), this->_trash.end());
+            this->_views = cluster::kind_views_migrate(all);
+        }
+        (void)cluster::kind_views_apply(this->_previous, this->_views);
+        (void)cluster::kind_views_apply(this->_trash, this->_views);
         for (const cluster::Schedule& w: this->_schedules)
             next_past_(this->_nextSchedule, w.id, 'w');
     }
@@ -2008,6 +2067,7 @@ _cold void cluster::Manager::save(void) const
         for (const cluster::Task& t: this->_tasks)
             state["tasks"].push_back(t);
         state["ui"] = this->_ui;
+        state["views"] = cluster::kind_views_json(this->_views);   // the view preferences of each kind (3.1.0)
         // the callbacks still owed (who waits for which session): kept over a restart of the core
         state["replies"] = this->_replies;
         state["followed"] = this->_followed;
@@ -2122,6 +2182,7 @@ _cold void cluster::Manager::tick(void)
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
     this->treeTick_(); // a change of place asked during a turn: done at its end; the splits suggested
+    this->viewsApply_(); // a session whose kind changed (promoted, demoted), restored, started: the view of its kind
     if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();
     if (const std::string name = this->config().uiName; name != *this->_nameApplied) { // ui.name changed (the settings, the file): its command made
         this->_nameApplied = name;

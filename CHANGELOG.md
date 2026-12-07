@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.1.0 - 2026-12-07
+### Changed
+- **View preferences shared by kind**: the panels of the side panel (skills, tokens, context, cost, usage, git, diff, tools, files, tasks) and the pinned item folded are a preference of a kind of session (global, sub-global, sub-session, annex), no longer of each session: shown, hidden or folded on one session (the palette, a click), every session of its kind follows, live in the terminal, the window, the web page and the app; a new session, a restored one or one whose kind changed takes the view of its kind. `[ui] panels` sets them for a kind never changed. The work of a session (model, effort, mode, permissions, folder, keep warm, labels, pin) stays its own.
+### Added
+- `ui_pin_fold` command (the interfaces, the web API); `state.json` `views`: the view of each kind.
+### Migration
+- A `state.json` without `views`: each kind takes the view of its session used last (its last use, then its last request, then the newest).
+
 ## v3.0.0 - 2026-12-07
 ### Changed
 - **Breaking: sessions are restricted by default.** The new `[sessions] session_policy` defaults to `parent-child`: a session acts only on its own children (send, read, spawn, close, model, mode, tasks, pins...), a child writes to its parent, reports and replies always pass. The global session no longer reaches the annexes you create in the interfaces. `cross-tree` gives back what any session reached before 3.0.0. You are never limited.

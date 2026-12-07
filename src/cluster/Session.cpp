@@ -2751,11 +2751,14 @@ _cold void cluster::Session::setPlace(const std::string& kind, const std::string
     this->touch_();
 }
 
-_cold void cluster::Session::togglePanel(const std::string& panel)
+_cold bool cluster::Session::setView(const std::set<std::string>& panels, const bool pinFolded)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_data.spec.panels.erase(panel)) this->_data.spec.panels.insert(panel);
+    if (this->_data.spec.panels == panels && this->_data.spec.pinFolded == pinFolded) return false;
+    this->_data.spec.panels = panels;
+    this->_data.spec.pinFolded = pinFolded;
     this->touch_();
+    return true;
 }
 
 // a transcript in memory keeps at least its last entries (a screen of them and more) past its budget, while they stay under a size: a few

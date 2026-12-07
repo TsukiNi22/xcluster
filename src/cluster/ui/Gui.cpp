@@ -596,7 +596,7 @@ class SessionView: public QFrame {
         QPushButton* pinFold = nullptr;
         QTextBrowser* pinLog = nullptr;
         std::string pinKey;
-        bool pinFolded = false;
+        bool pinFolded = false;                 // the view of its kind (the session's pin_folded): every session of it folds with it
         QLabel* panels = nullptr;
         bool plain = false;                     // the simple mode: no header line, no panels (its name above it)
         QWidget* permBar = nullptr;
@@ -7489,10 +7489,15 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
     QObject::connect(this->pinLog, &QTextBrowser::anchorClicked, anchorClicked);
     this->pinLog->document()->setResourceProvider(picture);
     QObject::connect(this->pinLog, &QTextBrowser::highlighted, hover);
-    QObject::connect(this->pinFold, &QPushButton::clicked, [this]() {
+    QObject::connect(this->pinFold, &QPushButton::clicked, [window, this]() {
         this->pinFolded = !this->pinFolded;
         this->pinLog->setVisible(!this->pinFolded);
         this->pinKey.clear();   // the arrow drawn again
+        try {
+            window->manager.pinFold(this->id, this->pinFolded);
+        } catch (const utils::exception::IException& e) {
+            window->message(e.info(), true);
+        }
     });
     pinLayout->addLayout(pinHead);
     pinLayout->addWidget(this->pinLog);
@@ -7948,6 +7953,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         this->pinKey.clear();
     } else {
         const std::string title = s.spec.pin.value("title", std::string("pinned"));
+        this->pinFolded = s.spec.pinFolded;
         const std::string drawn = pinned.dump(-1, ' ', false, cluster::JSON_LENIENT) + "|" + title + "|" + st.name + "|" + (this->pinFolded ? "f" : "") + std::to_string(this->width() / 40);
         this->pinBox->setVisible(true);
         if (drawn != this->pinKey) {

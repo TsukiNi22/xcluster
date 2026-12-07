@@ -83,6 +83,7 @@ Reports and replies to a message always get through. A refused call says which p
 
 - **List and grid** (terminal, window, web page, app): one header bar per tree (the name of its global), the **Annexes** group always at the bottom, the neutral sessions at its end. The bars appear once there are two groups.
 - **Graph**: one root per tree; the annexes in a separate *Annexes* group.
+- **Views shared by kind** (3.1.0): the panels of the side panel and the pinned item folded belong to a kind; changed on one session, every session of its kind follows, live. The work of a session (model, mode, folder, keep warm) stays its own.
 
 ## Migration {#migration}
 

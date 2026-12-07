@@ -262,7 +262,7 @@ class Session {
         void real_(void);                       // the API told the real ones: the guess dropped
         void noVerdict_(const std::string& tool);   // the auto mode classifier answered nothing for this tool (under the lock)  // a display replaced (its log written again)
         _cold void remoteControl(const bool on, const std::string& name); // claude: Remote Control of this session (claude.ai)
-        _cold void togglePanel(const std::string& panel);
+        _cold bool setView(const std::set<std::string>& panels, const bool pinFolded);  // the view of its kind (its panels, its pin folded): changed or not
         _cold void setKeepWarm(const bool on);
         _cold void setPlace(const std::string& kind, const std::string& parent); // its place in the trees (Tree.hpp)
         _cold void tellPlace(const std::string& text, const std::string& line, const std::string& show); // told with its next prompt or at a step (hidden; added to the ones not given yet)

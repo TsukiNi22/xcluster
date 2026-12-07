@@ -21,6 +21,7 @@ File Description:
 #include <functional>
 #include <algorithm>
 #include <cctype>
+#include <tuple>
 
 //----------------------------------------------------------------//
 /* TOOLS */
@@ -282,4 +283,56 @@ _cold std::size_t cluster::tree_migrate(std::vector<cluster::SessionSpec>& specs
         }
     }
     return placed;
+}
+
+/* the view of each kind */
+_cold cluster::KindViews cluster::kind_views_migrate(const std::vector<cluster::SessionSpec>& specs)
+{
+    cluster::KindViews views;
+    std::map<std::string, std::tuple<std::int64_t, std::int64_t, std::int64_t>> newest; // by kind: when the session its view comes from was used
+    for (const cluster::SessionSpec& spec: specs) {
+        const std::string kind = cluster::kind_name(cluster::kind_of(spec));
+        const std::tuple<std::int64_t, std::int64_t, std::int64_t> used = {spec.usedAt, spec.cachedAt, spec.created};
+        if (views.contains(kind) && used <= newest[kind]) continue;
+        views[kind] = {spec.panels, spec.pinFolded};
+        newest[kind] = used;
+    }
+    return views;
+}
+
+_cold std::size_t cluster::kind_views_apply(std::vector<cluster::SessionSpec>& specs, const cluster::KindViews& views)
+{
+    std::size_t changed = 0;
+    for (cluster::SessionSpec& spec: specs) {
+        const cluster::KindViews::const_iterator view = views.find(cluster::kind_name(cluster::kind_of(spec)));
+        if (view == views.end() || (spec.panels == view->second.panels && spec.pinFolded == view->second.pinFolded)) continue;
+        spec.panels = view->second.panels;
+        spec.pinFolded = view->second.pinFolded;
+        ++changed;
+    }
+    return changed;
+}
+
+_cold cluster::Json cluster::kind_views_json(const cluster::KindViews& views)
+{
+    cluster::Json json = cluster::Json::object();
+    for (const auto &[kind, view]: views)
+        json[kind] = {{"panels", view.panels}, {"pin_folded", view.pinFolded}};
+    return json;
+}
+
+_cold cluster::KindViews cluster::kind_views_parse(const cluster::Json& json)
+{
+    cluster::KindViews views;
+    if (!json.is_object()) return views;
+    for (const auto &[kind, view]: json.items()) {
+        if (!view.is_object() || !cluster::kind_parse(kind)) continue;
+        cluster::KindView parsed;
+        if (view.contains("panels") && view["panels"].is_array())
+            for (const cluster::Json& panel: view["panels"])
+                if (panel.is_string()) parsed.panels.insert(panel.get<std::string>());
+        parsed.pinFolded = view.contains("pin_folded") && view["pin_folded"].is_boolean() && view["pin_folded"].get<bool>();
+        views[cluster::kind_name(*cluster::kind_parse(kind))] = parsed;
+    }
+    return views;
 }

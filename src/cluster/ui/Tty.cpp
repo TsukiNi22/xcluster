@@ -950,7 +950,6 @@ class TtyUi {
             std::vector<std::size_t> entries;       // per line: its entry of the transcript (npos: none), for the right click (Pin)
         };
         std::map<std::string, View> _views;         // per session
-        std::set<std::string> _pinFolded;           // the sessions whose pinned item is collapsed
         std::size_t _transcriptLines = 0;           // the lines of the transcript made last (the height the pinned item needs)
         struct Selection {
             std::string session;
@@ -7916,11 +7915,17 @@ class TtyUi {
             const cluster::Json block = cluster::display_pinned(s);
             if (!block.is_object() || room < 5 || width < 20) return {ftxui::emptyElement(), 0};
             const std::string sid = s.spec.id;
-            const bool folded = this->_pinFolded.contains(sid);
+            const bool folded = s.spec.pinFolded;   // the view of its kind (every session of it folds with it)
             const std::string title = s.spec.pin.value("title", std::string("pinned"));
             ftxui::Element head = ftxui::hbox({
                 this->tap_(ftxui::text(std::string(folded ? "▸ " : "▾ ") + "📌 " + cut_(title, static_cast<std::size_t>(std::max(10, width - 24)))) | ftxui::bold | ftxui::color(this->_theme.accent), 0,
-                    [this, sid]() {if (!this->_pinFolded.erase(sid)) this->_pinFolded.insert(sid);}),
+                    [this, sid, folded]() {
+                        try {
+                            this->_manager.pinFold(sid, !folded);
+                        } catch (const utils::exception::IException& e) {
+                            this->status_(e.info(), true);
+                        }
+                    }),
                 ftxui::filler(),
                 this->tap_(ftxui::text(" Unpin ") | ftxui::color(this->_theme.muted), 0, [this, sid]() {
                     try {

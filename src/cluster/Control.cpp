@@ -1853,6 +1853,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.setUi("style", style);
         } else if (cmd == "ui_panel") {
             manager.togglePanel(session(), arg_(request, "panel"));
+        } else if (cmd == "ui_pin_fold") { // the pinned item folded or not: for every session of its kind
+            manager.pinFold(session(), request.value("folded", true));
         } else if (cmd == "settings_search") {
             // the settings matching a text: by their name far before their description, where it matched
             const std::vector<cluster::SettingsPage> pages = cluster::settings_pages(manager.config());

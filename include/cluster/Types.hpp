@@ -208,7 +208,8 @@ struct SessionSpec {
     std::string effort;             // thinking / reasoning effort (empty: the default of the agent)
     std::string profile;
     std::vector<std::string> extraArgs;
-    std::set<std::string> panels;
+    std::set<std::string> panels;   // the sections of its side panel shown: the view of its kind (Tree.hpp: KindView), shared by the sessions of it
+    bool pinFolded = false;         // its pinned item collapsed: the view of its kind too
     bool global = false;
     std::int64_t created = 0;
     std::int64_t deleted = 0;       // trash: time of the close
