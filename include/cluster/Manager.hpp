@@ -176,6 +176,7 @@ class Manager {
         std::atomic<bool> _closing{false};              // xcluster quits: the agents ending are not an error
         std::map<std::string, int> _replies;            // sessions whose next turn ends are sent back to the global session
         std::set<std::string> _oneShot;                 // sessions to close once their answer is relayed (untouched by the user since)
+        std::set<std::pair<std::string, std::string>> _written; // (from, to): a session wrote to another one, its answer not sent yet (session_policy)
         cluster::Json _handoff;                         // handoff.json read once at the start: the turns / queued prompts not given back yet
         bool _handoffRead = false;
         std::map<std::string, std::set<std::string>> _followed; // session -> who asked it (the global session, a sub-session's task): its wake-up turns come back to them too
@@ -500,6 +501,8 @@ class Manager {
         /* sessions */
         _cold _nodiscard std::string spawn(const cluster::SpawnRequest& request);
         _cold _nodiscard cluster::Forest forest(void) const;   // the trees of the open sessions (Tree.hpp: kinds and parents)
+        _cold void wrote(const std::string& from, const std::string& to);              // a message of one session to another (its answer allowed later)
+        _cold _nodiscard bool answers(const std::string& from, const std::string& to); // from answers a message to it of to (taken: once)
         _cold void send(const std::string& id, const std::string& text, const bool force = false,
             const std::vector<std::string>& images = {}, const std::string& origin = {}); // origin: mcp | task | schedule (empty: the user); not in the history: the prompts typed by the user only (addHistory)
         _cold void clear(const std::string& id);                         // /clear: a new conversation, the transcript archived (empty)

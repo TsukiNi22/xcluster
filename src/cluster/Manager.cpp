@@ -444,6 +444,18 @@ _cold cluster::Forest cluster::Manager::forest(void) const
     return this->forest_();
 }
 
+_cold void cluster::Manager::wrote(const std::string& from, const std::string& to)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_written.insert({from, to});
+}
+
+_cold bool cluster::Manager::answers(const std::string& from, const std::string& to)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_written.erase({to, from}) > 0;
+}
+
 _cold void cluster::Manager::place_(const cluster::SpawnRequest& request, cluster::SessionSpec& spec) const
 {
     // asked, else a lead a sub-global, a parent known a sub-session of it, none an annex (made in an interface); a sub-session has no children: the

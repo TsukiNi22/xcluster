@@ -10,7 +10,7 @@ import subprocess
 import fake_harness
 from fake_harness import Core, check, BIN
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\n[commands]\nclaude = "{AGENT}"\n'
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\n[commands]\nclaude = "{AGENT}"\n[sessions]\nsession_policy = "parent-child"\n'
 c = Core("session-tree", CONFIG, "fake_claude.py", enabled=True)
 work = f"{c.T}/work"
 

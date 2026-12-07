@@ -36,9 +36,16 @@ class Core:
                         XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_T=T, XCLUSTER_NO_SUPERVISOR="1")
         self.env.update(env or {})
         agent_path = agent if os.path.isabs(agent) else os.path.join(HERE, agent)
+        body = config.replace("{AGENT}", agent_path).replace("{T}", T)
+        if not body.endswith("\n"):
+            body += "\n"
+        enabled_line = f'enabled = {"true" if enabled else "false"}\n'
+        head = "" if "[global]\n" in body else "[global]\n" + enabled_line  # a [global] of the test: its enabled in it (a table never twice)
+        body = body.replace("[global]\n", "[global]\n" + enabled_line, 1)
+        if "session_policy" not in body:  # the tests made before the trees: the policy of before (the tree tests set theirs)
+            body = body.replace("[sessions]\n", '[sessions]\nsession_policy = "cross-tree"\n', 1) if "[sessions]\n" in body else body + '[sessions]\nsession_policy = "cross-tree"\n'
         with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as out:
-            out.write(f'[global]\nenabled = {"true" if enabled else "false"}\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
-                      + config.replace("{AGENT}", agent_path).replace("{T}", T))
+            out.write(head + '[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n' + body)
         self.core = None
         self.args = []
         self.synced = False

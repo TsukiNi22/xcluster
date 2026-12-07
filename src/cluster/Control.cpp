@@ -26,6 +26,7 @@ File Description:
 #include "cluster/Showcase.hpp"
 #include "cluster/Actions.hpp"
 #include "cluster/Control.hpp"
+#include "cluster/Tree.hpp"
 #include "cluster/Supervisor.hpp"
 #include "cluster/Profiles.hpp"
 #include "cluster/Docs.hpp"
@@ -893,6 +894,22 @@ _cold static std::string lead_of_(cluster::Manager& manager, const std::string& 
     return snap ? snap->spec.lead : std::string();
 }
 
+_cold static bool drives_(cluster::Manager& manager, const std::string& id)
+{
+    // a session with sessions under it: a sub-global (a lead of a category, or made one: session_promote)
+    if (!lead_of_(manager, id).empty()) return true;
+    const cluster::Forest forest = manager.forest();
+    const auto at = forest.find(id);
+    return at != forest.end() && at->second.kind == cluster::SessionKind::SubGlobal;
+}
+
+_cold static bool peers_(const cluster::Config& config)
+{
+    // the session policy lets a session reach others than its children: siblings, all levels, across the trees
+    const cluster::SessionPolicy policy = cluster::policy_parse(config.sessionPolicy).value_or(cluster::SessionPolicy::ParentChild);
+    return policy != cluster::SessionPolicy::ParentChild && policy != cluster::SessionPolicy::ParentChildStrict;
+}
+
 _cold static bool of_category_(cluster::Manager& manager, const std::string& session, const std::string& category)
 {
     // a session (not the global one) of this category
@@ -904,9 +921,12 @@ _cold static bool of_category_(cluster::Manager& manager, const std::string& ses
 _cold static cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
-    if (lead) { // a sub-global: the sessions of its category, their tasks and schedules, a push asked to the user
+    if (lead) { // a sub-global: the sessions under it (and of its category), their tasks and schedules, a push asked to the user
         for (const char* tool: {"session_list", "session_status", "session_read", "session_send", "session_wait", "session_interrupt", "session_close", "session_describe",
             "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act"})
+            tools.push_back(tool);
+    } else if (peers_(config)) { // a sub-session: the sessions its session policy lets it reach (siblings...), to see and to write to
+        for (const char* tool: {"session_list", "session_status", "session_read", "session_send"})
             tools.push_back(tool);
     }
     for (const char* tool: {"code_profile_list", "code_profile_read", "code_profile_write"}) // its own profiles of the code mode (how a server is used well)
@@ -970,20 +990,24 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
     if (owner.empty() || owner == GLOBAL_ID || !manager.snapshot(owner)) refuse("not allowed: a sub-session only");
     if (cmd == "sub_tools") return;
     const std::string lead = lead_of_(manager, owner);
-    const cluster::Json allowed = sub_tools_(manager.config(), !lead.empty()).at("tools");
+    const bool drives = drives_(manager, owner);
+    const cluster::Json allowed = sub_tools_(manager.config(), drives).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
         refuse("the tool " + tool + " is off for the sub-sessions ("
             + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add: its permissions are not asked on this path; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
             + " in the settings): ask the user");
     const bool spawn = manager.config().subSpawn;
     const cluster::Json options = request.contains("options") && request["options"].is_object() ? request["options"] : cluster::Json::object();
-    // a sub-global: the sessions of its category only (the category of one stays its own), what reaches others refused
-    const std::function<bool(const std::string&)> mine = [&manager, &owner, &lead](const std::string& session) {
-        return manager.resolve(session) == owner || (!lead.empty() && of_category_(manager, session, lead));
+    // a sub-global: the sessions under it and of its category only (the category of one stays its own), what reaches others refused; the session
+    // policy checked after (treeGate_)
+    const cluster::Forest forest = manager.forest();
+    const std::function<bool(const std::string&)> mine = [&manager, &owner, &lead, &forest](const std::string& session) {
+        const std::string id = manager.resolve(session);
+        return id == owner || (!lead.empty() && of_category_(manager, session, lead)) || cluster::tree_under(forest, id, owner);
     };
-    if (!lead.empty() && tool.starts_with("session_") && tool != "session_list") {
-        if (!of_category_(manager, arg_(request, "session"), lead) && manager.resolve(arg_(request, "session")) != owner)
-            refuse("not allowed: a sub-global drives the sessions of its category (" + lead + ") only");
+    if (drives && tool.starts_with("session_") && tool != "session_list") {
+        if (!mine(arg_(request, "session")))
+            refuse("not allowed: a sub-global drives the sessions under it" + (lead.empty() ? std::string() : " and of its category (" + lead + ")") + " only");
         if (tool == "session_describe" && request.contains("category") && cluster::clean_label(request.value("category", std::string())) != lead)
             refuse("not allowed: the category of a session of " + lead + " stays " + lead + " (the global session or the user moves it)");
     }
@@ -1007,6 +1031,49 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
     }
 }
 
+_cold static void treeGate_(cluster::Manager& manager, const std::string& asker, const std::string& cmd, const cluster::Json& request)
+{
+    // the session policy ([sessions] session_policy, annex_to_global): what a session may do to the other ones (you: everything); its reports and the
+    // answers relayed by the core never pass here
+    static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "allow", "rename", "describe", "pin",
+        "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "transcript", "messages", "older",
+        "export", "context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
+        "background", "edit"};
+    if (asker.empty() || !acting.contains(cmd)) return;
+    std::vector<std::string> targets;
+    const std::function<void(const cluster::Json&, const char*)> take = [&targets](const cluster::Json& from, const char* key) {
+        if (from.is_object() && from.contains(key) && from[key].is_string() && !from[key].get<std::string>().empty()) targets.push_back(from[key].get<std::string>());
+    };
+    take(request, "session");
+    take(request, "target");
+    if (cmd == "spawn") take(request, "parent");
+    if (request.contains("options")) take(request["options"], "target");
+    for (const cluster::Json& task: request.value("tasks", cluster::Json::array()))
+        take(task, "session");
+    if (targets.empty()) return;
+    const cluster::Config& config = manager.config();
+    const cluster::SessionPolicy policy = cluster::policy_parse(config.sessionPolicy).value_or(cluster::SessionPolicy::ParentChild);
+    const cluster::AnnexReach reach = cluster::annex_reach_parse(config.annexToGlobal).value_or(cluster::AnnexReach::None);
+    const cluster::Forest forest = manager.forest();
+    if (asker == GLOBAL_ID && !forest.contains(asker)) return; // the global session off (--no-global): its tools as the user's, nothing to keep apart
+    for (const std::string& named: targets) {
+        std::string target;
+        try {
+            target = manager.resolve(named);
+        } catch (const std::exception&) {
+            continue; // no such session (a project folder for task_add): the command tells
+        }
+        if (target == asker || !forest.contains(target)) continue;
+        const auto self = forest.find(asker);
+        cluster::TreeCall call = cluster::TreeCall::Act;
+        if ((cmd == "send" || cmd == "slash") && self != forest.end() && self->second.parent == target) // to its parent: an answer, else a message of its own
+            call = manager.answers(asker, target) ? cluster::TreeCall::Answer : cluster::TreeCall::Message;
+        const cluster::TreeVerdict verdict = cluster::tree_allows(forest, policy, reach, asker, target, call);
+        if (!verdict.ok) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, verdict.why);
+        if (cmd == "send" || cmd == "slash") manager.wrote(asker, target);
+    }
+}
+
 _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cluster::Json& request)
 {
     const std::string cmd = arg_(request, "cmd");
@@ -1026,6 +1093,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the tool " + request.value("tool", std::string())
                 + " is off in the settings of xcluster (MCP page): tell the user, they turn it on there if they want");
         if (from_sub) subGate_(manager, owner, request);
+        treeGate_(manager, asker, cmd, request); // a session asking: its session policy
         // through a prompt (both ways of sending one): what the page or the global session may not run
         if ((cmd == "send" || cmd == "slash") && (from_web || from_global || from_sub)) // a sub-global's prompts: as the global session's
             if (const std::string why = cluster::prompt_refused(manager.config(), arg_(request, "text", arg_(request, "prompt")), from_web, !from_web); !why.empty())
@@ -1636,7 +1704,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             ensure_schedule_(manager, arg_(request, "id"), owner, from_sub);
             data = {{"done", manager.scheduleAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "action") == "snooze" && request.contains("minutes") ? arg_(request, "minutes") : arg_(request, "reason"))}};
         } else if (cmd == "sub_tools") {
-            data = sub_tools_(manager.config(), !lead_of_(manager, owner).empty());
+            data = sub_tools_(manager.config(), drives_(manager, owner));
             data["lead"] = lead_of_(manager, owner);
         } else if (cmd == "todos") {
             // the todo list of each session (its TodoWrite now)
@@ -1778,6 +1846,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                                 return d;
                             }()},
                             {"choices", setting.choices}, {"help", setting.description}, {"at_next_start", setting.restart}, {"page", page.title},
+                            {"greyed", setting.greyed ? setting.greyed(manager.config()) : std::string()}, // no effect now: why
                             {"kind", setting.kind == cluster::SettingKind::Bool ? "bool" : setting.kind == cluster::SettingKind::Int ? "int"
                                 : setting.kind == cluster::SettingKind::Float ? "float" : setting.kind == cluster::SettingKind::Choice ? "choice"
                                 : setting.kind == cluster::SettingKind::List ? "list" : setting.kind == cluster::SettingKind::Action ? "action" : "text"}});

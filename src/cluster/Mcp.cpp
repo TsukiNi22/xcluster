@@ -111,7 +111,10 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"context", str_("its context at most, compacted past it: 100k to 1M (200k, 500k) or auto (the setting Context at most of the sessions). Size it "
                  "to the task: a small fix needs far less than a long refactor; every turn and a wake-up after its cache expired cost what it holds")},
              {"role", str_("its role in a team of providers (plan, code, review, cheap... as models_policy roles): shown as a badge; when the policy's team is on and no "
-                 "backend is given, the backend of that role")}}, {"cwd"}),
+                 "backend is given, the backend of that role")},
+             {"kind", str_("its place in the session trees: sub-session (default: a worker under its parent), sub-global (it may have sessions of its own under it), "
+                 "global (the root of a new tree), annex (outside every tree)")},
+             {"parent", str_("the session it goes under (a global or a sub-global; default: you). Your session policy decides who you may act on")}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
             "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "

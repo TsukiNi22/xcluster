@@ -149,6 +149,7 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"agent.sub_read", "subs", false, "Sub-sessions"}, {"agent.sub_tasks", "subs", false, "Sub-sessions"},
         {"agent.sub_schedules", "subs", false, "Sub-sessions"}, {"agent.sub_spawn", "subs", false, "Sub-sessions"},
         {"agent.sub_pin", "subs", false, "Sub-sessions"},
+        {"sessions.session_policy", "all", false, "Session trees"}, {"sessions.annex_to_global", "all", false, "Session trees"},
         {"global.prompt", "global", true, "Prompts"}, {"sessions.prompt", "subs", true, "Prompts"},
         {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
         {"mcp.servers", "global", true, "MCP"}, {"mcp.shared", "subs", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
@@ -541,6 +542,16 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "context", "Context at most", SettingKind::Choice, contexts, "the conversation of every other session compacted once it reaches "
                 "this size, like [global] context (the global session may give a sub-session its own when it starts it: smaller for a small task); "
                 "auto: the window of the model. 100k to 1M", true, [](const cluster::Config& cf) {return cf.sessionsContext;}},
+            {"sessions", "session_policy", "Session policy", SettingKind::Choice, {"parent-child-strict", "parent-child", "siblings", "all-levels", "cross-tree"},
+                "which session may act on which other one (send, read, spawn, close, its model, mode, tasks, pins...: the MCP tools and the xcluster CLI run in "
+                "a session's shell; you are never limited). Each global session and the sessions under it make a tree; the strictest first, each level adds "
+                "to the one before:\n• parent-child-strict: a parent on its own children; a child answers its parent (a message received, its reports) but "
+                "never writes to it first\n• parent-child: the same, a child may write to its parent (the default)\n• siblings: also the sessions of the same "
+                "depth in the same tree (cousins too)\n• all-levels: any session of the same tree\n• cross-tree: between the trees too (the globals included)",
+                false, [](const cluster::Config& cf) {return cf.sessionPolicy;}},
+            {"sessions", "annex_to_global", "Annex sessions reach", SettingKind::Choice, {"none", "globals", "sub-globals"}, "what an annex session (outside "
+                "every tree: made in an interface, the neutral one) may act on\n• none: no other session (the default)\n• globals: the global sessions\n"
+                "• sub-globals: the global and the sub-global sessions", false, [](const cluster::Config& cf) {return cf.annexToGlobal;}},
             {"sessions", "keep_warm", "Keep warm (auto wake-up)", SettingKind::Choice, {"off", "chosen", "all", "background"}, "an idle session woken up a little before its "
                 "prompt cache expires, so its context is never unloaded (the next prompt fast and cheap): a tiny turn (the agent answers ok) costing a "
                 "cache read.\n• off: never (the default)\n• chosen: the sessions marked (/keepwarm, the palette: Keep this session warm)\n• all: every "
@@ -962,8 +973,11 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         {"voice.say_command", [](const std::string& v) {return cluster::trim(v).empty() ? std::string() : std::string("this program is run with your rights (the voice)");}},
     };
     for (cluster::SettingsPage& page: pages)
-        for (cluster::Setting& setting: page.settings)
+        for (cluster::Setting& setting: page.settings) {
             if (auto it = dangers.find(setting.section + "." + setting.key); it != dangers.end()) setting.danger = it->second;
+            if (setting.section == "sessions" && setting.key == "annex_to_global") // everything allowed already: no effect
+                setting.greyed = [](const cluster::Config& cf) {return cf.sessionPolicy == "cross-tree" ? std::string("already allowed by policy: cross-tree") : std::string();};
+        }
 
     // the engines of the voice: what the value chosen handles
     for (cluster::SettingsPage& page: pages)
@@ -1595,7 +1609,7 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
 {
     // a shell / a program run as the user, the web opened wider, the permissions of the agents, the tools of the global session
     static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "web.app", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
-        "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin", "global.leads", "global.max_leads",
+        "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin", "global.leads", "global.max_leads", "sessions.session_policy", "sessions.annex_to_global",
         "mcp.servers", "mcp.shared", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",

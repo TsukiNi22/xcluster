@@ -56,6 +56,7 @@ struct Setting {
     std::function<std::string(const cluster::Config&)> value;   // current value, as shown
     std::function<std::string(const std::string&)> choiceHelp{}; // Choice: the help of a value (shown with the description)
     std::function<std::string(const std::string&)> danger{};     // a value to confirm first: its warning (empty: safe)
+    std::function<std::string(const cluster::Config&)> greyed{}; // no effect with the other settings of the moment: why (shown greyed, still editable)
 };
 
 struct SettingsPage {

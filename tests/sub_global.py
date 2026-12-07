@@ -71,7 +71,8 @@ try:
     check("its agent: git push taken away, its MCP, its prompt", "Bash(git push:*)" in argv and "--mcp-config" in argv, json.dumps(argv)[:300])
     tools = set(data({"cmd": "sub_tools", "origin": "sub", "owner": lead}).get("tools", []))
     check("its tools: the sessions, lead_push", {"session_send", "session_list", "session_describe", "lead_push", "task_add"} <= tools, str(sorted(tools)))
-    check("      a plain sub-session has none of them", not {"session_send", "lead_push"} & set(data({"cmd": "sub_tools", "origin": "sub", "owner": first}).get("tools", [])))
+    # (session_send / session_list: the cross-tree policy of this test gives them to every session; lead_push and the tree tools never)
+    check("      a plain sub-session has none of them", not {"lead_push", "session_promote", "session_split"} & set(data({"cmd": "sub_tools", "origin": "sub", "owner": first}).get("tools", [])))
 
     listed = {s.get("id") for s in sub(lead, "session_list", "list").get("data") or []}
     check("session_list: its category only", first in listed and second in listed and other not in listed, str(listed))
