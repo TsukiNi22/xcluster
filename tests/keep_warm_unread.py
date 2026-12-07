@@ -11,10 +11,10 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_ttl = 1\nkeep_warm_margin = 30\n[commands]\nclaude = "{AGENT}"\n'
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_margin = 30\n[commands]\nclaude = "{AGENT}"\n'
 
 # ---- a quit while a wake-up was written to a claude still loading
-c = Core("warm-quit", CONFIG, "fake_claude_mon.py", {"FAKE_SLOW_RESUME": "6"})
+c = Core("warm-quit", CONFIG, "fake_claude_mon.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60", "FAKE_SLOW_RESUME": "6"})
 try:
     c.start("--no-global")
     sid = c.spawn("q", "REAL-PROMPT-1")
@@ -44,7 +44,7 @@ finally:
 
 # ---- a wake-up its agent never read, the agent dead, started again by itself (the global session): the next take-back finds a real prompt, never cuts it
 GLOBAL = CONFIG.replace('keep_warm = "chosen"', 'keep_warm = "all"')
-c = Core("warm-died", GLOBAL, "fake_claude_mon.py", {"FAKE_SLOW_RESUME": "20"}, enabled=True)
+c = Core("warm-died", GLOBAL, "fake_claude_mon.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60", "FAKE_SLOW_RESUME": "20"}, enabled=True)
 try:
     c.start()
     c.wait(lambda: c.listed("g").get("state") == "idle", 15)

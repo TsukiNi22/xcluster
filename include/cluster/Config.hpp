@@ -395,7 +395,7 @@ class Config {
         int memoryEntries = 0;                  // also at most this number of entries in memory per transcript (0: off, the size only)
         std::string sessionsContext = "auto";   // the context of the other sessions at most (the spawn of the global session may ask its own), like globalContext
         std::string keepWarm = "off";           // off | chosen (the sessions marked, /keepwarm) | all: an idle session woken up before its prompt cache expires
-        int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives (5; 60 with a 1 h cache)
+        int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives: 5 or 60 (a 1 h cache); 0: auto (as each session's turns write it)
         int keepWarmMargin = 45;                // seconds before it expires: the wake-up then
         int keepWarmHours = 2;                  // kept warm for so long after the last real prompt (0: always)
         std::string queueGiven = "auto";        // a prompt queued while the turn runs: given to claude while a tool runs, taken at its next step - auto (all of them when they go
@@ -472,6 +472,9 @@ class Config {
         // ----------- Destructor --------- //
         _cold ~Config() = default;
 };
+
+// [sessions] keep_warm_ttl as written: 5 / 60 (minutes; "5m", "1h" too), auto -> 0, an old number -> the nearest of 5 / 60, else fallback
+_nodiscard int keep_warm_ttl_parse(const std::string& value, const int fallback);
 
 } // namespace end
 

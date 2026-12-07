@@ -45,7 +45,7 @@ B = f"{T}/data/instances/b/sock"
 
 def ttl(sock: str) -> str:
     for s in ask(sock, {"cmd": "settings_get", "section": "sessions"}).get("data") or []:
-        if s.get("key") == "keep_warm_ttl":
+        if s.get("key") == "keep_warm_margin":
             return str(s.get("value"))
     return "?"
 
@@ -67,7 +67,7 @@ for folder in ("cfg", "data/instances/b", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
-                 f'[sessions]\nkeep_warm_ttl = 5\n[commands]\nclaude = "{FAKE}"\n')
+                 f'[sessions]\nkeep_warm_margin = 25\n[commands]\nclaude = "{FAKE}"\n')
 cores = [subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for env in (ENV, OTHER)]
 try:
     for sock in (A, B):
@@ -77,10 +77,10 @@ try:
             time.sleep(0.1)
     time.sleep(0.8)
     # sync: a setting changed through one xcluster, read by the other
-    ask(A, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_ttl", "value": "7"})
-    check("a setting changed through the main one: the instance reads it", until(B, "7"), ttl(B))
-    ask(B, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_ttl", "value": "8"})
-    check("... and the other way", until(A, "8"), ttl(A))
+    ask(A, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_margin", "value": "27"})
+    check("a setting changed through the main one: the instance reads it", until(B, "27"), ttl(B))
+    ask(B, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_margin", "value": "28"})
+    check("... and the other way", until(A, "28"), ttl(A))
     # profiles
     got = profile("save", "Work setup", "the long sessions")
     check("save: a profile of the settings of now", "saved" in json.dumps(got) and "Work setup" in profiles(), json.dumps(got)[:300])
@@ -88,13 +88,13 @@ try:
           json.dumps(profiles())[:300])
     modes = [os.stat(f"{T}/cfg/profiles/{f}").st_mode & 0o777 for f in os.listdir(f"{T}/cfg/profiles") if f.endswith(".toml")]
     check("its file private (0600: keys of the accounts may be in it)", modes and all(m == 0o600 for m in modes), str([oct(m) for m in modes]))
-    ask(A, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_ttl", "value": "11"})
-    until(B, "11")
+    ask(A, {"cmd": "settings_set", "section": "sessions", "key": "keep_warm_margin", "value": "31"})
+    until(B, "31")
     got = profile("apply", "work SETUP")  # the name matched without its case
     check("apply: told", "applied" in json.dumps(got), json.dumps(got)[:300])
-    check("... both xclusters follow it", until(A, "8") and until(B, "8"), f"{ttl(A)} {ttl(B)}")
+    check("... both xclusters follow it", until(A, "28") and until(B, "28"), f"{ttl(A)} {ttl(B)}")
     got = profile("undo")
-    check("undo: the settings before it back on both", "back" in json.dumps(got) and until(A, "11") and until(B, "11"), f"{json.dumps(got)[:200]} {ttl(A)} {ttl(B)}")
+    check("undo: the settings before it back on both", "back" in json.dumps(got) and until(A, "31") and until(B, "31"), f"{json.dumps(got)[:200]} {ttl(A)} {ttl(B)}")
     got = profile("rename", "Work setup", "Travail 🌙 du soir")
     check("rename: any name", "Travail 🌙 du soir" in profiles() and "Work setup" not in profiles(), json.dumps(got)[:300])
     check("a name taken twice: refused", profile("save", "x").get("ok") is not False and profile("rename", "x", "travail 🌙 du soir").get("ok") is False)

@@ -9,8 +9,8 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
-c = Core("warm-turns", CONFIG, "fake_claude_mon.py", {"FAKE_MONITOR_AFTER_WARM": "1", "FAKE_REPLAY_AFTER_WARM": "1", "FAKE_MONITOR_DELAY": "4"})
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
+c = Core("warm-turns", CONFIG, "fake_claude_mon.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60", "FAKE_MONITOR_AFTER_WARM": "1", "FAKE_REPLAY_AFTER_WARM": "1", "FAKE_MONITOR_DELAY": "4"})
 try:
     c.start("--no-global")
     sid = c.spawn("mon", "monitor")

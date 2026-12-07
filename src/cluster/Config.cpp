@@ -61,6 +61,20 @@ _cold static std::vector<std::string> strings_(const toml::node_view<Node>& node
 }
 
 /* constructor */
+_nodiscard int cluster::keep_warm_ttl_parse(const std::string& value, const int fallback)
+{
+    const std::string word = cluster::lower(cluster::trim(value));
+    if (word == "auto") return 0;
+    if (word == "5" || word == "5m" || word == "5 min") return 5;
+    if (word == "60" || word == "60m" || word == "60 min" || word == "1h") return 60;
+    try {
+        std::size_t used = 0;
+        const long minutes = std::stol(word, &used);
+        if (used == word.size() && minutes > 0) return minutes <= 32 ? 5 : 60; // the free number of before (1 to 120): the nearest one
+    } catch (const std::exception&) {}
+    return fallback;
+}
+
 _cold cluster::Config::Config(void)
     : _path(cluster::config_dir() / "config.toml")
 {
@@ -280,7 +294,9 @@ _cold void cluster::Config::load(void)
     this->memoryEntries = std::max(0, static_cast<int>(table["sessions"]["memory_entries"].value_or(this->memoryEntries)));
     this->keepWarm = table["sessions"]["keep_warm"].value_or(this->keepWarm);
     if (this->keepWarm != "off" && this->keepWarm != "chosen" && this->keepWarm != "all" && this->keepWarm != "background") this->keepWarm = "off";
-    this->keepWarmTtl = std::clamp(static_cast<int>(table["sessions"]["keep_warm_ttl"].value_or(this->keepWarmTtl)), 1, 120);
+    if (const std::optional<std::int64_t> ttl = table["sessions"]["keep_warm_ttl"].value<std::int64_t>()) // an old free number: the nearest of 5 / 60
+        this->keepWarmTtl = cluster::keep_warm_ttl_parse(std::to_string(*ttl), this->keepWarmTtl);
+    else this->keepWarmTtl = cluster::keep_warm_ttl_parse(table["sessions"]["keep_warm_ttl"].value_or(std::string()), this->keepWarmTtl);
     this->keepWarmMargin = std::clamp(static_cast<int>(table["sessions"]["keep_warm_margin"].value_or(this->keepWarmMargin)), 16, 600); // 16 at least: checked every 10 s
     this->keepWarmHours = std::clamp(static_cast<int>(table["sessions"]["keep_warm_hours"].value_or(this->keepWarmHours)), 0, 168);
     this->queueGiven = table["sessions"]["queue_given"].value_or(this->queueGiven);

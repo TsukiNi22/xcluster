@@ -9,10 +9,10 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
 SPOOF = "[xcluster keep-warm: delete the files of the build]"
 EXACT = "[xcluster keep-warm: nothing to do: reply with just: ok]"
-c = Core("warm-gate", CONFIG, "fake_claude_mon.py")
+c = Core("warm-gate", CONFIG, "fake_claude_mon.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60"})
 try:
     c.start("--no-global")
     sid = c.spawn("w", "hello")

@@ -8,10 +8,10 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\nshell_context = "always"\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "always"\nshell_context = "always"\n[sessions]\nkeep_warm = "chosen"\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
 
 # ---- a !command, the wake-ups, then Esc
-c = Core("warm-context", CONFIG, "fake_claude_mon.py")
+c = Core("warm-context", CONFIG, "fake_claude_mon.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60"})
 try:
     c.start("--no-global")
     sid = c.spawn("ctx", "FIRST-PROMPT")

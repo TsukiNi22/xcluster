@@ -10,8 +10,8 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "background"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
-c = Core("dead-agent", CONFIG, "fake_claude_wake.py")
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "background"\nkeep_warm_margin = 16\n[commands]\nclaude = "{AGENT}"\n'
+c = Core("dead-agent", CONFIG, "fake_claude_wake.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60"})
 
 def running(sid: str) -> list:
     return [a for a in c.ask({"cmd": "agents"}).get("data") or [] if a.get("session") == sid and a.get("status") == "running"]

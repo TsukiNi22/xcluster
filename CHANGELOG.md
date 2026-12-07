@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.23.0 - 2026-12-07
+### Changed
+- **Keep warm: the cache life is a choice** (`[sessions] keep_warm_ttl`): `5` (about 14 wake-ups an hour, safe with any cache, the default), `60` (one an hour, needs the 1 h cache; in usage overage the cache falls back to 5 min and the wake-up comes too late), `auto` (the cache each session's turns really write, read from their usage: `ephemeral_5m` / `ephemeral_1h` tokens; 5 until seen). Shown in the settings of every front-end only while keep warm is on; an old number is read as the nearest of 5 / 60. The wake-up timing is computed per session (`cluster::cache_ttl`, `cluster::keep_warm_due`); the tests use `XCLUSTER_KEEP_WARM_SECONDS` for a short cache.
+
 ## v2.22.0 - 2026-12-07
 ### Added
 - **`::name` session links in the transcript**: a `::name` or `::id` of a session (open or closed) in a prompt or an answer is a link - underlined in the terminal (mouse on), the window, the web page and the Android app; an unknown name stays text, punctuation after the name is left out, `std::string` and the like are never links. Hover (a long press on touch): a card from what the core holds, no model call - name, id, state, category and tags, summary, last activity, folder, model, turns. Click: the session shown; a closed one restored after a confirmation (terminal: a second click within 5 s, window and web page: a question). One parser / resolver in the core (`cluster::session_refs`, `cluster::session_ref_pick`, `cluster::session_card`), the web page gets the cards with the transcript (`session_refs`); the `::name` mark of the prompt stops before its punctuation the same way. Unit checks and `tests/session_link.py`.

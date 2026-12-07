@@ -55,7 +55,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"turns", spec.turns},
-        {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"used_at", spec.usedAt},
+        {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
     };
 }
@@ -93,6 +93,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.pin = json.value("pin", cluster::Json());
     spec.context = json.value("context", std::string());
     spec.cachedAt = json.value("cached_at", std::int64_t{0});
+    spec.cacheTtl = json.value("cache_ttl", 0);
     spec.usedAt = std::max(json.value("used_at", std::int64_t{0}), json.value("rewound_at", std::int64_t{0}));
     spec.keepWarm = json.value("keep_warm", false);
     return spec;
@@ -923,7 +924,8 @@ _cold std::string cluster::Manager::setKeepWarm(const std::string& id, const std
     this->save();
     ++this->_version;
     return std::string(on ? "kept warm ♨" : "no longer kept warm") + " (mode " + mode + (mode == "all" ? ": every session is kept warm whatever its mark" : "")
-        + "; woken up " + std::to_string(this->config().keepWarmMargin) + " s before its " + std::to_string(this->config().keepWarmTtl) + " min cache expires)";
+        + "; woken up " + std::to_string(this->config().keepWarmMargin) + " s before its " + std::to_string(cluster::cache_ttl(this->config(), target->snapshotLight()) / 60)
+        + " min cache expires" + (this->config().keepWarmTtl == 0 ? ", as its turns write it" : "") + ")";
 }
 
 /* the prompt cache */
@@ -943,11 +945,41 @@ _nodiscard bool cluster::keep_warm_on(const cluster::Config& c, const cluster::S
     return cluster::keep_warm_asked(c, s) && (c.keepWarmHours <= 0 || s.spec.usedAt <= 0 || cluster::now() - s.spec.usedAt <= static_cast<std::int64_t>(c.keepWarmHours) * 3600);
 }
 
+_nodiscard int cluster::cache_ttl_seen(const cluster::Json& usage)
+{
+    // the tiers of the cache written (Claude Code: usage.cache_creation); nothing written (all read) or no tiers told: unknown
+    if (!usage.is_object() || !usage.contains("cache_creation") || !usage["cache_creation"].is_object()) return 0;
+    const cluster::Json& tiers = usage["cache_creation"];
+    const std::function<std::int64_t(const char*)> count = [&tiers](const char* key) {
+        return tiers.contains(key) && tiers[key].is_number_integer() ? tiers[key].get<std::int64_t>() : std::int64_t{0};
+    };
+    return count("ephemeral_1h_input_tokens") > 0 ? 60 : count("ephemeral_5m_input_tokens") > 0 ? 5 : 0;
+}
+
+_nodiscard std::int64_t cluster::cache_ttl(const cluster::Config& c, const cluster::Snapshot& s)
+{
+    static const std::int64_t test = [] { // the tests: a cache of a few seconds, never waited 5 min
+        const char* seconds = std::getenv("XCLUSTER_KEEP_WARM_SECONDS");
+        return seconds != nullptr ? std::max<std::int64_t>(0, std::atoll(seconds)) : std::int64_t{0};
+    }();
+    if (test > 0) return test;
+    const int minutes = c.keepWarmTtl > 0 ? c.keepWarmTtl : s.spec.cacheTtl > 0 ? s.spec.cacheTtl : 5; // auto, nothing seen yet: the short one (never late)
+    return static_cast<std::int64_t>(minutes) * 60;
+}
+
+_nodiscard int cluster::keep_warm_due(const std::int64_t ttl, const std::int64_t margin, const std::int64_t last, const std::int64_t now)
+{
+    // checked every 10 s: a window under 16 s could fall between two checks (the cache then lost, the session left to cool)
+    const std::int64_t window = std::clamp<std::int64_t>(margin, 16, std::max<std::int64_t>(16, ttl - 5));
+    if (now - last > ttl) return 1;
+    return now - last < ttl - window ? -1 : 0;
+}
+
 _nodiscard std::optional<std::int64_t> cluster::cache_left(const cluster::Config& c, const cluster::Snapshot& s)
 {
     const std::int64_t at = cache_at_(s);
     if (at == 0) return std::nullopt;
-    return static_cast<std::int64_t>(c.keepWarmTtl) * 60 - (cluster::now() - at);
+    return cluster::cache_ttl(c, s) - (cluster::now() - at);
 }
 
 _nodiscard std::string cluster::cache_text(const cluster::Config& c, const cluster::Snapshot& s)
@@ -1007,9 +1039,6 @@ _cold void cluster::Manager::keepWarm_(void)
     const cluster::Config& config = this->config();
     if (this->_replica || this->_closing || config.keepWarm == "off") return; // an update switching too: it can wait an hour on the agents of a session, the others cooling
     const std::int64_t now = cluster::now();
-    const std::int64_t ttl = static_cast<std::int64_t>(config.keepWarmTtl) * 60;
-    // checked every 10 s: a window under 16 s could fall between two checks (the cache then lost, the session left to cool)
-    const std::int64_t margin = std::clamp<std::int64_t>(config.keepWarmMargin, 16, ttl - 5);
     const std::function<bool(const std::string&)> first = [this](const std::string& key) { // told once (its wake-ups, in their threads, too)
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_warmMissed.size() > 2000) this->_warmMissed.clear();
@@ -1024,8 +1053,10 @@ _cold void cluster::Manager::keepWarm_(void)
         }
         if (s.state != cluster::State::Idle || !s.permissions.empty() || s.queued > 0) continue;
         const std::int64_t last = s.spec.cachedAt; // answered requests only: a wake-up sent and failed is tried again until the cache expires
-        if (now - last < ttl - margin) continue;
-        if (now - last > ttl) { // the window missed (the core down, a wake-up failed): told once when it just happened, left to cool
+        const std::int64_t ttl = cluster::cache_ttl(config, s); // 5 or 60 min, auto: as its turns write it
+        const int due = cluster::keep_warm_due(ttl, config.keepWarmMargin, last, now);
+        if (due < 0) continue;
+        if (due > 0) { // the window missed (the core down, a wake-up failed): told once when it just happened, left to cool
             if (now - last - ttl < 120 && first(s.spec.id + ":" + std::to_string(last))) {
                 cluster::debug("keepwarm", s.spec.name + ": cache expired " + std::to_string(now - last - ttl) + " s ago, no wake-up (left to cool)");
                 this->notice_(s.spec.id, "keep warm: its prompt cache expired before a wake-up could run (left to cool; a prompt or /keepwarm warms it again)", true);

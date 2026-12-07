@@ -137,7 +137,9 @@ context = "auto"           # the context of every other session at most, like [g
                            # global session may give a sub-session its own when it starts it (session_spawn context)
 keep_warm = "off"          # off | chosen (/keepwarm) | all | background: an idle session woken up before its prompt cache
                            # expires (a tiny turn; the previous wake-up taken back first: one in the conversation at most)
-keep_warm_ttl = 5          # minutes the prompt cache lives (5; 60 with a 1 h cache), counted from the last request
+keep_warm_ttl = 5          # the prompt cache life the wake-ups follow, from the last request: 5 (~14 wake-ups an hour, any
+                           # cache) | 60 (1 an hour, needs the 1 h cache; in usage overage the cache is 5 min again and the
+                           # wake-up comes too late) | "auto" (the cache each session's turns write, 5 until seen)
 keep_warm_margin = 45      # the wake-up this many seconds before it expires (16 to 600: checked every 10 s)
 keep_warm_hours = 2        # kept warm so long after the last real use: a prompt, a take-back, /keepwarm (0: never stops); past it its ♨ goes
 questions_to_global = true # a question of the agent of a sub-session shown on the global session (its own one greyed);

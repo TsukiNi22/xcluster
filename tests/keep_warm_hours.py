@@ -16,6 +16,7 @@ T = tempfile.mkdtemp(prefix="xc-warmhours-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_wake.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
+ENV["XCLUSTER_KEEP_WARM_SECONDS"] = "60"  # a cache of 60 s for the tests (keep_warm_ttl: 5 / 60 min)
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", XCLUSTER_NO_SUPERVISOR="1")
 failed = False
@@ -60,7 +61,7 @@ for folder in ("cfg", "data", "run", "cache", "home", "work"):
 open(f"{T}/fake.log", "w", encoding="utf-8").close()
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
-                 f'[sessions]\nkeep_warm = "chosen"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\nkeep_warm_hours = 2\n[commands]\nclaude = "{FAKE}"\n')
+                 f'[sessions]\nkeep_warm = "chosen"\nkeep_warm_margin = 16\nkeep_warm_hours = 2\n[commands]\nclaude = "{FAKE}"\n')
 core = serve()
 try:
     sid = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "warm", "prompt": "hello"}).get("data") or {}).get("id", "s1")

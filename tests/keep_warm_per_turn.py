@@ -8,8 +8,8 @@ import time
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "all"\nkeep_warm_ttl = 1\nkeep_warm_margin = 16\n[commands]\ncodex = "{AGENT}"\nclaude = "{AGENT}"\n'
-c = Core("warm-per-turn", CONFIG, "fake_codex.py")
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\nkeep_warm = "all"\nkeep_warm_margin = 16\n[commands]\ncodex = "{AGENT}"\nclaude = "{AGENT}"\n'
+c = Core("warm-per-turn", CONFIG, "fake_codex.py", {"XCLUSTER_KEEP_WARM_SECONDS": "60"})
 try:
     c.start("--no-global")
     sid = c.spawn("cx", "hello", backend="codex")

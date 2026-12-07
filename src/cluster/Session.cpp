@@ -861,6 +861,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
     } else if (type == "assistant" && event.contains("message")) {
         if (!event.value("parent_tool_use_id", cluster::Json()).is_null()) return; // inside a sub-agent
         this->_data.spec.cachedAt = cluster::now(); // a request of the agent: its cache written / read now
+        if (const int ttl = cluster::cache_ttl_seen(event["message"].value("usage", cluster::Json::object())); ttl > 0) this->_data.spec.cacheTtl = ttl; // keep_warm_ttl auto
         if (event.contains("uuid") && event["uuid"].is_string()) this->_data.spec.leaf = event["uuid"].get<std::string>();
         for (const cluster::Json& block: event["message"].value("content", cluster::Json::array())) {
             const std::string kind = block.value("type", std::string());

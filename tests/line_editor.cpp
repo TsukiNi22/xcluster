@@ -393,6 +393,52 @@ int main(void)
         CHECK(text.find("/tmp/project · opus · 3 turn(s)") != std::string::npos);
         CHECK(cluster::session_card_json(card)["closed"] == false);
     }
+    {
+        // keep_warm_ttl: 5 / 60 / auto; an old free number read as the nearest of 5 / 60
+        CHECK(cluster::keep_warm_ttl_parse("5", 60) == 5);
+        CHECK(cluster::keep_warm_ttl_parse("60", 5) == 60);
+        CHECK(cluster::keep_warm_ttl_parse("1h", 5) == 60);
+        CHECK(cluster::keep_warm_ttl_parse(" Auto ", 5) == 0);
+        CHECK(cluster::keep_warm_ttl_parse("1", 60) == 5);
+        CHECK(cluster::keep_warm_ttl_parse("30", 60) == 5);
+        CHECK(cluster::keep_warm_ttl_parse("45", 5) == 60);
+        CHECK(cluster::keep_warm_ttl_parse("120", 5) == 60);
+        CHECK(cluster::keep_warm_ttl_parse("0", 60) == 60);      // nonsense: the value before kept
+        CHECK(cluster::keep_warm_ttl_parse("soon", 5) == 5);
+        CHECK(cluster::keep_warm_ttl_parse("", 60) == 60);
+        // the cache a turn wrote, from its usage: the 1 h tier, the 5 min one, none told
+        CHECK(cluster::cache_ttl_seen({{"cache_creation", {{"ephemeral_5m_input_tokens", 0}, {"ephemeral_1h_input_tokens", 1200}}}}) == 60);
+        CHECK(cluster::cache_ttl_seen({{"cache_creation", {{"ephemeral_5m_input_tokens", 900}, {"ephemeral_1h_input_tokens", 0}}}}) == 5);
+        CHECK(cluster::cache_ttl_seen({{"cache_creation", {{"ephemeral_5m_input_tokens", 0}, {"ephemeral_1h_input_tokens", 0}}}}) == 0); // all read
+        CHECK(cluster::cache_ttl_seen({{"cache_creation_input_tokens", 900}}) == 0); // no tiers told: unknown
+        CHECK(cluster::cache_ttl_seen(cluster::Json()) == 0);
+        // its life: the setting, auto the cache its turns write (5 until seen)
+        cluster::Config config;
+        cluster::Snapshot s;
+        config.keepWarmTtl = 5;
+        CHECK(cluster::cache_ttl(config, s) == 300);
+        config.keepWarmTtl = 60;
+        CHECK(cluster::cache_ttl(config, s) == 3600);
+        config.keepWarmTtl = 0;
+        CHECK(cluster::cache_ttl(config, s) == 300);
+        s.spec.cacheTtl = 60;
+        CHECK(cluster::cache_ttl(config, s) == 3600);
+        config.keepWarmTtl = 5;
+        CHECK(cluster::cache_ttl(config, s) == 300); // chosen: what is set wins
+        // the wake-up, margin 45 s: 5 min -> between 255 and 300 s after the last request, 60 min -> between 3555 and 3600 s; later: missed
+        CHECK(cluster::keep_warm_due(300, 45, 1000, 1000 + 254) == -1);
+        CHECK(cluster::keep_warm_due(300, 45, 1000, 1000 + 255) == 0);
+        CHECK(cluster::keep_warm_due(300, 45, 1000, 1000 + 300) == 0);
+        CHECK(cluster::keep_warm_due(300, 45, 1000, 1000 + 301) == 1);
+        CHECK(cluster::keep_warm_due(3600, 45, 1000, 1000 + 300) == -1); // a 1 h cache: not woken at 5 min
+        CHECK(cluster::keep_warm_due(3600, 45, 1000, 1000 + 3554) == -1);
+        CHECK(cluster::keep_warm_due(3600, 45, 1000, 1000 + 3555) == 0);
+        CHECK(cluster::keep_warm_due(3600, 45, 1000, 1000 + 3601) == 1);
+        CHECK(cluster::keep_warm_due(300, 5, 1000, 1000 + 283) == -1);   // a margin under 16 s: 16 (checked every 10 s)
+        CHECK(cluster::keep_warm_due(300, 5, 1000, 1000 + 284) == 0);
+        CHECK(cluster::keep_warm_due(60, 600, 1000, 1000 + 4) == -1);    // a margin over the cache: its life - 5 s (woken 5 s after)
+        CHECK(cluster::keep_warm_due(60, 600, 1000, 1000 + 5) == 0);
+    }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

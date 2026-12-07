@@ -137,7 +137,13 @@ _cold bool start_core(const std::vector<std::string>& args = {});   // the core 
 _nodiscard inline bool keep_warm_asked(const cluster::Config& c, const cluster::Snapshot& s) {return c.keepWarm == "all" || (c.keepWarm == "chosen" && s.spec.keepWarm) || (c.keepWarm == "background" && cluster::background_busy(s));};
 // really kept warm now: asked, and keep_warm_hours not over since its last real use (what the lists mark with ♨)
 _nodiscard bool keep_warm_on(const cluster::Config& c, const cluster::Snapshot& s);
-// the prompt cache of a session: seconds left before it expires ([sessions] keep_warm_ttl after its last turn; <= 0: expired that long ago),
+// the cache a turn wrote, from its usage: 60 (ephemeral_1h tokens), 5 (ephemeral_5m tokens), 0 (none written, or not told by the backend)
+_nodiscard int cache_ttl_seen(const cluster::Json& usage);
+// the seconds a session's prompt cache lives: keep_warm_ttl, auto -> the one its turns write (5 until seen); XCLUSTER_KEEP_WARM_SECONDS for the tests
+_nodiscard std::int64_t cache_ttl(const cluster::Config& c, const cluster::Snapshot& s);
+// its wake-up, its cache written `last`: -1 not yet, 0 now (in the last margin seconds), 1 missed (expired: left to cool)
+_nodiscard int keep_warm_due(const std::int64_t ttl, const std::int64_t margin, const std::int64_t last, const std::int64_t now);
+// the prompt cache of a session: seconds left before it expires (cache_ttl after its last turn; <= 0: expired that long ago),
 // none before its first turn
 _nodiscard std::optional<std::int64_t> cache_left(const cluster::Config& c, const cluster::Snapshot& s);
 _nodiscard std::string cache_text(const cluster::Config& c, const cluster::Snapshot& s); // "3:42 left", "in use", "expired 12 min ago", "-"

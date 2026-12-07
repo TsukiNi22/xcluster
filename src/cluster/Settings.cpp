@@ -546,8 +546,11 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "cache read.\n• off: never (the default)\n• chosen: the sessions marked (/keepwarm, the palette: Keep this session warm)\n• all: every "
                 "session\n• background: only a session waiting on its background (shells / agents running: a long compilation), so its context is not "
                 "unloaded then loaded again when they end\nThe sessions kept warm show ♨", false, [](const cluster::Config& cf) {return cf.keepWarm;}},
-            {"sessions", "keep_warm_ttl", "Keep warm: cache life (min)", SettingKind::Int, {}, "how long the prompt cache of the agent lives: 5 (the "
-                "default of Claude Code), 60 with a 1 h cache", false, [](const cluster::Config& cf) {return std::to_string(cf.keepWarmTtl);}},
+            {"sessions", "keep_warm_ttl", "Keep warm: cache life (min)", SettingKind::Choice, {"5", "60", "auto"}, "how long the prompt cache of the agent "
+                "lives, the wake-ups following it (shown while keep warm is on)\n• 5: about 14 wake-ups an hour, safe with any cache (the default)\n• 60: 1 an "
+                "hour, needs the 1 h cache (a subscription); in usage overage the cache falls back to 5 min, the wake-up then comes too late and costs a "
+                "cold reload\n• auto: the cache each session's turns really write (their usage: ephemeral_5m / ephemeral_1h tokens), 5 until seen", false,
+                [](const cluster::Config& cf) {return cf.keepWarmTtl == 0 ? std::string("auto") : std::to_string(cf.keepWarmTtl);}},
             {"sessions", "keep_warm_margin", "Keep warm: margin (s)", SettingKind::Int, {}, "the wake-up this long before the cache expires (16 to 600 s: checked every 10 s; "
                 "45: room for a slow start)", false, [](const cluster::Config& cf) {return std::to_string(cf.keepWarmMargin);}},
             {"sessions", "keep_warm_hours", "Keep warm: for (hours)", SettingKind::Int, {}, "kept warm so long after its last real use (a prompt, a take-back, /keepwarm), then "
@@ -1182,6 +1185,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         pages.erase(debug);
         pages.push_back(std::move(moved));
     }
+    if (config.keepWarm == "off") // the cache life of keep warm: shown with it, once it is on
+        for (cluster::SettingsPage& page: pages)
+            std::erase_if(page.settings, [](const cluster::Setting& s) {return s.section == "sessions" && s.key == "keep_warm_ttl";});
     for (cluster::SettingsPage& page: pages) { // the name of xcluster on this computer in what is shown
         page.title = cluster::display_named(page.title);
         for (cluster::Setting& s: page.settings) {
@@ -1254,6 +1260,8 @@ _cold bool cluster::settings_set(const cluster::Config& config, const std::strin
                 cluster::settings_write(config, {{{section, key}, {setting, value}}});
                 return setting.restart;
             }
+    if (section == "sessions" && key == "keep_warm_ttl") // hidden while keep warm is off
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "sessions.keep_warm_ttl: keep warm is off (sessions.keep_warm first)");
     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "no option " + section + "." + key);
 }
 
