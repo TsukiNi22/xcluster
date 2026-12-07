@@ -31,7 +31,7 @@ class Core:
         for folder in ("cfg", "data", "run", "cache", "home", "work"):
             os.makedirs(f"{T}/{folder}")
         open(f"{T}/fake.log", "w", encoding="utf-8").close()
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_") and k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("XCLUSTER_", "CLUSTER_RUN_")) and k not in ("XDG_CONFIG_HOME", "XDG_DATA_HOME")}
         self.env.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
                         XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_T=T, XCLUSTER_NO_SUPERVISOR="1")
         self.env.update(env or {})

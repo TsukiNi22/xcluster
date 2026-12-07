@@ -165,6 +165,7 @@ set(SRC
     src/cluster/Skills.cpp
     src/cluster/Plugins.cpp
     src/cluster/Policy.cpp
+    src/cluster/Tree.cpp
     src/cluster/Method.cpp
     src/cluster/Manager-Policy.cpp
     src/cluster/Manager-Upgrade.cpp

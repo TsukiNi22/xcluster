@@ -395,6 +395,8 @@ class Config {
         int memoryEntries = 0;                  // also at most this number of entries in memory per transcript (0: off, the size only)
         std::string sessionsContext = "auto";   // the context of the other sessions at most (the spawn of the global session may ask its own), like globalContext
         std::string keepWarm = "off";           // off | chosen (the sessions marked, /keepwarm) | all: an idle session woken up before its prompt cache expires
+        std::string sessionPolicy = "parent-child";  // who acts on whom (Tree.hpp): parent-child-strict | parent-child | siblings | all-levels | cross-tree
+        std::string annexToGlobal = "none";      // what an annex session reaches: none | globals | sub-globals (globals and sub-globals)
         int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives: 5 or 60 (a 1 h cache); 0: auto (as each session's turns write it)
         int keepWarmMargin = 45;                // seconds before it expires: the wake-up then
         int keepWarmHours = 2;                  // kept warm for so long after the last real prompt (0: always)

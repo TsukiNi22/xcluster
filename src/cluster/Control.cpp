@@ -46,6 +46,7 @@ File Description:
 #include <sys/stat.h>
 #include <algorithm>
 #include <sstream>
+#include <cstdlib>
 #include <limits>
 #include <set>
 #include <sys/un.h>
@@ -399,6 +400,13 @@ _cold void cluster::Control::client_(const int fd)
 /* client */
 _cold cluster::Json cluster::Control::request(const cluster::Json& request, std::atomic<int>* current)
 {
+    // run by the tools of a session (its shell: CLUSTER_RUN_SESSION, Manager::jobEnv_): the core knows who asks (its session policy), an MCP server tells its own origin
+    if (const char* caller = std::getenv("CLUSTER_RUN_SESSION"); caller != nullptr && *caller != '\0' && request.is_object() && !request.contains("origin")) {
+        cluster::Json told = request;
+        told["origin"] = "cli";
+        told["caller"] = caller;
+        return cluster::Control::requestAt(cluster::socket_path(), told, current);
+    }
     return cluster::Control::requestAt(cluster::socket_path(), request, current);
 }
 
@@ -622,6 +630,7 @@ _cold static cluster::Json lead_start_(cluster::Manager& manager, const std::str
     made.reply = reply;
     made.origin = "mcp";
     made.lead = category;
+    made.parent = GLOBAL_ID; // a sub-global of the primary global
     return {{"id", manager.spawn(made)}, {"name", made.name}, {"category", category}};
 }
 
@@ -1007,6 +1016,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
     const bool from_web = request.value("origin", std::string()) == "web";    // a device of the web page (set by the web access itself)
     const bool from_sub = request.value("origin", std::string()) == "sub";    // the MCP of a sub-session: itself only (its id in "owner")
     const std::string owner = from_sub ? arg_(request, "owner") : std::string();
+    // the session asking (its session policy), empty: the user (an interface, the CLI out of any session); a global other than g tells its id
+    const std::string asker = from_sub ? owner : from_global ? (arg_(request, "caller").empty() ? std::string(GLOBAL_ID) : arg_(request, "caller"))
+        : request.value("origin", std::string()) == "cli" && manager.forest().contains(arg_(request, "caller")) ? arg_(request, "caller") : std::string(); // a caller of another instance: you
     cluster::Json data;
 
     try {
@@ -1272,6 +1284,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             made.origin = "mcp";
             made.context = arg_(request, "context");
             made.role = arg_(request, "role");
+            made.kind = arg_(request, "kind");
+            made.parent = arg_(request, "parent").empty() ? asker : manager.resolve(arg_(request, "parent")); // the child of the one asking, unless told
             data = {{"id", manager.spawn(made)}};
             if (from_global && manager.methodSpawned()) data["work_method_due"] = "the user enabled the detection of their work method: call work_method (action sample), then propose if their habits differ from the current one";
             if (!wanted.empty() || !wantedEffort.empty()) {

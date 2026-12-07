@@ -27,6 +27,7 @@ File Description:
     #include "Config.hpp"           // cluster::Config
     #include "Asking.hpp"           // cluster::Asking
     #include "Types.hpp"            // cluster::Snapshot, cluster::Task
+    #include "Tree.hpp"             // cluster::Forest
     #include "Icons.hpp"            // cluster::Notification, cluster::AppFace
     #include "Usage.hpp"            // cluster::Transcripts
     #include "CodeMode.hpp"         // cluster::CodeMode
@@ -112,6 +113,8 @@ struct SpawnRequest {
     std::string context{};      // its context at most (100k..1M, auto), empty: [sessions] context
     std::string lead{};         // a sub-global: the category it leads (its category too)
     std::string role{};         // its role in a team of providers (a badge; review: never reviewed itself)
+    std::string kind{};         // its place in the trees (Tree.hpp): global | sub-global | sub-session | annex; empty: a lead a sub-global, a parent a sub-session, else an annex
+    std::string parent{};       // the session it is under: the one that spawned it (a sub-session's own: its parent's); empty: none
 };
 
 struct Notice {
@@ -369,6 +372,8 @@ class Manager {
         _cold void advance_(cluster::Schedule& w, const std::int64_t now, const bool fired);    // its next time (or its end), under the lock
         _cold _nodiscard std::int64_t resetAt_(const std::string& window) const;   // the next reset of the 5h / 7d limit (0: unknown; the lock held)
         _cold _nodiscard std::size_t spawnedBy_(const std::string& by) const;      // the sessions of its tasks waiting or open (the lock held)
+        _cold _nodiscard cluster::Forest forest_(void) const;                      // the trees of the open sessions (the lock held)
+        _cold void place_(const cluster::SpawnRequest& request, cluster::SessionSpec& spec) const; // its kind and parent, checked (the lock held)
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
         _cold void connectorsShare_(const cluster::SessionSpec& spec, cluster::Launch& launch) const; // [mcp] shared: the servers of codex / opencode / qwen
         _cold void reviewAuto_(const std::string& id);
@@ -494,6 +499,7 @@ class Manager {
 
         /* sessions */
         _cold _nodiscard std::string spawn(const cluster::SpawnRequest& request);
+        _cold _nodiscard cluster::Forest forest(void) const;   // the trees of the open sessions (Tree.hpp: kinds and parents)
         _cold void send(const std::string& id, const std::string& text, const bool force = false,
             const std::vector<std::string>& images = {}, const std::string& origin = {}); // origin: mcp | task | schedule (empty: the user); not in the history: the prompts typed by the user only (addHistory)
         _cold void clear(const std::string& id);                         // /clear: a new conversation, the transcript archived (empty)

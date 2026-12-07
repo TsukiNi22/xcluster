@@ -219,6 +219,8 @@ struct SessionSpec {
     std::int64_t summaryTurns = 0;  // its turns when it was written (written again after more)
     std::string category;           // its category (one, lower case: bugfix, docs...), set by the global session or the user
     std::string lead;               // a sub-global: the category it leads (its sessions driven by it, under the global session); empty: none
+    std::string kind;               // global | sub-global | sub-session | annex ("": made before the trees, placed when the state is read)
+    std::string parent;             // its parent (a sub-global, a sub-session): a global or a sub-global; "": a global (a root) or an annex
     std::string role;               // its role in a team of providers (plan, code, review, cheap...: [policy] roles), shown as a badge; empty: none
     std::vector<std::string> tags;  // its labels (several, lower case), same
     std::int64_t turns = 0;         // its turns finished

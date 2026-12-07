@@ -22,6 +22,7 @@ File Description:
 #include "cluster/Plugins.hpp"
 #include "cluster/Skills.hpp"
 #include "cluster/Manager.hpp"
+#include "cluster/Tree.hpp"
 #include "cluster/Showcase.hpp"
 #include "cluster/Stats.hpp"
 
@@ -57,6 +58,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
+        {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
     };
 }
 
@@ -96,7 +98,38 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.cacheTtl = json.value("cache_ttl", 0);
     spec.usedAt = std::max(json.value("used_at", std::int64_t{0}), json.value("rewound_at", std::int64_t{0}));
     spec.keepWarm = json.value("keep_warm", false);
+    spec.kind = json.value("kind", std::string());     // none: a state before 3.0.0, placed by tree_migrate
+    spec.parent = json.value("parent", std::string());
     return spec;
+}
+
+_cold static std::size_t migrate_tree_(std::vector<cluster::SessionSpec>& open, std::vector<cluster::SessionSpec>& trash, const std::vector<cluster::Task>& tasks)
+{
+    // a state before 3.0.0: each session put in a tree (Tree.hpp: tree_migrate), the one that spawned it known from its task; g always a global (started later when missing)
+    std::map<std::string, std::string> spawners;
+    for (const cluster::Task& task: tasks)
+        if (task.spawned && !task.session.empty() && !task.by.empty()) spawners[task.session] = task.by;
+    const std::function<std::size_t(std::vector<cluster::SessionSpec>&, const std::vector<cluster::SessionSpec>&)> place = [&spawners](
+        std::vector<cluster::SessionSpec>& specs, const std::vector<cluster::SessionSpec>& around) {
+        std::vector<cluster::SessionSpec> all = specs;
+        all.insert(all.end(), around.begin(), around.end());
+        if (std::none_of(all.begin(), all.end(), [](const cluster::SessionSpec& s) {return s.id == GLOBAL_ID;})) {
+            cluster::SessionSpec primary;
+            primary.id = GLOBAL_ID;
+            primary.global = true;
+            primary.kind = cluster::kind_name(cluster::SessionKind::Global);
+            all.push_back(primary);
+        }
+        const std::size_t placed = cluster::tree_migrate(all, spawners, GLOBAL_ID);
+        for (std::size_t k = 0; k < specs.size(); ++k) { // the first ones of all: these specs, in their order
+            specs[k].kind = all[k].kind;
+            specs[k].parent = all[k].parent;
+        }
+        return placed;
+    };
+    std::size_t placed = place(open, {});
+    placed += place(trash, open); // a closed one: its parent an open session or g (checked again when it is restored)
+    return placed;
 }
 
 _cold static std::filesystem::path state_file_(void)
@@ -338,6 +371,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     cluster::SessionSpec spec;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
+        this->place_(req, spec); // its place in the trees first: a parent against the rules is refused before an id is taken
         spec.id = "s" + std::to_string(this->_next++);
         std::string name = req.name.empty() ? cwd.filename().string() : req.name;
         const std::string base = name;
@@ -394,6 +428,41 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     this->notice_(spec.id, "new session " + spec.name + " (" + spec.backend + ") in " + cluster::short_path(spec.cwd));
     this->save();
     return spec.id;
+}
+
+_cold cluster::Forest cluster::Manager::forest_(void) const
+{
+    std::vector<cluster::SessionSpec> specs;
+    for (const auto &[id, session]: this->_sessions)
+        specs.push_back(session->spec());
+    return cluster::tree_forest(specs);
+}
+
+_cold cluster::Forest cluster::Manager::forest(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->forest_();
+}
+
+_cold void cluster::Manager::place_(const cluster::SpawnRequest& request, cluster::SessionSpec& spec) const
+{
+    // asked, else a lead a sub-global, a parent known a sub-session of it, none an annex (made in an interface); a sub-session has no children: the
+    // one it spawns goes under its parent
+    const cluster::Forest forest = this->forest_();
+    std::string parent = request.parent;
+    if (!parent.empty() && !forest.contains(parent) && request.kind.empty()) parent = forest.contains(GLOBAL_ID) ? GLOBAL_ID : ""; // its spawner gone meanwhile
+    if (const auto at = forest.find(parent); at != forest.end() && !cluster::kind_has_children(at->second.kind) && request.kind.empty()) parent = at->second.parent;
+    cluster::SessionKind kind = parent.empty() ? cluster::SessionKind::Annex : request.lead.empty() ? cluster::SessionKind::SubSession : cluster::SessionKind::SubGlobal;
+    if (!request.kind.empty()) {
+        const std::optional<cluster::SessionKind> asked = cluster::kind_parse(request.kind);
+        if (!asked) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "kind: global, sub-global, sub-session or annex (not " + request.kind + ")");
+        kind = *asked;
+    }
+    if (kind == cluster::SessionKind::Global || kind == cluster::SessionKind::Annex) parent.clear(); // a root: whoever made it
+    if (const std::string why = cluster::tree_parent_error(forest, kind, parent); !why.empty())
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
+    spec.kind = cluster::kind_name(kind);
+    spec.parent = parent;
 }
 
 void cluster::Manager::setOrigin(const std::string& id, const std::string& origin)
@@ -718,6 +787,10 @@ _cold void cluster::Manager::close(const std::string& id)
         this->_sessions.erase(id);
         std::erase(this->_order, id);
         this->_trash.push_back(spec);
+        // its children go to its parent (a global closed: to g; never left without one)
+        const std::string above = spec.parent.empty() ? std::string(GLOBAL_ID) : spec.parent;
+        for (const auto &[child, other]: this->_sessions)
+            if (const cluster::SessionSpec& o = other->spec(); o.parent == id) other->setPlace(o.kind, this->_sessions.contains(above) ? above : std::string(GLOBAL_ID));
         for (cluster::Task& task: this->_tasks)
             if (task.session == id && task.status == "running") {
                 task.status = "failed";
@@ -757,6 +830,13 @@ _cold std::string cluster::Manager::restore(const std::string& id)
     }
     const std::int64_t deleted = spec.deleted;
     spec.deleted = 0;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex); // its parent closed meanwhile: under g (a sub-session, a sub-global), never in a tree that is gone
+        if (const cluster::SessionKind kind = cluster::kind_of(spec); !cluster::tree_parent_error(this->forest_(), kind, spec.parent).empty()) {
+            spec.kind = cluster::kind_name(kind);
+            spec.parent = kind == cluster::SessionKind::Global || kind == cluster::SessionKind::Annex ? std::string() : std::string(GLOBAL_ID);
+        }
+    }
     std::shared_ptr<cluster::Session> session;
     try {
         session = this->make_(spec);
@@ -1871,6 +1951,8 @@ _cold void cluster::Manager::load(void)
                 next_past_(this->_next, spec.id, 's');
         for (const cluster::Task& task: this->_tasks)
             next_past_(this->_nextTask, task.id, 't');
+        if (const std::size_t placed = migrate_tree_(this->_previous, this->_trash, this->_tasks); placed > 0)
+            cluster::debug("core", "state.json: " + std::to_string(placed) + " session(s) placed in the session trees");
         for (const cluster::Schedule& w: this->_schedules)
             next_past_(this->_nextSchedule, w.id, 'w');
     }

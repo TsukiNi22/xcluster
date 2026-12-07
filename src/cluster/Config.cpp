@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Templates.hpp"
 #include "cluster/CodeExternal.hpp"
 #include "cluster/Config.hpp"
+#include "cluster/Tree.hpp"
 #include "cluster/Origin.hpp"
 #include "cluster/Match.hpp"
 #include "cluster/Name.hpp"
@@ -292,6 +293,10 @@ _cold void cluster::Config::load(void)
     this->memoryMb = std::clamp(static_cast<int>(table["sessions"]["memory_mb"].value_or(this->memoryMb)), 1, 1024);
     this->memoryTotalMb = std::clamp(static_cast<int>(table["sessions"]["memory_total_mb"].value_or(this->memoryTotalMb)), 1, 65536);
     this->memoryEntries = std::max(0, static_cast<int>(table["sessions"]["memory_entries"].value_or(this->memoryEntries)));
+    if (const std::optional<cluster::SessionPolicy> asked = cluster::policy_parse(table["sessions"]["session_policy"].value_or(this->sessionPolicy)))
+        this->sessionPolicy = cluster::policy_name(*asked);
+    if (const std::optional<cluster::AnnexReach> annex = cluster::annex_reach_parse(table["sessions"]["annex_to_global"].value_or(this->annexToGlobal)))
+        this->annexToGlobal = cluster::annex_reach_name(*annex);
     this->keepWarm = table["sessions"]["keep_warm"].value_or(this->keepWarm);
     if (this->keepWarm != "off" && this->keepWarm != "chosen" && this->keepWarm != "all" && this->keepWarm != "background") this->keepWarm = "off";
     if (const std::optional<std::int64_t> ttl = table["sessions"]["keep_warm_ttl"].value<std::int64_t>()) // an old free number: the nearest of 5 / 60

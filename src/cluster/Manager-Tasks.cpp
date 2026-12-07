@@ -530,6 +530,7 @@ _cold void cluster::Manager::schedule_(void)
                     request.effort = task.spawn.effort;
                     request.profile = task.spawn.profile;
                     if (!task.review.empty()) request.role = "review"; // a reviewer: its own turns never reviewed
+                    request.parent = task.by; // under the session that queued it (you: an annex)
                     capped = own && !by.empty() && by != GLOBAL_ID && this->spawnedBy_(by) > static_cast<std::size_t>(std::max(0, this->config().subSpawnCap));
                 }
             }

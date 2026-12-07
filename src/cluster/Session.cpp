@@ -2715,6 +2715,14 @@ _cold void cluster::Session::setKeepWarm(const bool on)
     this->touch_();
 }
 
+_cold void cluster::Session::setPlace(const std::string& kind, const std::string& parent)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_data.spec.kind = kind;
+    this->_data.spec.parent = parent;
+    this->touch_();
+}
+
 _cold void cluster::Session::togglePanel(const std::string& panel)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
