@@ -510,6 +510,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::replace_(const std::st
     }
     if (!session && old) {
         old->retire(false);
+        old->hold(false); // a change that waited for its turn: its queue given again to it
         session = old;
     }
     if (session)
@@ -560,20 +561,33 @@ _cold void cluster::Manager::setBackend(const std::string& id, const std::string
     const std::string model = spec.backend.find('/') != std::string::npos ? spec.backend.substr(spec.backend.find('/') + 1) : spec.model;
     (void)this->_auth.resolve(provider + (model.empty() ? "" : "/" + model)); // an unknown provider: refused here
     spec.backend = provider + (model.empty() ? "" : "/" + model);
-    (void)this->replace_(id, [&spec](cluster::SessionSpec& now) {now.backend = spec.backend;}, true);
+    const std::string backend = spec.backend;
+    const std::string billing = this->authKind(spec.backend) == "api" ? "api (an API key)" : "auth (the login)";
+    const std::string done = this->agentChange_(id, "billing " + billing, [backend](cluster::SessionSpec& now) {now.backend = backend;});
     this->save();
-    this->notice_(id, spec.name + ": billing " + (this->authKind(spec.backend) == "api" ? "api (an API key)" : "auth (the login)"));
+    this->notice_(id, spec.name + ": billing " + billing + done);
 }
 
 _cold void cluster::Manager::setModel(const std::string& id, const std::string& model)
 {
-    // the same conversation (--resume) on another model: the session started again
-    const std::shared_ptr<cluster::Session> session = this->replace_(id, [&model](cluster::SessionSpec& spec) {
-        spec.backend = spec.backend.substr(0, spec.backend.find('/')) + "/" + model;
-        spec.model = model;
-    }, true);
+    // the same conversation on another model: claude takes it live (from its next request, its turn goes on); else a new agent on it (--resume),
+    // now when idle or at the end of its turn - never its last prompt sent again
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    const cluster::SessionSpec spec = session->spec();
+    const std::string backend = spec.backend.substr(0, spec.backend.find('/')) + "/" + model;
+    const cluster::Backend resolved = this->_auth.resolve(backend);
+    const bool anthropic = resolved.provider.name == "anthropic" || resolved.provider.name == "anthropic-api"; // its env never names the model
+    if (anthropic && !resolved.model.empty() && session->liveModel(resolved.model, resolved.model, backend)) {
+        this->save();
+        this->notice_(id, spec.name + ": model " + model + " (the same agent, from its next request)");
+        return;
+    }
+    const std::string done = this->agentChange_(id, "model " + model, [model](cluster::SessionSpec& now) {
+        now.backend = now.backend.substr(0, now.backend.find('/')) + "/" + model;
+        now.model = model;
+    });
     this->save();
-    this->notice_(id, session->spec().name + ": model " + model);
+    this->notice_(id, spec.name + ": model " + model + done);
 }
 
 _cold void cluster::Manager::setEffort(const std::string& id, const std::string& effort)
@@ -589,15 +603,98 @@ _cold void cluster::Manager::setEffort(const std::string& id, const std::string&
             list += ", " + level;
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "effort '" + effort + "': " + list);
     }
-    (void)this->replace_(id, [&effort](cluster::SessionSpec& now) {now.effort = effort;}, true);
+    const std::string done = this->agentChange_(id, "effort " + effort, [effort](cluster::SessionSpec& now) {now.effort = effort;});
     this->save();
-    this->notice_(id, spec.name + ": effort " + effort);
+    this->notice_(id, spec.name + ": effort " + effort + done);
+}
+
+_cold std::string cluster::Manager::agentChange_(const std::string& id, const std::string& what, const std::function<void(cluster::SessionSpec&)>& change)
+{
+    // held first: from here no prompt of xcluster starts a turn of the old agent (they wait, given to the new one); then idle: the new agent now,
+    // a turn running (or one just ended): at its end, the turn never dropped and its prompt never sent again
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    session->hold(true);
+    bool later = session->busy();
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        later = later || this->_deferred.contains(id) || this->_deferring.contains(id); // after the ones waiting, in their order
+        if (later) this->_deferred[id].emplace_back(what, change);
+    }
+    if (later) return " - at the end of its running turn (then a new agent on the same conversation; nothing sent again)";
+    (void)this->replace_(id, change, true);
+    return "";
+}
+
+_cold void cluster::Manager::deferredTick_(void)
+{
+    std::vector<std::shared_ptr<cluster::Session>> sessions;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[id, session]: this->_sessions)
+            sessions.push_back(session);
+    }
+    // a model claude refused live (an older claude, a model it does not take): a new agent on it instead, the same way
+    for (const std::shared_ptr<cluster::Session>& session: sessions)
+        for (const cluster::Json& failed: session->liveFailed()) {
+            const std::string model = failed.value("model", std::string());
+            const std::string backend = failed.value("backend", std::string());
+            this->notice_(session->id(), session->spec().name + ": model " + model + " not taken live (" + failed.value("error", std::string()) + "): a new agent on it once idle");
+            session->hold(true);
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            this->_deferred[session->id()].emplace_back("model " + model, [backend, model](cluster::SessionSpec& now) {
+                now.backend = backend;
+                now.model = model;
+            });
+        }
+    std::vector<std::string> ids;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[id, changes]: this->_deferred)
+            if (!this->_deferring.contains(id)) ids.push_back(id);
+    }
+    for (const std::string& id: ids) {
+        std::shared_ptr<cluster::Session> session;
+        try {
+            session = this->get_(id);
+        } catch (const std::exception&) { // closed meanwhile: nothing to change
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            this->_deferred.erase(id);
+            continue;
+        }
+        if (session->busy()) continue;
+        std::vector<std::pair<std::string, std::function<void(cluster::SessionSpec&)>>> changes;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            changes.swap(this->_deferred[id]);
+            this->_deferred.erase(id);
+            this->_deferring.insert(id);
+        }
+        cluster::guarded([this, id, changes]() { // out of the tick (an agent stopped takes a moment), the same conversation
+            std::string what;
+            for (const auto &[label, change]: changes)
+                what += (what.empty() ? "" : ", ") + label;
+            try {
+                (void)this->replace_(id, [&changes](cluster::SessionSpec& spec) {
+                    for (const auto &[label, change]: changes)
+                        change(spec);
+                }, true);
+                this->save();
+                this->notice_(id, what + ": applied at the end of its turn (a new agent on the same conversation, nothing sent again)");
+            } catch (const utils::exception::IException& e) {
+                this->notice_(id, what + ": not applied (" + e.info() + ")", true);
+            } catch (const std::exception& e) {
+                this->notice_(id, what + ": not applied (" + std::string(e.what()) + ")", true);
+            }
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            this->_deferring.erase(id);
+        }).detach();
+    }
 }
 
 _cold void cluster::Manager::relaunch_(const std::string& id, const cluster::SessionSpec& spec)
 {
     // the session started again with this spec (its conversation: --resume), its transcript kept
-    // a turn running or prompts queued: not lost, sent again to the new one (the change applies to them)
+    // prompts queued: not lost, given to the new one (the change applies to them); the prompt of a running turn never sent again
     (void)this->replace_(id, [&spec](cluster::SessionSpec& now) {now = spec;}, true);
     this->save();
 }
@@ -1923,6 +2020,7 @@ _cold void cluster::Manager::tick(void)
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
+    this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
     if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();
     if (const std::string name = this->config().uiName; name != *this->_nameApplied) { // ui.name changed (the settings, the file): its command made
         this->_nameApplied = name;
@@ -2142,8 +2240,8 @@ _cold void cluster::Manager::restartGlobal(void)
         (void)this->call({{"cmd", "restart_global"}});
         return;
     }
-    (void)this->replace_(GLOBAL_ID, [](cluster::SessionSpec&) {}, false);
-    this->notice_(GLOBAL_ID, "global session started again: its system prompt read again (same conversation)");
+    const std::string done = this->agentChange_(GLOBAL_ID, "a restart", [](cluster::SessionSpec&) {}); // its turn running: at its end
+    this->notice_(GLOBAL_ID, "global session started again: its system prompt read again (same conversation)" + done);
 }
 
 bool cluster::Manager::notifyDesktop(const std::string& title, const std::string& text, const bool urgent)

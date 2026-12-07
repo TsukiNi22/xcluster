@@ -34,12 +34,31 @@ def record(kind: str, content: str | list) -> str:
     leaf = me
     return me
 
+backlog = []  # what came during a long turn that is not a control request answered at once: read after it, in its order
+
+def control(msg: dict) -> bool:
+    # a control request answered at once, even during a turn (set_model: the model of its next request; refused when <FAKE_T>/setmodel.error exists)
+    if msg.get("type") != "control_request" or msg.get("request", {}).get("subtype") != "set_model":
+        return False
+    model = msg["request"].get("model")
+    log.write("SET_MODEL " + str(model) + "\n"); log.flush()
+    if os.path.exists(os.path.join(os.environ.get("FAKE_T", "/nonexistent"), "setmodel.error")):
+        print(json.dumps({"type": "control_response", "response": {"subtype": "error", "request_id": msg.get("request_id"), "error": "Unsupported control request subtype: set_model"}}), flush=True)
+    else:
+        print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"), "response": {"model": model}}}), flush=True)
+    return True
+
 
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "00000000-0000-0000-0000-000000000001", "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd(),
     "skills": [x for x in os.environ.get("FAKE_CLAUDE_SKILLS", "").split(",") if x], "slash_commands": [x for x in os.environ.get("FAKE_CLAUDE_COMMANDS", "").split(",") if x]}), flush=True)
-for line in sys.stdin:
+while True:
+    line = backlog.pop(0) if backlog else sys.stdin.readline()
+    if not line:
+        break
     try: msg = json.loads(line)
     except ValueError: continue
+    if control(msg):
+        continue
     if msg.get("type") == "control_request" and msg.get("request", {}).get("subtype") == "initialize":  # never a turn for a real agent: answered as a prompt, it was an "ok" nobody asked at each start (told as a real turn)
         continue
     if msg.get("type") == "control_request":  # its context by part (FAKE_CONTEXT_USAGE: the answer of get_context_usage, a JSON object), other requests: no turn
@@ -93,7 +112,17 @@ for line in sys.stdin:
             "content": "\n".join(f"line{n}" for n in range(1, 11))}]}}), flush=True)
     elif "slow" in json.dumps(content):  # a long turn: a first message at once (the session is working), the end later
         print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "thinking"}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
-        time.sleep(float(os.environ.get("FAKE_CLAUDE_DELAY", "0")))
+        end = time.time() + float(os.environ.get("FAKE_CLAUDE_DELAY", "0"))
+        while time.time() < end:  # its control requests answered meanwhile (set_model), the rest read after the turn
+            if not select.select([sys.stdin], [], [], 0.1)[0]:
+                continue
+            other = sys.stdin.readline()
+            if not other:
+                break
+            try: request = json.loads(other)
+            except ValueError: request = {}
+            if not control(request):
+                backlog.append(other)
     if os.environ.get("FAKE_CLAUDE_CONTEXT"):  # the context of the request (stream events, like claude): that many tokens read from the cache
         usage = {"input_tokens": 3, "cache_read_input_tokens": int(os.environ["FAKE_CLAUDE_CONTEXT"]), "output_tokens": 1}
         print(json.dumps({"type": "stream_event", "event": {"type": "message_start", "message": {"usage": usage}}}), flush=True)

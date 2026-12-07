@@ -247,7 +247,15 @@ _cold void cluster::Manager::notesTick_(void)
     for (const std::string& id: restart) { // out of the tick (an agent stopped takes a moment), the same conversation
         cluster::guarded([this, id]() {
             try {
-                (void)this->replace_(id, [](cluster::SessionSpec&) {}, false);
+                const std::shared_ptr<cluster::Session> session = this->get_(id);
+                session->hold(true); // a prompt come since the tick: kept for the new agent; a turn started meanwhile: never dropped (the next tick)
+                if (session->busy()) {
+                    session->hold(false);
+                    std::lock_guard<std::mutex> lock(this->_mutex);
+                    this->_restarting.erase(id);
+                    return;
+                }
+                (void)this->replace_(id, [](cluster::SessionSpec&) {}, true);
                 this->notice_(id, "started again: a change of settings it takes at its start (same conversation)");
             } catch (const utils::exception::IException& e) {
                 this->notice_(id, std::string("not started again for a change of settings: ") + e.info(), true);

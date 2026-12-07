@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.23.1 - 2026-12-07
+### Fixed
+- **A change of settings never sends a prompt again**: `/model`, `/effort`, the billing, the models policy, a restart for a setting (work method, orchestration...) or of the global session restarted the agent at once, dropped the running turn and sent its prompt again (`Manager::replace_` gave back `Session::unfinished()`, which held the prompt of the running turn). Now the prompt of a turn is never sent again; the model changes live on an Anthropic provider (control request `set_model`: the same agent, from its next request); the effort, the billing and a model claude refuses live wait for the end of the running turn (the queue held, `Manager::agentChange_` / `deferredTick_`), then a new agent on the same conversation takes the prompts queued meanwhile, once. `tests/no_replay.py` (model, effort, permission mode, settings notes, a restart for a setting, a model refused live, the global session; idle and working). `model_warn`, `model_change`, `relaunch_prompt` follow the live model (no new agent for a model).
+
 ## v2.23.0 - 2026-12-07
 ### Changed
 - **Keep warm: the cache life is a choice** (`[sessions] keep_warm_ttl`): `5` (about 14 wake-ups an hour, safe with any cache, the default), `60` (one an hour, needs the 1 h cache; in usage overage the cache falls back to 5 min and the wake-up comes too late), `auto` (the cache each session's turns really write, read from their usage: `ephemeral_5m` / `ephemeral_1h` tokens; 5 until seen). Shown in the settings of every front-end only while keep warm is on; an old number is read as the nearest of 5 / 60. The wake-up timing is computed per session (`cluster::cache_ttl`, `cluster::keep_warm_due`); the tests use `XCLUSTER_KEEP_WARM_SECONDS` for a short cache.

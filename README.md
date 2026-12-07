@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v2.23.0): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v2.23.1): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.
@@ -238,7 +238,7 @@ tests/name.sh                             # any other script of tests/ (python3 
 ### Documentation
 
 ```bash
-python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 2.23.0 --split
+python3 ~/.claude/skills/better-html-doc/scripts/build_site.py --site docs/site --out docs --version 2.23.1 --split
 python3 ~/.claude/skills/better-html-doc/scripts/check_site.py docs   # links, anchors, both languages
 node ~/.claude/skills/better-html-doc/scripts/test_search.js docs     # every page found by its title
 ```

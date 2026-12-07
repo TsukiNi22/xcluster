@@ -212,6 +212,7 @@ _cold static bool wake_content_(const cluster::Json& content)
 }
 
 static constexpr std::int64_t LATE_WAKE_MS = 8000; // the end of a task never seen starting: a moment for claude to start a turn by itself
+static constexpr std::int64_t IDLE_SETTLE_MS = 2000; // the end of a turn: what claude was given during it starts the next one within it
 static constexpr int DELEGATE_WORK = 5; // the global session: an edit or a build, or this many reads / commands in a turn = the work of a project done by itself
 // [agent] delegate_reminder: with each prompt of the user (prompt), at the next step once it works on a project itself (work); hidden, never in its transcript
 static constexpr const char* REMIND_PROMPT = "<xcluster-reminder>You are the dispatcher: the work of a project (reading its code, edits, builds, tests, research, "
@@ -1002,6 +1003,23 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_data.warning = "the agent was not stopped: " + cluster::one_line(response.value("error", std::string("refused by claude")), 160);
             this->_data.warningAt = cluster::now();
         }
+        if (const std::string id = response.value("request_id", std::string()); id.starts_with("live-model-") && this->_liveAsked.contains(id)) {
+            const cluster::Json asked = this->_liveAsked[id];
+            this->_liveAsked.erase(id);
+            if (response.value("subtype", std::string()) != "error") {
+                this->entry_(cluster::EntryKind::System, "model " + asked.value("model", std::string()) + " (the same agent, from its next request: nothing sent again)");
+            } else { // an older claude, a model it refuses: back to the one it runs, a new agent on it instead (at the end of its turn)
+                this->_data.spec.model = asked.value("before_model", std::string());
+                this->_data.spec.backend = asked.value("before_backend", std::string());
+                this->_launch.backend.model = asked.value("before_launch", std::string());
+                this->_launch.spec.model = this->_data.spec.model;
+                this->_launch.spec.backend = this->_data.spec.backend;
+                this->_liveFailed.push_back({{"model", asked.value("model", std::string())}, {"backend", asked.value("backend", std::string())},
+                    {"error", cluster::one_line(response.value("error", std::string("refused")), 160)}});
+            }
+            this->touch_();
+            return;
+        }
         if (response.value("request_id", std::string()).starts_with("ctx-")) {
             // its context by part: a claude without it (older) never asked again, never an error shown
             if (response.value("subtype", std::string()) == "error" || !response.contains("response") || !response["response"].is_object()) {
@@ -1127,7 +1145,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->emit_(cluster::Event::Kind::TurnDone, text, error, interrupted, !std::exchange(this->_prompted, false));
             this->askContext_(500); // what fills its context now, the last answer counted
             if (std::erase_if(this->_pending, [](const cluster::Queued& q) {return q.given;}) > 0) this->queue_(); // given: claude has them
-            if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
+            this->_idleAt = cluster::now_ms();
+            if (!this->_pending.empty() && this->_data.state == cluster::State::Idle && !this->_hold) this->dispatchNext_(); // held: for the new agent
         } else {
             this->_lastText = text;
         }
@@ -1790,8 +1809,8 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         }
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_retired) return false;
-        const bool running = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting || this->_takingBack;
-        if (prompt.warm && running) return true; // its turn keeps the cache
+        const bool running = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting || this->_takingBack || this->_hold;
+        if (prompt.warm && running) return true; // its turn keeps the cache (a change of its agent waiting: never a wake-up of the old one)
         context();
         // a turn runs (or a wake-up is being taken back): kept here (editable) until its end, then written
         if (running) {
@@ -1843,7 +1862,7 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     // written first: refused (the agent gone, its stdin full), nothing of it recorded as sent, the caller still has it
     this->write_({{"type", "user"}, {"uuid", uuid}, {"message", {{"role", "user"}, {"content", prepared.content.empty() ? cluster::Json(prepared.prompt) : prepared.content}}}});
     this->_sent.insert(uuid);
-    if (!prompt.warm) this->_lastPrompt = prompt; // the one Esc takes back, the one a change of model sends again: never a wake-up
+    if (!prompt.warm) this->_lastPrompt = prompt; // the one Esc takes back (never sent again by a change of model): never a wake-up
     this->_data.spec.resumeAt.clear(); // the conversation goes on from the cut: its new messages are the latest
     this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, prompt.origin);
     this->_prompted = !own_turn_(prompt); // a wake-up: a turn of its own, like the ones claude starts by itself
@@ -1996,7 +2015,7 @@ _cold void cluster::Session::giveQueued_(void)
     if (std::none_of(this->_data.tools.begin(), this->_data.tools.end(), [](const cluster::ToolRun& t) {return !t.done;})) return;
     if (!this->_note.empty() && !this->_data.warming && this->hidden_(this->_note)) this->noteGiven_(); // a change of settings: at its next step too (never into a wake-up)
     if (!this->_remind.empty() && !this->_data.warming && this->hidden_(this->_remind)) this->_remind.clear();
-    if (this->_giveDelay < 0) return;
+    if (this->_giveDelay < 0 || this->_hold) return; // a change of its agent waiting: its queue goes to the new one
     const std::int64_t delayMs = this->_giveDelay;
     // how many at a step: step - every one ready; one - the next only once claude took the previous one; auto - every one when they go
     // together (one origin, 2000 characters at most, its context under 70 %, no compaction running), else one a step
@@ -2280,7 +2299,7 @@ _cold void cluster::Session::sendNext(void)
     const bool running = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting;
     if (this->persistent()) {
         if (!running) {
-            this->dispatchNext_();
+            if (!this->_hold) this->dispatchNext_(); // held: the new agent takes it in a moment
         } else if (this->_in != -1) {
             this->write_({{"type", "control_request"}, {"request_id", "int-" + std::to_string(cluster::now())}, {"request", {{"subtype", "interrupt"}}}});
             this->_interrupted = true;
@@ -2427,7 +2446,7 @@ _cold cluster::Queued cluster::Session::rewind(const int back, std::vector<std::
     if (!byUser) { // what came meanwhile: sent now, in its order
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->_takingBack = false;
-        if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
+        if (!this->_pending.empty() && this->_data.state == cluster::State::Idle && !this->_hold) this->dispatchNext_();
     }
     return prompt;
 }
@@ -2508,10 +2527,54 @@ _cold std::vector<cluster::Queued> cluster::Session::unfinished(void) const
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     std::vector<cluster::Queued> out;
-    if ((this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting) && !this->_data.warming && !this->_lastPrompt.text.empty()) out.push_back(this->_lastPrompt);
+    // the prompt of the running turn is never in it: claude has it in its conversation (sent again, the agent would do the work twice)
     for (const cluster::Queued& queued: this->_pending)
         if (!queued.given && !queued.warm) out.push_back(queued);
     return out;
+}
+
+_cold bool cluster::Session::busy(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting || this->_takingBack) return true;
+    return cluster::now_ms() - this->_idleAt < IDLE_SETTLE_MS; // the prompts claude was given during its turn start the next one at once
+}
+
+_cold void cluster::Session::hold(const bool on)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_hold = on;
+    if (on || !this->persistent() || this->_retired) return;
+    if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
+    this->touch_();
+}
+
+_cold bool cluster::Session::liveModel(const std::string& model, const std::string& specModel, const std::string& backend)
+{
+    // claude takes another model from its next request (its turn, conversation and cache go on): no new agent, nothing sent again
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->persistent() || this->_launch.backend.provider.driver != "claude" || this->_in == -1 || this->_retired || model.empty()) return false;
+    const std::string id = "live-model-" + std::to_string(cluster::now_ms());
+    try {
+        this->write_({{"type", "control_request"}, {"request_id", id}, {"request", {{"subtype", "set_model"}, {"model", model}}}});
+    } catch (const utils::exception::IException&) {
+        return false;
+    }
+    this->_liveAsked[id] = {{"model", specModel}, {"backend", backend}, {"launch", model}, {"before_model", this->_data.spec.model},
+        {"before_backend", this->_data.spec.backend}, {"before_launch", this->_launch.backend.model}};
+    this->_data.spec.model = specModel;
+    this->_data.spec.backend = backend;
+    this->_launch.backend.model = model;
+    this->_launch.spec.model = specModel;
+    this->_launch.spec.backend = backend;
+    this->touch_();
+    return true;
+}
+
+_cold std::vector<cluster::Json> cluster::Session::liveFailed(void)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return std::exchange(this->_liveFailed, {});
 }
 
 _cold void cluster::Session::stop(void)

@@ -277,6 +277,9 @@ class Manager {
         std::map<std::string, std::map<std::string, cluster::Json>> _notes;     // session -> section.key -> {label, before, after, text, restart}
         std::map<std::string, std::map<std::string, std::int64_t>> _stale;     // session -> section.key -> when (ms): taken at its next start only
         std::set<std::string> _restarting;              // started again now (out of the tick): not twice
+        // the changes of an agent (model, effort, billing) asked while its turn runs: applied at its end, in their order (what: shown)
+        std::map<std::string, std::vector<std::pair<std::string, std::function<void(cluster::SessionSpec&)>>>> _deferred;
+        std::set<std::string> _deferring;               // their new agent being made (out of the tick): not twice
         std::set<std::string> _restartIdle;             // asked to start again (Restart): as soon as it is idle, whatever its cache
         std::deque<cluster::Json> _noteLog;             // the notes given (50, the newest last): {at, session, name, text}
         std::atomic<pid_t> _notifyMonitorPid{0};        // its process: stopped with this manager (it never ends by itself: it only writes when a signal comes)
@@ -394,6 +397,10 @@ class Manager {
         _cold void recordUsage_(const std::string& session); // a turn finished: in the ledger, its limits kept
         void archive_(const std::string& id);               // its transcript to logs/archive/<id>-<time>.jsonl (search only)
         _cold void relaunch_(const std::string& id, const cluster::SessionSpec& spec); // started again with this spec (same conversation)
+        // a change of its agent: a new one on the same conversation now when idle, else at the end of the running turn (held); never a prompt sent again.
+        // what: the change as told ("model sonnet"); its answer: what was done
+        _cold std::string agentChange_(const std::string& id, const std::string& what, const std::function<void(cluster::SessionSpec&)>& change);
+        _cold void deferredTick_(void);                     // each second: the changes waiting for the end of a turn, applied once it ended
         // a session replaced by a new object: its spec changed once its agent stopped; resend: its running turn and queue given to the new one. What is sent meanwhile is kept for it
         _cold std::shared_ptr<cluster::Session> replace_(const std::string& id, const std::function<void(cluster::SessionSpec&)>& change, const bool resend);
         _cold void deliver_(std::shared_ptr<cluster::Session> session, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // given to it, or to the object replacing it

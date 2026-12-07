@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regression test: /model (and /effort) typed while a session works keeps the running prompt and the queued ones
-# (they were lost: the session was restarted on the new model with an empty queue), and tells what it did.
+# Regression test: /model (and /effort) typed while a session works never drops the running turn nor sends its prompt
+# again: the model live (set_model), the effort at the end of the turn; the queued prompt goes once to the new agent.
 # Isolated core + a fake `claude` (tests/fake_claude.py).
 # Usage: tests/model_change.sh [path/to/xcluster]   (default: <repository>/xcluster)
 set -euo pipefail
@@ -25,8 +25,8 @@ ID="$("${BIN}" spawn "${WORK}/proj" --name t1 --rtk)"
 "${BIN}" send "${ID}" "slow one" --rtk > /dev/null
 sleep 1
 "${BIN}" send "${ID}" "second queued" --rtk > /dev/null
-"${BIN}" send "${ID}" /model sonnet --rtk > /dev/null
-"${BIN}" send "${ID}" /effort low --rtk > /dev/null
+"${BIN}" model "${ID}" sonnet --rtk > /dev/null      # /model typed in an interface: the value, then where it applies (this session)
+"${BIN}" effort "${ID}" low --rtk > /dev/null
 sleep 14
 
 fail=0
@@ -36,7 +36,8 @@ check() { # <what> <condition command...>
     if "$@"; then echo "ok   ${what}"; else echo "FAIL ${what}"; fail=1; fi
 }
 check "the model changed" bash -c "'${BIN}' list --rtk | grep -q 'claude/sonnet'"
-check "the running prompt was sent again" grep -qF 'PROMPT "slow one"' "${WORK}/log"
-check "the queued prompt reached the agent" grep -qF 'PROMPT "second queued"' "${WORK}/log"
-check "--model sonnet given to the new agent" grep -qF '"--model", "sonnet"' "${WORK}/log"
+check "the model asked live" grep -qF 'SET_MODEL sonnet' "${WORK}/log"
+check "the running prompt sent once" test "$(grep -cF 'PROMPT "slow one"' "${WORK}/log")" -eq 1
+check "the queued prompt reached the agent once" test "$(grep -cF 'PROMPT "second queued"' "${WORK}/log")" -eq 1
+check "--model sonnet --effort low given to the new agent" grep -qF '"--model", "sonnet", "--effort", "low"' "${WORK}/log"
 exit "${fail}"

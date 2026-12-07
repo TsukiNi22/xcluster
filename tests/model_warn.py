@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # A model change on a context still loaded (its prompt cache alive): asked first, Cancel the default, the size of the context told
-# (the cache belongs to a model: the new one reads it all again); Cancel changes nothing; the change anyway restarts it on the new
-# model; the page (apply) gets a confirm and changes it with confirmed; a cache expired: changed at once (nothing more to lose).
+# (the cache belongs to a model: the new one reads it all again); Cancel changes nothing; the change anyway asks it live (set_model: the
+# same agent, never restarted); the page (apply) gets a confirm and changes it with confirmed; a cache expired: changed at once (nothing
+# more to lose).
 # Usage: tests/model_warn.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A model change asked first while the context is loaded."""
 import json
@@ -54,6 +55,17 @@ def models() -> list:
     return out
 
 
+def set_models() -> list:
+    # the models asked live to the running agent (set_model), in order
+    with open(f"{T}/fake.log", encoding="utf-8") as log:
+        return [line.split(" ", 1)[1].strip() for line in log if line.startswith("SET_MODEL ")]
+
+def wait_set(model: str) -> list:
+    deadline = time.time() + 15
+    while time.time() < deadline and set_models()[-1:] != [model]:
+        time.sleep(0.2)
+    return set_models()
+
 def wait_starts(count: int) -> list:
     deadline = time.time() + 15
     while time.time() < deadline and len(models()) < count:
@@ -85,16 +97,17 @@ try:
     check("Cancel: nothing changed (no restart)", len(models()) == starts and "nothing changed" in got.get("message", ""), json.dumps(got)[:200] + f" starts {models()}")
     ask({"cmd": "slash", "session": sid, "text": "/model haiku"})
     got = (ask({"cmd": "action", "id": "model_go", "session": sid}).get("data") or {})
-    check("changed anyway: started again on the new model", wait_starts(starts + 1)[-1:] == ["haiku"], json.dumps(got)[:200] + f" {models()}")
+    check("changed anyway: asked live, the same agent", wait_set("haiku")[-1:] == ["haiku"] and len(models()) == starts, json.dumps(got)[:200] + f" {set_models()} {models()}")
     ask({"cmd": "send", "session": sid, "text": "again"})
     time.sleep(3)
     got = (ask({"cmd": "apply", "kind": "model", "value": "sonnet", "scope": "here", "session": sid}).get("data") or {})
-    check("the page (apply): a confirm first, nothing changed", "confirm" in got and "done" not in got and models()[-1:] == ["haiku"], json.dumps(got)[:300])
+    check("the page (apply): a confirm first, nothing changed", "confirm" in got and "done" not in got and set_models()[-1:] == ["haiku"], json.dumps(got)[:300])
     got = (ask({"cmd": "apply", "kind": "model", "value": "sonnet", "scope": "here", "session": sid, "confirmed": True}).get("data") or {})
-    check("... confirmed: changed", "done" in got and wait_starts(starts + 2)[-1:] == ["sonnet"], json.dumps(got)[:300] + f" {models()}")
+    check("... confirmed: changed", "done" in got and wait_set("sonnet")[-1:] == ["sonnet"], json.dumps(got)[:300] + f" {set_models()}")
     time.sleep(65)  # its cache expired (1 min here): everything is read again anyway
     got = (ask({"cmd": "slash", "session": sid, "text": "/model opus"}).get("data") or {})
-    check("its cache expired: changed at once (nothing asked)", not got.get("ui") and wait_starts(starts + 3)[-1:] == ["opus"], json.dumps(got)[:300] + f" {models()}")
+    check("its cache expired: changed at once (nothing asked)", not got.get("ui") and wait_set("opus")[-1:] == ["opus"] and len(models()) == starts,
+          json.dumps(got)[:300] + f" {set_models()} {models()}")
 finally:
     core.terminate()
     try:

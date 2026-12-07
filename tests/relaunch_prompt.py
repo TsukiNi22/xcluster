@@ -47,11 +47,15 @@ try:
     for thread in threads:
         thread.join(45)
     check("two changes at once: both done", len(replies) == 2 and all(r.get("ok") for r in replies), str(replies)[:300])
+    # the model live (the same agent), the effort by a new agent once the session is idle
+    c.wait(lambda: "sonnet" in c.listed(sid).get("backend", "") and c.listed(sid).get("effort") == "high", 20)
     listed = c.listed(sid)
     check("... both applied", "sonnet" in listed.get("backend", "") and listed.get("effort") == "high", str(listed)[:300])
     check("... the prompt given", c.wait(lambda: any("PROMPT-DURING-BOTH" in p for p in c.prompts()), 15), str(c.prompts()[-4:]))
 
-    # the change failing: its agent not installed any more
+    # the change failing: its agent not installed any more (an effort: a new agent needed; the session idle, nothing deferred)
+    c.wait(lambda: c.listed(sid).get("state") == "idle" and c.listed(sid).get("queued") == 0, 15)
+    time.sleep(2.5)
     with open(f"{c.T}/cfg/config.toml", encoding="utf-8") as config:
         text = config.read()
     good = next(line for line in text.splitlines() if line.startswith("claude = "))
@@ -59,7 +63,7 @@ try:
         config.write(text.replace(good, 'claude = "/nonexistent/claude"'))
     c.wait(lambda: any("config reloaded" in n for n in c.told("")), 5)
     result = {}
-    thread = threading.Thread(target=lambda: result.update(c.ask({"cmd": "model", "session": sid, "model": "opus"}, 40)))
+    thread = threading.Thread(target=lambda: result.update(c.ask({"cmd": "model", "session": sid, "effort": "low"}, 40)))
     thread.start()
     time.sleep(1)
     with_prompt = c.ask({"cmd": "send", "session": sid, "text": "PROMPT-DURING-THE-FAILURE"})
@@ -67,7 +71,11 @@ try:
     check("the change refused, told", result.get("ok") is False, str(result)[:200])
     check("the prompt during it answered", with_prompt.get("ok") is True, str(with_prompt)[:200])
     check("... and given to the session as it was", c.wait(lambda: any("PROMPT-DURING-THE-FAILURE" in p for p in c.prompts()), 15), str(c.prompts()[-4:]))
-    check("the session still there, on its model", "sonnet" in c.listed(sid).get("backend", ""), str(c.listed(sid))[:200])
+    check("the session still there, on its model and effort", "sonnet" in c.listed(sid).get("backend", "") and c.listed(sid).get("effort") == "high", str(c.listed(sid))[:200])
+    c.wait(lambda: c.listed(sid).get("state") == "idle", 15)
+    got = c.ask({"cmd": "model", "session": sid, "model": "opus"}, 40)
+    check("a model, live: still changed (the same agent, nothing started)", got.get("ok") is True and c.wait(lambda: "opus" in c.listed(sid).get("backend", ""), 5),
+          str(got)[:200])
     check("the core alive", c.core.poll() is None)
 finally:
     c.clean()

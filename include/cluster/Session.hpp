@@ -105,6 +105,10 @@ class Session {
         std::atomic<int> _running{-1};      // the pid of its process while it runs (-1: none)
         std::recursive_mutex _life;         // one start / stop / take-back at a time: _worker is touched under it, never under _mutex (a reader may wait for _mutex)
         bool _takingBack = false;           // a keep-warm wake-up being taken back (under _mutex): the prompts sent meanwhile wait, kept
+        bool _hold = false;                 // a change of its agent waits for the end of the turn (under _mutex): its queue kept for the new agent
+        std::int64_t _idleAt = 0;           // when its last turn ended (ms): what claude was given during it may start the next one at once
+        std::map<std::string, cluster::Json> _liveAsked;    // the models asked live (set_model) by request id: {model, backend, before...}
+        std::vector<cluster::Json> _liveFailed;             // the ones claude refused: {model, backend} (a new agent on them instead)
         bool _retired = false;              // replaced by a new object, or closing (under _mutex): what is sent is refused (Manager::deliver_), its agent never started again
         std::atomic<bool> _stopping{false};
         std::atomic<bool> _busy{false};     // per-turn drivers: a process is running
@@ -230,7 +234,12 @@ class Session {
         _cold void stop(void);
         _cold void rename(const std::string& name);
         _cold void describe(const std::string& text, const bool given);     // its short description (written by xcluster: not over one given)
-        _cold _nodiscard std::vector<cluster::Queued> unfinished(void) const;  // the running turn's prompt and the queued ones (a restart: sent again)
+        _cold _nodiscard std::vector<cluster::Queued> unfinished(void) const;  // the queued prompts its agent never had (a restart: given to the new one); never one it handled
+        _cold _nodiscard bool busy(void) const;    // a turn runs, a permission waits, or its last turn just ended (a change of its agent waits)
+        _cold void hold(const bool on);            // its queue kept (not given) until its agent is replaced; off: given again
+        // claude on another model without a new agent (control request set_model, from its next request): false when it can't be asked
+        _cold bool liveModel(const std::string& model, const std::string& specModel, const std::string& backend);
+        _cold _nodiscard std::vector<cluster::Json> liveFailed(void);   // the models claude refused live, taken: {model, backend}
         _cold _nodiscard std::vector<cluster::Queued> waiting(void);           // the queued prompts (given during the turn and not taken yet, or not given): saved, a quit keeps them
         _cold void setPin(const cluster::Json& pin);   // the pinned item of its view (null: none), kept with the session
         _cold void label(const std::string& category, const std::vector<std::string>& tags);  // its category and tags (kept by /clear, the trash, a restore)

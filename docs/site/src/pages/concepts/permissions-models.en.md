@@ -43,6 +43,8 @@ A costly choice returns at once as `asked`: the session keeps its model until yo
 
 The prompt cache belongs to a model: the next turn on another model reads the **whole context again**, written to its cache at full price. So a model changed while the context is still loaded (its cache alive, or a turn running) is **asked first**, in every interface: the popup tells how much (*84k tokens used by this session*, or the total of the *N sessions* of *every session*), **Cancel** is focused (a stray Enter changes nothing), **Change anyway** applies it. A cache already expired changes at once: everything is read again anyway.
 
+A change of the model, the effort, the billing or a restart never sends a prompt again and never drops a running turn. On an Anthropic provider the model changes **live** (the same agent, from its next request). The effort, the billing, a model of another provider or one claude refuses live wait for the **end of the running turn**, then a new agent goes on with the same conversation; a prompt sent meanwhile waits and goes once to the new agent. The permission mode always changes live.
+
 ## Backends {#backends}
 
 `--backend` and `[agent] provider` take `<provider>[/<model>]`: `claude` (default), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code on an Anthropic-compatible endpoint), `openai` and `ollama-openai` (Qwen Code), `opencode/<provider>/<model>`, `codex`, or your own `[providers.<name>]`. The **claude** driver is the complete one: one process per session, live permissions, the MCP server, Remote Control. `xcluster auth list` shows what is ready. The cost shown for a non-Anthropic provider through Claude Code is a guess of claude and shown as `local / unknown`.
