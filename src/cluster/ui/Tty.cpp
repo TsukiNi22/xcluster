@@ -6670,6 +6670,7 @@ class TtyUi {
                 lines.push_back({"", ftxui::nothing, "\n"});
             const std::size_t entriesEnd = lines.size();
             if (frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) add(s.partial.substr(0, frame.partialBytes), "⏺ ", "  ", ftxui::color(this->_theme.text));
+            const std::size_t liveStart = lines.size(); // the live block (the thinking, the turn going on, the prompts queued): at the bottom of the view
             if (!s.thinking.empty() && !compact) {
                 if (this->_expanded) {
                     add(s.thinking, "∴ ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic);
@@ -6736,6 +6737,9 @@ class TtyUi {
                 if (q == 0) row.hits.emplace_back(0, std::max(10, width), [this]() {(void)this->shortcut_("send_next");});
                 lines.push_back(row);
             }
+            // a transcript shorter than its view: blank rows above the live block, pinned just above the prompt instead of under the last entry
+            if (lines.size() > liveStart && static_cast<int>(lines.size()) < height)
+                lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(liveStart), static_cast<std::size_t>(height) - lines.size(), Row{"", ftxui::nothing, "\n"});
 
             int& scroll = this->_scroll[s.spec.id];
             Anchor& anchor = this->_anchors[s.spec.id];

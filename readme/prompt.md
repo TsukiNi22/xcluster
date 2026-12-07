@@ -239,7 +239,8 @@ prompt (Esc: see above, j / k by visual row), the Ctrl / Alt / F keys stay the s
 
 **Transcript** like Claude Code: `⏺` the answers and the tool calls (`Bash(ls)`, `Update Todos` with its ☐ ◼ ☒ list),
 `⎿` the first 3 lines of a result (`… +N lines`), `∴ Thinking` folded, the live thinking, and a state line while a turn
-runs (`✻ Running Bash… (12s · ↓ 1.2k tokens · Ctrl+C to interrupt)`); **Ctrl+O** unfolds the thinking and the results
+runs (`✻ Running Bash… (12s · ↓ 1.2k tokens · Ctrl+C to interrupt)`), pinned with the queued prompts just above the prompt, a short
+transcript too; **Ctrl+O** unfolds the thinking and the results
 (a click on a folded line - `… +N lines`, `∴ Thinking` - does the same, lit under the mouse; terminal and window).
 Blank lines between the blocks (prompt, thinking, tool, answer; a result stays with its tool). The **Tokens** panel
 tells the new tokens apart from the ones read again from the cache at every step of a turn (`3k +118k cache`: each

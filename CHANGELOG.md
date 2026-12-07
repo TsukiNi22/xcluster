@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v2.20.2 - 2026-12-07
+### Fixed
+- **The line of the turn floating in the middle of a short transcript**: the live block of a session (`✻ Running 2 tools… (turn 32s · ↓ 929 tokens · Ctrl+C to interrupt)` with its tools, the live thinking, the `⧗ queued:` / `↳ given:` prompts) was drawn right after the last entry, so a transcript shorter than its view showed it in the middle with an empty space under it. It is now pinned at the bottom of the transcript, just above the prompt, whatever its length; a longer transcript still scrolls above it. Terminal (blank rows above the block), window (a top margin, drawn again when the view is resized) and web page / Android app (`#turnState` pushed to the bottom).
+- `tests/live_bottom.py` (a transcript of two lines: the line of the turn and a prompt queued meanwhile just above the prompt, the entries still at the top).
+
 ## v2.20.1 - 2026-12-06
 ### Fixed
 - **A transcript shown almost empty (`↑ 43 older entries - scroll up to see them` and two file cards)**: each transcript keeps its newest entries in memory within `memory_mb` (1 MB), and a file card carries the picture of its preview, so two cards of ~600 KB pushed every entry before them out of memory; the session then showed only them until scrolled up. Past its budget a transcript now keeps its last 60 entries while they stay under 8 MB, and a transcript too short to fill its view reads its older entries at once (terminal, window, web page), never waiting for a scroll.

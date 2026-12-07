@@ -35,7 +35,7 @@ Elle retrouve le projet dans la carte de votre ordinateur, crée une sous-sessio
 | `xcluster spawn <dossier> --name x --prompt "..."` | pareil depuis un shell, sur l'instance en cours |
 | `/cd <dossier>` | déplacer la session courante vers un autre projet |
 
-Tapez ensuite dans le prompt et appuyez sur `Entrée`. Pendant qu'un tour tourne, vos prompts suivants sont mis en file sous la transcription ; `Échap` reprend le dernier.
+Tapez ensuite dans le prompt et appuyez sur `Entrée`. Pendant qu'un tour tourne, vos prompts suivants sont mis en file sous la transcription ; `Échap` reprend le dernier. La ligne du tour et les prompts en file restent en bas de la transcription, juste au-dessus du prompt, même quand elle est courte.
 
 ## Permissions {#permissions}
 

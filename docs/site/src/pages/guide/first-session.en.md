@@ -35,7 +35,7 @@ It looks the project up in the map of your computer, spawns a sub-session in tha
 | `xcluster spawn <folder> --name x --prompt "..."` | the same from a shell, on the running instance |
 | `/cd <folder>` | move the current session to another project |
 
-Then type in the prompt and press `Enter`. While a turn runs your next prompts are queued under the transcript; `Esc` takes the last one back.
+Then type in the prompt and press `Enter`. While a turn runs your next prompts are queued under the transcript; `Esc` takes the last one back. The line of the turn and the queued prompts stay at the bottom of the transcript, just above the prompt, even when it is short.
 
 ## Permissions {#permissions}
 

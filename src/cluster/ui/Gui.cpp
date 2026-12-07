@@ -7426,9 +7426,11 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
     std::size_t displays = 0;   // a display ticked / clicked / updated: rebuilt too
     for (const cluster::Entry& e: s.entries)
         if (e.kind == cluster::EntryKind::Display) displays += e.text.size();
+    const bool live = (!s.thinking.empty() && !compact) || s.state == cluster::State::Working;  // the live thinking, the turn going on
     const std::string key = std::to_string(frame.visible) + "|" + std::to_string(frame.typedBytes) + "|" + std::to_string(frame.partialBytes) + "|" + std::to_string(s.thinking.size())
         + "|" + std::to_string(displays) + "|" + std::to_string(s.older) + "|" + std::to_string(this->shownEntries)
-        + "|" + cluster::state_name(s.state) + "|" + st.name + "|" + (expanded ? "e" : "") + (s.state == cluster::State::Working ? "|" + std::to_string(ms / 150) : "");
+        + "|" + cluster::state_name(s.state) + "|" + st.name + "|" + (expanded ? "e" : "") + (s.state == cluster::State::Working ? "|" + std::to_string(ms / 150) : "")
+        + (live ? "|" + std::to_string(this->log->viewport()->height()) : ""); // its live block pinned at the bottom: drawn again when the view is resized
     if (key != this->lastKey) {
         this->lastKey = key;
         QString html;
@@ -7565,7 +7567,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         }
         // the text streamed (typed), the live thinking, the state of the turn (like Claude Code)
         if (frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) html += "<p>" + span_(st.text, "⏺ " + esc_(s.partial.substr(0, frame.partialBytes))) + "</p>";
-        if (!s.thinking.empty() && !compact) html += "<div>" + span_(st.muted, "<i>∴ " + (expanded ? pre(s.thinking) : esc_(cluster::one_line(s.thinking.substr(s.thinking.size() > 400 ? s.thinking.size() - 400 : 0), 160))) + "</i>") + "</div>";
+        QString liveHtml;
+        if (!s.thinking.empty() && !compact) liveHtml += "<div>" + span_(st.muted, "<i>∴ " + (expanded ? pre(s.thinking) : esc_(cluster::one_line(s.thinking.substr(s.thinking.size() > 400 ? s.thinking.size() - 400 : 0), 160))) + "</i>") + "</div>";
         if (s.state == cluster::State::Working) {
             static const std::vector<std::string> spinner = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
             std::int64_t since = 0;
@@ -7574,26 +7577,27 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             // its step and how long, the tools running, the tokens as they come (Ctrl+O: every step)
             const cluster::Json turn = cluster::turn_state(s);
             const std::string tokens = turn.value("tokens", std::string());
-            html += "<p>" + span_(st.accent, esc_(spinner[static_cast<std::size_t>(ms / 120) % spinner.size()] + " " + turn.value("verb", std::string()) + "… "
+            liveHtml += "<p>" + span_(st.accent, esc_(spinner[static_cast<std::size_t>(ms / 120) % spinner.size()] + " " + turn.value("verb", std::string()) + "… "
                 + cluster::took(turn.value("step_ms", 0LL)) + "  (turn " + cluster::took(turn.value("turn_ms", since > 0 ? (cluster::now() - since) * 1000 : 0LL))
                 + (tokens.empty() ? "" : " · ↓ " + tokens) + " · " + config.keys.at("interrupt") + " to interrupt" + (expanded ? "" : " · Ctrl+O details") + ")"));
-            if (!turn.value("detail", std::string()).empty()) html += "<br>" + span_(st.muted, esc_("  ⎿ " + turn.value("detail", std::string())));
+            if (!turn.value("detail", std::string()).empty()) liveHtml += "<br>" + span_(st.muted, esc_("  ⎿ " + turn.value("detail", std::string())));
             for (const cluster::Json& tool: turn["tools"])
-                html += "<br>" + span_(st.muted, esc_("  ⎿ " + tool.value("name", std::string()) + "  " + cluster::one_line(tool.value("summary", std::string()), 110)
+                liveHtml += "<br>" + span_(st.muted, esc_("  ⎿ " + tool.value("name", std::string()) + "  " + cluster::one_line(tool.value("summary", std::string()), 110)
                     + "  " + cluster::took(tool.value("ms", 0LL))));
             if (expanded) {
                 for (const cluster::Json& round: turn["rounds"]) { // a line per request to the model, what it did, its pictures (a link opens one)
-                    html += "<br>" + span_(round.value("current", false) ? st.accent : st.muted, esc_("  │ " + round.value("text", std::string())));
-                    if (const std::string about = round.value("about", std::string()); !about.empty()) html += "<br>" + span_(st.text, esc_("  │    ✻ " + about)); // what it does
-                    if (const std::string did = round.value("did", std::string()); !did.empty()) html += "<br>" + span_(st.muted, esc_("  │    ↳ " + did));
+                    liveHtml += "<br>" + span_(round.value("current", false) ? st.accent : st.muted, esc_("  │ " + round.value("text", std::string())));
+                    if (const std::string about = round.value("about", std::string()); !about.empty()) liveHtml += "<br>" + span_(st.text, esc_("  │    ✻ " + about)); // what it does
+                    if (const std::string did = round.value("did", std::string()); !did.empty()) liveHtml += "<br>" + span_(st.muted, esc_("  │    ↳ " + did));
                     for (const cluster::Json& picture: round.value("pictures", cluster::Json::array()))
-                        html += "<br>" + span_(st.muted, "  │    ") + "<a href=\"cluster-picture:" + QString::fromUtf8(QUrl::toPercentEncoding(q_(picture.get<std::string>())))
+                        liveHtml += "<br>" + span_(st.muted, "  │    ") + "<a href=\"cluster-picture:" + QString::fromUtf8(QUrl::toPercentEncoding(q_(picture.get<std::string>())))
                             + "\">" + esc_("📷 " + cluster::short_path(picture.get<std::string>())) + "</a>";
                 }
-                if (turn.value("hidden_thinking", false)) html += "<br>" + span_(st.muted, "<i>the text of its thinking is not sent by the model: its tokens only</i>");
+                if (turn.value("hidden_thinking", false)) liveHtml += "<br>" + span_(st.muted, "<i>the text of its thinking is not sent by the model: its tokens only</i>");
             }
-            html += "</p>";
+            liveHtml += "</p>";
         }
+        if (!liveHtml.isEmpty()) html += liveHtml.left(liveHtml.indexOf('>') + 1) + "<a name=\"xc-live\"></a>" + liveHtml.mid(liveHtml.indexOf('>') + 1);
         QScrollBar* bar = this->log->verticalScrollBar();
         const bool bottom = bar->value() >= bar->maximum() - 4;
         const int value = bar->value();
@@ -7615,6 +7619,25 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             if (topEntry >= 0) inside = value - static_cast<int>(document->documentLayout()->blockBoundingRect(topBlock).top());
         }
         this->log->setHtml(html);
+        if (live) {
+            // a transcript shorter than its view: the live block pinned at its bottom (just above the prompt), never floating under the last entry
+            for (QTextBlock block = document->begin(); block.isValid(); block = block.next()) {
+                bool found = false;
+                for (QTextBlock::iterator it = block.begin(); !it.atEnd() && !found; ++it)
+                    found = it.fragment().charFormat().anchorNames().contains("xc-live");
+                if (!found) continue;
+                const qreal room = this->log->viewport()->height() - 2;
+                QTextCursor cursor(block);
+                QTextBlockFormat format = block.blockFormat();
+                for (int pass = 0; pass < 3; ++pass) { // its margin collapsed with the one above: measured again
+                    const qreal gap = room - document->size().height();
+                    if (gap < 1) break;
+                    format.setTopMargin(format.topMargin() + gap);
+                    cursor.setBlockFormat(format);
+                }
+                break;
+            }
+        }
         int target = bottom ? bar->maximum() : value;
         if (topEntry >= 0) // entries put back in front or dropped from it since: its index moved with them
             topEntry += static_cast<long>(this->olderSeen) - static_cast<long>(s.older);
