@@ -45,7 +45,9 @@ for line in sys.stdin:
     assistant([{"type": "text", "text": "I ask two agents."},
                {"type": "tool_use", "id": "call-fg", "name": "Agent", "input": {"description": "Review the diff", "subagent_type": "code-reviewer", "prompt": "Review it"}},
                {"type": "tool_use", "id": "call-bg", "name": "Agent", "input": {"description": BG_DESC, "subagent_type": "general-purpose", "prompt": "Watch",
-                                                                                   "run_in_background": True}}])
+                                                                                   "run_in_background": True}},
+               {"type": "tool_use", "id": "call-sh", "name": "Bash", "input": {"command": "bash run_tests.sh --all", "description": "npm test",
+                                                                              "run_in_background": True}}])
     out({"type": "system", "subtype": "task_started", "task_id": "task-fg", "tool_use_id": "call-fg", "description": "Review the diff", "subagent_type": "code-reviewer",
          "task_type": "local_agent", "is_backgrounded": False, "prompt": "Review it"})
     out({"type": "system", "subtype": "task_started", "task_id": "task-bg", "tool_use_id": "call-bg", "description": BG_DESC, "subagent_type": "general-purpose",

@@ -145,6 +145,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .styled-table .long { overflow-wrap: anywhere; } .md .styled-table td, .md .styled-table th { min-width: 12ch; } /* a narrow screen: a few words a line, the table scrolled sideways */
 .msg.tool, .msg.tool_result { color: var(--muted); font-size: 13px; font-family: ui-monospace, Menlo, monospace; }
 .msg.system { color: var(--muted); font-size: 13px; font-style: italic; }
+.msg.warm { color: var(--muted); font-size: 12px; opacity: .7; }
 .msg.error { color: var(--error); }
 .msg.display { border-left: 3px solid var(--line); padding-left: 10px; white-space: normal; }
 .msg.display h4 { margin: 0 0 6px; color: var(--accent); }
@@ -4061,8 +4062,41 @@ function promptMode() {
 }
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "prompt") promptMode(); });
 
+// Enter while an attachment is still being sent: the prompt waits for it ("sending… (waiting for the attachment)" in its place, Esc or
+// Cancel: given back), then goes with it - never sent without it; one failed: given back, not sent
+let sendWaiting = null;
+function waitAttachments(text) {
+    const session = current, list = () => attached[session] || [];
+    if (!list().some((f) => f.state === "uploading")) return Promise.resolve(true);
+    const p = $("prompt"), button = $("send"), placeholder = p.placeholder;
+    p.readOnly = true;
+    p.placeholder = "sending… (waiting for the attachment) · Esc: cancel";
+    button.textContent = "Cancel";
+    return new Promise((resolve) => {
+        let timer = 0;
+        const done = (go, why) => {
+            clearInterval(timer);
+            sendWaiting = null;
+            p.readOnly = false;
+            p.placeholder = placeholder;
+            button.textContent = "Send";
+            if (!go) { if (!p.value) { p.value = text; autosize(); } p.focus(); if (why) toast(why); }
+            resolve(go);
+        };
+        timer = setInterval(() => {
+            if (list().some((f) => f.state === "uploading")) return;
+            if (session !== current) done(false, "Not sent: another session is shown (the prompt kept)");
+            else if (list().some((f) => f.state === "error")) done(false, "Not sent: an attachment failed (the prompt kept)");
+            else done(true);
+        }, 150);
+        sendWaiting = () => done(false, "Not sent: cancelled (the prompt kept)");
+    });
+}
+$("prompt").addEventListener("keydown", (e) => { if (e.key === "Escape" && sendWaiting) { e.preventDefault(); e.stopPropagation(); sendWaiting(); } });
+
 async function send(text, picked) {
     text = text.trim();
+    if (!await waitAttachments(text)) return;
     const files = takeAttachments();
     if (!text && !files.length) return;
     const alone = /^\/(model|mode|effort|restore)$/.exec(text);
@@ -4083,6 +4117,7 @@ async function send(text, picked) {
 
 $("composer").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (sendWaiting) { if (e.submitter === $("send")) sendWaiting(); return; } // its Cancel button (Enter again: still waiting)
     const text = $("prompt").value;
     $("prompt").value = "";
     store.set("xc-draft", "");
@@ -6988,6 +7023,7 @@ function renderAgents() {
         // its label: an update stops a young safe one (run again after it), waits for a dangerous one
         if (a.label) top.append(el("span", "chip " + (a.label === "dangerous" ? "warn" : "ok"), a.label === "dangerous" ? "⚠ dangerous" : "safe"));
         row.append(top, meta);
+        if (shell && a.prompt) row.append(el("div", "say", "$ " + a.prompt.split("\n")[0].slice(0, 200))); // what it runs
         if (a.summary || a.error) row.append(el("div", "say", a.error || a.summary));
         const acts = el("div", "acts");
         const open = el("button", "", "Open");
@@ -7069,7 +7105,9 @@ async function agentWinRefresh(first) {
     const body = $("agentWinBody");
     const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 30;
     body.textContent = "";
-    if (a.prompt) body.append(el("div", "agent-entry user", a.prompt));
+    if (a.prompt) body.append(el("div", "agent-entry user", (a.kind === "shell" ? "$ " : "") + a.prompt));
+    if (a.script) body.append(el("div", "agent-entry system", "script: " + a.script)); // a shell: opened in a terminal or a window of the computer
+    if (a.outputFile) body.append(el("div", "agent-entry system", "log: " + a.outputFile));
     for (const e of a.entries || []) {
         const kind = typeof e.kind === "number" ? ENTRY_KINDS[e.kind] || "system" : e.kind;
         if (kind === "user" && a.prompt) continue;

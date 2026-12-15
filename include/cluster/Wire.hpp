@@ -41,7 +41,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ScheduleIf, sessionIdle, command
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Schedule, id, at, every, action, session, text, by, status, reason, archived, runs, last, cron, days, window, quiet, tz,
     until, maxRuns, reset, cond, options, ack, nag, skipped, note, history, pending, asks, polling)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SubAgent, kind, taskId, toolUseId, description, type, prompt, model, effort, status, summary, lastTool, error, label,
-    outputFile, background, stopping, started, ended, tokens, toolUses, entries)
+    outputFile, script, background, stopping, started, ended, tokens, toolUses, entries)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextPart, id, name, tokens, kind)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextUsage, parts, total, window, threshold, messages, at)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Snapshot, spec, state, stopped, metrics, entries, permissions, tools, skillsLoaded, skillsAvailable,

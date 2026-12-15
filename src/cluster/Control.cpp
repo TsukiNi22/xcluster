@@ -1531,7 +1531,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session " + id);
             std::string answer;
             for (auto it = snap->entries.rbegin(); it != snap->entries.rend() && answer.empty(); ++it)
-                if (it->kind == cluster::EntryKind::Assistant) answer = it->text;
+                if (it->kind == cluster::EntryKind::Assistant && it->origin != "warm") answer = it->text; // never the "ok" of a keep-warm wake-up
             // how its last turn ended: finished, cancelled (interrupted before its answer), error, closed - only finished is done for good
             const std::string outcome = busy() ? std::string("running") : snap->state == cluster::State::Stopped ? std::string("closed")
                 : snap->state == cluster::State::Error || !snap->lastError.empty() ? std::string("error") : snap->stopped ? std::string("cancelled") : std::string("finished");

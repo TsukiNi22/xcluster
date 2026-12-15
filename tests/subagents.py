@@ -48,6 +48,8 @@ def agents(session):
 
 for folder in ("cfg", "data", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")
+with open(f"{T}/work/run_tests.sh", "w", encoding="utf-8") as script:  # the script the shell runs (its card opens it)
+    script.write("#!/bin/bash\necho tests\n")
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  f'[commands]\nclaude = "{FAKE}"\n')
@@ -68,6 +70,8 @@ try:
     check("two agents and a shell listed", set(listed) == {"task-fg", "task-bg", "task-sh"}, json.dumps(list(listed)))
     check("the shell: its kind, in the background", listed.get("task-sh", {}).get("kind") == "shell" and listed.get("task-sh", {}).get("background") is True,
           json.dumps(listed.get("task-sh"))[:200])
+    check("      its command and its script known (its card never empty)", listed.get("task-sh", {}).get("prompt") == "bash run_tests.sh --all"
+          and listed.get("task-sh", {}).get("script") == f"{T}/work/run_tests.sh", json.dumps(listed.get("task-sh"))[:300])
     fg, bg = listed.get("task-fg", {}), listed.get("task-bg", {})
     check("the reviewer: done, its type, its model, its tokens", fg.get("status") == "done" and fg.get("type") == "code-reviewer"
           and fg.get("model") == "claude-haiku-5-5" and fg.get("tokens") == 2000, json.dumps({k: fg.get(k) for k in ("status", "type", "model", "tokens")}))

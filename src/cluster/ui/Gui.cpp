@@ -1663,6 +1663,8 @@ class Window: public QMainWindow {
         QListWidget* list = nullptr;
         QTabBar* tabs = nullptr;
         PromptEdit* input = nullptr;
+        int attaching = 0;                  // attachments being imported (attachJob): a prompt sent meanwhile waits for them
+        bool sendWaiting = false;           // Enter pressed while one was imported: sent once they are in (Esc: cancelled)
         QWidget* findBar = nullptr;
         QLineEdit* findInput = nullptr;
         std::int64_t lastEscape = 0;
@@ -3939,6 +3941,12 @@ class Window: public QMainWindow {
 
         void escape(void)
         {
+            if (this->sendWaiting) { // a prompt waiting for its attachment: not sent, kept
+                this->sendWaiting = false;
+                this->input->setReadOnly(false);
+                this->message("not sent: cancelled (the prompt kept)", false);
+                return;
+            }
             if (this->app.voice->speaking()) {
                 this->app.voice->mute();
                 this->message("reading stopped", false);
@@ -4059,10 +4067,27 @@ class Window: public QMainWindow {
             }
         }
 
+        void attached(const bool ok)
+        {
+            // an attachment imported (or failed): a prompt waiting for it goes now, with it; one failed: kept, not sent
+            this->attaching = std::max(0, this->attaching - 1);
+            if (this->attaching > 0 || !this->sendWaiting) return;
+            this->sendWaiting = false;
+            this->input->setReadOnly(false);
+            if (ok) this->send();
+            else this->message("not sent: an attachment failed (the prompt kept)", true);
+        }
+
         void send(void)
         {
             // the prompt leaves at once (feedback), the send / the local command runs in the worker, its result comes back
-            // here; an error: the prompt back, nothing lost
+            // here; an error: the prompt back, nothing lost. An attachment still being imported: never sent without it
+            if (this->attaching > 0) {
+                this->sendWaiting = true;
+                this->input->setReadOnly(true);
+                this->message("sending… (waiting for the attachment) · Esc: cancel", false);
+                return;
+            }
             const std::string text = cluster::trim(this->input->plain());
             if (text.empty() || this->active == TASKS_ID) return; // the Tasks session: no prompt
             const cluster::Draft draft = this->input->draft();
@@ -6415,17 +6440,24 @@ void PromptEdit::attachJob(const std::string& name, std::function<cluster::Attac
 {
     // in the worker: a big file, a big picture (its conversion takes seconds) never stops the window; its popup when it takes time, its result back here
     const std::string session = this->window->active;
+    ++this->window->attaching; // a prompt sent meanwhile waits for it
     this->window->worker.push([this, name, make = std::move(make), session]() {
         cluster::Busy busy(this->window->manager, "Importing " + name, session);
         try {
             const cluster::Attachment item = make(session);
             busy.end(true, "imported (" + cluster::size_text(item.size) + ")");
-            QMetaObject::invokeMethod(this, [this, item]() {this->attachOne(item);});
+            QMetaObject::invokeMethod(this, [this, item]() {
+                this->attachOne(item);
+                this->window->attached(true);
+            });
         } catch (const std::exception& e) {
             const utils::exception::IException* detail = dynamic_cast<const utils::exception::IException*>(&e);
             const std::string why = detail != nullptr && !std::string(detail->info()).empty() ? std::string(detail->info()) : std::string(e.what());
             busy.end(false, why);
-            QMetaObject::invokeMethod(this, [this, why]() {this->window->message(why, true);});
+            QMetaObject::invokeMethod(this, [this, why]() {
+                this->window->message(why, true);
+                this->window->attached(false);
+            });
         }
     });
 }
@@ -7303,9 +7335,15 @@ _cold static void agent_window_(Window* window, const std::string& session, cons
     body->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     QHBoxLayout* buttons = new QHBoxLayout();
     QPushButton* size = new QPushButton("Big", dialog);
+    QPushButton* script = new QPushButton("Open the script", dialog); // a shell: the script it runs, its log (their app of the computer)
+    QPushButton* log = new QPushButton("Open the log", dialog);
     QPushButton* stop = new QPushButton("Stop", dialog);
     QPushButton* close = new QPushButton("Close", dialog);
+    script->hide();
+    log->hide();
     buttons->addWidget(size);
+    buttons->addWidget(script);
+    buttons->addWidget(log);
     buttons->addStretch();
     buttons->addWidget(stop);
     buttons->addWidget(close);
@@ -7330,8 +7368,12 @@ _cold static void agent_window_(Window* window, const std::string& session, cons
         meta->setText(q_(agent_state_(*a) + " · " + (a->kind == "shell" ? std::string("$ shell in the background") : a->type + " · " + (a->model.empty() ? std::string("model not seen yet") : a->model))
             + " · ⏱ " + agent_time_(*a) + (a->tokens > 0 ? " · " + cluster::human_tokens(a->tokens) + " tokens" : std::string())));
         stop->setEnabled(a->status == "running" && !a->stopping && !a->taskId.empty());
+        script->setVisible(!a->script.empty());
+        log->setVisible(!a->outputFile.empty());
         std::string text;
-        if (!a->prompt.empty()) text += "asked › " + a->prompt + "\n\n";
+        if (!a->prompt.empty()) text += (a->kind == "shell" ? "$ " : "asked › ") + a->prompt + "\n\n";
+        if (!a->script.empty()) text += "script: " + a->script + "\n";
+        if (!a->outputFile.empty()) text += "log: " + a->outputFile + "\n\n";
         for (const cluster::Entry& e: a->entries) {
             if (e.kind == cluster::EntryKind::User && !a->prompt.empty()) continue;
             text += e.kind == cluster::EntryKind::Tool ? "▸ " + e.tool + " " + e.text + "\n" : e.kind == cluster::EntryKind::ToolResult || e.kind == cluster::EntryKind::Error ? "  " + e.text + "\n" : e.text + "\n\n";
@@ -7355,6 +7397,12 @@ _cold static void agent_window_(Window* window, const std::string& session, cons
     });
     QObject::connect(stop, &QPushButton::clicked, dialog, [=]() {
         if (const std::optional<cluster::SubAgent> a = find()) agent_stop_(window, dialog, session, *a);
+    });
+    QObject::connect(script, &QPushButton::clicked, dialog, [=]() {
+        if (const std::optional<cluster::SubAgent> a = find(); a && !a->script.empty()) QDesktopServices::openUrl(QUrl::fromLocalFile(q_(a->script)));
+    });
+    QObject::connect(log, &QPushButton::clicked, dialog, [=]() {
+        if (const std::optional<cluster::SubAgent> a = find(); a && !a->outputFile.empty()) QDesktopServices::openUrl(QUrl::fromLocalFile(q_(a->outputFile)));
     });
     QObject::connect(close, &QPushButton::clicked, dialog, &QDialog::close);
     QTimer* timer = new QTimer(dialog);
@@ -7859,6 +7907,10 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         for (std::size_t i = start; i < frame.visible && i < s.entries.size(); ++i) {
             const cluster::Entry& e = s.entries[i];
             const std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
+            if (e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT)) { // a keep-warm wake-up: one dim line, its answer not drawn
+                if (e.kind == cluster::EntryKind::User) html += "<p>" + entryAnchor(i) + "<small>" + span_(st.muted, "♨ kept warm") + "</small></p>";
+                continue;
+            }
             switch (e.kind) {
                 case cluster::EntryKind::User: {
                     // an @/path of an attachment (a file that exists) -> link

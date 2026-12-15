@@ -492,7 +492,7 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
     std::string context;
     std::size_t kept = 0;
     for (auto it = snap->entries.rbegin(); it != snap->entries.rend() && kept < 8; ++it) {
-        if (it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant) continue;
+        if ((it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant) || it->origin == "warm") continue; // never a keep-warm wake-up
         context = std::string(it->kind == cluster::EntryKind::User ? "user: " : "agent: ") + cluster::one_line(it->text, 900) + "\n" + context;
         ++kept;
     }
@@ -536,7 +536,7 @@ _cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
     std::string context; // its last 16 messages, 3000 characters each at most
     std::size_t kept = 0;
     for (auto it = snap->entries.rbegin(); it != snap->entries.rend() && kept < 16; ++it) {
-        if (it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant) continue;
+        if ((it->kind != cluster::EntryKind::User && it->kind != cluster::EntryKind::Assistant) || it->origin == "warm") continue; // never a keep-warm wake-up
         context = std::string(it->kind == cluster::EntryKind::User ? "user: " : "agent: ") + cluster::head_utf8(cluster::trim(it->text), 3000) + "\n\n" + context;
         ++kept;
     }

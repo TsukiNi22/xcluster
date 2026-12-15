@@ -17,6 +17,8 @@ Une seule règle, choisie selon ce qui se passe (`[keys] take_back`) :
 
 Ce qu'un retour a retiré est gardé dans `rewind/<session>-<heure>.json` du dossier de données (la transcription propre de claude n'est jamais touchée, donc l'ancienne conversation peut être reprise à son ancienne feuille) ; avec `[ui] stash_rewound = true` les prompts abandonnés vont aussi dans la réserve.
 
+**Une commande de l'agent passe en premier.** `/compact`, `/init` ou toute commande de Claude Code ouvre son message, dans la session globale aussi. Les notes qu'xcluster ajoute à un prompt attendent le suivant. L'agent exécute la commande au lieu de la lire comme du texte.
+
 ## Commandes et skills du même nom {#same-name}
 
 La complétion de `/` liste chaque commande et skill avec sa source (`local`, `built-in`, un plugin, un lien importé). Quand deux portent le même nom - le `/context` de xcluster et celui de l'agent, votre skill `export` et le `/export` de xcluster -, les deux sont listés, et celui choisi garde un identifiant caché après son nom : des caractères « tag » invisibles que le curseur et Retour arrière traitent comme un seul bloc avec la dernière lettre. Le cœur lance alors la commande de xcluster ou envoie la commande de l'agent / le skill à l'agent ; l'identifiant est retiré avant que quoi que ce soit n'atteigne l'agent ou le transcript. Un `/nom` tapé à la main reste la commande de xcluster.

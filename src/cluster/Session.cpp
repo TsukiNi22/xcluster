@@ -35,6 +35,7 @@ File Description:
 #include <poll.h>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <random>
 #include <regex>
 #include <tuple>
@@ -161,6 +162,38 @@ struct Prepared {
     cluster::Json content;      // claude: text + image blocks (empty: the text alone)
     std::string pastes{};       // the bytes of shown that were pasted ("paste:a-b,c-d", the tool of its entry: drawn a little apart)
 };
+
+_cold static std::string script_of_(const std::string& command, const std::string& cwd)
+{
+    // the script a command runs (bash x.sh, python3 tools/y.py, ./run.sh): the first word naming a script that exists (by its
+    // extension or its #!), relative to the folder of the session; empty: none (a binary, an inline command)
+    static const std::set<std::string> scripts = {".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".ts", ".rb", ".pl", ".lua", ".php"};
+    std::istringstream words(command);
+    std::string word;
+    for (int n = 0; n < 40 && words >> word; ++n) {
+        if (word.size() > 1 && (word.front() == '"' || word.front() == '\'') && word.back() == word.front()) word = word.substr(1, word.size() - 2);
+        if (word.empty() || word.front() == '-' || word.find('=') != std::string::npos) continue;
+        std::filesystem::path path = cluster::expand_home(word);
+        if (path.is_relative()) path = std::filesystem::path(cwd) / path;
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) continue;
+        if (scripts.contains(cluster::lower(path.extension().string()))) return path.lexically_normal().string();
+        std::ifstream in(path, std::ios::binary);
+        std::array<char, 2> head{};
+        if (in.read(head.data(), 2) && head[0] == '#' && head[1] == '!') return path.lexically_normal().string();
+    }
+    return std::string();
+}
+
+_cold static bool agent_command_(const std::string& text)
+{
+    // a command of the agent (/compact, /cost, a skill): "/" then a name, alone or before its arguments - a path (/home/x) is a text
+    if (text.size() < 2 || text[0] != '/') return false;
+    std::size_t end = 1;
+    while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) != 0 || text[end] == '-' || text[end] == '_' || text[end] == ':'))
+        ++end;
+    return end > 1 && (end == text.size() || text[end] == ' ' || text[end] == '\n');
+}
 
 _cold static Prepared prepare_(const cluster::Queued& queued, const bool blocks)
 {
@@ -1370,6 +1403,12 @@ _cold void cluster::Session::agentTask_(const std::string& subtype, const cluste
     }
     if (event.value("output_file", cluster::Json()).is_string() && !event["output_file"].get<std::string>().empty()) agent.outputFile = event["output_file"].get<std::string>();
     if (agent.kind == "shell" && agent.outputFile.empty()) agent.outputFile = task_output_(this->_data.spec.claudeId, task); // its last lines shown live
+    if (agent.kind == "shell" && agent.prompt.empty() && !call.empty()) // a command put in the background later (not seen as one): its call
+        for (const cluster::ToolRun& run: this->_data.tools)
+            if (run.id == call && run.name == "Bash") {
+                agent.prompt = run.summary;
+                agent.script = script_of_(run.summary, cluster::expand_home(this->_data.spec.cwd).string());
+            }
     const cluster::Json usage = event.value("usage", cluster::Json::object());
     if (event.value("description", cluster::Json()).is_string() && !event["description"].get<std::string>().empty())
         agent.description = event["description"].get<std::string>();
@@ -1529,6 +1568,17 @@ _cold void cluster::Session::tool_(const std::string& id, const std::string& nam
         agent.prompt = clip_(input.value("prompt", std::string()), 2000);
         if (input.contains("model") && input["model"].is_string()) agent.model = input["model"].get<std::string>();
         agent.background = input.value("run_in_background", false);
+    }
+    if (name == "Bash" && input.value("run_in_background", false)) { // a shell in the background: listed at once with its command (its task just after)
+        cluster::SubAgent& agent = this->agent_(id, "");
+        const std::string command = input.value("command", std::string());
+        agent.kind = "shell";
+        agent.type = "shell";
+        agent.background = true;
+        agent.prompt = clip_(command, 2000);
+        agent.script = script_of_(command, cluster::expand_home(this->_data.spec.cwd).string());
+        agent.description = input.value("description", std::string());
+        if (agent.description.empty()) agent.description = cluster::one_line(command, 80);
     }
     if (name == "Read" && input.contains("file_path") && input["file_path"].is_string() && is_picture_(input["file_path"].get<std::string>()))
         this->_data.tools.back().image = input["file_path"].get<std::string>(); // a picture read: shown from the rounds of the turn
@@ -1720,9 +1770,13 @@ _cold static std::vector<std::string> files_named_(const std::string& text, cons
 _cold void cluster::Session::entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool, const std::string& origin)
 {
     if (text.empty() && kind != cluster::EntryKind::Tool) return;
-    cluster::Entry entry{kind, text, tool, cluster::now(), origin};
+    // a keep-warm wake-up and its answer: kept as they are (the model's context, its cache untouched), drawn as one dim line (origin "warm")
+    const bool warm = kind == cluster::EntryKind::User ? text == KEEP_WARM_PROMPT && origin == "wake"
+        : this->_data.warming && this->_data.state != cluster::State::Idle && kind != cluster::EntryKind::Error && kind != cluster::EntryKind::Display;
+    cluster::Entry entry{kind, text, tool, cluster::now(), warm ? std::string("warm") : origin};
     this->_data.entries.push_back(entry);
-    if (kind == cluster::EntryKind::User && text != KEEP_WARM_PROMPT) this->_data.spec.usedAt = entry.time; // a real prompt: a use (keep_warm_hours)
+    // a real turn (a prompt, a task or a monitor that woke it, a reply): a use (keep_warm_hours), its keep-warm on again by itself after a cool-down
+    if ((kind == cluster::EntryKind::User || kind == cluster::EntryKind::Assistant) && !warm) this->_data.spec.usedAt = entry.time;
     if (kind == cluster::EntryKind::Assistant) this->_data.spec.cachedAt = std::max(this->_data.spec.cachedAt, entry.time); // answered: its cache written / read
     if (kind == cluster::EntryKind::Assistant) { // the files it names: their card under it (open, download)
         const std::vector<std::string> files = files_named_(text, this->_data.spec.cwd);
@@ -1735,7 +1789,7 @@ _cold void cluster::Session::entry_(const cluster::EntryKind kind, const std::st
     }
     this->trim_();
     if (this->_log) {
-        this->_log << cluster::Json{{"time", entry.time}, {"kind", static_cast<int>(kind)}, {"text", text}, {"tool", tool}, {"origin", origin}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        this->_log << cluster::Json{{"time", entry.time}, {"kind", static_cast<int>(kind)}, {"text", text}, {"tool", tool}, {"origin", entry.origin}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
         this->_log.flush();
     }
 }
@@ -1797,7 +1851,9 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
 {
     // the !commands run since the last prompt: given with it (like Claude Code), never with a wake-up (taken back, they would be lost for the agent)
     const std::function<void(void)> context = [this, &prompt]() {
-        if (prompt.warm) return;
+        // a command of the agent: first in its message or the agent reads it as a text (the model answering it cannot run /compact) - what
+        // is hidden (the !commands, the reminder, a note) waits for the next prompt
+        if (prompt.warm || agent_command_(prompt.text)) return;
         prompt.context.swap(this->_context);
         // the global session: what it is for, with each prompt of the user (hidden) - [agent] delegate_reminder prompt | both
         const bool typed = prompt.origin != "mcp" && prompt.origin != "task" && prompt.origin != "wake" && prompt.origin != "schedule";

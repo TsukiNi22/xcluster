@@ -432,6 +432,7 @@ struct SubAgent {
     std::string lastTool;
     std::string error;
     std::string outputFile;         // a shell: the file of its output (its last lines shown)
+    std::string script;             // a shell: the script its command runs (bash x.sh, ./run.py), opened from its card; empty: none
     bool background = false;        // run in the background (its session goes on meanwhile)
     std::string label;              // safe | dangerous (cluster::command_label of what it runs, at its start): an update stops a young safe one, waits for the rest
     bool stopping = false;          // a stop asked, not confirmed yet

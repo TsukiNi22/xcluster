@@ -133,6 +133,7 @@ _cold std::string cluster::Manager::exportMarkdown(const std::string& id) const
         const cluster::EntryKind kind = static_cast<cluster::EntryKind>(json.value("kind", 0));
         const std::string text = json.value("text", std::string());
         const std::string time = cluster::clock_time(json.value("time", std::int64_t{0}));
+        if (json.value("origin", std::string()) == "warm") continue; // a keep-warm wake-up and its answer: not part of the conversation read
         switch (kind) {
             case cluster::EntryKind::User: md << "\n## User (" << time << ")\n\n" << text << "\n"; break;
             case cluster::EntryKind::Assistant: md << "\n## Assistant (" << time << ")\n\n" << text << "\n"; break;
@@ -318,7 +319,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
     const std::size_t start = snap.entries.size() > 20 ? snap.entries.size() - 20 : 0;
     for (std::size_t i = start; i < snap.entries.size(); ++i) {
         const cluster::Entry& e = snap.entries[i];
-        if (e.kind == cluster::EntryKind::Thinking) continue;
+        if (e.kind == cluster::EntryKind::Thinking || e.origin == "warm") continue; // a keep-warm wake-up: nothing to read
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", cluster::one_line(e.text, e.kind == cluster::EntryKind::Assistant ? 2000 : 300)},
             {"tool", e.tool}, {"time", e.time}});
     }

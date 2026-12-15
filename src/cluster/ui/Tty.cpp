@@ -1035,6 +1035,8 @@ class TtyUi {
         std::string _draftSaved;                    // the prompt as saved in drafts.json (a quit / crash gives it back)
         std::atomic<int> _draftQueued{0};           // its saves given to the worker, not done yet
         std::int64_t _sendAt = 0;                   // ms of that Enter
+        int _attaching = 0;                         // clipboard imports running (paste_): a prompt sent meanwhile waits for them
+        bool _sendWaiting = false;                  // Enter pressed while one ran: sent once it is in (Esc: cancelled)
         std::optional<std::string> _pasting;        // bracketed paste of the terminal: its text until ESC[201~
         std::uint64_t _pasteBusy = 0;               // its popup (a big one), 0: none
         std::size_t _pasteTold = 0;                 // its size last told
@@ -2046,6 +2048,28 @@ class TtyUi {
             this->_editor.setText(this->_editor.collapse(text)); // a pasted text left unchanged: its block again
         }
 
+        void editFile_(const std::string& path)
+        {
+            // a file opened in the editor of the terminal ([ui] editor), the screen given back after it (a script, a log of a shell)
+            if (path.empty()) return;
+            if (const std::string why = this->programRefused_(); !why.empty()) {
+                this->status_(why, true);
+                return;
+            }
+            std::vector<std::string> command = this->editorCommand_();
+            command.push_back(path);
+            this->_screen.WithRestoredIO([&]() {
+                utils::encapsulation::Process process;
+                try {
+                    (void)process.spawn(command[0], std::vector<std::string>(command.begin() + 1, command.end()));
+                    (void)process.wait();
+                } catch (const utils::exception::IException& e) {
+                    std::cerr << e.info() << std::endl;
+                }
+            })();
+            this->terminalModes_();
+        }
+
         _nodiscard std::vector<std::string> editorCommand_(void) const
         {
             // [ui] editor, else the first installed: nvim, vim, vi, $VISUAL, $EDITOR, emacs -nw, nano
@@ -2119,50 +2143,56 @@ class TtyUi {
                 return;
             }
             const std::string session = this->_active;
+            ++this->_attaching; // a prompt sent meanwhile waits for it (attached_)
             this->_worker.push([this, session]() {
-                cluster::Busy busy(this->_manager, "Importing from the clipboard", session);
-                const std::function<std::function<void(std::size_t)>(const std::string&)> told = [](const std::string& what) {
-                    return [what](const std::size_t size) {cluster::busy_update("Reading " + what + " of the clipboard: " + cluster::size_text(size));};
-                };
-                const cluster::Config& config = this->_manager.config();
-                cluster::busy_step("Reading the clipboard");
-                const std::string types = cluster::capture({"wl-paste", "--list-types"}, "", 5).out;
-                const std::size_t at = types.find("image/");
-                if (at != std::string::npos) {
-                    const std::string type = cluster::trim(types.substr(at, types.find('\n', at) - at));
-                    const std::size_t cap = static_cast<std::size_t>(std::max(1, config.attach.maxMb)) * 1024U * 1024U;
-                    cluster::busy_step("Reading the image of the clipboard");
-                    const cluster::Captured image = cluster::capture_big({"wl-paste", "--type", type}, 120, cap, told("the image"));
-                    if (image.code == -2) {
-                        busy.end(false, "the image of the clipboard is too big (the limit is " + std::to_string(config.attach.maxMb) + " MB)");
-                        this->_screen.Post([this, limit = config.attach.maxMb]() {this->status_("the image of the clipboard is too big (the limit is " + std::to_string(limit) + " MB)", true);});
-                        return;
-                    }
-                    if (image.code == 0 && !image.out.empty()) {
-                        try { // stored with the attachments of the session (caps, EXIF, purge): the same model as the window and the page
-                            const cluster::Attachment item = cluster::attach_store(config, session, "clipboard", image.out);
-                            busy.end(true, "imported (" + cluster::size_text(item.size) + ")");
-                            this->_screen.Post([this, item]() {
-                                if (!this->_editor.addImage(item.path)) this->status_("the same image: one more reference to it (sent once)");
-                                this->askFieldPush_(); // the answer on Other being typed: its path in it
-                            });
-                        } catch (const utils::exception::IException& e) {
-                            const std::string why = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
-                            busy.end(false, why);
-                            this->_screen.Post([this, why]() {this->status_(why, true);});
+                const std::function<bool(void)> import = [this, &session]() {
+                    cluster::Busy busy(this->_manager, "Importing from the clipboard", session);
+                    const std::function<std::function<void(std::size_t)>(const std::string&)> told = [](const std::string& what) {
+                        return [what](const std::size_t size) {cluster::busy_update("Reading " + what + " of the clipboard: " + cluster::size_text(size));};
+                    };
+                    const cluster::Config& config = this->_manager.config();
+                    cluster::busy_step("Reading the clipboard");
+                    const std::string types = cluster::capture({"wl-paste", "--list-types"}, "", 5).out;
+                    const std::size_t at = types.find("image/");
+                    if (at != std::string::npos) {
+                        const std::string type = cluster::trim(types.substr(at, types.find('\n', at) - at));
+                        const std::size_t cap = static_cast<std::size_t>(std::max(1, config.attach.maxMb)) * 1024U * 1024U;
+                        cluster::busy_step("Reading the image of the clipboard");
+                        const cluster::Captured image = cluster::capture_big({"wl-paste", "--type", type}, 120, cap, told("the image"));
+                        if (image.code == -2) {
+                            busy.end(false, "the image of the clipboard is too big (the limit is " + std::to_string(config.attach.maxMb) + " MB)");
+                            this->_screen.Post([this, limit = config.attach.maxMb]() {this->status_("the image of the clipboard is too big (the limit is " + std::to_string(limit) + " MB)", true);});
+                            return false;
                         }
-                        return;
+                        if (image.code == 0 && !image.out.empty()) {
+                            try { // stored with the attachments of the session (caps, EXIF, purge): the same model as the window and the page
+                                const cluster::Attachment item = cluster::attach_store(config, session, "clipboard", image.out);
+                                busy.end(true, "imported (" + cluster::size_text(item.size) + ")");
+                                this->_screen.Post([this, item]() {
+                                    if (!this->_editor.addImage(item.path)) this->status_("the same image: one more reference to it (sent once)");
+                                    this->askFieldPush_(); // the answer on Other being typed: its path in it
+                                });
+                                return true;
+                            } catch (const utils::exception::IException& e) {
+                                const std::string why = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
+                                busy.end(false, why);
+                                this->_screen.Post([this, why]() {this->status_(why, true);});
+                                return false;
+                            }
+                        }
                     }
-                }
-                cluster::busy_step("Reading the text of the clipboard");
-                const cluster::Captured text = cluster::capture_big({"wl-paste", "--no-newline", "--type", "text"}, 120, PASTE_MAX, told("the text"));
-                if (text.code == -2) {
-                    busy.end(false, "the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")");
-                    this->_screen.Post([this]() {this->status_("the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")", true);});
-                } else if (text.code != 0) {
-                    busy.drop();
-                    this->_screen.Post([this]() {this->status_("clipboard unreadable (wl-paste)", true);});
-                } else {
+                    cluster::busy_step("Reading the text of the clipboard");
+                    const cluster::Captured text = cluster::capture_big({"wl-paste", "--no-newline", "--type", "text"}, 120, PASTE_MAX, told("the text"));
+                    if (text.code == -2) {
+                        busy.end(false, "the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")");
+                        this->_screen.Post([this]() {this->status_("the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")", true);});
+                        return false;
+                    }
+                    if (text.code != 0) {
+                        busy.drop();
+                        this->_screen.Post([this]() {this->status_("clipboard unreadable (wl-paste)", true);});
+                        return false;
+                    }
                     cluster::busy_step("Checking it (" + cluster::size_text(text.out.size()) + ")");
                     const std::string clean = cluster::clean_utf8(text.out);
                     busy.end(true, "imported (" + cluster::size_text(clean.size()) + ")");
@@ -2170,7 +2200,10 @@ class TtyUi {
                         this->_editor.paste(clean);
                         this->askFieldPush_();
                     });
-                }
+                    return true;
+                };
+                const bool ok = import();
+                this->_screen.Post([this, ok]() {this->attached_(ok);});
             });
         }
 
@@ -2182,10 +2215,26 @@ class TtyUi {
             this->_sendPending = true;
         }
 
+        void attached_(const bool ok)
+        {
+            // a clipboard import over: a prompt waiting for it goes now, with it; failed: kept, not sent
+            this->_attaching = std::max(0, this->_attaching - 1);
+            if (this->_attaching > 0 || !this->_sendWaiting) return;
+            this->_sendWaiting = false;
+            if (ok) this->submit_();
+            else this->status_("not sent: the attachment failed (the prompt kept)", true);
+        }
+
         void submit_(void)
         {
             // the prompt leaves at once (feedback), the send / the local command runs in the worker (it may start or stop
-            // a claude: seconds), its result comes back here; an error: the prompt back, nothing lost
+            // a claude: seconds), its result comes back here; an error: the prompt back, nothing lost. An image or a text of
+            // the clipboard still being read: never sent without it
+            if (this->_attaching > 0) {
+                this->_sendWaiting = true;
+                this->status_("sending… (waiting for the attachment) · Esc: cancel");
+                return;
+            }
             const std::string text = cluster::trim(this->_editor.plain());
             if (text.empty()) { // an empty prompt: the voice prompt waiting sent now
                 const std::vector<cluster::Pending> voiced = this->_app.voice->pending();
@@ -6908,6 +6957,13 @@ class TtyUi {
                 if (i == hitEntry) hitLine = static_cast<int>(lines.size());
                 const ftxui::Decorator mark = i == hitEntry ? ftxui::inverted : matched ? ftxui::bgcolor(this->_theme.surface) : ftxui::nothing;
                 const std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
+                if (e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT)) { // a keep-warm wake-up: one dim line, its answer not drawn
+                    if (e.kind != cluster::EntryKind::User) continue;
+                    starts.emplace_back(lines.size(), i);
+                    if (!lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
+                    lines.push_back({"  ♨ kept warm", ftxui::color(this->_theme.muted) | ftxui::dim | mark, "\n"});
+                    continue;
+                }
                 starts.emplace_back(lines.size(), i);
                 const bool block = e.kind != cluster::EntryKind::ToolResult && e.kind != cluster::EntryKind::User && !(compact && e.kind == cluster::EntryKind::Thinking);
                 if (block && !lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
@@ -7655,6 +7711,10 @@ class TtyUi {
                     ftxui::Element line = ftxui::hbox({ftxui::text(bar) | ftxui::color(this->_theme.accent), ftxui::text("    " + meta(a)) | ftxui::color(this->_theme.muted), ftxui::filler()});
                     const std::string said = !a.error.empty() ? a.error : a.summary;
                     ftxui::Elements parts = {top, line};
+                    if (a.kind == "shell" && !a.prompt.empty()) // what it runs
+                        parts.push_back(ftxui::hbox({ftxui::text(bar) | ftxui::color(this->_theme.accent), ftxui::text("    $ " + cluster::one_line(a.prompt, 150)) | ftxui::color(this->_theme.text),
+                            ftxui::filler()}));
+                    const std::size_t told = parts.size();
                     if (a.kind == "shell" && a.status == "running" && !a.outputFile.empty()) {
                         // its last lines as they come (the end of its output file)
                         std::vector<std::string> tail = cluster::split(cluster::trim(cluster::clean_utf8(cluster::read_end(a.outputFile, 4000))), '\n');
@@ -7663,7 +7723,7 @@ class TtyUi {
                             parts.push_back(ftxui::hbox({ftxui::text(bar) | ftxui::color(this->_theme.accent), ftxui::text("    │ " + cluster::one_line(l, 140)) | ftxui::color(this->_theme.text) | ftxui::dim,
                                 ftxui::filler()}));
                     }
-                    if (!said.empty() && parts.size() == 2) parts.push_back(ftxui::hbox({ftxui::text(bar) | ftxui::color(this->_theme.accent),
+                    if (!said.empty() && parts.size() == told) parts.push_back(ftxui::hbox({ftxui::text(bar) | ftxui::color(this->_theme.accent),
                         ftxui::text("    " + cluster::one_line(said, 150)) | ftxui::color(this->_theme.muted) | ftxui::dim, ftxui::filler()}));
                     ftxui::Element row = ftxui::vbox(std::move(parts));
                     if (on) row = row | ftxui::bgcolor(this->_theme.pick);
@@ -7704,7 +7764,13 @@ class TtyUi {
                     rows.push_back(ftxui::text(" " + meta(a)) | ftxui::color(this->_theme.muted));
                     rows.push_back(ftxui::separatorLight() | ftxui::color(this->_theme.border));
                     ftxui::Elements lines;
-                    if (!a.prompt.empty()) lines.push_back(block(" asked › ", a.prompt, this->_theme.muted, false));
+                    if (!a.prompt.empty()) lines.push_back(block(a.kind == "shell" ? " $ " : " asked › ", a.prompt, this->_theme.muted, false));
+                    if (!a.script.empty())
+                        lines.push_back(this->tap_(ftxui::text(" script: " + cluster::short_path(a.script) + "  (e: open it)") | ftxui::color(this->_theme.accent), 1,
+                            [this, path = a.script]() {this->editFile_(path);}));
+                    if (!a.outputFile.empty())
+                        lines.push_back(this->tap_(ftxui::text(" log: " + cluster::short_path(a.outputFile) + "  (o: open it)") | ftxui::color(this->_theme.accent), 1,
+                            [this, path = a.outputFile]() {this->editFile_(path);}));
                     for (const cluster::Entry& e: a.entries) {
                         if (e.kind == cluster::EntryKind::User && !a.prompt.empty()) continue;
                         if (e.kind == cluster::EntryKind::Tool) lines.push_back(block(" ▸ " + e.tool + " ", e.text, this->_theme.muted, false));
@@ -7733,8 +7799,8 @@ class TtyUi {
             if (!this->_agentStopAsk.empty())
                 rows.push_back(ftxui::text(" Stop this agent? its session goes on   [y] stop · [n] no ") | ftxui::bold | ftxui::color(this->_theme.warn));
             rows.push_back(ftxui::separatorLight() | ftxui::color(this->_theme.border));
-            rows.push_back(ftxui::text(this->_agentShown.empty() ? " ↑↓ choose · Enter: its activity · s: stop it · b: " + std::string(this->_agentBig ? "small window" : "whole screen") + " · Esc: close"
-                : " ↑↓ / PgUp PgDn: scroll · f: " + std::string(this->_agentFull ? "fold the long blocks" : "everything, nothing folded") + " · s: stop it · b: "
+            rows.push_back(ftxui::text(this->_agentShown.empty() ? " ↑↓ choose · Enter: its activity · s: stop it · e / o: its script / log · b: " + std::string(this->_agentBig ? "small window" : "whole screen") + " · Esc: close"
+                : " ↑↓ / PgUp PgDn: scroll · f: " + std::string(this->_agentFull ? "fold the long blocks" : "everything, nothing folded") + " · s: stop it · e / o: its script / log · b: "
                     + std::string(this->_agentBig ? "small window" : "whole screen") + " · Esc: the list") | ftxui::color(this->_theme.muted) | ftxui::dim);
             return ftxui::vbox(std::move(rows));
         }
@@ -7770,6 +7836,11 @@ class TtyUi {
                 this->_agentBig = !this->_agentBig;
             } else if (!this->_agentShown.empty() && (event == ftxui::Event::Character('f') || event == ftxui::Event::Character('F'))) {
                 this->_agentFull = !this->_agentFull; // its activity: everything (nothing folded) or the long blocks folded
+            } else if (event == ftxui::Event::Character('e') || event == ftxui::Event::Character('o')) { // a shell: its script / its log in the editor
+                const cluster::SubAgent* a = chosen();
+                const std::string path = a == nullptr ? std::string() : event == ftxui::Event::Character('e') ? a->script : a->outputFile;
+                if (path.empty()) this->status_(event == ftxui::Event::Character('e') ? "no script known for it" : "no log known for it");
+                else this->editFile_(path);
             } else if (event == ftxui::Event::Character('s') || event == ftxui::Event::Character('S') || event == ftxui::Event::Delete) {
                 const cluster::SubAgent* a = chosen();
                 if (a == nullptr || a->status != "running") this->status_("this agent already ended");
@@ -10132,6 +10203,11 @@ class TtyUi {
         bool event_(ftxui::Event event)
         {
             if (this->pasteEvent_(event)) return true;
+            if (this->_sendWaiting && event == ftxui::Event::Escape) { // a prompt waiting for its attachment: not sent, kept
+                this->_sendWaiting = false;
+                this->status_("not sent: cancelled (the prompt kept)");
+                return true;
+            }
             this->askFieldSync_(); // the answer on Other / the chat of the question shown in the editor of the prompt, the prompt typed aside
             if (this->_webTty && paste_key_(event)) { // every text of the terminal page (the Paste of its fields reads the clipboard by itself): the page pastes its own
                 this->status_(WEB_PASTE);

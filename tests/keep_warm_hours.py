@@ -97,7 +97,7 @@ try:
     deadline = time.time() + 25
     told = []
     while time.time() < deadline and not told:
-        told = [n.get("text", "") for n in ask({"cmd": "notices"}).get("data") or [] if "keep warm: stopped" in n.get("text", "")]
+        told = [n.get("text", "") for n in ask({"cmd": "notices"}).get("data") or [] if "keep warm: paused" in n.get("text", "")]
         time.sleep(1)
     check("told once why", len(told) == 1, json.dumps(told)[:300])
     check("not woken up", wakes() == 0, str(wakes()))

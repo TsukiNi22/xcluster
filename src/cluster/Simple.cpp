@@ -194,7 +194,7 @@ _cold cluster::SimpleCard cluster::simple_card(const cluster::Snapshot& snap, co
         card.doing = simple_word("do_start", lang);
     } else if (card.state == "done") {
         for (auto it = snap.entries.rbegin(); it != snap.entries.rend(); ++it)
-            if (it->kind == cluster::EntryKind::Assistant) {
+            if (it->kind == cluster::EntryKind::Assistant && it->origin != "warm") {
                 card.doing = cluster::one_line(it->text, 110);
                 break;
             }

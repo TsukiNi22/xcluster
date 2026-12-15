@@ -20,6 +20,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.3.1 - 2026-12-15
+### Fixed
+- **Agent commands from any prompt**: `/compact`, `/init`... start their message, global session too.
+- xcluster's hidden notes wait for the next prompt.
+- **Enter while an attachment imports**: the prompt waits, then goes by itself.
+- *sending… (waiting for the attachment)* in its place; `Esc` / **Cancel** keeps it.
+- **Background commands in the agents panel**: their command line, script and log.
+- Script and log open in the editor (terminal `e` / `o`, window buttons).
+- **Keep-warm wake-ups**: one dim line *♨ kept warm*, their answer hidden.
+- Still in the model's context: its cache untouched.
+- Their `ok` never read as the session's answer (`session_wait`, summaries, exports).
+- **Keep warm after a cool-down**: on again by itself from the next turn.
+- Same after a sleep of the PC or a failed wake-up.
+- `keep_warm_hours` counts every real turn, a monitor or task wake-up included.
+- Tests: `keep_warm_cooled`, `/compact` in `delegate_reminder`, `subagents` background command.
+
 ## v3.3.0 - 2026-12-15
 ### Added
 - **Tool and skill manager** (*Settings > Tools*): MCP tools and skills, their calls and tag.

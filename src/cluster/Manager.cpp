@@ -1255,9 +1255,10 @@ _cold void cluster::Manager::keepWarm_(void)
     };
     for (const cluster::Snapshot& s: this->listLight(true)) { // without their entries: nothing copied every 10 s
         if (!cluster::keep_warm_asked(config, s) || s.spec.cachedAt <= 0) continue;
-        if (!cluster::keep_warm_on(config, s)) { // the mark stays, the ♨ goes: told once, a prompt or /keepwarm warms it again
+        if (!cluster::keep_warm_on(config, s)) { // the mark stays, the ♨ goes: told once, its next turn warms it again by itself
             if (first(s.spec.id + ":hours:" + std::to_string(s.spec.usedAt)))
-                this->notice_(s.spec.id, "keep warm: stopped, no prompt for " + std::to_string(config.keepWarmHours) + " h (keep_warm_hours, 0: never stops); a prompt or /keepwarm warms it again");
+                this->notice_(s.spec.id, "keep warm: paused, no turn for " + std::to_string(config.keepWarmHours) + " h (keep_warm_hours, 0: never pauses); its next turn (a prompt, a task, a monitor) "
+                    "warms it again by itself");
             continue;
         }
         if (s.state != cluster::State::Idle || !s.permissions.empty() || s.queued > 0) continue;
@@ -1268,7 +1269,8 @@ _cold void cluster::Manager::keepWarm_(void)
         if (due > 0) { // the window missed (the core down, a wake-up failed): told once when it just happened, left to cool
             if (now - last - ttl < 120 && first(s.spec.id + ":" + std::to_string(last))) {
                 cluster::debug("keepwarm", s.spec.name + ": cache expired " + std::to_string(now - last - ttl) + " s ago, no wake-up (left to cool)");
-                this->notice_(s.spec.id, "keep warm: its prompt cache expired before a wake-up could run (left to cool; a prompt or /keepwarm warms it again)", true);
+                this->notice_(s.spec.id, "keep warm: its prompt cache expired before a wake-up could run (the PC asleep, a wake-up failed); kept warm again by itself from its next turn "
+                    "(a prompt, a task, a monitor)", true);
             }
             continue;
         }

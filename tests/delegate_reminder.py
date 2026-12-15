@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The global session reminded to dispatch ([agent] delegate_reminder): hidden with each prompt of the user (never with a callback), once a
 # turn at its next step when it edits a project itself, never in its transcript, off: nothing; `xcluster send` typed in its shell answers back
-# like its tool session_send (CLUSTER_RUN_SESSION=g), --no-reply: not.
+# like its tool session_send (CLUSTER_RUN_SESSION=g), --no-reply: not; a command of the agent (/compact) given first, nothing hidden before it.
 # Usage: tests/delegate_reminder.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The dispatch reminders of the global session."""
 import json
@@ -44,6 +44,13 @@ try:
     c.wait(lambda: idle("g"), 15)
     log = c.log()
     check("a callback: no reminder", log.count(PROMPT) == 1, log[-800:])
+
+    c.ask({"cmd": "send", "session": "g", "text": "/compact"})
+    c.wait(lambda: "/compact" in c.log(), 15)
+    c.wait(lambda: idle("g"), 15)
+    log = c.log()
+    check("a command of the agent (/compact): first in its message, nothing hidden before it", "PROMPT /compact" in log and log.count(PROMPT) == 1,
+          log[-800:])
 
     c.ask({"cmd": "send", "session": "g", "text": "please edit tool"})
     check("it edits a project itself: reminded at its next step", c.wait(lambda: "MIDTURN " + WORK in c.log(), 15), c.log()[-800:])

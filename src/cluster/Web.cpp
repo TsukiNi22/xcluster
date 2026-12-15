@@ -606,6 +606,10 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
             json["messages"].push_back({{"kind", "display"}, {"text", light.dump(-1, ' ', false, cluster::JSON_LENIENT)}, {"tool", ""}, {"time", e.time}, {"index", i}});
             continue;
         }
+        if (e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT)) { // a keep-warm wake-up: one dim line, its answer not drawn
+            if (e.kind == cluster::EntryKind::User) json["messages"].push_back({{"kind", "warm"}, {"text", "♨ kept warm"}, {"tool", ""}, {"time", e.time}, {"index", i}});
+            continue;
+        }
         if (e.kind == cluster::EntryKind::User) {
             json["messages"].push_back(sent_json_(manager.config(), e, i));
             continue;
