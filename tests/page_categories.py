@@ -45,7 +45,10 @@ const sandbox = {console, JSON, Math, Array, Promise, Error, String, Object, Num
     document: {createElement: (tag) => new Node(tag), createTextNode: (text) => new Node("#text", "", text), activeElement: null, querySelectorAll: () => []},
     act: (request) => { sent.push(request); return Promise.resolve({}); }, cmd: (request) => { sent.push(request); return Promise.resolve({}); },
     toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1", took: (ms) => Math.floor(ms / 1000) + "s",
-    askMarkdown: (text) => new Node("span", "", text)};   // the Markdown of a question: its text here (drawn by the page)
+    askMarkdown: (text) => new Node("span", "", text),   // the Markdown of a question: its text here (drawn by the page)
+    completion: {input: null}, closeComplete() {},   // the completion list of a field (none open here)
+    fieldEditor: (kind, session, placeholder) => { const n = new Node("textarea"); n.placeholder = placeholder; n.dataset.askField = kind; n.box = n; return n; },
+    fieldPaint() {}};   // the prompt editor of a field: a plain field here
 vm.createContext(sandbox);
 vm.runInContext(process.argv[1] + "\nthis.api_ = {renderQuestion};", sandbox);
 const page = sandbox.api_;

@@ -1,7 +1,8 @@
 name: Release - GitHub (CD)
 
 on:
-  workflow_dispatch: # Triggered by Dispatch (CI/CD) on a tag vX.Y.Z / vX.Y.Z-pre, once the packages are published
+  workflow_call: # Called by Dispatch (CI/CD) on a tag vX.Y.Z / vX.Y.Z-pre, once the packages are published
+  workflow_dispatch: # By hand, on a tag
 
 permissions:
   contents: write

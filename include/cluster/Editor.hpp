@@ -48,6 +48,7 @@ enum class CompletionKind {
     Setting,    // argument of :set (key=)
     Session,    // ::name: a session of xcluster (open or closed)
     Attachment, // [I / [T typed by hand: a picture or a pasted text put as a block (Candidate::value: ATTACH_IMAGE / ATTACH_TEXT + its path / text)
+    Tag,        // #label: a category or a tag of the sessions (last: the number goes to a core of another version)
 };
 
 constexpr const char* ATTACH_IMAGE = "\x01I";  // the value of an Attachment candidate: a picture, its path after it

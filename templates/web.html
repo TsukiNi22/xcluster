@@ -113,6 +113,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg.user { align-self: flex-end; background: var(--user); padding: 8px 12px; border-radius: 12px; }
 .msg.user[data-origin] { background: color-mix(in srgb, var(--o) 12%, var(--surface)); border-right: 3px solid var(--o); }
 .msg.user .sent-token { text-decoration: underline dotted; text-underline-offset: 3px; } .msg.user .sent-paste { opacity: .8; }
+.msg.tool_result.answers { color: var(--text); } .msg.answers .sent-token { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; }
 .msg a.tool-path { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* a ::name of a known session: a link, its card on hover / a long press */
 .msg a.sref { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -297,6 +298,15 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 #promptHl { position: absolute; inset: 0; padding: 8px 10px; font: inherit; line-height: normal; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; color: transparent; pointer-events: none; }
 #promptHl mark { color: transparent; background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 4px; }
 #promptHl mark.unknown { background: color-mix(in srgb, var(--error) 32%, transparent); text-decoration: underline wavy var(--error); }
+#promptHl mark.tag, .field-hl mark.tag { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+#promptHl mark.code, .field-hl mark.code { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+/* a text field of a question popup: the colours of the prompt behind its text (the same marks) */
+.field-box { position: relative; display: flex; min-width: 0; flex: 1; background: var(--surface); border-radius: 8px; }
+.field-box > textarea { flex: 1; resize: none; background: transparent; position: relative; z-index: 1; min-width: 0; overflow-y: auto; }
+.field-hl { position: absolute; inset: 0; border: 1px solid transparent; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; color: transparent; pointer-events: none; }
+.field-hl mark { color: transparent; background: color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 4px; }
+.field-hl mark.unknown { background: color-mix(in srgb, var(--error) 32%, transparent); }
+.ask-note-field { margin: 2px 0 6px 24px; }
 .badge { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; }
 #mic { min-width: 46px; height: 44px; }
 #attach { min-width: 42px; height: 44px; padding: 0 8px; }
@@ -2915,10 +2925,11 @@ function renderTranscript(messages, error, s) {
         if (m.kind === "user") markOrigin(div, m);
         if (m.kind === "display") renderDisplay(div, m);
         else if (m.kind === "user") renderUser(div, m);
+        else if (m.kind === "tool_result" && ANSWERS.test(m.text || "")) renderAnswers(div, m);
         else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
         else if (m.kind === "assistant") renderAnswer(div, m.text || "");
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
-        if (m.kind === "user" || m.kind === "assistant") linkSessionRefs(div);
+        if (m.kind === "user" || m.kind === "assistant" || div.classList.contains("answers")) linkSessionRefs(div);
         box.append(div);
     }
     if (error) {
@@ -2948,6 +2959,7 @@ function leftOf(at) {
 }
 
 const askTyped = {};    // what is written in a question, by question, validated or not: never lost by the page drawn again
+let askNoteAt = "";     // the note being written (request:note:question:option): its field drawn again with the popup
 let askOtherTimer = 0;
 let askDrawn = "";      // the question as it was last drawn
 let askLater = "";      // the question put aside (Later): one line until its session is left and shown again, or Answer
@@ -2998,17 +3010,17 @@ function askChat(a) {
         chatThinking(thinking);
         chat.append(thinking);
     }
-    const chatInput = document.createElement("input");
-    chatInput.placeholder = "Chat about this: a small model, short answers (Enter)";
+    const chatInput = fieldEditor("chat", a.session, "Chat about this: a small model, short answers (Enter)");
     const chatKey = a.request_id + ":chat";
     chatInput.value = askTyped[chatKey] || "";
-    chatInput.dataset.askField = "chat";
     chatInput.addEventListener("input", () => { askTyped[chatKey] = chatInput.value; });
     chatInput.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" || !chatInput.value.trim()) return;
+        if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
         e.preventDefault();
+        if (!chatInput.value.trim()) return;
         const text = chatInput.value;
         chatInput.value = "";
+        fieldPaint(chatInput);
         askTyped[chatKey] = "";
         act({cmd: "ask", action: "chat", text}).then((d) => { if (d && d.done) toast(d.done); });
     });
@@ -3024,25 +3036,25 @@ function askChat(a) {
         fill.append(allow, ignore);
         chat.append(fill);
     }
-    chat.append(chatInput);
+    chat.append(chatInput.box);
     let tellInput = null;
     if (a.request_id.startsWith("core-ask-")) { // told to the session asking, in its own conversation: it rewrites the questions here
-        tellInput = document.createElement("input");
-        tellInput.placeholder = "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)";
+        tellInput = fieldEditor("tell", a.session, "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)");
         const tellKey = a.request_id + ":tell";
         tellInput.value = askTyped[tellKey] || "";
-        tellInput.dataset.askField = "tell";
         tellInput.disabled = !!a.telling;
         tellInput.addEventListener("input", () => { askTyped[tellKey] = tellInput.value; });
         tellInput.addEventListener("keydown", (e) => {
-            if (e.key !== "Enter" || !tellInput.value.trim()) return;
+            if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
             e.preventDefault();
+            if (!tellInput.value.trim()) return;
             const text = tellInput.value;
             tellInput.value = "";
+            fieldPaint(tellInput);
             askTyped[tellKey] = "";
             act({cmd: "ask", action: "tell", text}).then((d) => { if (d && d.done) toast(d.done); });
         });
-        chat.append(tellInput);
+        chat.append(tellInput.box);
     }
     return {chat, chatInput, tellInput};
 }
@@ -3126,6 +3138,8 @@ function renderQuestion(a) {
     const focused = document.activeElement;
     const focusKind = focused && focused.dataset ? focused.dataset.askField : "";
     const caret = focusKind ? [focused.selectionStart, focused.selectionEnd] : null;
+    const completing = !!(focusKind && completion.box && completion.input === focused);
+    if (completion.input && box.contains(completion.input)) closeComplete(); // its field drawn again: its list too
     box.textContent = "";
     box.classList.remove("hidden");
     box.append(askWorkBlock(a)); // the session at the questions, live (nothing when none)
@@ -3176,6 +3190,7 @@ function renderQuestion(a) {
         if (back) {
             back.focus();
             if (back.setSelectionRange && caret[0] !== null) back.setSelectionRange(caret[0], caret[1]);
+            if (completing) suggest(back);
         }
         return;
     }
@@ -3228,6 +3243,7 @@ function renderQuestion(a) {
     box.append(what, question);
     if ((a.adapted || []).includes(a.index)) // its answer carried over a rewrite of the session: the user checks it
         box.append(el("div", "ask-adapted", "⚠ its answer was adapted to the rewritten question: check it (Validate keeps it)"));
+    let noteField = null; // the note being written on an option (its field)
     // an option with a preview (Claude Desktop): the options on the left, the preview of the one pointed at / chosen on the right (under the list on a phone)
     const withPreview = options.some((o) => o.preview);
     const list = withPreview ? el("div", "ask-options") : box;
@@ -3265,20 +3281,41 @@ function renderQuestion(a) {
         const write = el("button", "ask-note-button", "✎");
         write.type = "button";
         write.title = "A note on this option, sent with its answer";
+        const noteKey = a.request_id + ":note:" + a.index + ":" + i;
+        // its field under it, in the editor of the prompt: Enter records it (empty: removed), Esc leaves it
+        const openNote = () => {
+            noteField = fieldEditor("note", a.session, "A note on " + o.label + " (sent with its answer; empty: removed; Enter)");
+            noteField.box.classList.add("ask-note-field");
+            noteField.value = askTyped[noteKey] !== undefined ? askTyped[noteKey] : noted ? noted.text : "";
+            const field = noteField;
+            field.addEventListener("input", () => { askTyped[noteKey] = field.value; });
+            field.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); askNoteAt = ""; delete askTyped[noteKey]; field.box.remove(); return; }
+                if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+                e.preventDefault();
+                askNoteAt = "";
+                delete askTyped[noteKey];
+                act({cmd: "ask", action: "note", question: a.index, option: i, text: field.value.trim()});
+            });
+            return field;
+        };
         write.addEventListener("click", (e) => {
             e.preventDefault();
-            const text = prompt("A note on " + o.label + " (sent with its answer; empty: removed)", noted ? noted.text : "");
-            if (text !== null) act({cmd: "ask", action: "note", question: a.index, option: i, text});
+            if (askNoteAt === noteKey) return;
+            askNoteAt = noteKey;
+            for (const shown of box.querySelectorAll(".ask-note-field")) shown.remove(); // one note written at a time
+            const field = openNote();
+            (label.nextSibling && label.nextSibling.classList && label.nextSibling.classList.contains("ask-note") ? label.nextSibling : label).after(field.box);
+            field.focus();
         });
         label.append(write);
         list.append(label);
         if (noted) list.append(el("div", "ask-note", "✎ " + noted.text));
+        if (askNoteAt === noteKey) list.append(openNote().box);
     });
-    const other = document.createElement("input");
-    other.placeholder = "Other (typed)";
+    const other = fieldEditor("other", a.session, "Other (typed)");
     const otherKey = a.request_id + ":" + a.index;
     other.value = askTyped[otherKey] !== undefined ? askTyped[otherKey] : a.other || "";
-    other.dataset.askField = "other";
     // kept as it is written, Enter or not: here (the page drawn again) and on the computer (its other interfaces, this question left and back)
     other.addEventListener("input", () => {
         askTyped[otherKey] = other.value;
@@ -3304,16 +3341,22 @@ function renderQuestion(a) {
         tick.checked = otherTicked;
         tick.title = "Other ticked (Enter in its field ticks / unticks it)";
         tick.addEventListener("change", flip);
-        other.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); flip(); } });
+        other.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); flip(); } });
         const line = document.createElement("label");
         line.style.display = "flex";
         line.style.gap = "6px";
         line.style.alignItems = "center";
-        other.style.flex = "1";
-        line.append(tick, other);
+        line.append(tick, other.box);
         box.append(line);
     } else {
-        box.append(other);
+        // one choice: Enter records it (Validate), Shift+Enter a new line
+        other.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+            e.preventDefault();
+            const validate = box.querySelector(".row button.primary");
+            if (validate) validate.click();
+        });
+        box.append(other.box);
     }
     const row = document.createElement("div");
     row.className = "row";
@@ -3343,10 +3386,11 @@ function renderQuestion(a) {
     hint.style.color = "var(--muted)";
     box.append(row, chat, hint);
     // the field being written still has its keyboard, its cursor where it was
-    const back = focusKind === "other" ? other : focusKind === "chat" ? chatInput : focusKind === "tell" ? tellInput : null;
+    const back = focusKind === "other" ? other : focusKind === "note" ? noteField : focusKind === "chat" ? chatInput : focusKind === "tell" ? tellInput : null;
     if (back) {
         back.focus();
         if (back.setSelectionRange && caret[0] !== null) back.setSelectionRange(caret[0], caret[1]);
+        if (completing) suggest(back); // its completion open again on the field drawn again
     }
 }
 
@@ -3468,9 +3512,9 @@ function renderAsk(s) {
                 if (o.description) { const d = document.createElement("small"); d.append(askMarkdown(o.description)); label.append(d); }
                 field.append(label);
             });
-            const other = document.createElement("input");
-            other.placeholder = "Other (typed)";
-            field.append(other);
+            const other = fieldEditor("other", s.id, "Other (typed)");
+            other.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(); }); // Answer sends
+            field.append(other.box);
             answers.push(() => other.value.trim() || [...field.querySelectorAll("input:checked")].map((i) => i.value).join(", "));
             box.append(field);
         });
@@ -3878,19 +3922,27 @@ function sentMarks(text, tool) {
             if (b > a) marks.fill(2, index[Math.min(a, bytes)] ?? text.length, index[Math.min(b, bytes)] ?? text.length);
         }
     }
-    if (text.includes("/")) loadKnown();
-    const first = text.search(/[^ \n]/);
-    for (let at = 0; at < text.length;) {
-        if (at !== 0 && text[at - 1] !== " " && text[at - 1] !== "\n") { at++; continue; }
-        let end = text.slice(at).search(/[ \n]/);
-        end = end < 0 ? text.length : at + end;
-        const word = text.slice(at + 1, end);
-        if (text[at] === "@" || text.startsWith("::", at) || (text[at] === "/" && word && (known.names.has(word) || (at === first && !known.names.size && !word.includes("/"))))) marks.fill(1, at, end);
-        at = Math.max(end, at + 1);
-    }
+    if (/[\/#]/.test(text)) loadKnown();
+    for (const [a, b, kind] of promptMarks(text, known.names)) if (kind !== "unknown") marks.fill(1, a, b); // the marks of the prompt (Actions.cpp, sent_marks)
     for (const m of text.matchAll(/\[(?:Image|Pasted text)[^\]\n]*\]/g)) marks.fill(1, m.index, m.index + m[0].length);
     return marks;
 }
+
+function renderAnswers(div, m) {
+    // the answers of a question ("question" = "answer (note: ...)".): like a prompt sent, its tokens underlined, its ::sessions links (the quotes
+    // taken as spaces: Actions.cpp, answer_marks)
+    const text = m.text || "";
+    const marks = sentMarks(text.replace(/"/g, " "), "");
+    div.classList.add("answers");
+    div.append(document.createTextNode("⎿ "));
+    for (let a = 0; a < text.length;) {
+        let b = a;
+        while (b < text.length && marks[b] === marks[a]) b++;
+        div.append(marks[a] ? el("span", "sent-token", text.slice(a, b)) : document.createTextNode(text.slice(a, b)));
+        a = b;
+    }
+}
+const ANSWERS = /^(The user answered|User has answered) your questions:/; // a tool result giving the answers of a question (Actions.cpp, answers_result)
 
 function renderUser(div, m) {
     // its skills, files, pictures and pastes a little apart: the tokens underlined (dotted), the pastes a shade lighter; its pictures and long
@@ -4065,22 +4117,48 @@ function autosize() {
     highlight();
 }
 
-// the prompt coloured behind its text: @files, ::sessions, the /commands and skills that exist; a first /word that does not exist flagged
-// (the same marks as the terminal and the window); the names of the session read once, again when it changes
+// the prompt coloured behind its text: @files, ::sessions, the /commands and skills that exist, #labels, `code`; a first /word that does not
+// exist flagged (the same marks as the terminal and the window: Actions.cpp, prompt_marks); the names of the session read once, again when it changes
 var known = {session: null, names: new Set(), at: 0}; // var: autosize() may run before this line
 async function loadKnown() {
     if (known.session === current && Date.now() - known.at < 30000) return;
     known.session = current; known.at = Date.now();
-    try { known.names = new Set((await api("/api/complete", {session: current, kind: "known", query: ""})).names || []); highlight(); } catch (error) { /* no names: nothing flagged */ }
+    try { known.names = new Set((await api("/api/complete", {session: current, kind: "known", query: ""})).names || []); highlight(); paintFields(); } catch (error) { /* no names: nothing flagged */ }
 }
-function highlight() {
-    if (!known) return;
-    const text = $("prompt").value;
-    if (text.includes("/")) loadKnown();
+const fieldNames = new Map(); // a session asking a question: its /words and #labels (its fields coloured), read again after 30 s
+function namesOf(session, again) {
+    if (!session || session === current) { loadKnown(); return known.names; }
+    let kept = fieldNames.get(session);
+    if (!kept || Date.now() - kept.at >= 30000) {
+        kept = {names: kept ? kept.names : new Set(), at: Date.now()};
+        fieldNames.set(session, kept);
+        api("/api/complete", {session, kind: "known", query: ""}).then((d) => { kept.names = new Set(d.names || []); again(); }).catch(() => {});
+    }
+    return kept.names;
+}
+function promptMarks(text, names) {
+    // [start, end, class] of each mark: `code` on one line (its backticks in, nothing else inside it; ``` fences left alone), then the words
+    const marks = [];
+    const run = (from) => { let at = from; while (at < text.length && text[at] === "`") at++; return at; };
+    for (let at = text.indexOf("`"); at >= 0;) {
+        const open = run(at);
+        const ticks = open - at;
+        let close = -1;
+        for (let c = text.indexOf("`", open); c >= 0 && ticks < 3;) {
+            const after = run(c);
+            if (after - c === ticks) { close = c; break; }
+            c = text.indexOf("`", after);
+        }
+        const line = text.indexOf("\n", open);
+        if (close < 0 || close === open || (line >= 0 && line < close)) { at = text.indexOf("`", open); continue; }
+        marks.push([at, close + ticks, "code"]);
+        at = text.indexOf("`", close + ticks);
+    }
+    const codes = marks.slice();
     const first = text.search(/[^ \n]/);
-    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    let html = "", last = 0, at = 0;
-    while (at < text.length) {
+    for (let at = 0; at < text.length;) {
+        const code = codes.find((m) => m[0] <= at && at < m[1]);
+        if (code) { at = code[1]; continue; }
         if (at !== 0 && text[at - 1] !== " " && text[at - 1] !== "\n") { at++; continue; }
         let end = text.slice(at).search(/[ \n]/);
         end = end < 0 ? text.length : at + end;
@@ -4088,18 +4166,67 @@ function highlight() {
             const next = text.slice(end + 1).search(/[ \n]/);
             end = next < 0 ? text.length : end + 1 + next;
         }
-        let kind = "";
-        if (text[at] === "@" || text.startsWith("::", at)) kind = "mark";
+        for (const m of codes) if (m[0] > at && m[0] < end) end = m[0]; // a word runs into a `code`: cut there
+        if (text[at] === "@" || text.startsWith("::", at)) marks.push([at, end, ""]);
         else if (text[at] === "/" && end - at > 1) {
             const word = text.slice(at + 1, end);
-            if (known.names.has(word)) kind = "mark";
-            else if (at === first && !word.includes("/") && known.names.size) kind = "mark unknown";
+            if (names.has(word)) marks.push([at, end, ""]);
+            else if (at === first && !word.includes("/") && names.size) marks.push([at, end, "unknown"]);
+        } else if (text[at] === "#" && end - at > 1) { // its punctuation after left out ("#bug," "#bug.")
+            const label = ((/^[\p{L}\p{N}._-]+/u.exec(text.slice(at + 1, end)) || [""])[0]).replace(/\.+$/, "");
+            if (label && names.has("#" + label.toLowerCase())) marks.push([at, at + 1 + label.length, "tag"]);
         }
-        if (kind) { html += esc(text.slice(last, at)) + '<mark class="' + kind + '">' + esc(text.slice(at, end)) + "</mark>"; last = end; }
         at = Math.max(end, at + 1);
     }
-    $("promptHl").innerHTML = html + esc(text.slice(last)) + "\n";
+    return marks.sort((x, y) => x[0] - y[0]);
+}
+function marksHtml(text, names) {
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    let html = "", last = 0;
+    for (const [a, b, kind] of promptMarks(text, names)) {
+        html += esc(text.slice(last, a)) + "<mark" + (kind ? ' class="' + kind + '"' : "") + ">" + esc(text.slice(a, b)) + "</mark>";
+        last = b;
+    }
+    return html + esc(text.slice(last)) + "\n";
+}
+function highlight() {
+    if (!known) return;
+    const text = $("prompt").value;
+    if (/[\/#]/.test(text)) loadKnown();
+    $("promptHl").innerHTML = marksHtml(text, known.names);
     $("promptHl").scrollTop = $("prompt").scrollTop;
+}
+// a text field of a question popup (Other, a note, its chat, a message to its session): the editor of the prompt - the same colours behind its
+// text, the same completion (@files, /skills, ::sessions, #labels) on the session asking; Enter is the field's, Shift+Enter a new line
+function fieldEditor(kind, session, placeholder) {
+    const input = document.createElement("textarea");
+    input.rows = 1;
+    input.placeholder = placeholder;
+    input.dataset.askField = kind;
+    input.dataset.session = session || "";
+    const hl = el("div", "field-hl");
+    hl.setAttribute("aria-hidden", "true");
+    const box = el("div", "field-box");
+    box.append(hl, input);
+    input.box = box;
+    input.addEventListener("input", () => fieldPaint(input));
+    input.addEventListener("scroll", () => { hl.scrollTop = input.scrollTop; });
+    wireComplete(input);
+    requestAnimationFrame(() => fieldPaint(input)); // its value put after: coloured once in the page
+    return input;
+}
+function fieldPaint(input) {
+    const hl = input.box && input.box.firstChild;
+    if (!hl || !input.isConnected) return;
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight + 2, 160) + "px"; // its lines, 6 or so at most (then it scrolls)
+    const style = getComputedStyle(input);
+    for (const k of ["font", "padding", "lineHeight", "letterSpacing"]) hl.style[k] = style[k];
+    hl.innerHTML = marksHtml(input.value, /[\/#]/.test(input.value) ? namesOf(input.dataset.session, () => fieldPaint(input)) : new Set()); // names: a /word, a #label
+    hl.scrollTop = input.scrollTop;
+}
+function paintFields() {
+    for (const input of document.querySelectorAll(".field-box > textarea")) fieldPaint(input);
 }
 $("prompt").addEventListener("scroll", () => { $("promptHl").scrollTop = $("prompt").scrollTop; });
 let cacheOf = null; // the prompt cache of the open session: seconds left when its state came, counted down every second
@@ -4217,8 +4344,15 @@ function context(input) {
     const word = lastWord(before);
     const start = cursor - word.length;
     const head = before.slice(0, start).trim();
-    if (word.startsWith("::")) return {kind: "session", query: word.slice(2), start: start + 2, end: cursor, session: current};
-    if (word.startsWith("@")) return {kind: "file", query: word.slice(1), start: start + 1, end: cursor, session: current};
+    const session = input.dataset.session || current; // a field of a question: the session asking
+    if (word.startsWith("::")) return {kind: "session", query: word.slice(2), start: start + 2, end: cursor, session};
+    if (word.startsWith("@")) return {kind: "file", query: word.slice(1), start: start + 1, end: cursor, session};
+    if (/^#[\p{L}\p{N}._-]*$/u.test(word) && !(input.id === "prompt" && text.startsWith("!"))) // #label (#12, #include: no label of that name, nothing shown)
+        return {kind: "tag", query: word.slice(1), start: start + 1, end: cursor, session};
+    if (input.dataset.askField) { // a /word: the skills and the commands of the agent (never the local ones); the chat first its own (/clear, /model, /help)
+        if (!word.startsWith("/")) return null;
+        return {kind: input.dataset.askField === "chat" && !head ? "chat" : "skill", query: word.slice(1), start: start + 1, end: cursor, session};
+    }
     // the modes: !<command of the shell> <files>, :<command> <its argument>
     if (input.id === "prompt" && (text.startsWith("!") || (text.startsWith(":") && !text.startsWith("::")))) {
         const shell = text.startsWith("!");
@@ -4339,10 +4473,13 @@ function accept() {
     input.focus();
     closeComplete();
     if (input.id === "prompt") autosize();
+    else if (input.dataset.askField) input.dispatchEvent(new Event("input")); // a field of a question: kept, coloured, sent as typed
     if (!after) suggest(input); // a folder: its content next
 }
 
-for (const input of [$("prompt"), $("newCwd")]) {
+function wireComplete(input) {
+    // its completion: the keys of the list first (a field of a question: before its own Enter)
+    const field = !!input.dataset.askField;
     input.addEventListener("input", () => { if (input.id === "prompt") autosize(); suggest(input); });
     input.addEventListener("click", () => suggest(input));
     input.addEventListener("blur", () => setTimeout(() => { if (completion.input === input) closeComplete(); }, 150));
@@ -4350,14 +4487,17 @@ for (const input of [$("prompt"), $("newCwd")]) {
         const open = completion.box && completion.input === input && completion.items.length;
         if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
             e.preventDefault();
+            if (field) e.stopImmediatePropagation();
             const n = completion.items.length;
             completion.selected = (completion.selected + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
             drawComplete();
         } else if (open && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
             e.preventDefault();
+            if (field) e.stopImmediatePropagation();
             accept();
         } else if (open && e.key === "Escape") {
             e.preventDefault();
+            if (field) e.stopImmediatePropagation();
             closeComplete();
         } else if (input.id === "prompt" && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
             if (PHONE) return; // a phone: Enter is a new line, the Send button sends
@@ -4378,6 +4518,7 @@ for (const input of [$("prompt"), $("newCwd")]) {
         }
     });
 }
+for (const input of [$("prompt"), $("newCwd")]) wireComplete(input);
 
 // ↑ in the empty prompt / Esc: the prompt queued last back here (out of the queue), else the one sent and not answered yet (its turn
 // stopped, like Claude Code); Esc: a running turn too (it leaves the conversation, its prompt back)

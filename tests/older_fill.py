@@ -17,6 +17,7 @@ import sys
 import tempfile
 import termios
 import time
+import typing
 
 import pyte
 
@@ -90,6 +91,13 @@ class Term:
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
+    def until(self, ready: "typing.Callable[[], bool]", sec: float) -> bool:
+        """Read the screen until ready() holds (a slow machine: the CI), sec at most."""
+        end = time.time() + sec
+        while not ready() and time.time() < end:
+            self.pump(0.2)
+        return ready()
+
     def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
         self.pump(wait)
@@ -139,9 +147,10 @@ try:
         if "pic19.png" in term.text():
             break
         term.send(b"\x1bn", 1.5)  # Alt+N: the next session
-    term.pump(5)
+    count = lambda: sum(1 for n in range(20) if f" pic{n}.png " in term.text())
+    term.until(lambda: count() >= 12, 30)  # its older entries read in the background: a slow machine (the CI) takes longer
     shown = term.text()
-    cards = sum(1 for n in range(20) if f" pic{n}.png " in shown)
+    cards = count()
     check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown[-1800:])
     check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
 finally:

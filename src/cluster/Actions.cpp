@@ -1010,7 +1010,24 @@ _cold std::set<std::string> cluster::slash_known(cluster::Manager& manager, cons
         if (!entry.command && entry.source != "built-in" && entry.source != "local" && entry.name.size() > entry.source.size() + 1)
             known.insert(entry.name.substr(entry.source.size() + 1)); // the plain "/<skill>" of a plugin or an imported one
     }
+    for (const auto &[label, count]: cluster::label_counts(manager)) // the labels: "#" + each (never a /word: no # in those)
+        known.insert("#" + label);
     return known;
+}
+
+_cold std::map<std::string, std::size_t> cluster::label_counts(cluster::Manager& manager)
+{
+    // the categories and tags of the open sessions (how many have each) and the nodes of the taxonomy (0 when no session has it)
+    std::map<std::string, std::size_t> counts;
+    for (const std::string& node: manager.taxonomy().nodes())
+        counts.try_emplace(node, 0);
+    for (const cluster::Snapshot& s: manager.listLight(false)) {
+        std::set<std::string> labels(s.spec.tags.begin(), s.spec.tags.end());
+        if (!s.spec.category.empty()) labels.insert(s.spec.category);
+        for (const std::string& label: labels)
+            ++counts[label];
+    }
+    return counts;
 }
 
 _cold std::vector<cluster::SessionRef> cluster::session_refs(const std::string& text)
@@ -1379,10 +1396,42 @@ _cold cluster::Json cluster::session_cards_json(cluster::Manager& manager, const
 _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& text, const std::set<std::string>& known)
 {
     // @path and ::name after a space / a line start; /word: coloured when it exists, flagged when it is the first word of the prompt and unknown
-    // (elsewhere an unknown /word may be a path: left alone)
+    // (elsewhere an unknown /word may be a path: left alone); #label: a category / tag that exists ("#" + it in known); `code` on one line
+    // (its backticks in, nothing else marked inside it; ``` fences left alone)
     std::vector<cluster::PromptMark> marks;
+    for (std::size_t at = text.find('`'); at != std::string::npos;) {
+        const std::size_t open = std::min(text.find_first_not_of('`', at), text.size());
+        const std::size_t ticks = open - at;
+        std::size_t close = std::string::npos;
+        for (std::size_t c = text.find('`', open); c != std::string::npos && ticks < 3;) { // the next run of as many backticks
+            const std::size_t after = std::min(text.find_first_not_of('`', c), text.size());
+            if (after - c == ticks) {
+                close = c;
+                break;
+            }
+            c = text.find('`', after);
+        }
+        const std::size_t line = text.find('\n', open);
+        if (close == std::string::npos || close == open || (line != std::string::npos && line < close)) {
+            at = text.find('`', open);
+            continue;
+        }
+        marks.push_back({at, close + ticks, cluster::MarkKind::Code});
+        at = text.find('`', close + ticks);
+    }
+    const std::size_t codes = marks.size();
+    const std::function<const cluster::PromptMark*(std::size_t)> inCode = [&marks, codes](const std::size_t at) -> const cluster::PromptMark* {
+        for (std::size_t i = 0; i < codes; ++i)
+            if (marks[i].start <= at && at < marks[i].end) return &marks[i];
+        return nullptr;
+    };
+    const std::function<bool(const unsigned char)> labelChar = [](const unsigned char c) {return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c >= 0x80;};
     const std::size_t first = text.find_first_not_of(" \n");
     for (std::size_t at = 0; at < text.size();) {
+        if (const cluster::PromptMark* code = inCode(at)) {
+            at = code->end;
+            continue;
+        }
         if (at != 0 && text[at - 1] != ' ' && text[at - 1] != '\n') {
             ++at;
             continue;
@@ -1391,6 +1440,8 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
         if (text[at] == '@') // a path: "\ " is a space of its name (Rail\ Empire/), the mark goes on
             while (end < text.size() && text[end] == ' ' && text[end - 1] == '\\')
                 end = std::min(text.find_first_of(" \n", end + 1), text.size());
+        for (std::size_t i = 0; i < codes; ++i) // a word runs into a `code`: cut there
+            if (marks[i].start > at && marks[i].start < end) end = marks[i].start;
         if (text[at] == '@') marks.push_back({at, end, cluster::MarkKind::File});
         else if (text.compare(at, 2, "::") == 0) { // its punctuation after left out, as its link in the transcript
             const std::vector<cluster::SessionRef> refs = cluster::session_refs(text.substr(at, end - at));
@@ -1399,10 +1450,27 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
             const std::string word = cluster::slash_untag(text.substr(at + 1, end - at - 1)); // its hidden id (several of that name) left out
             if (known.contains(word)) marks.push_back({at, end, cluster::MarkKind::Slash});
             else if (at == first && word.find('/') == std::string::npos) marks.push_back({at, end, cluster::MarkKind::Unknown});
+        } else if (text[at] == '#' && end - at > 1) { // its punctuation after left out ("#bug," "#bug.")
+            std::size_t stop = at + 1;
+            while (stop < end && labelChar(static_cast<unsigned char>(text[stop])))
+                ++stop;
+            while (stop > at + 1 && text[stop - 1] == '.')
+                --stop;
+            if (stop > at + 1 && known.contains("#" + cluster::lower(text.substr(at + 1, stop - at - 1)))) marks.push_back({at, stop, cluster::MarkKind::Tag});
         }
         at = std::max(end, at + 1);
     }
+    std::sort(marks.begin(), marks.end(), [](const cluster::PromptMark& a, const cluster::PromptMark& b) {return a.start < b.start;});
     return marks;
+}
+
+_cold std::vector<std::uint8_t> cluster::answer_marks(const std::string& text, const std::set<std::string>& known)
+{
+    // the answers of a question in the transcript ("question" = "answer (note: ...)".): their tokens marked like a prompt sent, the quotes taken
+    // as spaces (the same bytes: the marks stay in place)
+    std::string spaced = text;
+    std::replace(spaced.begin(), spaced.end(), '"', ' ');
+    return cluster::sent_marks(spaced, "", known);
 }
 
 _cold static std::vector<std::pair<std::size_t, std::size_t>> paste_ranges_(const std::string& pastes, const std::size_t size)
@@ -1425,7 +1493,7 @@ _cold static std::vector<std::pair<std::size_t, std::size_t>> paste_ranges_(cons
 _cold std::vector<std::uint8_t> cluster::sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known)
 {
     // a prompt sent, a mark per byte: 2 what was pasted (its ranges kept by the session: "paste:a-b,c-d"), 1 a token - a /skill or /command
-    // that exists, an @file, a ::session, an [Image ...] / [Pasted text ...]
+    // that exists, an @file, a ::session, a #label, a `code`, an [Image ...] / [Pasted text ...]
     std::vector<std::uint8_t> marks(text.size(), 0);
     for (const auto &[from, to]: paste_ranges_(pastes, text.size()))
         for (std::size_t i = from; i < to; ++i)
@@ -1663,6 +1731,16 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
                     add(handle(spec), "closed " + cluster::human_age(spec.deleted) + " ago · " + cluster::short_path(spec.cwd));
                 break;
             }
+            case cluster::CompletionKind::Tag:
+                // the labels: the categories and tags of the sessions, the most used first when nothing is typed
+                {
+                    const std::map<std::string, std::size_t> counts = cluster::label_counts(manager);
+                    std::vector<std::pair<std::string, std::size_t>> labels(counts.begin(), counts.end());
+                    std::stable_sort(labels.begin(), labels.end(), [](const std::pair<std::string, std::size_t>& a, const std::pair<std::string, std::size_t>& b) {return a.second > b.second;});
+                    for (const auto &[label, count]: labels)
+                        add(label, count == 0 ? std::string("label of the taxonomy") : std::to_string(count) + (count == 1 ? " session" : " sessions"));
+                }
+                break;
             case cluster::CompletionKind::Attachment: {
                 // [I / [T typed by hand: the pictures (of the prompts sent, the newest of the pictures folder) and the texts pasted in the
                 // prompts sent, the newest first; none chosen: the [ stays a text

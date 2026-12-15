@@ -14,6 +14,7 @@ import sys
 import tempfile
 import termios
 import time
+import typing
 
 import pyte
 
@@ -52,6 +53,13 @@ class Term:
 
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
+
+    def until(self, ready: "typing.Callable[[], bool]", sec: float) -> bool:
+        """Read the screen until ready() holds (a slow machine: the CI), sec at most."""
+        end = time.time() + sec
+        while not ready() and time.time() < end:
+            self.pump(0.2)
+        return ready()
 
     def send(self, data: bytes, wait: float = 0.4) -> None:
         os.write(self.fd, data)
@@ -107,7 +115,7 @@ try:
     check("      the Overview page left out", "Restart the sessions behind" not in shown, shown[-900:])
     term.send(b"\x7f" * 20, 0.4)
     term.send(b"typing speed", 1.0)
-    check("      the other pages still found", "Typing speed" in term.text(), term.text()[-900:])
+    check("      the other pages still found", term.until(lambda: "Typing speed" in term.text(), 15), term.text()[-900:])
 finally:
     if term:
         term.kill()

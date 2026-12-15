@@ -1,7 +1,8 @@
 name: Build (CI)
 
 on:
-  workflow_dispatch: # Triggered by Dispatch (CI/CD)
+  workflow_call: # Called by Dispatch (CI/CD): a job of its run, on its ref
+  workflow_dispatch: # By hand
 
 env:
   NAME: "xcluster" # the executable, with its helper <name>-run

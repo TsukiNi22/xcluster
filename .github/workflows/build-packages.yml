@@ -1,7 +1,14 @@
 name: Build - Packages (CI/CD)
 
 on:
-  workflow_dispatch: # Triggered by Dispatch (CI/CD)
+  workflow_call: # Called by Dispatch (CI/CD): a job of its run, on its ref
+    inputs:
+      stable:
+        description: 'Stable release build'
+        required: true
+        type: string
+        default: 'OFF'
+  workflow_dispatch: # By hand
     inputs:
       stable:
         description: 'Stable release build'
@@ -296,5 +303,11 @@ jobs:
             exit 0
           fi
           git commit -m "chore: sync packages from main (${{ github.sha }})"
-          git push origin gh-pages
+          # gh-pages is written by the docs and the packages too: the other one's commit taken in, then pushed again
+          for attempt in 1 2 3 4 5; do
+            git push origin gh-pages && break
+            [ "$attempt" = 5 ] && exit 1
+            sleep $((attempt * 5))
+            git pull --rebase origin gh-pages
+          done
   # <<< gh-pages <<<

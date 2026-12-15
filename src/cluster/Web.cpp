@@ -615,10 +615,11 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
     }
     {
-        // the ::names of its prompts and answers that point at a session: their links and the cards shown on hover (by the name as written)
+        // the ::names of its prompts, its answers and the answers to its questions that point at a session: their links and the cards shown on hover
         std::vector<std::string> texts;
         for (std::size_t i = start; i < snap->entries.size(); ++i)
-            if ((snap->entries[i].kind == cluster::EntryKind::User || snap->entries[i].kind == cluster::EntryKind::Assistant) && snap->entries[i].text.find("::") != std::string::npos)
+            if ((snap->entries[i].kind == cluster::EntryKind::User || snap->entries[i].kind == cluster::EntryKind::Assistant
+                || (snap->entries[i].kind == cluster::EntryKind::ToolResult && cluster::answers_result(snap->entries[i].text))) && snap->entries[i].text.find("::") != std::string::npos)
                 texts.push_back(snap->entries[i].text);
         json["session_refs"] = texts.empty() ? cluster::Json::object() : cluster::session_cards_json(manager, texts);
     }
@@ -1490,7 +1491,8 @@ _cold static cluster::CompletionKind completion_kind_(const std::string& name)
     static const std::map<std::string, cluster::CompletionKind> kinds = {{"file", cluster::CompletionKind::File},
         {"folder", cluster::CompletionKind::Folder}, {"command", cluster::CompletionKind::Command}, {"skill", cluster::CompletionKind::Skill}, {"mode", cluster::CompletionKind::Mode},
         {"model", cluster::CompletionKind::Model}, {"effort", cluster::CompletionKind::Effort}, {"trash", cluster::CompletionKind::Trash},
-        {"shell", cluster::CompletionKind::Shell}, {"ex", cluster::CompletionKind::Ex}, {"setting", cluster::CompletionKind::Setting}, {"session", cluster::CompletionKind::Session}};
+        {"shell", cluster::CompletionKind::Shell}, {"ex", cluster::CompletionKind::Ex}, {"setting", cluster::CompletionKind::Setting}, {"session", cluster::CompletionKind::Session},
+        {"tag", cluster::CompletionKind::Tag}};
     return kinds.contains(name) ? kinds.at(name) : cluster::CompletionKind::None;
 }
 
@@ -1949,8 +1951,15 @@ self.addEventListener("notificationclick", (e) => {
     } else if (post && request.path == "/api/complete") {
         // the completion of the prompt (@file, /command, /cd, /mode, /model...) and of the folder of a new session
         const std::string session = field("session");
-        if (field("kind") == "known") { // every name a /word may be (the colours of the prompt)
+        if (field("kind") == "known") { // every name a /word may be, "#" + every label (the colours of the prompt)
             json_(conn, 200, {{"names", cluster::slash_known(this->_manager, session)}});
+            return;
+        }
+        if (field("kind") == "chat") { // the first /word of the chat of a question: its own commands (/clear, /model, /help)
+            cluster::Json items = cluster::Json::array();
+            for (const auto &[name, what]: cluster::CHAT_COMMANDS)
+                if (name.starts_with(field("query"))) items.push_back({{"value", name}, {"label", name}, {"description", what}, {"directory", false}, {"source", "this chat"}, {"cost", ""}});
+            json_(conn, 200, {{"items", items}});
             return;
         }
         const cluster::CompletionProvider provider = cluster::completion_provider(this->_manager, [session]() {return session;});

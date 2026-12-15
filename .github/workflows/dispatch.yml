@@ -13,7 +13,8 @@ on:
       - 'cmake/**'
 
 permissions:
-  actions: write
+  contents: read # the called workflows: checkout, their images; the jobs that publish ask for more
+  packages: read
 
 jobs:
   dispatch:
@@ -62,79 +63,40 @@ jobs:
           echo "ignore=$IGNORE" >> "$GITHUB_OUTPUT"
           echo "Decision: build=$BUILD stable=$STABLE release=$RELEASE ignore=$IGNORE"
 
+  # The chain: each workflow called as a job of this run, on its ref (a tag pushed with its commit on main never waits for
+  # the run of main: no run looked up among the others), the GPG / token secrets passed on
   notify-unit-tests:
     needs: dispatch
     if: needs.dispatch.outputs.ignore == 'false'
-
-    runs-on: ${{ vars.RUNNER }}
-
-    steps:
-      - name: Trigger unit-tests.yml and wait
-        uses: convictional/trigger-workflow-and-wait@v1.6.5
-        with:
-          owner: ${{ github.repository_owner }}
-          repo: ${{ github.event.repository.name }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          workflow_file_name: unit-tests.yml
-          ref: ${{ github.ref_name }}
-          wait_interval: 4
-          propagate_failure: true
+    uses: ./.github/workflows/unit-tests.yml
+    secrets: inherit
 
   notify-build:
     needs: [dispatch, notify-unit-tests]
     if: needs.dispatch.outputs.ignore == 'false' && needs.dispatch.outputs.build == 'false' && needs.notify-unit-tests.result == 'success'
-
-    runs-on: ${{ vars.RUNNER }}
-
-    steps:
-      - name: Trigger build.yml and wait
-        uses: convictional/trigger-workflow-and-wait@v1.6.5
-        with:
-          owner: ${{ github.repository_owner }}
-          repo: ${{ github.event.repository.name }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          workflow_file_name: build.yml
-          ref: ${{ github.ref_name }}
-          wait_interval: 4
-          propagate_failure: true
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
 
   notify-build-packages:
     needs: [dispatch, notify-unit-tests]
     if: needs.dispatch.outputs.ignore == 'false' && needs.dispatch.outputs.build == 'true' && needs.notify-unit-tests.result == 'success'
-
-    runs-on: ${{ vars.RUNNER }}
-
-    steps:
-      - name: Trigger build-packages.yml (workflow_dispatch) and wait
-        uses: convictional/trigger-workflow-and-wait@v1.6.5
-        with:
-          owner: ${{ github.repository_owner }}
-          repo: ${{ github.event.repository.name }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          workflow_file_name: build-packages.yml
-          ref: ${{ github.ref_name }}
-          wait_interval: 4
-          propagate_failure: true
-          client_payload: '{"stable": "${{ needs.dispatch.outputs.stable }}"}'
+    permissions:
+      contents: write # the packages repository on gh-pages
+      packages: read
+    uses: ./.github/workflows/build-packages.yml
+    with:
+      stable: ${{ needs.dispatch.outputs.stable }}
+    secrets: inherit
 
   notify-release:
     # GitHub release of a tag (notes = section of the CHANGELOG), once its packages are published
     needs: [dispatch, notify-build-packages]
     if: github.ref_type == 'tag' && needs.dispatch.outputs.ignore == 'false' && needs.notify-build-packages.result == 'success'
-
-    runs-on: ${{ vars.RUNNER }}
-
-    steps:
-      - name: Trigger release.yml (workflow_dispatch) and wait
-        uses: convictional/trigger-workflow-and-wait@v1.6.5
-        with:
-          owner: ${{ github.repository_owner }}
-          repo: ${{ github.event.repository.name }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          workflow_file_name: release.yml
-          ref: ${{ github.ref_name }}
-          wait_interval: 4
-          propagate_failure: true
+    permissions:
+      contents: write # the release
+      packages: read
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
 
   # Example of a downstream notification (like libutils -> docker-image): after a package publication, or a
   # commit containing [release], once the unit tests passed. The receiving repository listens with 'on: repository_dispatch: types: [<event>]',

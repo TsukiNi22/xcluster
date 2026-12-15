@@ -20,6 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.1.2 - 2026-12-15
+### Fixed
+- **Question popups**: every field is the prompt editor, on all front-ends.
+- Fields: **Other**, the notes, **Tell the session**, the chat.
+- Their colours like the prompt; `@files`, `/commands`, `::sessions`, `#labels` completed.
+- Terminal: `/` in a note or **Tell the session** lists the commands too.
+- Window: the completion list goes under a field with no room above.
+- **Transcript**: the answers and notes of a popup coloured like a prompt sent.
+- **Release pipeline**: the CI chain runs as reusable workflows (no waiting race).
+- The `gh-pages` pushes retry; two flaky TUI tests wait on their screen.
+- The missing releases v2.20.1 to v3.1.1 published.
+
+### Added
+- **Prompt colours**: `#label` (a category or tag of the sessions) and `` `code` `` marked.
+- `#` completes the labels of the sessions, the most used first.
+- `tests/prompt_marks.cpp`: the marks of the prompt and the answers, the `#` trigger.
+
 ## v3.1.1 - 2026-12-08
 ### Fixed
 - **Question popup, terminal**: never wider than the screen, its texts and hints wrapped on its width.

@@ -859,8 +859,8 @@ class TtyUi {
         const bool _webTty = std::getenv("XCLUSTER_WEB_TTY") != nullptr; // run for the terminal page: its rules (the shell, the settings, the services, the keys)
         cluster::Manager& _manager;
         ftxui::ScreenInteractive _screen = ftxui::ScreenInteractive::Fullscreen();
-        std::set<std::string> _known;                                   // the /words of the session shown (coloured in the prompt)
-        std::pair<std::string, std::uint64_t> _knownKey;                // the session and the version of the sessions they were read at
+        std::map<std::string, std::pair<std::uint64_t, std::set<std::string>>> _known; // the /words and #labels of a session (coloured in the prompt, a field of a
+                                                                        // question, the transcript), with the version of the sessions they were read at
         Theme _theme{};
         Mode _mode = Mode::Normal;
         cluster::GraphView _graph;                  // the graph view (Mode::Graph): the sessions around global
@@ -993,6 +993,7 @@ class TtyUi {
         std::string _askLaterOn;                    // the session shown when it was put aside
         std::string _askEdit;                       // the editor of the prompt holds the answer on Other ("other") or the chat ("chat") of the question, drawn in its popup
         std::string _askEditKey;                    // that field (request:index, request:chat)
+        std::string _askEditSession;                // the session asking: its files, skills and commands completed in that field
         cluster::Draft _askEditSaved;               // the prompt typed before, back once the field is left
         std::map<std::string, std::pair<cluster::Draft, std::string>> _askFields;  // a field left: its draft (its blocks) and the text it gave, back with it
         // a line typed in a popup, edited like the prompt (cursor, selection, words, kill ring, undo, mouse)
@@ -2261,17 +2262,24 @@ class TtyUi {
             });
         }
 
-        _nodiscard const std::set<std::string>& slashKnown_(const std::string& text)
+        _nodiscard std::string editSession_(void) const
         {
-            // the /words that exist for the session shown, read again when the sessions changed (never for a prompt with no /word)
+            // the session of what the editor of the prompt holds: the one asking when it holds a field of a question, else the one shown
+            return this->_askEdit.empty() || this->_askEditSession.empty() ? this->_active : this->_askEditSession;
+        }
+
+        _nodiscard const std::set<std::string>& slashKnown_(const std::string& text, const std::string& session)
+        {
+            // the /words and #labels that exist for a session, read again when the sessions changed (never for a text with no / or #)
             static const std::set<std::string> none;
-            if (text.find('/') == std::string::npos) return none;
-            const std::pair<std::string, std::uint64_t> key{this->_active, this->_manager.version()};
-            if (key != this->_knownKey) {
-                this->_knownKey = key;
-                this->_known = cluster::slash_known(this->_manager, this->_active);
+            if (text.find_first_of("/#") == std::string::npos) return none;
+            if (this->_known.size() > 4 && !this->_known.contains(session)) this->_known.clear(); // the sessions read before: gone
+            const auto [kept, fresh] = this->_known.try_emplace(session);
+            if (fresh || kept->second.first != this->_manager.version()) {
+                kept->second.first = this->_manager.version();
+                kept->second.second = cluster::slash_known(this->_manager, session);
             }
-            return this->_known;
+            return kept->second.second;
         }
 
         _nodiscard ftxui::Element prompt_(const int width, const bool field = false)
@@ -2349,7 +2357,7 @@ class TtyUi {
             for (std::size_t i = 0; i < lines.size(); ++i)
                 if (cursor >= lines[i].start && (cursor < lines[i].end || (cursor == lines[i].end && lines[i].last))) current = i;
             const std::size_t first = current >= shownRows - 1 ? current - (shownRows - 1) : 0;
-            const std::vector<cluster::PromptMark> marks = cluster::prompt_marks(text, this->slashKnown_(text));
+            const std::vector<cluster::PromptMark> marks = cluster::prompt_marks(text, this->slashKnown_(text, field ? this->editSession_() : this->_active));
             ftxui::Elements rows;
             for (std::size_t i = first; i < lines.size() && i < first + shownRows; ++i) {
                 const std::size_t ls = lines[i].start;
@@ -2364,8 +2372,8 @@ class TtyUi {
                     for (std::size_t at = x; x < y; at = x) {
                         while (at < y && !this->_editor.atomAt(text, at))
                             ++at;
-                        // the text: the @files, ::sessions and the /commands / skills that exist in the accent colour, like the atoms;
-                        // a first /word that does not exist in the colour of the errors
+                        // the text: the @files, ::sessions and the /commands / skills that exist in the accent colour, like the atoms; the #labels
+                        // in green, the `code` in yellow; a first /word that does not exist in the colour of the errors
                         for (std::size_t k = x; k < at;) {
                             const cluster::PromptMark* mark = nullptr;
                             std::size_t end = at;
@@ -2378,6 +2386,8 @@ class TtyUi {
                             ftxui::Element element = ftxui::text(text.substr(k, end - k));
                             if (mark == nullptr) element = element | ftxui::color(this->_theme.text);
                             else if (mark->kind == cluster::MarkKind::Unknown) element = element | ftxui::color(this->_theme.error) | ftxui::bold | ftxui::underlined;
+                            else if (mark->kind == cluster::MarkKind::Code) element = element | ftxui::color(this->_theme.warn) | ftxui::bgcolor(this->_theme.surface);
+                            else if (mark->kind == cluster::MarkKind::Tag) element = element | ftxui::color(this->_theme.ok) | ftxui::bold;
                             else element = element | ftxui::color(this->_theme.accent) | ftxui::bold | ftxui::bgcolor(this->_theme.surface);
                             parts.push_back(selected ? element | ftxui::inverted : element);
                             k = end;
@@ -3102,7 +3112,7 @@ class TtyUi {
             const int selected = this->_editor.selectedItem();
             const int start = std::max(0, std::min(selected - 4, static_cast<int>(items.size()) - 8));
             ftxui::Elements rows;
-            const std::string prefix = this->_editor.kind() == cluster::CompletionKind::Session ? "::" : this->_editor.kind() == cluster::CompletionKind::File ? "@" : this->_editor.kind() == cluster::CompletionKind::Command || this->_editor.kind() == cluster::CompletionKind::Skill ? "/" : "";
+            const std::string prefix = this->_editor.kind() == cluster::CompletionKind::Session ? "::" : this->_editor.kind() == cluster::CompletionKind::Tag ? "#" : this->_editor.kind() == cluster::CompletionKind::File ? "@" : this->_editor.kind() == cluster::CompletionKind::Command || this->_editor.kind() == cluster::CompletionKind::Skill ? "/" : "";
             int labelWidth = 0; // the columns (name, cost, source, description) aligned over the rows shown
             int sourceWidth = 0;
             int costWidth = 0;
@@ -6911,7 +6921,7 @@ class TtyUi {
                             }
                             // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined; its pictures and long
                             // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines]): a click opens one, the mouse on it previews it
-                            cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->slashKnown_(text), config.pasteLines, config.pasteChars);
+                            cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->slashKnown_(text, this->_active), config.pasteLines, config.pasteChars);
                             for (std::size_t p = 0; p < sent.parts.size() && p < 250; ++p)
                                 std::fill(sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].start), sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].end),
                                     static_cast<std::uint8_t>(3 + p));
@@ -6954,7 +6964,12 @@ class TtyUi {
                         for (std::size_t k = 0; k < keep; ++k)
                             shown += (k ? "\n" : "") + parts[k];
                         const std::size_t from = lines.size();
-                        add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
+                        if (cluster::answers_result(shown)) { // the answers of a question: like a prompt sent (its tokens, its ::sessions links)
+                            const std::vector<std::uint8_t> marks = cluster::answer_marks(shown, this->slashKnown_(shown, this->_active));
+                            addMarked(shown, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark, marks,
+                                {ftxui::nothing, ftxui::color(this->_theme.accent) | ftxui::underlined, ftxui::color(this->_theme.accent)}, {});
+                            linkSessions(from);
+                        } else add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
                         linkPaths(from);
                         if (parts.size() > keep)
                             foldRow("     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -9372,6 +9387,7 @@ class TtyUi {
                 this->_askEditSaved = {};
                 this->_askEdit.clear();
                 this->_askEditKey.clear();
+                this->_askEditSession.clear();
                 this->historyReset_();
                 return;
             }
@@ -9383,6 +9399,7 @@ class TtyUi {
             }
             this->_askEdit = want;
             this->_askEditKey = key;
+            this->_askEditSession = ask->session;
             this->_editor.setPasteLimits(this->_manager.config().pasteLines, this->_manager.config().pasteChars);
             const std::map<std::string, std::pair<cluster::Draft, std::string>>::const_iterator kept = this->_askFields.find(key);
             if (kept != this->_askFields.end() && (want != "other" || kept->second.second == ask->other)) this->_editor.load(kept->second.first);
@@ -10896,15 +10913,15 @@ class TtyUi {
             this->_restoreAsked = this->_app.askRestore;
             if (this->_app.askRestore) this->_mode = Mode::Restore;
             else if (this->_machineStartup) this->_mode = Mode::Machine;
-            this->_editor.setProvider([this, prompt = cluster::completion_provider(this->_manager, [this]() {return this->_active;})](const cluster::CompletionKind kind,
+            this->_editor.setProvider([this, prompt = cluster::completion_provider(this->_manager, [this]() {return this->editSession_();})](const cluster::CompletionKind kind,
                 const std::string& query) {
-                // the chat of a question, a message to its session (Alt+R), a note: never the commands of the session; the chat its own (/clear, /model, /help)
-                const bool field = this->_askEdit == "chat" || this->_askEdit == "tell" || this->_askEdit == "note";
-                if (!field || (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill)) return prompt(kind, query);
+                // a field of a question (Other, a note, its chat, a message to its session: Alt+R): the completion of the prompt (@files, ::sessions, #labels),
+                // a /word: the skills and the commands of the agent (never the local ones: never run from there); the chat first its own (/clear, /model, /help)
+                if (this->_askEdit.empty() || (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill)) return prompt(kind, query);
+                if (this->_askEdit != "chat" || kind != cluster::CompletionKind::Command) return prompt(cluster::CompletionKind::Skill, query);
                 std::vector<cluster::Candidate> items;
-                if (this->_askEdit == "chat" && kind == cluster::CompletionKind::Command)
-                    for (const auto &[name, what]: cluster::CHAT_COMMANDS)
-                        if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
+                for (const auto &[name, what]: cluster::CHAT_COMMANDS)
+                    if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
                 return items;
             });
             termios original{};

@@ -515,7 +515,8 @@ class PromptEdit: public QPlainTextEdit {
         QListWidget* popup = nullptr;
         QWidget* chipsBar = nullptr;
         void refreshChips(void);            // one chip per atom of the prompt (images, pasted texts)
-        _nodiscard const std::set<std::string>& knownSlash(void);   // the /words of the session shown (read again when the sessions changed)
+        _nodiscard const std::set<std::string>& knownSlash(void);   // the /words and #labels of its session (read again when the sessions changed)
+        std::string asker;                  // a field of a question: the session asking (its files, skills completed); empty: the one shown
         std::set<std::string> known;
         std::pair<std::string, std::uint64_t> knownKey;
 
@@ -555,7 +556,7 @@ class AtomHighlighter: public QSyntaxHighlighter {
                 for (int at = text.indexOf(label); at >= 0; at = text.indexOf(label, at + 1))
                     this->setFormat(at, static_cast<int>(label.size()), format);
             }
-            // @files, ::sessions and the /commands / skills that exist like the atoms; a first /word that does not exist in red
+            // @files, ::sessions and the /commands / skills that exist like the atoms, #labels in green, `code` in orange; a first /word that does not exist in red
             const std::string line = text.toStdString();
             for (const cluster::PromptMark& mark: cluster::prompt_marks(line, this->_edit->knownSlash())) {
                 const bool unknown = mark.kind == cluster::MarkKind::Unknown;
@@ -565,6 +566,12 @@ class AtomHighlighter: public QSyntaxHighlighter {
                     shown.setForeground(QColor(0xef, 0x6b, 0x5b));
                     shown.setBackground(Qt::transparent);
                     shown.setFontUnderline(true);
+                } else if (mark.kind == cluster::MarkKind::Tag) {
+                    shown.setForeground(QColor(0x3f, 0xa9, 0x6a));
+                    shown.setBackground(Qt::transparent);
+                } else if (mark.kind == cluster::MarkKind::Code) {
+                    shown.setFontWeight(QFont::Normal);
+                    shown.setForeground(QColor(0xd9, 0x82, 0x2b));
                 }
                 const int from = static_cast<int>(QString::fromStdString(line.substr(0, mark.start)).size());
                 this->setFormat(from, static_cast<int>(QString::fromStdString(line.substr(mark.start, mark.end - mark.start)).size()), shown);
@@ -573,6 +580,23 @@ class AtomHighlighter: public QSyntaxHighlighter {
 
     public:
         AtomHighlighter(PromptEdit* owner): QSyntaxHighlighter(owner->document()), _edit(owner) { /* Nothing */ };
+};
+
+// A text field of a question popup (Other, a note, its chat, a message to its session): the editor of the prompt (colours, completion of @files,
+// /skills, ::sessions, #labels, blocks, vim) on the session asking; Enter runs onEnter, Tab goes to the next field once nothing is completed
+class FieldEdit: public PromptEdit {
+    private:
+        bool _putting = false;
+
+    protected:
+        void keyPressEvent(QKeyEvent* event) override;
+
+    public:
+        std::function<void(void)> onEnter;  // Enter (Shift / Alt+Enter: a new line); none: to its popup (its default button)
+        std::function<void(void)> onEdit;   // a change typed (never one put by setPlain)
+
+        FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder);
+        void setPlain(const QString& text); // put here: no completion, no onEdit
 };
 
 // The outline of a card, painted over its content (the clicks go through it)
@@ -5572,6 +5596,27 @@ class Window: public QMainWindow {
             this->refresh(true);
         }
 
+        std::optional<QString> fieldDialog(QWidget* parent, const QString& title, const QString& label, const QString& text, const std::string& who)
+        {
+            // a line asked in a small dialog (the note of an option), typed in the editor of the prompt; nothing: cancelled
+            QDialog box(parent);
+            box.setWindowTitle(title);
+            box.setMinimumWidth(460);
+            QVBoxLayout* lines = new QVBoxLayout(&box);
+            lines->addWidget(new QLabel(label, &box));
+            FieldEdit* field = new FieldEdit(this, &box, who, false, QString());
+            field->setPlain(text);
+            field->onEnter = [&box]() {box.accept();};
+            lines->addWidget(field);
+            QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &box);
+            QObject::connect(buttons, &QDialogButtonBox::accepted, &box, &QDialog::accept);
+            QObject::connect(buttons, &QDialogButtonBox::rejected, &box, &QDialog::reject);
+            lines->addWidget(buttons);
+            field->setFocus();
+            if (box.exec() != QDialog::Accepted) return std::nullopt;
+            return q_(field->plain());
+        }
+
         void askQuestions(const cluster::Ask& ask)
         {
             // each question: its options (radio, or check boxes for a multi choice) and Other (typed); Decline: denied; the
@@ -5581,7 +5626,7 @@ class Window: public QMainWindow {
                 cluster::Json question;
                 std::vector<QAbstractButton*> options;
                 QAbstractButton* other = nullptr;
-                QLineEdit* text = nullptr;
+                FieldEdit* text = nullptr;          // its answer on Other: the editor of the prompt (completion, colours)
                 std::vector<QLabel*> notes; // the note of each option (✎), sent with its answer
             };
             struct EnterTicks: QObject {
@@ -5590,7 +5635,6 @@ class Window: public QMainWindow {
                     QKeyEvent* key = event->type() == QEvent::KeyPress ? static_cast<QKeyEvent*>(event) : nullptr;
                     if (!key || (key->key() != Qt::Key_Return && key->key() != Qt::Key_Enter)) return false; // only then: both alive
                     QAbstractButton* button = qobject_cast<QAbstractButton*>(watched);
-                    if (button == nullptr) button = qobject_cast<QAbstractButton*>(watched->property("ticks").value<QObject*>()); // the field of Other: its box
                     if (button == nullptr) return false;
                     button->toggle();
                     return true;
@@ -5701,11 +5745,11 @@ class Window: public QMainWindow {
                     noteLabel->setStyleSheet("margin-left: 24px; font-style: italic;");
                     noteLabel->hide();
                     askList->addWidget(noteLabel);
-                    QObject::connect(noteButton, &QToolButton::clicked, &dialog, [this, &dialog, noteLabel, n, at = optionAt, name = option.value("label", std::string())]() {
-                        bool ok = false;
-                        const QString text = QInputDialog::getText(&dialog, q_("A note on " + name), "Sent with its answer (empty: removed)", QLineEdit::Normal,
-                            noteLabel->property("note").toString(), &ok).trimmed();
-                        if (!ok) return;
+                    QObject::connect(noteButton, &QToolButton::clicked, &dialog, [this, &dialog, &ask, noteLabel, n, at = optionAt, name = option.value("label", std::string())]() {
+                        const std::optional<QString> typed = this->fieldDialog(&dialog, q_("A note on " + name), "Sent with its answer (empty: removed)",
+                            noteLabel->property("note").toString(), ask.session);
+                        if (!typed) return;
+                        const QString text = typed->trimmed();
                         this->manager.asking().note(static_cast<int>(n), at, text.toStdString());
                         noteLabel->setProperty("note", text);
                         noteLabel->setText(breakable_("✎ " + text));
@@ -5741,13 +5785,10 @@ class Window: public QMainWindow {
                 }
                 QHBoxLayout* other = new QHBoxLayout();
                 row.other = multi ? static_cast<QAbstractButton*>(new QCheckBox("Other:", &dialog)) : new QRadioButton("Other:", &dialog);
-                row.text = new QLineEdit(&dialog);
+                row.text = new FieldEdit(this, &dialog, ask.session, false, QString());
                 group->addButton(row.other);
-                QObject::connect(row.text, &QLineEdit::textEdited, row.other, [button = row.other]() {button->setChecked(true);});
-                if (multi) { // several choices: Enter in its field ticks / unticks Other like any option (never sends the set)
-                    row.text->setProperty("ticks", QVariant::fromValue(static_cast<QObject*>(row.other)));
-                    row.text->installEventFilter(&enterTicks);
-                }
+                if (multi) row.text->onEnter = [button = row.other]() {button->toggle();}; // several choices: Enter in its field ticks / unticks Other like any
+                                                                                          // option (never sends the set); one: Enter answers
                 other->addWidget(row.other);
                 other->addWidget(row.text, 1);
                 askList->addLayout(other);
@@ -5767,7 +5808,7 @@ class Window: public QMainWindow {
             const std::function<bool(const Row&)> rowAnswered = [](const Row& row) {
                 for (const QAbstractButton* option: row.options)
                     if (option->isChecked()) return true;
-                return row.other->isChecked() && !row.text->text().trimmed().isEmpty();
+                return row.other->isChecked() && !cluster::trim(row.text->plain()).empty();
             };
             const std::function<void(void)> tabMarks = [&askTabs, &categories, &rows, &rowAnswered]() {
                 for (std::size_t c = 0; askTabs && c < categories.size(); ++c) {
@@ -5790,10 +5831,11 @@ class Window: public QMainWindow {
                         const bool multi = now->questions[k].value("multiSelect", false);
                         if (multi ? now->picked.contains(static_cast<int>(i)) != on : on && now->cursor != static_cast<int>(i)) this->manager.asking().choose(static_cast<int>(i));
                     });
-                QObject::connect(rows[k].text, &QLineEdit::textEdited, &dialog, [this, k, &syncing](const QString& text) {
+                rows[k].text->onEdit = [this, k, &syncing, button = rows[k].other, field = rows[k].text]() { // typed: Other ticked, the shared model follows
+                    button->setChecked(true);
                     const std::optional<cluster::Ask> now = this->manager.asking().current();
-                    if (!syncing && now && now->index == k) this->manager.asking().setOther(text.toStdString());
-                });
+                    if (!syncing && now && now->index == k) this->manager.asking().setOther(field->plain());
+                };
             }
             QLabel* voice = new QLabel(this->manager.config().voice.enabled ? "voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule" : "", &dialog);
             voice->setStyleSheet("color: gray;");
@@ -5813,8 +5855,7 @@ class Window: public QMainWindow {
             chatLayout->setContentsMargins(0, 6, 0, 0);
             QTextBrowser* chatLog = new QTextBrowser(chatBox);
             chatLog->setMinimumHeight(140);
-            QLineEdit* chatInput = new QLineEdit(chatBox);
-            chatInput->setPlaceholderText("Ask about these questions (Enter)");
+            FieldEdit* chatInput = new FieldEdit(this, chatBox, ask.session, true, "Ask about these questions (Enter)");
             chatLayout->addWidget(chatLog);
             // what the chat would fill (asked to): allowed once for these questions, then filled without asking; ignored, asked again next time
             QWidget* fillBox = new QWidget(chatBox);
@@ -5847,15 +5888,14 @@ class Window: public QMainWindow {
             chatLayout->addWidget(fillBox);
             chatLayout->addWidget(chatInput);
             // Alt+R: told to the session asking, in its own conversation (the tool ask of xcluster): it rewrites the questions, this window follows
-            QLineEdit* tellInput = new QLineEdit(chatBox);
-            tellInput->setPlaceholderText(q_("Tell " + ask.name + ": it rewrites the questions here, your answers kept (Enter)"));
+            FieldEdit* tellInput = new FieldEdit(this, chatBox, ask.session, false, q_("Tell " + ask.name + ": it rewrites the questions here, your answers kept (Enter)"));
             tellInput->setVisible(ask.requestId.starts_with("core-ask-"));
             chatLayout->addWidget(tellInput);
-            QObject::connect(tellInput, &QLineEdit::returnPressed, &dialog, [this, tellInput]() {
-                const std::string done = this->manager.asking().tell(tellInput->text().toStdString());
-                if (done.empty()) tellInput->clear();
+            tellInput->onEnter = [this, tellInput]() {
+                const std::string done = this->manager.asking().tell(tellInput->plain());
+                if (done.empty()) tellInput->reset();
                 else this->message(done, true);
-            });
+            };
             QShortcut* tellKey = new QShortcut(QKeySequence("Alt+R"), &dialog);
             QObject::connect(tellKey, &QShortcut::activated, &dialog, [chatBox, tellInput]() {
                 if (!tellInput->isVisible() && chatBox->isVisible()) return; // AskUserQuestion: nothing to tell it through
@@ -5864,11 +5904,11 @@ class Window: public QMainWindow {
             });
             chatBox->hide();
             layout->insertWidget(layout->count() - 1, chatBox);
-            QObject::connect(chatInput, &QLineEdit::returnPressed, &dialog, [this, chatInput]() {
-                const std::string done = this->manager.asking().chat(chatInput->text().toStdString());
-                if (done.empty()) chatInput->clear();
+            chatInput->onEnter = [this, chatInput]() {
+                const std::string done = this->manager.asking().chat(chatInput->plain());
+                if (done.empty()) chatInput->reset();
                 else this->message(done, true);
-            });
+            };
             QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole);
             QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("question");});
             QPushButton* chatButton = buttons->addButton("Chat about this", QDialogButtonBox::ActionRole);
@@ -5967,9 +6007,9 @@ class Window: public QMainWindow {
                         bool label = false;
                         for (int i = 0; i < count; ++i)
                             label = label || rows[k].question["options"][static_cast<std::size_t>(i)].value("label", std::string()) == recorded;
-                        if (!label && rows[k].text->text().toStdString() != recorded) {
+                        if (!label && rows[k].text->plain() != recorded) {
                             rows[k].other->setChecked(true);
-                            rows[k].text->setText(q_(recorded));
+                            rows[k].text->setPlain(q_(recorded));
                         }
                     }
                     const auto noted = now->notes.find(k); // its notes, from any interface
@@ -5984,7 +6024,7 @@ class Window: public QMainWindow {
                     if (k == now->index) {
                         if (now->cursor == count && (now->index != lastIndex || now->cursor != lastCursor)) rows[k].other->setChecked(true);
                         // never over what is being written here, nor wiped: its text only when another way gave one (the voice, the page)
-                        if (!rows[k].text->hasFocus() && !now->other.empty() && rows[k].text->text().toStdString() != now->other) rows[k].text->setText(q_(now->other));
+                        if (!rows[k].text->hasFocus() && !now->other.empty() && rows[k].text->plain() != now->other) rows[k].text->setPlain(q_(now->other));
                     }
                 }
                 if (askTabs && now->index != lastIndex && !now->menu) askTabs->setCurrentIndex(static_cast<int>(cluster::ask_category(categories, now->index)));
@@ -6009,7 +6049,7 @@ class Window: public QMainWindow {
                     const cluster::Json options = row.question.value("options", cluster::Json::array());
                     for (std::size_t i = 0; i < row.options.size(); ++i)
                         if (row.options[i]->isChecked()) value += (value.empty() ? "" : ", ") + options[i].value("label", std::string());
-                    const std::string typed = cluster::trim(row.text->text().toStdString());
+                    const std::string typed = cluster::trim(row.text->plain());
                     if (row.other->isChecked() && !typed.empty()) value += (value.empty() ? "" : ", ") + typed;
                     answers[row.question.value("question", std::string())] = value;
                 }
@@ -6241,7 +6281,7 @@ class Window: public QMainWindow {
 PromptEdit::PromptEdit(Window* owner, QWidget* parent)
     : QPlainTextEdit(parent), window(owner)
 {
-    this->completion.setProvider(cluster::completion_provider(owner->manager, [owner]() {return owner->active;}));
+    this->completion.setProvider(cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;}));
     this->setTabChangesFocus(false);
     this->setLineWrapMode(QPlainTextEdit::WidgetWidth);
     new AtomHighlighter(this);
@@ -6289,7 +6329,7 @@ void PromptEdit::refreshCompletion(void)
         this->popup->setVisible(false);
         return;
     }
-    const std::string prefix = this->completion.kind() == cluster::CompletionKind::Session ? "::" : this->completion.kind() == cluster::CompletionKind::File ? "@" : this->completion.kind() == cluster::CompletionKind::Command || this->completion.kind() == cluster::CompletionKind::Skill ? "/" : "";
+    const std::string prefix = this->completion.kind() == cluster::CompletionKind::Session ? "::" : this->completion.kind() == cluster::CompletionKind::Tag ? "#" : this->completion.kind() == cluster::CompletionKind::File ? "@" : this->completion.kind() == cluster::CompletionKind::Command || this->completion.kind() == cluster::CompletionKind::Skill ? "/" : "";
     this->popup->clear();
     for (const cluster::Candidate& c: this->completion.items()) {
         if (c.source.empty()) {
@@ -6315,7 +6355,8 @@ void PromptEdit::refreshCompletion(void)
     const int rows = std::min(8, this->popup->count());
     const int height = rows * (this->popup->sizeHintForRow(0) + 2) + 6;
     const QPoint at = this->mapTo(this->popup->parentWidget(), QPoint(0, 0));
-    this->popup->setGeometry(at.x(), at.y() - height - 2, this->width(), height);
+    const bool under = at.y() - height - 2 < 0 && at.y() + this->height() + height + 2 <= this->popup->parentWidget()->height(); // no room above (a field high in its popup)
+    this->popup->setGeometry(at.x(), under ? at.y() + this->height() + 2 : at.y() - height - 2, this->width(), height);
     this->popup->raise();
     this->popup->setVisible(true);
 }
@@ -6567,12 +6608,74 @@ void PromptEdit::reset(void)
 
 const std::set<std::string>& PromptEdit::knownSlash(void)
 {
-    const std::pair<std::string, std::uint64_t> key{this->window->active, this->window->manager.version()};
+    const std::pair<std::string, std::uint64_t> key{this->asker.empty() ? this->window->active : this->asker, this->window->manager.version()};
     if (key != this->knownKey) {
         this->knownKey = key;
-        this->known = cluster::slash_known(this->window->manager, this->window->active);
+        this->known = cluster::slash_known(this->window->manager, key.first);
     }
     return this->known;
+}
+
+FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder)
+    : PromptEdit(owner, parent)
+{
+    this->asker = asking;
+    this->setPlaceholderText(placeholder);
+    // a /word: the skills and the commands of the agent (never the local ones: never run from here); the chat first its own (/clear, /model, /help)
+    this->completion.setProvider([chat, prompt = cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;})](
+        const cluster::CompletionKind kind, const std::string& query) {
+        if (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill) return prompt(kind, query);
+        if (!chat || kind != cluster::CompletionKind::Command) return prompt(cluster::CompletionKind::Skill, query);
+        std::vector<cluster::Candidate> items;
+        for (const auto &[name, what]: cluster::CHAT_COMMANDS)
+            if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
+        return items;
+    });
+    // its own list of the completion, in its popup (the one of the prompt is under it)
+    this->popup = new QListWidget(parent != nullptr ? parent->window() : nullptr);
+    this->popup->setFocusPolicy(Qt::NoFocus);
+    this->popup->setVisible(false);
+    QObject::connect(this, &QPlainTextEdit::textChanged, this, [this]() {
+        if (!this->_putting && this->onEdit) this->onEdit();
+    });
+}
+
+void FieldEdit::setPlain(const QString& text)
+{
+    this->_putting = true;
+    this->setText(text);
+    this->_putting = false;
+}
+
+void FieldEdit::keyPressEvent(QKeyEvent* event)
+{
+    // the keys of the prompt (completion, blocks, vim), never the ones of the window (send, history, grid, modes, stop)
+    const int key = event->key();
+    const Qt::KeyboardModifiers held = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+    if (this->popup->isVisible()) {
+        PromptEdit::keyPressEvent(event); // its completion: Tab, Enter, the arrows, Esc
+        return;
+    }
+    if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+        if (held & (Qt::ShiftModifier | Qt::AltModifier)) this->insertPlainText("\n");
+        else if (this->onEnter) this->onEnter();
+        else event->ignore(); // to its popup: its default button (Answer)
+        return;
+    }
+    if (key == Qt::Key_Tab || key == Qt::Key_Backtab) {
+        QWidget::focusNextPrevChild(key == Qt::Key_Tab && !(held & Qt::ShiftModifier)); // Tab: the next field
+        return;
+    }
+    if (key == Qt::Key_Escape) {
+        if (!this->vimKey(event)) event->ignore(); // to its popup
+        return;
+    }
+    if (key == Qt::Key_Up || key == Qt::Key_Down || ((key == Qt::Key_Left || key == Qt::Key_Right) && this->text().isEmpty())) {
+        if (!this->vimKey(event)) QPlainTextEdit::keyPressEvent(event); // its lines (no history, never the cells of the grid)
+        return;
+    }
+    if (event->matches(QKeySequence::Copy) && !this->hasSelectedText()) return; // nothing to stop from here
+    PromptEdit::keyPressEvent(event);
 }
 
 void PromptEdit::vimSync(void)
@@ -7773,7 +7876,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                         }
                         return part + this->sessionLinks(manager, rest, st.accent);
                     };
-                    if (text.find('/') != std::string::npos && this->knownAt != manager.version()) {
+                    if (text.find_first_of("/#") != std::string::npos && this->knownAt != manager.version()) {
                         this->known = cluster::slash_known(manager, s.spec.id);
                         this->knownAt = manager.version();
                     }
@@ -7835,7 +7938,24 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     const qsizetype total = parts.size();
                     if (!expanded && total > 3) parts = parts.mid(0, 3);
                     const QString shown = parts.join('\n').trimmed().isEmpty() ? QString("(no output)") : parts.join('\n');
-                    html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.muted, "<pre style=\"margin:0;white-space:pre-wrap\">"
+                    if (const std::string said = shown.toStdString(); cluster::answers_result(said)) {
+                        // the answers of a question: like a prompt sent (its tokens underlined, its ::sessions links)
+                        if (this->knownAt != manager.version()) {
+                            this->known = cluster::slash_known(manager, s.spec.id);
+                            this->knownAt = manager.version();
+                        }
+                        const std::vector<std::uint8_t> marks = cluster::answer_marks(said, this->known);
+                        QString body;
+                        for (std::size_t b = 0; b < said.size();) {
+                            std::size_t end = b;
+                            while (end < said.size() && marks[end] == marks[b])
+                                ++end;
+                            const QString part = this->sessionLinks(manager, said.substr(b, end - b), st.accent);
+                            body += marks[b] != 0 ? "<span style=\"font-weight:500;text-decoration:underline;color:" + q_(st.accent) + "\">" + part + "</span>" : part;
+                            b = end;
+                        }
+                        html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.text, "<pre style=\"margin:0;white-space:pre-wrap\">⎿  " + body + "</pre>") + "</div>";
+                    } else html += "<div style=\"margin-left:12px\">" + entryAnchor(i) + span_(st.muted, "<pre style=\"margin:0;white-space:pre-wrap\">"
                         + paths(("⎿  " + shown).replace("\n", "\n   ").toStdString()) + "</pre>") + "</div>";
                     if (total > parts.size()) // a link: clicked like the key
                         html += "<div style=\"margin-left:12px\"><a href=\"cluster-expand:\" style=\"text-decoration:none\">" + span_(st.muted, pre("   … +"

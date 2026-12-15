@@ -26,6 +26,7 @@ File Description:
     #include <string>               // std::string
     #include <vector>               // std::vector
     #include <set>                  // std::set
+    #include <map>                  // std::map
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -124,6 +125,8 @@ enum class MarkKind {
     Session,    // ::name
     Slash,      // a /command or a skill that exists
     Unknown,    // a /word at the start of the prompt that does not exist
+    Tag,        // #label: a category or a tag of the sessions that exists
+    Code,       // `inline code`
 };
 
 struct PromptMark {
@@ -210,12 +213,16 @@ _cold _nodiscard std::string md_html(const std::string& text, const std::set<std
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);
+// a tool result giving the answers of the user to questions (the tool ask of xcluster, AskUserQuestion)
+_nodiscard inline bool answers_result(const std::string& text) {return text.starts_with("The user answered your questions:") || text.starts_with("User has answered your questions:");};
+_cold _nodiscard std::vector<std::uint8_t> answer_marks(const std::string& text, const std::set<std::string>& known); // its tokens, like sent_marks
 // the same prompt drawn short, as it was in the prompt: [Image #N] for each [Image: path], [Pasted text #N +L lines] for a paste longer than
 // ui.paste_lines / paste_chars (0: never), each label a part of it
 _cold _nodiscard cluster::SentShown sent_shown(const std::string& text, const std::string& pastes, const std::set<std::string>& known, const int pasteLines,
     const int pasteChars);
 _cold _nodiscard std::string source_color(const std::string& source);  // the colour (#rrggbb) of the badge of a source: local, built-in, else one of a palette by its name
-_cold _nodiscard std::set<std::string> slash_known(cluster::Manager& manager, const std::string& session);   // every name a /word may be (both forms)
+_cold _nodiscard std::set<std::string> slash_known(cluster::Manager& manager, const std::string& session);   // every name a /word may be (both forms), "#" + every label
+_cold _nodiscard std::map<std::string, std::size_t> label_counts(cluster::Manager& manager);             // every label (category, tag, node of the taxonomy): its open sessions
 // the modes of the prompt (Prompt.cpp): !<command> in the shell of the session, :<command> like vim
 _cold _nodiscard cluster::ActionResult tasks_prompt(cluster::Manager& manager, const std::string& line); // the prompt of the Tasks session
 _cold _nodiscard std::optional<cluster::ActionResult> run_prompt_mode(cluster::Manager& manager, const std::string& session, const std::string& line);
