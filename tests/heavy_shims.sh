@@ -2,6 +2,7 @@
 # The shims of <runtime>/heavy (make, cmake... -> xcluster-run), the run logs of xcluster-run and its poll hook,
 # all without a core: the real command runs as it is, a failed command names its full log, a poll gets one hint.
 # usage: heavy_shims.sh <xcluster-run binary>
+# shellcheck disable=SC2319 # the $? given to check is the result of the condition before it, on purpose
 set -u   # xstyle: ignore-file SH-STRICT (no -e: a failed check is reported, the others still run)
 RUN="$(realpath "${1:-build/xcluster-run}")"
 WORK="$(mktemp -d)"
