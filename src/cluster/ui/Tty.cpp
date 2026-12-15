@@ -16,6 +16,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/Name.hpp"
+#include "cluster/Stats.hpp"
 #include "cluster/AskLayout.hpp"
 #include "cluster/RewindChooser.hpp"
 #include "cluster/Attachments.hpp"
@@ -3246,6 +3247,7 @@ class TtyUi {
         void run_(const cluster::Action& action, const std::string& input)
         {
             const std::string base = action.id.substr(0, action.id.find(':'));
+            if (action.ui) cluster::stats_note(this->_manager, "palette", base); // the Features page of the stats (the others: counted by the core)
             // run from the settings (an action of a page, the key of a provider typed): they stay under it, its popup over them, back to them after
             const bool settings = this->_mode == Mode::Settings || (this->_mode == Mode::Prompt && this->_promptReturn == Mode::Settings);
             this->_promptReturn = Mode::Normal;

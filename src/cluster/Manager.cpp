@@ -526,6 +526,7 @@ _cold void cluster::Manager::send(const std::string& id, const std::string& tagg
         this->_origin[session->id()] = "host"; // a web device marks it after (Web: setOrigin)
     }
     if (!force) this->refuseOver_(id, session->snapshotLight());
+    this->toolsLift_(session, text); // the hidden tools / skills it names: given before it arrives
     this->deliver_(session, text, images, origin);
 }
 
@@ -1692,8 +1693,15 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
         case cluster::Event::Kind::Tool:
             this->statsRecord("tool", {{"tool", event.text}, {"session", event.session}});
             break;
+        case cluster::Event::Kind::Nudge: // the Features page: a turn without a list, xcluster's tools called one by one
+            this->statsRecord("bypass", {{"name", event.text == "list" ? "no_list" : "code_direct"}, {"session", event.session}});
+            break;
         case cluster::Event::Kind::TurnDone:
             this->recordUsage_(event.session);
+            {
+                std::lock_guard<std::mutex> lock(this->_mutex);
+                if (this->_toolLift.erase(event.session) > 0) this->_toolsAt = 0; // the tools its prompt named: hidden again at once (toolsTick_)
+            }
             this->asking().turnOver(event.session); // told something (Alt+R) and answered in its conversation: the popup says so
             if (event.session == GLOBAL_ID) this->_codeMode.close(); // its MCP calls of the turn: one batch of the profile
             if (event.warm) {
@@ -2186,6 +2194,7 @@ _cold void cluster::Manager::tick(void)
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
+    this->toolsTick_(); // the tool / skill states (Settings > Tools) given the claude agents, live
     this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
     this->treeTick_(); // a change of place asked during a turn: done at its end; the splits suggested
     this->viewsApply_(); // a session whose kind changed (promoted, demoted), restored, started: the view of its kind

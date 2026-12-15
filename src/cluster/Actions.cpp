@@ -807,6 +807,7 @@ _cold cluster::ActionResult cluster::run_action(cluster::Manager& manager, clust
 {
     // run here: its popup while it takes time, its failure (OK / Retry); an interface of the core: run by the core (so)
     if (manager.replica()) return run_action_(manager, voice, id, session, input);
+    cluster::stats_note(manager, "palette", id.substr(0, id.find(':'))); // the Features page of the stats (the core runs every one: counted once)
     std::string title = id.substr(0, id.find(':'));
     std::replace(title.begin(), title.end(), '_', ' ');
     if (!title.empty()) title[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(title[0])));
@@ -2290,6 +2291,9 @@ _cold std::optional<cluster::ActionResult> cluster::run_slash(cluster::Manager& 
     if (cluster::pasted_first(tagged)) return std::nullopt; // what is pasted is never run: a text copied from a page, "!curl ... | sh" as its first line under its [Pasted text] block
     std::string pick;
     const std::string line = cluster::slash_untag(tagged, &pick);
+    // the Features page of the stats (a skill typed as /name: its use, Settings > Tools); by the core only (a replica asks it: counted once)
+    if (const std::size_t end = line.find_first_of(" \n"); !manager.replica() && line.starts_with("/") && line.size() > 1 && end != 1)
+        cluster::stats_note(manager, "slash", line.substr(1, end == std::string::npos ? std::string::npos : end - 1));
     if (!pick.empty() && !pick.starts_with("c")) return std::nullopt;
     if (manager.replica() || !(line.starts_with("/") || line.starts_with("!") || (line.starts_with(":") && !line.starts_with("::")))) return run_slash_(manager, session, line);
     cluster::Busy busy(manager, cluster::one_line(line, 70), session);

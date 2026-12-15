@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 3.2.0 LANGUAGES CXX)
+project(${TARGET} VERSION 3.3.0 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -160,6 +160,7 @@ set(SRC
     src/cluster/Profiles.cpp
     src/cluster/Stats.cpp
     src/cluster/TokenStats.cpp
+    src/cluster/ToolManager.cpp
     src/cluster/CodeMode.cpp
     src/cluster/CodeExternal.cpp
     src/cluster/CodeMode-Settings.cpp

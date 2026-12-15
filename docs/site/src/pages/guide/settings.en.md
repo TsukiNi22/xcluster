@@ -91,6 +91,14 @@ The **Code mode** page (with *Overview* and *Debug*) gathers what the code modes
 - **Route** of the custom servers: one for all (`[mcp] code_default`) and one per server (`[mcp_sources]`): `auto`, `internal`, `external`, `direct`. A profile's `mode:` wins, then the server's route, then the global one.
 - The **profiles** (notes per kind of server): their header, their stats, the whole text on Enter. A session writes one with its tool `code_profile_write`.
 
+## Tools and skills {#tools}
+
+The **Tools** page (with *Code mode*, *Overview* and *Debug*) lists every MCP tool and skill the claude sessions were given (seen at their start, kept in `<data>/tools-catalog.json`): a line per server, then its tools, then the skills, each with its calls over the period, a tag (`new`, `useless`, `rare`, `normal`, `often`) and its state now.
+
+- A **state** per line, kept in `~/.config/xcluster/tools.json`: `on` (given), `off` (refused to every session), `manual` (hidden from the model, given for one turn when the prompt names it: a tool by its name, a connector by its name, a skill by `/name`), `auto` (the mode decides). A server's state covers its tools; a server of more than 40 tools lists only the ones used, named or set.
+- Applied **live**: each claude agent running gets the change within 5 s (`apply_flag_settings`: `permissions.deny`, `skillOverrides`), no restart; a new session starts with it.
+- **Mode** (`[tools] mode`): `manual` (default: only what you set) or `auto`: once the stats hold `min_history_days`, a line left on auto with fewer calls than `hide_below` over `period_days` and never named goes `manual`, back `on` once a prompt names it. Never the tools the system prompts of xcluster name, nor `ask`. Tags: `rare_below`, `often_from`.
+
 ## Debug and the showcase {#debug}
 
 *Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, questions in categories, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.

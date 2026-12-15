@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.3.0 - 2026-12-15
+### Added
+- **Tool and skill manager** (*Settings > Tools*): MCP tools and skills, their calls and tag.
+- States `on` / `off` / `manual` / `auto` (`tools.json`), applied live, no restart.
+- `manual`: hidden from the model, given for one turn when the prompt names it.
+- `[tools] mode = "auto"`: rarely used tools hidden by themselves past `min_history_days` (thresholds in `[tools]`).
+- **Features** in the Stats session (`F10`): each feature used over 7 / 30 days.
+- **Bypasses** in the Stats session: polls, heavy commands outside the queue.
+- Counters of the palette actions and `/commands` (`stats.jsonl`, control `stats_note`).
+- Test `tool_manager`.
+
 ## v3.2.0 - 2026-12-15
 ### Added
 - **Heavy commands queued by themselves** (`[orchestrator] heavy_shims`).

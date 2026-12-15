@@ -279,7 +279,14 @@ frontend = "auto"          # auto: a window (when built with it and a display), 
 terminal = ""              # tty: the terminal with its option to run a command ("kitty", "alacritty -e"...), empty: the first installed
 voice_mode = "auto"        # the voice of the xcluster opened: auto (every sentence) | wake | push
 wake_word = ""             # empty: [voice] wake_word
-[orchestrator]             # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: xcluster-run, heavy_run (F9 > Orchestrator)
+[tools]                    # the MCP tools and skills of the sessions (F9 > Tools): each on | off | manual, applied live (no restart)
+mode = "manual"            # manual: the states set by hand only | auto: also hides (manual only) what the period shows unused
+period_days = 30           # the window of the calls counted (the tags, auto)
+hide_below = 1             # auto: fewer calls than this over the period, never named in a prompt -> manual only
+rare_below = 3             # tagged rare under this count
+often_from = 20            # tagged often from this count
+min_history_days = 14      # auto acts once the stats hold that many days
+[orchestrator]            # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: xcluster-run, heavy_run (F9 > Orchestrator)
 enabled = true             # off: nothing is queued, xcluster-run runs its command at once
 heavy_shims = true         # cmake, make, ctest, ninja, cargo, ffmpeg, magick, docker, podman, gradle of the sessions through xcluster-run (their
                            # heavy forms queued, the light ones at once; CLUSTER_RUN_OFF=1: never)

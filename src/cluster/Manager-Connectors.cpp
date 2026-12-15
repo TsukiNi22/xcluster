@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Tools.hpp"            // cluster::self_exe, cluster::socket_path, cluster::read_json, cluster::write_json
 #include "cluster/Mcp.hpp"              // cluster::mcp_servers
 #include "cluster/Orchestrator.hpp"     // cluster::orchestrator_bin_dir
+#include "cluster/ToolManager.hpp"      // cluster::tools_view, cluster::tools_flags, cluster::tools_named
 
 /* type */
 #include <filesystem>                   // std::filesystem
@@ -167,10 +168,12 @@ _cold static bool user_rtk_hook_(void)
     return settings && settings->contains("hooks") && (*settings)["hooks"].dump().find("rtk ") != std::string::npos;
 }
 
-_cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec& spec) const
+_cold cluster::Json cluster::Manager::toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted,
+    const bool live) const
 {
-    // its hooks (P9: a poll answered by one line of advice; P10: rtk), its claude.ai connectors (a sub-session: the ones given to it only), its
-    // skills (lean profile: the ones of other kinds of projects by their name only); written in <runtime>/settings/<id>.json, "": nothing to give
+    // what its agent is refused: the claude.ai connectors not given (a sub-session), the skills of other kinds of projects by name only (lean
+    // profile), the tools / skills off or manual (the tool manager, lifted: the ones its prompt named). live (apply_flag_settings, merged over its
+    // file): every skill known told, the ones let go back to the user's own value - never left as a former push set them
     const cluster::Config& c = this->config();
     const bool sub = !spec.global && spec.kind == "sub-session";
     // the connectors and skills of the user: what the agents of the sessions running said at their start (the global one may not have yet)
@@ -180,17 +183,11 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
         servers.insert(snap.mcpServers.begin(), snap.mcpServers.end());
         skills.insert(snap.skillsAvailable.begin(), snap.skillsAvailable.end());
     }
-    cluster::Json settings = cluster::Json::object();
-    const std::string run = (cluster::orchestrator_bin_dir() / "xcluster-run").string();
-    if (c.pollHint)
-        settings["hooks"]["PostToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", run + " --hook post"}, {"timeout", 10}}}}});
-    if (c.rtkHook && spec.mode != "auto" && cluster::has_command("rtk") && !user_rtk_hook_())
-        settings["hooks"]["PreToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", "rtk hook claude"}}}}});
+    cluster::Json deny = cluster::Json::array();
+    cluster::Json overrides = cluster::Json::object();
     const bool allConnectors = c.subConnectors || std::find(spec.connectors.begin(), spec.connectors.end(), "*") != spec.connectors.end();
-    if (sub && !allConnectors && spec.connectors.empty()) {
-        settings["disableClaudeAiConnectors"] = true;
-    } else if (sub && !allConnectors) {
-        // some given: the other connectors of the user taken away (their tools: mcp__claude_ai_<Name>)
+    if (sub && !allConnectors && !spec.connectors.empty()) {
+        // some given: the other connectors of the user taken away (their tools: mcp__claude_ai_<Name>); none given: disableClaudeAiConnectors
         const std::function<std::string(const std::string&)> key = [](const std::string& name) {
             std::string out;
             for (const char ch: cluster::lower(name))
@@ -205,7 +202,7 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
             std::string tool = "mcp__";
             for (const char ch: server)
                 tool += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_';
-            settings["permissions"]["deny"].push_back(tool);
+            deny.push_back(tool);
         }
     }
     if (sub && c.leanProfile) {
@@ -217,11 +214,76 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
             const std::string base = colon == std::string::npos ? skill : skill.substr(colon + 1);
             for (const auto &[prefix, kind]: families)
                 if ((skill.starts_with(prefix) || base.starts_with(prefix)) && !kinds.contains(kind)) {
-                    settings["skillOverrides"][skill] = "name-only";
+                    overrides[skill] = "name-only";
                     break;
                 }
         }
     }
+    const cluster::Json managed = cluster::tools_flags(view, lifted);
+    for (const cluster::Json& name: managed["deny"])
+        deny.push_back(name);
+    for (const auto &[name, value]: managed["skills"].items())
+        overrides[name] = value;
+    if (live) {
+        const std::map<std::string, std::string> own = cluster::tools_user_skills(spec.cwd);
+        for (const cluster::ToolItem& item: view.items)
+            if (item.kind == "skill") skills.insert(item.name);
+        for (const std::string& skill: skills)
+            if (!overrides.contains(skill)) overrides[skill] = own.contains(skill) ? own.at(skill) : "on";
+    }
+    return {{"permissions", {{"deny", deny}}}, {"skillOverrides", overrides}};
+}
+
+_cold void cluster::Manager::toolsTick_(void)
+{
+    // every 5 s: the tool states of now given each claude agent running whose own differ (a change of the page, of the mode, a turn over)
+    const std::int64_t now = cluster::now();
+    if (this->_replica || now - this->_toolsAt < 5) return;
+    this->_toolsAt = now;
+    std::vector<std::pair<std::shared_ptr<cluster::Session>, std::set<std::string>>> sessions;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[id, session]: this->_sessions)
+            sessions.push_back({session, this->_toolLift.contains(id) ? this->_toolLift.at(id) : std::set<std::string>()});
+    }
+    if (sessions.empty()) return;
+    const cluster::ToolsView view = cluster::tools_view(this->config());
+    for (const auto &[session, lifted]: sessions)
+        session->applyFlags(this->toolFlags_(session->snapshotLight().spec, view, lifted, true));
+}
+
+_cold void cluster::Manager::toolsLift_(const std::shared_ptr<cluster::Session>& session, const std::string& text)
+{
+    // a prompt naming a hidden tool / skill: given to that session before the prompt reaches it, until its turn ends; every name counted (auto: shown back)
+    const cluster::ToolsView view = cluster::tools_view(this->config());
+    const std::set<std::string> named = cluster::tools_named(view, text);
+    if (named.empty()) return;
+    for (const std::string& item: named)
+        this->statsRecord("named", {{"item", item}, {"session", session->id()}});
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_toolLift[session->id()] = named;
+    }
+    session->applyFlags(this->toolFlags_(session->snapshotLight().spec, view, named, true));
+}
+
+_cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec& spec) const
+{
+    // its hooks (P9: a poll answered by one line of advice; P10: rtk), what it is refused (toolFlags_: connectors, lean skills, the tool
+    // manager); written in <runtime>/settings/<id>.json, "": nothing to give
+    const cluster::Config& c = this->config();
+    const bool sub = !spec.global && spec.kind == "sub-session";
+    cluster::Json settings = cluster::Json::object();
+    const std::string run = (cluster::orchestrator_bin_dir() / "xcluster-run").string();
+    if (c.pollHint)
+        settings["hooks"]["PostToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", run + " --hook post"}, {"timeout", 10}}}}});
+    if (c.rtkHook && spec.mode != "auto" && cluster::has_command("rtk") && !user_rtk_hook_())
+        settings["hooks"]["PreToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", "rtk hook claude"}}}}});
+    const bool allConnectors = c.subConnectors || std::find(spec.connectors.begin(), spec.connectors.end(), "*") != spec.connectors.end();
+    if (sub && !allConnectors && spec.connectors.empty()) settings["disableClaudeAiConnectors"] = true;
+    const cluster::Json flags = this->toolFlags_(spec, cluster::tools_view(c), {}, false);
+    if (!flags["permissions"]["deny"].empty()) settings["permissions"] = flags["permissions"];
+    if (!flags["skillOverrides"].empty()) settings["skillOverrides"] = flags["skillOverrides"];
     const std::filesystem::path file = cluster::runtime_dir() / "settings" / (spec.id + ".json");
     std::error_code error;
     if (settings.empty()) {

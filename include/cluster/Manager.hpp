@@ -28,6 +28,7 @@ File Description:
     #include "Asking.hpp"           // cluster::Asking
     #include "Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "Tree.hpp"             // cluster::Forest
+    #include "ToolManager.hpp"      // cluster::ToolsView
     #include "Icons.hpp"            // cluster::Notification, cluster::AppFace
     #include "Usage.hpp"            // cluster::Transcripts
     #include "CodeMode.hpp"         // cluster::CodeMode
@@ -319,6 +320,8 @@ class Manager {
         std::atomic<pid_t> _notifyMonitorPid{0};        // its process: stopped with this manager (it never ends by itself: it only writes when a signal comes)
         std::string _raiseToken;                        // the activation token of the last click (XDG_ACTIVATION_TOKEN: the window to the front)
         std::map<std::string, std::string> _origin;     // who sent the last prompt of a session: "host" or "web:<device>" (notified)
+        std::map<std::string, std::set<std::string>> _toolLift; // the hidden tools / skills a prompt named: given that session until its turn ends
+        std::int64_t _toolsAt = 0;                      // the last check of the tool states (toolsTick_)
         std::pair<cluster::Face, std::int64_t> _moment{cluster::Face::Idle, 0};   // a finished turn / a global answer: shown a moment
         std::map<std::string, int> _limitLevel;         // a limit close: the level already told (80, 95, 100)
         std::atomic<bool> _readyTold{false};            // "xcluster is ready" told (once a run)
@@ -409,6 +412,9 @@ class Manager {
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
         _cold void connectorsShare_(const cluster::SessionSpec& spec, cluster::Launch& launch) const; // [mcp] shared: the servers of codex / opencode / qwen
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
+        _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
+        _cold void toolsTick_(void);                        // the tool states given the claude agents when they changed (every 5 s)
+        _cold void toolsLift_(const std::shared_ptr<cluster::Session>& session, const std::string& text); // a prompt naming hidden tools: given for its turn
         _cold void reviewAuto_(const std::string& id);
         _cold void reviewBaseline_(const cluster::SessionSpec& spec);    // the state of its repository when it starts (cross review auto)     // [policy] cross_review auto: a turn that changed its repository reviewed by another provider
         _cold void skillsSync_(void);                       // [plugins] skills_dir / skill_links changed (or the first tick): the skills linked again

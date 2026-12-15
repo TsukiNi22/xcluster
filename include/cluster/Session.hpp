@@ -48,7 +48,7 @@ namespace cluster { // namespace start
 /* STRUCT */
 
 struct Event {
-    enum class Kind {Init, TurnDone, Permission, Exited, Prompt, Tool}; // Prompt: one sent from elsewhere (claude.ai)
+    enum class Kind {Init, TurnDone, Permission, Exited, Prompt, Tool, Nudge}; // Prompt: one sent from elsewhere (claude.ai); Nudge: a reminder given (list | code)
     Kind kind = Kind::Init;
     std::string session;
     std::string text;
@@ -130,6 +130,7 @@ class Session {
         bool _listNudge = true;             // [agent] list_reminder: no task list in a long turn, a list left as it is, reminded once a turn
         bool _codeNudge = true;             // [agent] code_nudge: the 3rd direct call of xcluster's tools in a turn, code mode reminded once a turn
         int _turnCalls = 0;                 // its tool calls this turn
+        std::string _flagsSent;             // the tool states last given its agent (apply_flag_settings): never sent twice
         int _mcpCalls = 0;                  // ... of xcluster's tools, called one by one
         bool _listNudged = false;
         bool _codeNudged = false;
@@ -235,6 +236,7 @@ class Session {
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)
         _cold void nudges(const bool list, const bool code);   // [agent] list_reminder, code_nudge
+        _cold void applyFlags(const cluster::Json& flags);    // the tool states of the manager given its claude agent live (apply_flag_settings), when they changed
         _cold void giveQueued(const int delayMs, const std::string& mode, const std::string& delegate = "off"); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
                                                                            // them, one, or auto); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)

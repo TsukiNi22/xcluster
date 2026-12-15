@@ -1884,6 +1884,13 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "stats") {
             // the Stats session: built / refreshed, shown on request
             data = {{"id", cluster::stats_open(manager, request.value("focus", false))}};
+        } else if (cmd == "stats_note") {
+            // a use counted for the Features page of the stats: a palette action, a /command (the interfaces), a bypass (the hooks of xcluster-run)
+            const std::string kind = arg_(request, "kind");
+            if (kind != "palette" && kind != "slash" && kind != "bypass")
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "kind: palette, slash or bypass");
+            manager.statsRecord(kind, {{"name", cluster::one_line(arg_(request, "name"), 80)}});
+            data = {{"done", true}};
         } else if (cmd == "report_status") {
             // a sub-session tells whoever follows it now (its gate: subGate_, its own name only)
             if (!from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "report_status: a sub-session only");

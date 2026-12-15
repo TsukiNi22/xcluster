@@ -28,6 +28,7 @@ File Description:
 #include "cluster/Machine.hpp"
 #include "cluster/Method.hpp"
 #include "cluster/Match.hpp"
+#include "cluster/ToolManager.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Types.hpp"
 #include "cluster/Auth.hpp"
@@ -1228,6 +1229,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
     // the special pages at the end (a line of tabs of their own): the Overview, Code mode, then Debug
     pages.push_back(overview_page_(pages));
     pages.push_back(cluster::code_mode_settings_page(c));
+    pages.push_back(cluster::tools_settings_page(c)); // ToolManager.cpp: the MCP tools and skills, each on | off | manual
     if (const auto debug = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "debug";}); debug != pages.end()) {
         cluster::SettingsPage moved = std::move(*debug);
         pages.erase(debug);
@@ -1351,6 +1353,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     bool others = false;
     for (const auto &[where, change]: changes) {
         if (where.first == "codemode") cluster::codemode_setting_set(where.second, change.second);
+        else if (where.first == "toolstate") cluster::tools_state_set(where.second, change.second); // <config>/tools.json, never config.toml
         else others = true;
     }
     if (!others) return;
@@ -1367,7 +1370,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     }
     for (const auto &[where, change]: changes) {
         const auto &[section, key] = where;
-        if (section == "codemode") continue;
+        if (section == "codemode" || section == "toolstate") continue;
         const std::string value = encode_(change.first, change.second);
         std::size_t start = lines.size();
         std::size_t end = lines.size();

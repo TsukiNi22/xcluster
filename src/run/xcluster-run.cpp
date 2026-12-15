@@ -446,8 +446,40 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
 }
 
 /* the hooks of the sessions (their settings file: xcluster-run --hook <event>) */
+// a bypass told to the core for the Features page of the stats; no core: nothing (never waited for long)
+void note_(const std::string& name)
+{
+    const int fd = connect_(socket_path_());
+    if (fd == -1) return;
+    if (send_(fd, Json{{"cmd", "stats_note"}, {"kind", "bypass"}, {"name", name}})) {
+        std::string buffer;
+        Json answer;
+        (void)read_line_(fd, buffer, answer, 300);
+    }
+    ::close(fd);
+}
+
+// a heavy tool run around the queue: by its full path (a shim of <runtime>/heavy skipped) or with CLUSTER_RUN_OFF=1; the shims catch the others
+bool around_(const std::string& command)
+{
+    if (command.find("CLUSTER_RUN_OFF=1") != std::string::npos) return true;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(std::filesystem::path(socket_path_()).parent_path() / "heavy", error)) {
+        const std::string name = entry.path().filename().string();
+        for (std::size_t at = command.find("/" + name); at != std::string::npos; at = command.find("/" + name, at + 1)) {
+            const std::size_t end = at + 1 + name.size();
+            std::size_t start = at;
+            while (start > 0 && std::string(" \t;&|(").find(command[start - 1]) == std::string::npos)
+                --start;
+            if (command[start] == '/' && (end == command.size() || std::string(" \t;&|)").find(command[end]) != std::string::npos)) return true;
+        }
+    }
+    return false;
+}
+
 // post: a Bash call of an agent that waits by polling (sleep N > 20 s, an until / while loop around a sleep) gets one line of advice, at most
-// once in 10 minutes per session (a stamp in <runtime>/hooks); the call itself is left as it is
+// once in 10 minutes per session (a stamp in <runtime>/hooks); the call itself is left as it is. Each poll and each heavy tool run around the
+// queue told to the core (the Features page of the stats)
 int hook_(const std::string& event)
 {
     if (event != "post") return 0;
@@ -463,6 +495,7 @@ int hook_(const std::string& event)
     }
     if (call.value("tool_name", std::string()) != "Bash" || !call.contains("tool_input") || !call["tool_input"].is_object()) return 0;
     const std::string command = call["tool_input"].value("command", std::string());
+    if (around_(command)) note_("heavy_outside");
     if (call["tool_input"].value("run_in_background", false)) return 0;
     static const std::regex sleeps(R"((^|[;&|(\s])sleep\s+([0-9]+)\s*([smh]?)(\s|;|&|\)|$))");
     static const std::regex loops(R"(\b(until|while)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b)");
@@ -472,6 +505,7 @@ int hook_(const std::string& event)
         polls = seconds > 20;
     }
     if (!polls) return 0;
+    note_("poll");
     const std::string session = std::getenv("CLUSTER_RUN_SESSION") != nullptr ? std::getenv("CLUSTER_RUN_SESSION") : call.value("session_id", std::string("any"));
     std::error_code error;
     const std::filesystem::path stamps = std::filesystem::path(socket_path_()).parent_path() / "hooks";

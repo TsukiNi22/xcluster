@@ -363,6 +363,12 @@ class Config {
         bool subConnectors = false;         // the claude.ai connectors in every sub-session (off: only in the ones they are given to, at the spawn or by session_connectors)
         bool leanProfile = true;            // a sub-session starts without the tools of [agent] lean_deny and with the skills of other kinds of projects listed by name only
         std::vector<std::string> leanDeny = {"ListAgents", "SendFeedback", "Artifact"}; // the tools a sub-session never gets (lean profile)
+        std::string toolsMode = "manual";   // [tools] mode: manual (the states set by hand only) | auto (also hides what the period shows unused: manual only)
+        int toolsPeriod = 30;               // [tools] period_days: the window of the calls counted (7, 30, 90)
+        int toolsHideBelow = 1;             // [tools] hide_below: auto hides a tool / skill called fewer times over the period (never named either)
+        int toolsRareBelow = 3;             // [tools] rare_below: tagged rare under this count
+        int toolsOftenFrom = 20;            // [tools] often_from: tagged often from this count
+        int toolsMinHistory = 14;           // [tools] min_history_days: auto acts once the stats hold that many days
         int workMethodEvery = 20;           // sessions started between two checks of the detection (0: only when asked)
         std::map<std::string, std::vector<std::string>> models; // [models] <provider> = [...]: offered in the palette, /model
         bool allowBypass = true;

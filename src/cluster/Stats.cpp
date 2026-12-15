@@ -18,7 +18,9 @@ File Description:
 \**************************************************************/
 
 #include "cluster/Manager.hpp"
+#include "cluster/Actions.hpp"
 #include "cluster/Stats.hpp"
+#include "cluster/Mcp.hpp"
 #include "cluster/TokenStats.hpp"
 #include "cluster/Tools.hpp"
 #include <filesystem>
@@ -27,6 +29,7 @@ File Description:
 #include <sstream>
 #include <ctime>
 #include <map>
+#include <set>
 
 //----------------------------------------------------------------//
 /* TOOLS */
@@ -372,6 +375,83 @@ _cold std::vector<cluster::Json> cluster::stats_blocks(cluster::Manager& manager
     blocks.push_back({{"id", "stats-tools"}, {"type", "table"}, {"title", "Tools used and permissions asked (since this version recorded them)"},
         {"columns", {"tool", "uses", "allowed", "always", "denied"}}, {"rows", toolRows}});
 
+    // ---- the features: their uses over 7 / 30 days, the ones never used, the bypasses (what the savings of xcluster try to avoid)
+    {
+        struct Use {
+            std::int64_t week = 0;
+            std::int64_t month = 0;
+        };
+        const std::int64_t weekFrom = now - 7 * 86400;
+        const std::int64_t monthFrom = now - 30 * 86400;
+        std::map<std::pair<std::string, std::string>, Use> uses; // (kind, feature)
+        std::map<std::string, Use> bypasses;
+        std::int64_t counted = now; // the first palette / slash count: this version on
+        for (const cluster::Json& e: events) {
+            const std::int64_t t = e.value("t", std::int64_t{0});
+            const std::string kind = e.value("kind", std::string());
+            if (kind == "palette" || kind == "slash") counted = std::min(counted, t);
+            if (t < monthFrom) continue;
+            std::pair<std::string, std::string> key;
+            if (kind == "tool") {
+                const std::string tool = e.value("tool", std::string());
+                if (tool.starts_with("mcp__xcluster__")) key = {"xcluster tool", tool.substr(15)};
+                else if (tool.starts_with("mcp__codemode__")) key = {"code mode", tool.substr(15)};
+                else if (tool.starts_with("Skill:")) key = {"skill", tool.substr(6)};
+                else continue;
+            } else if (kind == "palette" || kind == "slash") {
+                key = {kind == "palette" ? "palette" : "/command", e.value("name", std::string())};
+            } else if (kind == "bypass") {
+                Use& b = bypasses[e.value("name", std::string())];
+                ++b.month;
+                if (t >= weekFrom) ++b.week;
+                continue;
+            } else {
+                continue;
+            }
+            Use& u = uses[key];
+            ++u.month;
+            if (t >= weekFrom) ++u.week;
+        }
+        using Row = std::pair<std::pair<std::string, std::string>, Use>;
+        std::vector<Row> sorted(uses.begin(), uses.end());
+        std::sort(sorted.begin(), sorted.end(), [](const Row& a, const Row& b) {
+            return a.second.month != b.second.month ? a.second.month > b.second.month : a.second.week != b.second.week ? a.second.week > b.second.week : a.first < b.first;
+        });
+        cluster::Json featureRows = cluster::Json::array();
+        for (std::size_t i = 0; i < sorted.size() && i < 20; ++i)
+            featureRows.push_back({sorted[i].first.first, sorted[i].first.second, sorted[i].second.week, sorted[i].second.month});
+        blocks.push_back({{"id", "stats-features"}, {"type", "table"}, {"title", "Features used: xcluster tools, code mode, skills, palette, /commands"},
+            {"columns", {"kind", "feature", "7 days", "30 days"}}, {"rows", featureRows.empty() ? cluster::Json::array({{"-", "nothing yet", 0, 0}}) : featureRows}});
+        // never used in 30 days: the tools of xcluster always; the palette and the /commands once a month of them is counted
+        std::vector<std::string> never;
+        for (const cluster::Json& tool: cluster::mcp_tools())
+            if (const std::string name = tool.value("name", std::string()); !uses.contains({"xcluster tool", name})) never.push_back(name);
+        const bool fullMonth = counted <= monthFrom;
+        if (fullMonth) {
+            std::set<std::string> bases;
+            for (const cluster::Action& action: cluster::actions(manager, GLOBAL_ID))
+                bases.insert(action.id.substr(0, action.id.find(':')));
+            for (const std::string& base: bases)
+                if (!uses.contains({"palette", base})) never.push_back("palette " + base);
+            for (const auto &[usage, description]: cluster::slash_commands())
+                if (const std::string name = usage.substr(0, usage.find(' ')); !uses.contains({"/command", name})) never.push_back("/" + name);
+        }
+        std::string text = "Never used in 30 days (" + std::to_string(never.size()) + "): ";
+        for (std::size_t i = 0; i < never.size() && i < 80; ++i)
+            text += (i ? ", " : "") + never[i];
+        if (never.size() > 80) text += " … and " + std::to_string(never.size() - 80) + " more";
+        if (!fullMonth) text += "\n(the palette actions and /commands are counted since 3.3.0: listed here once a month of them is counted)";
+        blocks.push_back({{"id", "stats-features-never"}, {"type", "callout"}, {"level", "info"}, {"text", text}});
+        static const std::vector<std::pair<std::string, std::string>> kinds = {{"poll", "a wait by polling (sleep, until loops)"},
+            {"heavy_outside", "a heavy tool run around the queue (full path, CLUSTER_RUN_OFF=1)"}, {"no_list", "a long turn without a task list (reminded)"},
+            {"code_direct", "xcluster tools called one by one (code mode reminded)"}};
+        cluster::Json bypassRows = cluster::Json::array();
+        for (const auto &[key, label]: kinds)
+            bypassRows.push_back({label, bypasses.contains(key) ? bypasses.at(key).week : 0, bypasses.contains(key) ? bypasses.at(key).month : 0});
+        blocks.push_back({{"id", "stats-bypasses"}, {"type", "table"}, {"title", "Bypasses: what the savings of xcluster try to avoid"},
+            {"columns", {"bypass", "7 days", "30 days"}}, {"rows", bypassRows}});
+    }
+
     // ---- the limits and the errors
     std::sort(recent.begin(), recent.end(), [](const std::pair<std::int64_t, std::string>& a, const std::pair<std::int64_t, std::string>& b) {return a.first > b.first;});
     cluster::Json problemRows = cluster::Json::array();
@@ -384,6 +464,14 @@ _cold std::vector<cluster::Json> cluster::stats_blocks(cluster::Manager& manager
     blocks.push_back({{"id", "stats-problems"}, {"type", "table"}, {"title", "Limits reached " + std::to_string(limits) + " · errors " + std::to_string(errors) + " (the last " + std::to_string(days) + " days)"},
         {"columns", {"when", "what"}}, {"rows", problemRows.empty() ? cluster::Json::array({{"-", "nothing"}}) : problemRows}});
     return blocks;
+}
+
+_cold void cluster::stats_note(cluster::Manager& manager, const std::string& kind, const std::string& name)
+{
+    try {
+        if (manager.replica()) (void)manager.call({{"cmd", "stats_note"}, {"kind", kind}, {"name", name}});
+        else manager.statsRecord(kind, {{"name", name}});
+    } catch (const utils::exception::IException&) {} // not counted: the action itself goes on
 }
 
 _cold std::string cluster::stats_open(cluster::Manager& manager, const bool focus)

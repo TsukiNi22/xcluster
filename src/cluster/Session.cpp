@@ -16,6 +16,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/Showcase.hpp"
+#include "cluster/ToolManager.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Session.hpp"
 #include "cluster/Display.hpp"
@@ -778,6 +779,10 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (event.contains("mcp_servers") && event["mcp_servers"].is_array())
             for (const cluster::Json& server: event["mcp_servers"])
                 if (server.is_object() && server.contains("name") && server["name"].is_string()) this->_data.mcpServers.push_back(server["name"].get<std::string>());
+        std::vector<std::string> tools; // the catalog of the tool manager: its MCP tools and skills
+        for (const cluster::Json& tool: event.value("tools", cluster::Json::array()))
+            if (tool.is_string() && tool.get<std::string>().starts_with("mcp__")) tools.push_back(tool.get<std::string>());
+        cluster::tools_catalog_note(tools, this->_data.skillsAvailable);
         if (this->_data.state == cluster::State::Starting) this->_data.state = cluster::State::Idle;
         this->emit_(cluster::Event::Kind::Init);
     } else if (type == "system" && subtype == "bridge_state") {
@@ -1529,7 +1534,7 @@ _cold void cluster::Session::tool_(const std::string& id, const std::string& nam
         this->_data.tools.back().image = input["file_path"].get<std::string>(); // a picture read: shown from the rounds of the turn
     if (this->_data.tools.size() > 200) this->_data.tools.erase(this->_data.tools.begin());
     this->entry_(cluster::EntryKind::Tool, name == "TodoWrite" ? todos_(input) : summary, name);
-    this->emit_(cluster::Event::Kind::Tool, name); // the statistics
+    this->emit_(cluster::Event::Kind::Tool, cluster::tools_stat_name(name, input)); // the statistics (a skill by its name)
     this->nudge_(name);
     if (name == "TodoWrite") { // its list now (the Tasks session, its panel)
         this->_data.todos.clear();
@@ -2007,12 +2012,25 @@ _cold void cluster::Session::nudge_(const std::string& name)
     if (this->_listNudge && !this->_listNudged && ((this->_data.todos.empty() && this->_turnCalls >= 15) || (open && this->_data.todoCalls >= 10))) {
         this->_listNudged = true;
         this->_remind = this->_data.todos.empty() ? REMIND_LIST_NONE : REMIND_LIST_STALE;
+        this->emit_(cluster::Event::Kind::Nudge, "list"); // the Features page: a turn without a list
         return;
     }
     if (name.starts_with("mcp__xcluster__") && !single.contains(name.substr(15)) && ++this->_mcpCalls >= 3 && this->_codeNudge && !this->_codeNudged) {
         this->_codeNudged = true;
         this->_remind = REMIND_CODE;
+        this->emit_(cluster::Event::Kind::Nudge, "code");
     }
+}
+
+_cold void cluster::Session::applyFlags(const cluster::Json& flags)
+{
+    // the tool manager (ToolManager.cpp): what the agent is refused, live; a claude agent running only, once per change
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_launch.backend.provider.driver != "claude" || this->_in == -1) return;
+    std::string dump = flags.dump();
+    if (dump == this->_flagsSent) return;
+    this->write_({{"type", "control_request"}, {"request_id", "tools-" + std::to_string(cluster::now_ms())}, {"request", {{"subtype", "apply_flag_settings"}, {"settings", flags}}}});
+    this->_flagsSent = std::move(dump);
 }
 
 _cold void cluster::Session::nudges(const bool list, const bool code)

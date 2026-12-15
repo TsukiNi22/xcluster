@@ -91,6 +91,14 @@ La page **Code mode** (avec *Overview* et *Debug*) regroupe ce que font les mode
 - La **route** des serveurs personnalisés : une pour tous (`[mcp] code_default`) et une par serveur (`[mcp_sources]`) : `auto`, `internal`, `external`, `direct`. Le `mode:` d'un profil l'emporte, puis la route du serveur, puis la globale.
 - Les **profils** (notes par type de serveur) : leur en-tête, leurs stats, le texte entier sur Entrée. Une session en écrit un avec son outil `code_profile_write`.
 
+## Outils et skills {#tools}
+
+La page **Outils** (avec *Code mode*, *Overview* et *Debug*) liste chaque outil MCP et chaque skill donnés aux sessions claude (vus à leur démarrage, gardés dans `<data>/tools-catalog.json`) : une ligne par serveur, puis ses outils, puis les skills, chacun avec ses appels sur la période, une étiquette (`new`, `useless`, `rare`, `normal`, `often`) et son état actuel.
+
+- Un **état** par ligne, gardé dans `~/.config/xcluster/tools.json` : `on` (donné), `off` (refusé à toutes les sessions), `manual` (caché au modèle, donné pour un tour quand le prompt le nomme : un outil par son nom, un connecteur par son nom, un skill par `/nom`), `auto` (le mode décide). L'état d'un serveur couvre ses outils ; un serveur de plus de 40 outils ne liste que ceux utilisés, nommés ou réglés.
+- Appliqué **à chaud** : chaque agent claude en cours reçoit le changement en 5 s (`apply_flag_settings` : `permissions.deny`, `skillOverrides`), sans redémarrage ; une nouvelle session démarre avec.
+- **Mode** (`[tools] mode`) : `manual` (défaut : seulement ce que vous réglez) ou `auto` : dès que les stats couvrent `min_history_days`, une ligne laissée sur auto avec moins de `hide_below` appels sur `period_days` et jamais nommée passe `manual`, revient `on` dès qu'un prompt la nomme. Jamais les outils nommés par les prompts système de xcluster, ni `ask`. Étiquettes : `rare_below`, `often_from`.
+
 ## Debug et la vitrine {#debug}
 
 *Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, questions en catégories, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.

@@ -88,6 +88,12 @@ priority `tokens` / `cost`, its sandbox - protected -, its hooks' thresholds) wr
 **route** of the custom servers - `[mcp] code_default` for all, `[mcp_sources] <name> = "auto" | "internal" | "external" |
 "direct"` for one, a profile's `mode:` over both - and the profiles, read in full.
 
+**Tools page.** *Settings > Tools*: every MCP tool (by server) and skill of the claude sessions, with its calls over
+`[tools] period_days` and a tag (`rare_below`, `often_from`). A state each, kept in `tools.json`: `on`, `off` (refused),
+`manual` (hidden until a prompt names it), `auto`; applied live within 5 s (`apply_flag_settings`).
+`[tools] mode = "auto"`: past `min_history_days`, an auto line under `hide_below` calls goes `manual` (never the tools
+the xcluster prompts name, nor `ask`).
+
 **The Services tab** of the settings drives the sub services of xcluster, a card each (its state on the right
 of its name, its details, its buttons; the terminal: ↑↓ a service, ←→ a button, Enter runs it, a click too; R reads
 it again; the window, the web page: its buttons):

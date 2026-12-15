@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Name.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Settings.hpp"
+#include "cluster/Stats.hpp"
 #include "cluster/Simple.hpp"
 #include "cluster/RunProfile.hpp"
 #include "cluster/Services.hpp"
@@ -2921,6 +2922,7 @@ class Window: public QMainWindow {
         void run(const cluster::Action& action, const std::string& value)
         {
             const std::string base = action.id.substr(0, action.id.find(':'));
+            if (action.ui) cluster::stats_note(this->manager, "palette", base); // the Features page of the stats (the others: counted by the core)
             const std::string arg = action.id.find(':') == std::string::npos ? "" : action.id.substr(action.id.find(':') + 1);
             if (base == "layout") {
                 this->manager.setUi("layout", arg);

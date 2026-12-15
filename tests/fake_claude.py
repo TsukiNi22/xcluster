@@ -49,7 +49,7 @@ def control(msg: dict) -> bool:
     return True
 
 
-print(json.dumps({"type": "system", "subtype": "init", "session_id": "00000000-0000-0000-0000-000000000001", "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd(),
+print(json.dumps({"type": "system", "subtype": "init", "session_id": "00000000-0000-0000-0000-000000000001", "model": "claude-sonnet-5-5", "tools": [x for x in os.environ.get("FAKE_CLAUDE_TOOLS", "").split(",") if x], "cwd": os.getcwd(),
     "skills": [x for x in os.environ.get("FAKE_CLAUDE_SKILLS", "").split(",") if x], "slash_commands": [x for x in os.environ.get("FAKE_CLAUDE_COMMANDS", "").split(",") if x],
     "mcp_servers": [{"name": x, "status": "connected"} for x in os.environ.get("FAKE_CLAUDE_MCP", "").split(",") if x]}), flush=True)
 while True:
@@ -63,6 +63,10 @@ while True:
     if msg.get("type") == "control_request" and msg.get("request", {}).get("subtype") == "initialize":  # never a turn for a real agent: answered as a prompt, it was an "ok" nobody asked at each start (told as a real turn)
         continue
     if msg.get("type") == "control_request":  # its context by part (FAKE_CONTEXT_USAGE: the answer of get_context_usage, a JSON object), other requests: no turn
+        if msg.get("request", {}).get("subtype") == "apply_flag_settings":  # the tool manager: its overlay logged (FLAGS <json>), applied
+            log.write("FLAGS " + json.dumps(msg["request"].get("settings", {}), sort_keys=True) + "\n"); log.flush()
+            print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id")}}), flush=True)
+            continue
         if msg.get("request", {}).get("subtype") == "get_context_usage":
             log.write("CONTEXT_ASKED\n"); log.flush()
             if os.environ.get("FAKE_CONTEXT_USAGE"):

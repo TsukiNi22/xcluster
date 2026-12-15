@@ -54,5 +54,8 @@ _cold std::string stats_open(cluster::Manager& manager, const bool focus = false
 // Refreshed when it exists (the tick of the core): true when it did
 _cold bool stats_refresh(cluster::Manager& manager);
 
+// A use of the interfaces counted (kind palette | slash): kept by the core (an interface in its own process tells it); never fails
+_cold void stats_note(cluster::Manager& manager, const std::string& kind, const std::string& name);
+
 } // namespace end
 #endif /* STATS_H */

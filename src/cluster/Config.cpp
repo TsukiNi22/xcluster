@@ -261,6 +261,12 @@ _cold void cluster::Config::load(void)
     this->subConnectors = table["agent"]["sub_connectors"].value_or(this->subConnectors);
     this->leanProfile = table["agent"]["lean_profile"].value_or(this->leanProfile);
     this->leanDeny = strings_(table["agent"]["lean_deny"], this->leanDeny);
+    this->toolsMode = table["tools"]["mode"].value_or(this->toolsMode) == "auto" ? "auto" : "manual";
+    this->toolsPeriod = std::clamp(static_cast<int>(table["tools"]["period_days"].value_or(this->toolsPeriod)), 1, 365);
+    this->toolsHideBelow = std::clamp(static_cast<int>(table["tools"]["hide_below"].value_or(this->toolsHideBelow)), 0, 1000);
+    this->toolsRareBelow = std::clamp(static_cast<int>(table["tools"]["rare_below"].value_or(this->toolsRareBelow)), 1, 1000);
+    this->toolsOftenFrom = std::clamp(static_cast<int>(table["tools"]["often_from"].value_or(this->toolsOftenFrom)), 1, 100000);
+    this->toolsMinHistory = std::clamp(static_cast<int>(table["tools"]["min_history_days"].value_or(this->toolsMinHistory)), 0, 365);
     this->workMethodEvery = std::max(0, table["agent"]["work_method_every"].value_or(this->workMethodEvery));
     this->extraArgs = strings_(table["agent"]["extra_args"], {});
     if (const toml::table* commandsTable = table["commands"].as_table())
