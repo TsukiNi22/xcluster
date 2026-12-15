@@ -20,10 +20,15 @@ File Description:
 #include "cluster/Manager.hpp"          // cluster::Manager
 #include "cluster/Tools.hpp"            // cluster::self_exe, cluster::socket_path, cluster::read_json, cluster::write_json
 #include "cluster/Mcp.hpp"              // cluster::mcp_servers
+#include "cluster/Orchestrator.hpp"     // cluster::orchestrator_bin_dir
 
 /* type */
 #include <filesystem>                   // std::filesystem
-#include <algorithm>                    // std::all_of
+#include <functional>                   // std::function
+#include <algorithm>                    // std::all_of, std::find
+#include <utility>                      // std::pair
+#include <vector>                       // std::vector
+#include <set>                          // std::set
 #include <optional>                     // std::optional
 #include <cstdlib>                      // std::getenv
 #include <cctype>                       // std::isalnum
@@ -106,4 +111,128 @@ _cold void cluster::Manager::connectorsShare_(const cluster::SessionSpec& spec, 
             return; // not written: the session starts without them
         }
     }
+}
+
+/* the connectors of a session */
+_cold std::string cluster::Manager::connectors(const std::string& id, const std::vector<std::string>& names)
+{
+    if (this->_replica) return this->call({{"cmd", "connectors"}, {"session", id}, {"connectors", names}}).value("data", cluster::Json::object()).value("message", std::string());
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    std::string list;
+    for (const std::string& name: names)
+        list += (list.empty() ? "" : ", ") + name;
+    const std::string done = this->agentChange_(id, "connectors", [names](cluster::SessionSpec& now) {now.connectors = names;});
+    this->save();
+    const std::string text = session->spec().name + ": connectors " + (list.empty() ? std::string("none") : list) + done;
+    this->notice_(id, text);
+    return text;
+}
+
+/* the settings file of a session (claude --settings) */
+_cold static std::set<std::string> project_kinds_(const std::string& cwd)
+{
+    // what its folder holds, from its files and the ones a level under (400 at most): cpp, python, rust, js, roblox, media
+    std::set<std::string> kinds;
+    std::error_code error;
+    const std::function<void(const std::filesystem::path&)> look = [&kinds](const std::filesystem::path& file) {
+        const std::string name = file.filename().string();
+        const std::string ext = file.extension().string();
+        if (name == "CMakeLists.txt" || ext == ".cpp" || ext == ".hpp" || ext == ".cc" || ext == ".h") kinds.insert("cpp");
+        if (name == "pyproject.toml" || name == "setup.py" || ext == ".py") kinds.insert("python");
+        if (name == "Cargo.toml" || ext == ".rs") kinds.insert("rust");
+        if (name == "package.json" || ext == ".ts" || ext == ".js") kinds.insert("js");
+        if (name == "default.project.json" || name == "wally.toml" || ext == ".luau") kinds.insert("roblox");
+        if (ext == ".blend" || ext == ".kdenlive" || ext == ".mp4" || ext == ".wav" || ext == ".kra" || ext == ".xcf" || ext == ".psd") kinds.insert("media");
+    };
+    int seen = 0;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(cwd, error)) {
+        if (++seen > 400) break;
+        const std::string name = entry.path().filename().string();
+        if (!entry.is_directory(error)) {
+            look(entry.path());
+        } else if (!name.starts_with(".") && name != "build" && name != "node_modules" && name != "target") {
+            for (const std::filesystem::directory_entry& inner: std::filesystem::directory_iterator(entry.path(), error))
+                if (++seen <= 400 && !inner.is_directory(error)) look(inner.path());
+        }
+    }
+    return kinds;
+}
+
+_cold static bool user_rtk_hook_(void)
+{
+    // rtk hooked by the user already (~/.claude/settings.json): not a second time
+    const char* own = std::getenv("CLAUDE_CONFIG_DIR");
+    const std::filesystem::path file = (own && *own ? std::filesystem::path(own) : cluster::expand_home("~/.claude")) / "settings.json";
+    const std::optional<cluster::Json> settings = cluster::read_json(file);
+    return settings && settings->contains("hooks") && (*settings)["hooks"].dump().find("rtk ") != std::string::npos;
+}
+
+_cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec& spec) const
+{
+    // its hooks (P9: a poll answered by one line of advice; P10: rtk), its claude.ai connectors (a sub-session: the ones given to it only), its
+    // skills (lean profile: the ones of other kinds of projects by their name only); written in <runtime>/settings/<id>.json, "": nothing to give
+    const cluster::Config& c = this->config();
+    const bool sub = !spec.global && spec.kind == "sub-session";
+    // the connectors and skills of the user: what the agents of the sessions running said at their start (the global one may not have yet)
+    std::set<std::string> servers;
+    std::set<std::string> skills;
+    for (const cluster::Snapshot& snap: this->listLight(true)) {
+        servers.insert(snap.mcpServers.begin(), snap.mcpServers.end());
+        skills.insert(snap.skillsAvailable.begin(), snap.skillsAvailable.end());
+    }
+    cluster::Json settings = cluster::Json::object();
+    const std::string run = (cluster::orchestrator_bin_dir() / "xcluster-run").string();
+    if (c.pollHint)
+        settings["hooks"]["PostToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", run + " --hook post"}, {"timeout", 10}}}}});
+    if (c.rtkHook && spec.mode != "auto" && cluster::has_command("rtk") && !user_rtk_hook_())
+        settings["hooks"]["PreToolUse"].push_back({{"matcher", "Bash"}, {"hooks", {{{"type", "command"}, {"command", "rtk hook claude"}}}}});
+    const bool allConnectors = c.subConnectors || std::find(spec.connectors.begin(), spec.connectors.end(), "*") != spec.connectors.end();
+    if (sub && !allConnectors && spec.connectors.empty()) {
+        settings["disableClaudeAiConnectors"] = true;
+    } else if (sub && !allConnectors) {
+        // some given: the other connectors of the user taken away (their tools: mcp__claude_ai_<Name>)
+        const std::function<std::string(const std::string&)> key = [](const std::string& name) {
+            std::string out;
+            for (const char ch: cluster::lower(name))
+                out += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_';
+            return out;
+        };
+        std::set<std::string> given;
+        for (const std::string& name: spec.connectors)
+            given.insert(key(name.starts_with("claude.ai ") ? name.substr(10) : name));
+        for (const std::string& server: servers) {
+            if (!server.starts_with("claude.ai ") || given.contains(key(server.substr(10)))) continue;
+            std::string tool = "mcp__";
+            for (const char ch: server)
+                tool += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '_';
+            settings["permissions"]["deny"].push_back(tool);
+        }
+    }
+    if (sub && c.leanProfile) {
+        static const std::vector<std::pair<std::string, std::string>> families = {{"roblox-dev:", "roblox"}, {"luau-", "roblox"}, {"studio-", "media"},
+            {"setup-studio", "media"}, {"gameplay-mockups", "media"}, {"cpp-", "cpp"}, {"cmake-style", "cpp"}, {"libutils", "cpp"}, {"python-", "python"}};
+        const std::set<std::string> kinds = project_kinds_(spec.cwd);
+        for (const std::string& skill: skills) {
+            const std::size_t colon = skill.find(':');
+            const std::string base = colon == std::string::npos ? skill : skill.substr(colon + 1);
+            for (const auto &[prefix, kind]: families)
+                if ((skill.starts_with(prefix) || base.starts_with(prefix)) && !kinds.contains(kind)) {
+                    settings["skillOverrides"][skill] = "name-only";
+                    break;
+                }
+        }
+    }
+    const std::filesystem::path file = cluster::runtime_dir() / "settings" / (spec.id + ".json");
+    std::error_code error;
+    if (settings.empty()) {
+        std::filesystem::remove(file, error);
+        return "";
+    }
+    try {
+        std::filesystem::create_directories(file.parent_path(), error);
+        cluster::write_json(file, settings);
+    } catch (const utils::exception::IException&) {
+        return ""; // not written: the session starts without them
+    }
+    return file.string();
 }

@@ -76,6 +76,9 @@ _cold cluster::SettingsPage cluster::orchestrator_settings_page(void)
         s.push_back({"orchestrator", name + "_ram_mb", "Memory of a " + name + " job (MB)", SettingKind::Int, {}, "estimated: a job starts only when it fits in the memory available", false,
             [i](const cluster::Config& cf) {return std::to_string(cf.orch.classRam[i]);}});
     }
+    s.push_back(flag_("heavy_shims", "Heavy commands queued by themselves", "the sessions' cmake, ctest, make, ninja, cargo, ffmpeg, magick, docker, podman and "
+        "gradle go through xcluster-run without being asked: their heavy forms (a build, tests, an encode) wait for a slot, the others run at once; "
+        "a session started before the change keeps what it had", &cluster::OrchConf::heavyShims));
     s.push_back(list_("patterns", "Heavy commands", "more commands that go through the queue, comma separated: \"text\" (class custom) or \"text = class\" "
         "(build, tests, container, gpu, custom); a command containing it is heavy", &cluster::OrchConf::patterns));
     s.push_back(list_("session_prio", "Session priorities", "\"s3=5\": the jobs of a session come first (higher) or last (negative)", &cluster::OrchConf::sessionPrio));

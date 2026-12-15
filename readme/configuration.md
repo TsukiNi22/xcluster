@@ -75,6 +75,12 @@ hidden `<xcluster-reminder>`, never in its transcript: `prompt` with each prompt
 a build, a test, five reads or commands), `both` (default), `off`. `xcluster send` / `xcluster spawn` typed by the global
 session in its own shell answer back like its tools (`[reply from ...]`, `--no-reply` when not needed).
 
+**Automatic savings** (`[agent]`, each on unless said): `poll_hint` (a long `sleep` / wait loop answered by one line of advice, a
+PostToolUse hook `xcluster-run --hook post`), `rtk_hook` (a PreToolUse `rtk hook claude`, not in the auto mode), `lean_profile` /
+`lean_deny` (a sub-session without those tools, other projects' skills `name-only`), `sub_connectors` (off: a sub-session without the
+claude.ai connectors unless given), `list_reminder` / `code_nudge` (hidden lines once a turn), `relay` / `relay_batch` (final answers,
+batched), `compact_wait` (off). The hooks, connectors and skills go in `<runtime>/settings/<id>.json` (`claude --settings`).
+
 **Code mode page.** *Settings > Code mode* (apart with *Overview* and *Debug*): the stats of xcluster's code mode and of
 the code-mode skill (`codemode.py stats`, every Claude Code session of this computer) for a period (`[mcp]
 code_stats_period`: `1d`, `7d` by default, `30d`, `all`), in total, by server and by profile; the skill's settings (its

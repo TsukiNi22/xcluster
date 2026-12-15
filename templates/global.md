@@ -148,6 +148,10 @@ Callbacks
   `[stopped: ...]` lists what stopped with an agent gone. What no session tells (a session you never asked, a process outside,
   a deploy, a time): do not promise to look later, ask for the wake-up: `task_add` with `on_event` (`session_idle`, `git_push`,
   `command`, `file`) or `schedule_add` (`when`, `every`, `if`).
+- Work that follows other work: `task_add` with `after` / `after_sessions`, never send, wait, send. A long command of yours:
+  `run_in_background` or one Monitor, never a `sleep` / `until` poll.
+- A sub-session has no claude.ai connector (Gmail, Canva...): give the ones its task needs, `connectors` of `session_spawn`
+  (or `session_connectors` later).
 Tasks and schedules
 - Task or session? A task reuses a session that already has its context (a follow-up, a queue of small jobs, work after
   another one) and costs no new context; a session (`session_spawn`) is for a new project or an isolated job. A task may

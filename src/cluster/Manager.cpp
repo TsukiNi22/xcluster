@@ -60,6 +60,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
         {"pin_folded", spec.pinFolded}, // the view of its kind (3.1.0: state.json views)
+        {"connectors", spec.connectors}, // the claude.ai connectors given to it (3.2.0)
     };
 }
 
@@ -100,6 +101,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.cacheTtl = json.value("cache_ttl", 0);
     spec.usedAt = std::max(json.value("used_at", std::int64_t{0}), json.value("rewound_at", std::int64_t{0}));
     spec.keepWarm = json.value("keep_warm", false);
+    spec.connectors = json.value("connectors", std::vector<std::string>());
     spec.kind = json.value("kind", std::string());     // none: a state before 3.0.0, placed by tree_migrate
     spec.parent = json.value("parent", std::string());
     return spec;
@@ -313,6 +315,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         std::vector<std::string> taken = {"--disallowedTools"}; // the tools taken away from it (one flag: its values follow it)
         if (!config.workflow) taken.push_back("Workflow"); // [agent] workflow off: its multi-agent workflows
         if (!spec.lead.empty()) taken.push_back("Bash(git push:*)"); // a sub-global pushes through lead_push: the user asked each time
+        if (config.leanProfile && !spec.global && spec.kind == "sub-session") taken.insert(taken.end(), config.leanDeny.begin(), config.leanDeny.end()); // lean profile
         if (config.questions == "xcluster") {
             // its questions through the tool ask of xcluster (no limit of 4): AskUserQuestion taken away, the call of the tool waits for the
             // user as long as it takes (the timeout of an MCP tool of claude and its idle timeout - 30 min without a response or a progress,
@@ -322,6 +325,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
             if (std::getenv("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT") == nullptr) launch.env.push_back({"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "86400000"});
         }
         if (taken.size() > 1) launch.extraArgs.insert(launch.extraArgs.end(), taken.begin(), taken.end());
+        if (const std::string settings = this->sessionSettings_(spec); !settings.empty()) launch.extraArgs.insert(launch.extraArgs.end(), {"--settings", settings});
         // its context at most (compacted past it): the one asked at its start, else the setting of its kind; auto: the window of the model
         const std::string window = cluster::Config::contextWindow(spec.context).value_or("auto") != "auto" ? *cluster::Config::contextWindow(spec.context)
             : spec.global ? config.globalContext : config.sessionsContext;
@@ -352,6 +356,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
     launch.listener = [this](const cluster::Event& event) {this->event_(event);};
     const std::shared_ptr<cluster::Session> session = std::make_shared<cluster::Session>(std::move(launch));
     session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder); // its first prompt already under them (then each second)
+    session->nudges(config.listReminder, config.codeNudge);
     return session;
 }
 
@@ -408,6 +413,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.profile = req.profile;
     spec.lead = req.lead;
     spec.role = cluster::clean_label(req.role);
+    spec.connectors = req.connectors;
     if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -2219,6 +2225,7 @@ _cold void cluster::Manager::tick(void)
         this->releaseHeld_();
     }
     if (++seconds % 300 == 1) this->purge();
+    this->relayFlush_();
     if (seconds % 3 == 0) this->upgradeCheck_();
     if (seconds % 5 == 0) cluster::accounts_status_set(this->accountsJson());
     const cluster::Config& config = this->config();
@@ -2238,6 +2245,7 @@ _cold void cluster::Manager::tick(void)
         }
         for (const std::shared_ptr<cluster::Session>& session: sessions) {
             session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder);
+            session->nudges(config.listReminder, config.codeNudge);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }
         if (seconds % 60 == 19) this->limitMemory_(sessions);
@@ -2768,10 +2776,55 @@ void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string&
         + cluster::head_utf8(event.text, 6000);
     for (const std::string& by: subs)
         this->tell_(by, text);
+    const cluster::Config& config = this->config();
+    if (config.compactWait && waiting && snap && !snap->spec.global && snap->context.window > 0 && snap->context.total * 2 > snap->context.window) {
+        try { // its wake-up turn re-reads less: compacted while its job runs
+            this->send(event.session, "/compact", false, {}, "mcp");
+        } catch (const utils::exception::IException& e) {
+            cluster::debug("core", "compact_wait: " + std::string(e.info()));
+        }
+    }
     if (!reply) return;
     const bool finished = !event.error && !event.interrupted; // a one-shot session closed after it (never while its background runs)
-    const std::string id = event.session;
-    cluster::guarded([this, text, id, finished]() {
+    const std::int64_t now = cluster::now_ms();
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (config.relay == "final" && !owed && event.spontaneous && waiting && finished && event.kind != cluster::Event::Kind::Exited) {
+            this->_heldRelays[event.session] = {text, event.session, false, now}; // a step of its wait: its next turn says more
+            return;
+        }
+        this->_heldRelays.erase(event.session); // this turn says more
+        this->_relays.push_back({text, event.session, finished, now});
+    }
+    if (config.relayBatch == 0) this->relayFlush_();
+}
+
+void cluster::Manager::relayFlush_(void)
+{
+    // the answers waiting for the global session, once the first is relay_batch seconds old: one prompt (one turn of it); a held turn of a sub-session
+    // whose background never ends: given after 10 minutes
+    std::vector<Relay> ready;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const std::int64_t now = cluster::now_ms();
+        for (auto it = this->_heldRelays.begin(); it != this->_heldRelays.end();) {
+            if (now - it->second.at < 600000) {
+                ++it;
+                continue;
+            }
+            this->_relays.push_back({it->second.text, it->second.id, false, 0});
+            it = this->_heldRelays.erase(it);
+        }
+        if (this->_relays.empty() || now - this->_relays.front().at < static_cast<std::int64_t>(this->config().relayBatch) * 1000) return;
+        ready.swap(this->_relays);
+    }
+    std::string text;
+    std::vector<std::string> archive;
+    for (const Relay& relay: ready) {
+        text += (text.empty() ? "" : "\n\n") + relay.text;
+        if (relay.finished) archive.push_back(relay.id);
+    }
+    cluster::guarded([this, text, archive]() {
         for (int tries = 0;; ++tries) {
             try {
                 this->send(GLOBAL_ID, text, true, {}, "mcp");
@@ -2785,9 +2838,10 @@ void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string&
                 std::this_thread::sleep_for(std::chrono::seconds(5));
             }
         }
-        if (!finished) return;
+        if (archive.empty()) return;
         std::this_thread::sleep_for(std::chrono::seconds(2)); // the state settles, a prompt typed just after the answer is seen
-        this->archiveOneShot_(id);
+        for (const std::string& id: archive)
+            this->archiveOneShot_(id);
     }).detach();
 }
 

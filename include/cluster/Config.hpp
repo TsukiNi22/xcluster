@@ -219,6 +219,7 @@ struct OrchConf {                   // [orchestrator]: the heavy jobs of the ses
     int classMax[5] = {0, 0, 2, 1, 0};  // per class (build, tests, container, gpu, custom): running at once (0: auto)
     int classRam[5] = {2000, 1200, 1500, 2000, 1000};   // per class: memory of a job (MB)
     std::vector<std::string> patterns;  // "text" or "text = class": a command containing it is heavy
+    bool heavyShims = true;         // cmake, make, cargo... of the sessions through xcluster-run by themselves (<runtime>/heavy first in their PATH)
     std::vector<std::string> sessionPrio;   // "s3=5": priority of a session
     std::vector<std::string> sessionQuota;  // "s3=1": jobs of a session running at once
     int detectCpuSeconds = 60;      // a command outside the queue burning this many CPU seconds is told (0: off)
@@ -352,6 +353,16 @@ class Config {
         std::string changeNotes = "hidden"; // a change of settings told to the sessions it concerns: hidden | line (a line in their transcript) | full (the note shown)
         std::string delegateReminder = "both"; // the global session reminded to dispatch (hidden): off | prompt (with each prompt of the user) | work (when it works on a project itself) | both
         bool workMethodDetect = false;      // the global session may propose a method from the habits of the user (the user answers Allow / Deny)
+        bool listReminder = true;           // a long turn with no task list, or a list left as it is: reminded once a turn (hidden)
+        bool codeNudge = true;              // the 3rd direct call of xcluster's tools in a turn: code mode reminded once a turn (hidden)
+        std::string relay = "final";        // the wake-up turns of a sub-session told the global session: final (not the ones whose background still runs) | all
+        int relayBatch = 3;                 // seconds the answers for the global session wait to go together (0: at once)
+        bool compactWait = false;           // a sub-session whose turn ends on a long background job, its context over half full: compacted meanwhile
+        bool pollHint = true;               // a Bash call of an agent that waits by polling (sleep > 20 s, until loops) gets one line of advice (a PostToolUse hook)
+        bool rtkHook = true;                // rtk rewrites the commands of the sessions it compresses (installed, not a hook of ~/.claude/settings.json already, not in auto mode)
+        bool subConnectors = false;         // the claude.ai connectors in every sub-session (off: only in the ones they are given to, at the spawn or by session_connectors)
+        bool leanProfile = true;            // a sub-session starts without the tools of [agent] lean_deny and with the skills of other kinds of projects listed by name only
+        std::vector<std::string> leanDeny = {"ListAgents", "SendFeedback", "Artifact"}; // the tools a sub-session never gets (lean profile)
         int workMethodEvery = 20;           // sessions started between two checks of the detection (0: only when asked)
         std::map<std::string, std::vector<std::string>> models; // [models] <provider> = [...]: offered in the palette, /model
         bool allowBypass = true;

@@ -20,6 +20,14 @@ Quand plusieurs sessions compilent et testent en même temps, un ordinateur satu
 
 `xcluster-run` est installé à côté de `xcluster` et se trouve dans le `PATH` de chaque session. Sans cœur en marche, il lance la commande directement avec un avertissement.
 
+## Commandes lourdes mises en file d'elles-mêmes {#shims}
+
+`[orchestrator] heavy_shims` (activé) : le `PATH` de chaque session commence par `<runtime>/heavy`, où `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` et `gradle` mènent à `xcluster-run`. Une forme lourde (`cmake --build`, `make -j8`, `cargo test`, `docker build`) attend dans la file comme avec `xcluster-run` ; une forme légère (`--version`, `--help`, `-n`, `cmake -S . -B build`, `docker run`) et toute commande lancée dans un job partent tout de suite. Sans cœur : la vraie commande, sans message. `CLUSTER_RUN_OFF=1` saute la file pour une commande.
+
+## Sortie complète d'une commande en échec {#run-logs}
+
+Quand sa sortie n'est pas un terminal, `xcluster-run` l'écrit aussi dans `<data>/run-logs/<date>-<nom>-<pid>.log` (mode 600, 64 Mo au plus, les 50 plus récents gardés). Un succès le supprime ; un échec finit par `[full output: <chemin>]` sur stderr : une session lit la partie utile au lieu de relancer la commande.
+
 ## Qui voit quoi {#scope}
 
 La session globale voit et gère tous les travaux. Une sous-session ajoute, suit, attend et tue **ses propres** travaux (`[orchestrator] sub_add`, `sub_kill_own`, `sub_see_others`). Une session fermée ou archivée perd ses travaux.

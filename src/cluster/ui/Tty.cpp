@@ -6063,12 +6063,15 @@ class TtyUi {
         _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip)
         {
             const bool busy = cluster::background_busy(s); // its turn over, what it runs in the background not yet: purple until it all ends
+            const cluster::TodoCount todo = cluster::todo_count(s);
             const ftxui::Color mark = s.state == cluster::State::Waiting ? this->_theme.warn : s.state == cluster::State::Error ? this->_theme.error
                 : s.state == cluster::State::Working ? this->_theme.ok : busy ? this->_theme.busy : this->_theme.muted;
             ftxui::Elements row = {
                 ftxui::text((busy ? std::string("~") : state_mark_(s.state)) + " ") | ftxui::color(mark),
                 ftxui::text(cluster::one_line(s.spec.name, 16)) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text),
                 cluster::keep_warm_on(this->_manager.config(), s) ? ftxui::text(" ♨") | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // kept warm
+                todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
+                    : ftxui::emptyElement(), // its task list (stale: warn)
                 ftxui::filler(),
                 ftxui::text(cluster::human_tokens(s.metrics.total.total()) + " ") | ftxui::color(this->_theme.muted),
             };

@@ -46,6 +46,15 @@ thresholds, the running ones reniced and the lowest priority stopped, resumed wi
 `xcluster-run` is installed next to `xcluster` and found in the `PATH` of every session (`CLUSTER_RUN_SESSION`,
 `CLUSTER_RUN_SOCKET` are set for them). Tests: `tests/orchestrator.sh`.
 
+**Shims** (`[orchestrator] heavy_shims`, on): `<runtime>/heavy`, first in the `PATH` of the sessions, holds `cmake`, `ctest`, `make`,
+`ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman`, `gradle` -> `xcluster-run`. Called by such a name, the wrapper runs the real
+command found further in the `PATH`, asking the core with `"shim": true`: a heavy form is queued, a light one (`--version`, `-n`,
+nothing `job_class` calls heavy) gets `go` with `unmanaged: true`. In a job (`CLUSTER_RUN_JOB=1`), with `CLUSTER_RUN_OFF=1` or with
+no core: at once (`tests/heavy_shims.sh`).
+
+**Run logs**: an output that is not a terminal also goes to `<data>/run-logs/<date>-<name>-<pid>.log` (0600, 64 MB, 50 kept).
+Removed on success; a failure prints `[full output: <path>]` on stderr.
+
 **Memory guard** (`[orchestrator] memory_guard`, on): mechanical, no model involved. Every 5 s it reads what every session runs - its agent,
 its shells and background commands, its sub-agents, the heavy jobs, the global session too, never the core - and when the memory available
 falls under `guard_free_mb` (0: 5 % of the RAM, at least 500 MB) it kills the biggest of them (its whole process tree) before the system's
@@ -199,7 +208,7 @@ A session closed / archived: its queued jobs are removed, its running ones kille
 
 ## Settings
 
-`[orchestrator]` of `config.toml` (settings page tab **Orchestrator**, live): `enabled`, `profile`, `max_jobs` (0 auto),
+`[orchestrator]` of `config.toml` (settings page tab **Orchestrator**, live): `enabled`, `heavy_shims`, `profile`, `max_jobs` (0 auto),
 `max_per_session`, `reserved_cpu`, `reserved_ram_mb`, `threads`, `<class>_max`, `<class>_ram_mb`, `patterns` (`"text"` or
 `"text = class"`: a command containing it is heavy), `session_prio` / `session_quota` (`"s3=5"`), the thresholds, `kill_on_oom`,
 `aging_seconds`, `focus_boost`, `detect_cpu_seconds`, `detect_action`, `sub_add`, `sub_kill_own`, `sub_see_others`,

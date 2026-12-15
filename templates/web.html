@@ -84,6 +84,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .dot.busy { background: var(--busy); } .card.busy { border-color: var(--busy); }
 .dot.working { background: var(--ok); } .dot.waiting { background: var(--warn); } .dot.error { background: var(--error); }
 .badge { background: var(--warn); color: #000; border-radius: 9px; font-size: 11px; padding: 0 6px; }
+.todo-badge { margin-left: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; } .todo-badge.stale { color: var(--warn); font-weight: 600; }
 #newSession { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 #newSession .title { font-weight: 600; font-size: 13px; }
 #external { display: flex; flex-direction: column; gap: 4px; max-height: 45vh; overflow-y: auto; }
@@ -1638,6 +1639,8 @@ function render(state) {
             badge.textContent = s.permissions.length;
             name.append(badge);
         }
+        const todo = todoBadge(s);
+        if (todo) name.append(todo);
         const sub = document.createElement("div");
         sub.className = "sub";
         sub.textContent = s.summary || s.state + " · " + (s.cwd || "");
@@ -4961,6 +4964,14 @@ function el(tag, cls, text) {
     return e;
 }
 
+function todoBadge(s) {
+    // its task list: done / total, stale (untouched for 10 tool calls with an item open) in the warning colour
+    if (!s.todo || !s.todo.total) return null;
+    const badge = el("span", "todo-badge" + (s.todo.stale ? " stale" : ""), "☐ " + s.todo.done + "/" + s.todo.total);
+    badge.title = s.todo.done + " of " + s.todo.total + " tasks done" + (s.todo.stale ? " - not updated for 10 tool calls" : "");
+    return badge;
+}
+
 function card(s, tools) {
     // a session: its state, its model and folder, its last messages, its turn, a prompt sent to it from here
     const c = el("article", "card " + stateClass(s.state, s) + (s.permissions && s.permissions.length ? " waiting" : ""));
@@ -4969,6 +4980,8 @@ function card(s, tools) {
     const dot = el("span", "dot " + stateClass(s.state, s));
     head.append(dot, el("span", "name", shortName(s)), el("span", "face", faceOf(s)));
     if (s.permissions && s.permissions.length) head.append(el("span", "badge", String(s.permissions.length)));
+    const todo = todoBadge(s);
+    if (todo) head.append(todo);
     if (tools) head.append(tools);
     head.addEventListener("click", (e) => { if (!e.target.closest(".tile-tools")) openSession(s.id); });
     c.append(head, el("div", "card-meta", [s.model, s.mode, shortPath(s.cwd)].filter(Boolean).join(" · ")));

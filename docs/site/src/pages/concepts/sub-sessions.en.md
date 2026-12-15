@@ -37,6 +37,10 @@ A **subagent** is a feature *inside* one Claude Code session: the agent delegate
 | Started by | you or the global session | you | the agent itself |
 | Costs | its own tokens | its own tokens | tokens of the parent session |
 
+## Connectors and lean profile {#lean}
+
+A sub-session starts lean: no claude.ai connector (Gmail, Canva...) unless the global session gives it some (`session_spawn connectors: ["Gmail"]`, later `session_connectors`, `["*"]`: all), no `ListAgents` / `SendFeedback` / `Artifact`, and the skills of other kinds of projects by their name only. See [the settings](page:settings#savings).
+
 ## Limits and good practice {#limits}
 
 - `[sessions] max_parallel` caps the sub-sessions working at once; more tasks wait in the queue (`task_queue` bounds it). See [Tasks and schedules](page:tasks-schedules).

@@ -114,7 +114,9 @@ _cold cluster::Json cluster::mcp_tools(void)
                  "backend is given, the backend of that role")},
              {"kind", str_("its place in the session trees: sub-session (default: a worker under its parent), sub-global (it may have sessions of its own under it), "
                  "global (the root of a new tree), annex (outside every tree)")},
-             {"parent", str_("the session it goes under (a global or a sub-global; default: you). Your session policy decides who you may act on")}}, {"cwd"}),
+             {"parent", str_("the session it goes under (a global or a sub-global; default: you). Your session policy decides who you may act on")},
+             {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "WHEN its task needs a claude.ai connector (Gmail, Canva...): their "
+                 "names, or \"*\" for all. A sub-session has none else (their tools stay out of its context)"}}}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
             "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
@@ -123,7 +125,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
                  "inside the project folder of the session or the home of the user only, no hidden folder; the number is limited by a setting"}}}},
             {"session", "text"}),
-        tool_("session_wait", "Wait until a session is done (up to timeout seconds, 110 max) and get only its last answer (not its context); its outcome tells how its "
+        tool_("session_wait", "WHEN you need the answer of a short job within this turn (else end your turn: the reply comes back). Wait until a session is done (up to timeout seconds, 110 max) and get only its last answer (not its context); its outcome tells how its "
             "last turn ended - finished, cancelled (interrupted before it finished), error, closed: only finished is done, never take the others as finished: when you need "
             "the answer now to go on. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
             {"session"}),
@@ -132,6 +134,9 @@ _cold cluster::Json cluster::mcp_tools(void)
             "of every category by its text (behavior deny: declined).",
             {{"session", session}, {"request_id", str_("request id (empty: the oldest one)")}, {"behavior", str_("allow | always | deny")},
              {"answers", {{"type", "object"}, {"description", "AskUserQuestion: {question text: answer}"}}}}, {"session"}),
+        tool_("session_connectors", "WHEN a sub-session needs a claude.ai connector (Gmail, Canva...) it was not given: the connectors it may use from now "
+            "(a new agent on the same conversation, after its running turn); [] takes them all away, [\"*\"] gives all.", {{"session", session},
+            {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "connector names (\"Gmail\", \"Canva\") or \"*\""}}}}, {"session", "connectors"}),
         tool_("session_set_mode", "Permission mode of a session.", {{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}}, {"session", "mode"}),
         tool_("models_policy", "The model / thinking policy of the user: the default model and effort, whether they are advised or forced, the allowed ones, "
             "the costly ones (the user is asked first), and the model of the global session. Read it before choosing the model of a sub-session.", {}, {}),
@@ -200,7 +205,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"add_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to add"}}},
              {"remove_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to remove"}}}}, {"session"}),
         tool_("session_cd", "Move a session to another project folder (a new conversation there, same name).", {{"session", session}, {"cwd", str_("folder")}}, {"session", "cwd"}),
-        tool_("task_add", "Queue a task for a free session (target = session id / name, a project folder, or empty: any idle one). Runs when its triggers are met "
+        tool_("task_add", "WHEN work must wait for other work (after, after_sessions) or an event (on_event) instead of you waiting. Queue a task for a free session (target = session id / name, a project folder, or empty: any idle one). Runs when its triggers are met "
             "(after: task ids; after_sessions: sessions idle; on_event) and a place is free (max_parallel). The result (its answer, capped) stays in task_list; "
             "\"{{t3.result}}\" in a prompt is replaced by the result of t3 (a chain: t3 runs first). A task is cheaper than a session: no new context.",
             {{"prompt", str_("the task")}, {"target", str_("session or folder (optional)")}, {"after", strs_("task ids to finish first")},
@@ -215,7 +220,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"reply", bool_("its end told to you as a message (default true)")}}, {"prompt"}),
         tool_("task_list", "Tasks of the queue and their status, result, retries (a failed one: its reason in \"error\"; the finished ones are archived after 30 minutes: archived: true lists them too).",
             {{"archived", bool_("also the archived tasks (default false)")}, {"status", str_("only this status: queued | running | done | failed | cancelled")}, {"id", str_("one task")}}, {}),
-        tool_("session_fanout", "A request on several sessions / projects at once (a group): a task each, sent as many at once as the parallel sessions "
+        tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A request on several sessions / projects at once (a group): a task each, sent as many at once as the parallel sessions "
             "allow (the others wait in the task queue); you are woken ONCE with their answers as [group fN ...] to merge them - end your turn after it, "
             "never poll. tasks: [{session or cwd, prompt (else the common prompt), after: [indexes of tasks of this group it builds on: their answers "
             "given to it]}]; match: {under: folder, has: a file marking a project (default: a git repository), name: part of its name, max} for every "
@@ -235,7 +240,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "set (change priority, timeout_minutes, retry, max_cost, max_tokens, notify, prompt of one not ended).",
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
-        tool_("schedule_add", "Do something at a time or on a rule, while xcluster runs. action: prompt (default: to session, you by default - a wake up / reminder "
+        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). Do something at a time or on a rule, while xcluster runs. action: prompt (default: to session, you by default - a wake up / reminder "
             "\"[scheduled wN] text\") | notify (desktop) | spawn (a session, options.cwd, text = its prompt) | task (queue a task with options) | command "
             "(options.command run locally, NO model: only its output, when not empty, is sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
             "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
@@ -280,7 +285,7 @@ _cold cluster::Json cluster::mcp_tools(void)
                 {"required", {"name", "questions"}}}}}}}, {}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
-        tool_("report_status", "A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
+        tool_("report_status", "WHEN a long turn has news before its end (a milestone, a blocker, a question). A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
             "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")}}, {"text"}),
         tool_("schedule_cancel", "Cancel a schedule.", {{"id", str_("schedule id (w1...)")}}, {"id"}),
         tool_("task_cancel", "Cancel a task.", {{"id", str_("task id (t1...)")}}, {"id"}),
@@ -314,7 +319,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "(the conversation of another session), <agent>:<id> (a conversation of external_conversations), or a file path.",
             {{"session", session}, {"source", str_("session:<id> | claude:<id> | codex:<id> | qwen:<id> | a file")},
              {"summarize", bool_("give its summary by a small model instead (a few hundred tokens, not up to 60k characters)")}, {"focus", str_("summarize: what matters")}}, {"session", "source"}),
-        tool_("summarize", "The gist of something too long to read whole, by a small model (haiku for Anthropic; it reads, you get ~words "
+        tool_("summarize", "WHEN a transcript, log or file is too long to read whole. The gist of something too long to read whole, by a small model (haiku for Anthropic; it reads, you get ~words "
             "words): a session (session:<id>), a conversation of another agent (claude:<id>...), a file, or a text. Use it before reading a big "
             "transcript, log or file into your context.", {{"source", str_("session:<id> | claude:<id> | codex:<id> | qwen:<id> | a file (or text)")},
              {"text", str_("the text itself (no source)")}, {"focus", str_("what matters: a question, a topic")}, {"words", int_("at most (default 200)")}}, {}),
@@ -329,7 +334,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"session", session}, {"replace", {{"type", "array"}, {"description", "[{index, text}]"}}},
              {"delete", {{"type", "array"}, {"description", "[index, ...]"}}}, {"keep", {{"type", "integer"}, {"description", "keep the first N messages"}}}},
             {"session"}),
-        tool_("session_display", "Show something in the transcript of a session (any sub-session, or g: yours) without a prompt: its agent "
+        tool_("session_display", "WHEN you show the user a checklist, a table or a progress without a prompt. Show something in the transcript of a session (any sub-session, or g: yours) without a prompt: its agent "
             "never sees it, the user does (terminal, window, web page). display = {type, title?, ...}: " + cluster::display_help() + ". Or only "
             "text (markdown). For the user: a summary table, a chart of numbers, a diagram of an architecture, an image file, a drawing (SVG), "
             "a callout, a progress bar.", {{"session", session}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}},
@@ -339,7 +344,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"session", session}, {"id", str_("its id")}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}}}, {"session", "id", "display"}),
         tool_("session_display_get", "A display of a session as it is now: the items the user ticked (checklist), the buttons clicked "
             "(actions), the values sent (form, they also come to you as a message).", {{"session", session}, {"id", str_("its id")}}, {"session", "id"}),
-        tool_("session_pin", "Pin something at the bottom of the view of a session (above its prompt, always visible whatever the scroll; one pin "
+        tool_("session_pin", "WHEN something must stay in view whatever the scroll (a plan, a checklist, a status). Pin something at the bottom of the view of a session (above its prompt, always visible whatever the scroll; one pin "
             "per session, a new one replaces it): a task list / checklist / steps / form the user needs to keep seeing, a table, a note. A live "
             "display stays live while pinned (session_display_update). Give display (the id of a display, or a block {type, ...} put in the "
             "transcript and pinned at once) or index (an entry of session_transcript: a display or a message). Only when the user allowed it "
@@ -357,7 +362,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "local or free-tier APIs: what each one handles (languages), its strengths and limits against the others, its free use, its "
             "voices, its links, ready (installed / API key stored), used. To change one: settings_set; a key: the user runs "
             "xcluster auth login <provider>.", nullptr, {}),
-        tool_("code_profile_list", "The profiles of the code mode: notes per kind of MCP server (how to use it well through code), shared by xcluster and the "
+        tool_("code_profile_list", "WHEN you drive an MCP server through code mode the first time. The profiles of the code mode: notes per kind of MCP server (how to use it well through code), shared by xcluster and the "
             "code-mode skill - name, server (name patterns), tools, mode (the route of the servers it applies to: auto | internal | external | direct), "
             "shipped or yours, the custom servers it applies to now. Write one (code_profile_write) when you learn how a server is best used.", nullptr, {}),
         tool_("code_profile_read", "The whole text of one profile of the code mode (code_profile_list).", {{"name", str_("its name")}}, {"name"}),
@@ -665,7 +670,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     if (name == "ask") return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
-        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
+        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_connectors", "connectors"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
         {"session_restore", "restore"}, {"session_trash", "trash"}, {"session_purge", "purge"}, {"session_rename", "rename"}, {"session_describe", "describe"}, {"taxonomy", "taxonomy"}, {"session_continue", "resume"}, {"session_fanout", "fanout"}, {"group_status", "group_status"}, {"group_cancel", "group_cancel"}, {"session_cd", "cd"},
         {"report_status", "report_status"}, {"task_add", "task_add"}, {"task_list", "task_list"}, {"schedule_add", "schedule_add"}, {"schedule_list", "schedule_list"}, {"schedule_edit", "schedule_edit"}, {"schedule_act", "schedule_act"}, {"schedule_cancel", "schedule_cancel"}, {"notify", "notify"}, {"task_cancel", "task_cancel"}, {"task_act", "task_act"}, {"search", "search"}, {"export", "export"},
         {"providers", "providers"}, {"voice_engines", "voice_engines"}, {"docs", "docs"}, {"web_access", "web"},

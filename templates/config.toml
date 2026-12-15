@@ -93,6 +93,17 @@ change_notes = "hidden"    # a setting that changes what an agent does (policy, 
 delegate_reminder = "both" # the global session reminded to send the work of a project to its sub-session (hidden, never shown):
                            #   prompt (with each prompt you send it, ~100 tokens) | work (once a turn, when it edits / builds / tests
                            #   or reads a lot itself) | both | off
+list_reminder = true       # 15 tool calls with no task list, or a list with an item open untouched for 10 calls: one hidden line, once a turn
+code_nudge = true          # the 3rd call of xcluster's tools one by one in a turn: code mode suggested, hidden, once a turn
+relay = "final"            # the answers of the sub-sessions given to the global session: final (a turn woken by its background while more of
+                           # it runs is held, 10 min at most) | all
+relay_batch = 3            # seconds the answers arriving together wait to be given as one prompt (0: at once)
+compact_wait = false       # a session waiting on its background with its context over half full: compacted (its wake-up re-reads less)
+poll_hint = true           # a sleep over 20 s or a wait loop in a command: one line of advice (run_in_background, Monitor), once in 10 min
+rtk_hook = true            # rtk installed and not hooked by you: the commands of a session through `rtk hook claude` (not in the auto mode)
+sub_connectors = false     # a sub-session gets the claude.ai connectors (off: none unless given, session_spawn connectors / session_connectors)
+lean_profile = true        # a sub-session without the tools of lean_deny, the skills of other kinds of projects by their name only
+lean_deny = ["ListAgents", "SendFeedback", "Artifact"]
 
 [commands]                 # programs of the drivers
 sub_read = true            # a sub-session lists its own tasks / schedules (MCP task_list, schedule_list)
@@ -270,6 +281,8 @@ voice_mode = "auto"        # the voice of the xcluster opened: auto (every sente
 wake_word = ""             # empty: [voice] wake_word
 [orchestrator]             # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: xcluster-run, heavy_run (F9 > Orchestrator)
 enabled = true             # off: nothing is queued, xcluster-run runs its command at once
+heavy_shims = true         # cmake, make, ctest, ninja, cargo, ffmpeg, magick, docker, podman, gradle of the sessions through xcluster-run (their
+                           # heavy forms queued, the light ones at once; CLUSTER_RUN_OFF=1: never)
 profile = "low"            # low (1 thread, nice 19, ionice idle) | normal (2-4 threads, nice 10) | max (the share of cores, nice 5)
 max_jobs = 0               # heavy jobs running at once (0: from the hardware, the profile, the live load and memory)
 max_per_session = 2        # running at once for one session (0: no limit)

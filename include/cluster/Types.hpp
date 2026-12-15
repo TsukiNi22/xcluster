@@ -20,7 +20,7 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>      // _nodiscard
     #include <nlohmann/json.hpp>    // nlohmann::json
-    #include <algorithm>            // std::any_of
+    #include <algorithm>            // std::any_of, std::count_if
     #include <cstdint>              // std::int64_t
     #include <utility>              // std::pair
     #include <string>               // std::string
@@ -224,6 +224,7 @@ struct SessionSpec {
     std::string parent;             // its parent (a sub-global, a sub-session): a global or a sub-global; "": a global (a root) or an annex
     std::string role;               // its role in a team of providers (plan, code, review, cheap...: [policy] roles), shown as a badge; empty: none
     std::vector<std::string> tags;  // its labels (several, lower case), same
+    std::vector<std::string> connectors; // the claude.ai connectors given to it (a sub-session: none else, [agent] sub_connectors); "*": all
     std::int64_t turns = 0;         // its turns finished
     cluster::Json pin;              // the pinned item (null: none): {kind: display | message, id, title, by, at, role, text}
     bool keepWarm = false;          // chosen to be kept warm ([sessions] keep_warm = chosen): woken up before its prompt cache expires
@@ -471,6 +472,7 @@ struct Snapshot {
     std::vector<std::string> skillsLoaded;
     std::vector<std::string> skillsAvailable;
     std::vector<std::string> slashCommands;     // commands of the agent (/compact, skills...)
+    std::vector<std::string> mcpServers;        // the MCP servers of its agent (its init: "xcluster", "claude.ai Gmail"...)
     std::map<std::string, std::string> commandHelp;  // their description (the answer of initialize)
     std::vector<std::string> files;     // files modified by Edit / Write / NotebookEdit
     std::string partial;                // text being streamed
@@ -495,6 +497,7 @@ struct Snapshot {
     std::int64_t warningAt = 0;
     std::size_t older = 0;              // entries of its log before the first one here (memory kept by size: loaded again on demand, cmd older)
     std::vector<cluster::Todo> todos;   // its todo list now (its last TodoWrite)
+    int todoCalls = 0;                  // tool calls since its list last changed (10 with an item still open: drawn stale)
     std::vector<cluster::SubAgent> agents;  // the agents it made (its Agent tool), the last 40
     cluster::ContextUsage context;      // its context by part (Claude Code), asked after each turn
     std::string turnOrigin;             // why its turn runs (the last one): user | mcp (another session, the global one) | task | schedule | wake (a callback of xcluster)
@@ -510,6 +513,10 @@ _nodiscard const char* state_name(cluster::State state);
 
 // its turn over, but shells / tasks / agents of it still running in the background (shown purple, ~_~): idle only once all of them ended
 _nodiscard inline bool background_busy(const cluster::Snapshot& s) {return s.state == cluster::State::Idle && s.permissions.empty() && std::any_of(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});};
+
+// its task list in the lists: done / total, stale when an item is open and the list untouched for 10 tool calls
+struct TodoCount {long done = 0; long total = 0; bool stale = false;};
+_nodiscard inline cluster::TodoCount todo_count(const cluster::Snapshot& s) {const long done = std::count_if(s.todos.begin(), s.todos.end(), [](const cluster::Todo& t) {return t.status == "completed";}); return {done, static_cast<long>(s.todos.size()), done < static_cast<long>(s.todos.size()) && s.todoCalls >= 10};};
 
 // The labels of a session: "a b c" (the tags, to edit) and "bugfix · #a #b" (its category and tags, to show)
 _nodiscard inline std::string join_labels(const std::vector<std::string>& tags) {std::string out; for (const std::string& tag: tags) out += (out.empty() ? "" : " ") + tag; return out;};

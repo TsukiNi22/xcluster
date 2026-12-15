@@ -442,6 +442,39 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     return value == "prompt" ? std::string("with each of your prompts") : value == "work" ? std::string("when it works on a project itself")
                         : value == "off" ? std::string("never") : std::string("with each of your prompts and when it works itself");
                 }},
+            {"agent", "list_reminder", "Task list reminder", SettingKind::Bool, {}, "a session reminded (hidden, once a turn) to keep a task list: a turn "
+                "of 15 tool calls without one, or a list with an item open not changed for 10 calls (drawn stale in the lists)", false,
+                [](const cluster::Config& cf) {return cf.listReminder ? std::string("true") : std::string("false");}},
+            {"agent", "code_nudge", "Code mode reminder", SettingKind::Bool, {}, "a session reminded (hidden, once a turn) at its 3rd call of xcluster's "
+                "tools one by one: one code mode script for 3+ calls, a loop or a big result", false,
+                [](const cluster::Config& cf) {return cf.codeNudge ? std::string("true") : std::string("false");}},
+            {"agent", "relay", "Sub-sessions: turns told to the global", SettingKind::Choice, {"final", "all"}, "the turns a sub-session starts by itself (a "
+                "background job or a Monitor done) told the global session: final - not the ones that end while its background still runs (told after 10 "
+                "minutes if nothing follows); all - every one (a turn of the global session each)", false, [](const cluster::Config& cf) {return cf.relay;}},
+            {"agent", "relay_batch", "Answers to the global: grouped (s)", SettingKind::Int, {}, "the answers for the global session that come within so many "
+                "seconds go as one prompt (one turn of it for several); 0: each at once", false, [](const cluster::Config& cf) {return std::to_string(cf.relayBatch);}},
+            {"agent", "compact_wait", "Compact while a long job runs", SettingKind::Bool, {}, "a sub-session whose turn ends on a background job still "
+                "running, its context over half full, is compacted meanwhile: its wake-up turn re-reads less (it keeps a summary of the conversation only)",
+                false, [](const cluster::Config& cf) {return cf.compactWait ? std::string("true") : std::string("false");}},
+            {"agent", "poll_hint", "Advice on polling waits", SettingKind::Bool, {}, "a Bash call of a session that waits by polling (sleep over 20 s, an "
+                "until / while loop around a sleep) gets one line of advice: run_in_background or one Monitor (each wake-up re-reads the whole context); once "
+                "in 10 minutes per session at most. Taken at the start of a session", false, [](const cluster::Config& cf) {return cf.pollHint ? std::string("true") : std::string("false");}},
+            {"agent", "rtk_hook", "rtk on the commands of the sessions", SettingKind::Bool, {}, "rtk (when installed) rewrites the commands of the sessions it "
+                "compresses (git, ls, find, test runners...): their output costs fewer tokens. Not added when ~/.claude/settings.json has it already, nor in "
+                "auto mode (a rewritten call is reviewed again)", false, [](const cluster::Config& cf) {return cf.rtkHook ? std::string("true") : std::string("false");}},
+            {"agent", "sub_connectors", "Sub-sessions: claude.ai connectors", SettingKind::Bool, {}, "the claude.ai connectors (Gmail, Canva...) in every "
+                "sub-session. Off: a sub-session has only the ones it is given (the global session at its spawn, session_connectors): their tools stay out "
+                "of its context", false, [](const cluster::Config& cf) {return cf.subConnectors ? std::string("true") : std::string("false");}},
+            {"agent", "lean_profile", "Sub-sessions: lean profile", SettingKind::Bool, {}, "a sub-session starts without the tools of lean_deny, and the "
+                "skills made for another kind of project than its folder (C++, Python, Roblox, media...) listed by their name only: a smaller context at "
+                "each turn", false, [](const cluster::Config& cf) {return cf.leanProfile ? std::string("true") : std::string("false");}},
+            {"agent", "lean_deny", "Lean profile: tools taken away", SettingKind::List, {}, "the tools a sub-session never gets, comma separated", false,
+                [](const cluster::Config& cf) {
+                    std::string out;
+                    for (const std::string& tool: cf.leanDeny)
+                        out += (out.empty() ? "" : ", ") + tool;
+                    return out;
+                }},
             {"agent", "sub_read", "Sub-sessions: see their tasks", SettingKind::Bool, {}, "a sub-session lists its own tasks and schedules (MCP task_list, "
                 "schedule_list: the ones it made; never the others). Off: it has no such tool", false, [](const cluster::Config& cf) {return cf.subRead ? std::string("true") : std::string("false");}},
             {"agent", "sub_tasks", "Sub-sessions: queue tasks", SettingKind::Bool, {}, "a sub-session queues tasks for itself or another session (MCP "

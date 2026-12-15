@@ -69,6 +69,19 @@ A setting that changes what an agent does (model policy, orchestration, work met
 - A setting taken at the **start** of an agent only (its tools, its system prompt) leaves the session *behind*: an idle one starts again on it (same conversation) once its prompt cache is cold, for free. **Restart the sessions behind** does it now, the tokens read again told first.
 - The **Overview** page (at the end with *Debug*, their tabs on a line of their own) gathers these settings by theme with their value and their default when it differs (`✱`): Enter or a click opens the setting on its page. Below, the state of each session (up to date, a note waiting, behind) and the last notes given, in full.
 
+## Automatic savings {#savings}
+
+Each on by default; they lower the tokens a session re-reads without changing what it does.
+
+- **Poll hint** (`[agent] poll_hint`): a `sleep` over 20 s or a `while` / `until` loop waiting in a command answered by one line of advice (`run_in_background`, one Monitor), once in 10 minutes a session.
+- **rtk hook** (`[agent] rtk_hook`): rtk installed and not already hooked by you, the commands of a session go through `rtk hook claude` (compact outputs); not in the `auto` mode, whose classifier refuses a rewritten command.
+- **Lean sub-sessions** (`[agent] lean_profile`, `lean_deny`): a sub-session goes without `ListAgents`, `SendFeedback`, `Artifact`, and sees the skills of other kinds of projects (Roblox, media, C++, Python) by their name only.
+- **Connectors of the sub-sessions** (`[agent] sub_connectors`, off): a sub-session gets no claude.ai connector unless given some (`session_spawn connectors`, `session_connectors`).
+- **Task list and code mode nudges** (`[agent] list_reminder`, `code_nudge`): 15 tool calls with no task list, a list untouched for 10 calls, or the 3rd call of xcluster's tools one by one: one hidden line at the next step, once a turn. The lists show a list's `done/total`, in the warning colour when it is stale.
+- **Answers relayed** (`[agent] relay`, `relay_batch`): see [the global session](page:global-session#relay).
+- **Compact while waiting** (`[agent] compact_wait`, off): a session waiting on its background with its context over half full is compacted, so its wake-up re-reads less.
+- **Heavy commands queued** (`[orchestrator] heavy_shims`): see [the orchestrator](page:orchestrator#shims).
+
 ## Code mode {#code-mode}
 
 The **Code mode** page (with *Overview* and *Debug*) gathers what the code modes do with the MCP servers - see [Code mode](page:callbacks-mcp#code-routes):

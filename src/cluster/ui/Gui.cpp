@@ -5196,6 +5196,7 @@ class Window: public QMainWindow {
                     const std::string dot = s.state == cluster::State::Working ? st.ok : s.state == cluster::State::Waiting || !s.permissions.empty() ? st.warn
                         : s.state == cluster::State::Error ? st.error : cluster::background_busy(s) ? busy_color_(st) : st.muted;
                     const char* face = !s.permissions.empty() ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
+                    const cluster::TodoCount todo = cluster::todo_count(s); // its task list (stale: warn)
                     QLabel* row = new QLabel(this->list);
                     row->setTextFormat(Qt::RichText);
                     row->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -5207,6 +5208,7 @@ class Window: public QMainWindow {
                     row->setText("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td>" + span_(dot, "●") + "&nbsp; <b>" + name.toHtmlEscaped() + "</b>&nbsp; "
                         + pill_(face, dot, mix_(st.surface, dot, 0.22))
                         + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
+                        + (todo.total > 0 ? "&nbsp;" + span_(todo.stale ? st.warn : st.muted, "☐&nbsp;" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
                         + (s.permissions.empty() ? QString() : "&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
                         + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(cluster::human_tokens(s.metrics.total.total()))
                         + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()

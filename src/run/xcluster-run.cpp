@@ -10,7 +10,9 @@ File Description:
 ##  The wrapper of a heavy command: asks the resource orchestrator
 ##  of xcluster for a slot over its control socket, waits
 ##  for it (a "queued" line on stderr), then runs the command in
-##  the low profile with its output and exit code passed through
+##  the low profile with its output and exit code passed through.
+##  Called by another name (a shim of <runtime>/heavy: cmake, make,
+##  cargo...): that real command, queued only in its heavy forms
 \**************************************************************/
 
 #include "cluster/RunProfile.hpp"
@@ -19,6 +21,7 @@ File Description:
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <filesystem>
 #include <functional>
 #include <algorithm>
 #include <sys/un.h>
@@ -31,6 +34,9 @@ File Description:
 #include <cstdio>
 #include <cerrno>
 #include <chrono>
+#include <cctype>
+#include <ctime>
+#include <regex>
 #include <string>
 #include <vector>
 
@@ -42,6 +48,7 @@ using Json = nlohmann::json;
 namespace {
 
 volatile sig_atomic_t g_signal = 0;     // the last signal received (forwarded to the command)
+constexpr std::size_t LOG_MAX = 64ul << 20; // the log of a command: its first 64 MB
 bool g_quiet = false;
 
 void on_signal_(const int signal)
@@ -137,6 +144,92 @@ std::string join_(const std::vector<std::string>& words)
     return out;
 }
 
+std::string base_(const std::string& path)
+{
+    const std::size_t slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+// the real command of a shim: the first `name` of the PATH that is not this wrapper (the folder of the shims comes first)
+std::string real_of_(const std::string& name)
+{
+    std::error_code error;
+    const std::filesystem::path self = std::filesystem::canonical("/proc/self/exe", error);
+    const char* path = std::getenv("PATH");
+    const std::string dirs = path != nullptr ? path : "/usr/local/bin:/usr/bin:/bin";
+    for (std::size_t start = 0; start <= dirs.size();) {
+        const std::size_t colon = std::min(dirs.find(':', start), dirs.size());
+        const std::string dir = dirs.substr(start, colon - start);
+        start = colon + 1;
+        if (dir.empty()) continue;
+        const std::filesystem::path candidate = std::filesystem::path(dir) / name;
+        if (::access(candidate.c_str(), X_OK) != 0 || std::filesystem::is_directory(candidate, error)) continue;
+        if (std::filesystem::canonical(candidate, error) == self) continue;
+        return candidate.string();
+    }
+    return "";
+}
+
+// the command in place of this process: a light form of a shim, a call inside a job (its default signals back first)
+int exec_(std::vector<std::string> command)
+{
+    for (const int s: {SIGINT, SIGTERM, SIGHUP, SIGPIPE, SIGTTOU})
+        std::signal(s, SIG_DFL);
+    std::vector<char*> args;
+    for (std::string& arg: command)
+        args.push_back(arg.data());
+    args.push_back(nullptr);
+    (void)::execv(args[0], args.data());
+    warn_(command[0] + ": " + std::strerror(errno));
+    return errno == ENOENT ? 127 : 126;
+}
+
+// the folder of the full logs of the commands of the agents (<data>/run-logs), the 50 newest kept; empty: none
+std::string log_dir_(void)
+{
+    std::filesystem::path dir;
+    const char* own = std::getenv("XCLUSTER_DATA_DIR");
+    const char* xdg = std::getenv("XDG_DATA_HOME");
+    const char* home = std::getenv("HOME");
+    if (own != nullptr && *own != '\0') dir = own;
+    else if (xdg != nullptr && *xdg != '\0') dir = std::filesystem::path(xdg) / "xcluster";
+    else dir = std::filesystem::path(home != nullptr ? home : "/tmp") / ".local/share/xcluster";
+    dir /= "run-logs";
+    std::error_code error;
+    std::filesystem::create_directories(dir, error);
+    if (error) return "";
+    std::vector<std::filesystem::path> logs;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(dir, error))
+        if (entry.path().extension() == ".log") logs.push_back(entry.path());
+    if (logs.size() > 50) {
+        std::sort(logs.begin(), logs.end()); // named by date first
+        for (std::size_t k = 0; k + 50 < logs.size(); ++k)
+            std::filesystem::remove(logs[k], error);
+    }
+    return dir.string();
+}
+
+// a new log for a command: <date>-<name>-<pid>.log; -1: none
+int log_open_(const std::string& name, const std::string& command, std::string& path)
+{
+    const std::string dir = log_dir_();
+    if (dir.empty()) return -1;
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    ::localtime_r(&now, &local);
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
+    std::string clean;
+    for (const char c: name)
+        clean += std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' ? c : '_';
+    path = dir + "/" + stamp + "-" + clean.substr(0, 40) + "-" + std::to_string(::getpid()) + ".log";
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    const std::string head = "$ " + command + "\n";
+    (void)!::write(fd, head.data(), head.size());
+    return fd;
+}
+
 void usage_(void)
 {
     warn_("usage: xcluster-run [--class build|tests|container|gpu|custom] [--prio N] [--name X] [--cwd DIR] [--session ID] [--timeout-minutes N] [--ram-mb N] [--quiet] [--explain [--threads N]] -- command [args...]");
@@ -173,6 +266,10 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
     const bool foreground = tty >= 0 && ::tcgetpgrp(tty) == ::getpgrp();
     int outPipe[2] = {-1, -1};
     int errPipe[2] = {-1, -1};
+    // an agent's command (no terminal): its whole output kept in a log too, its path told when it fails (the agent's tool cuts a long output)
+    std::string logPath;
+    int logFd = teeOut || teeErr ? log_open_(options.name, join_(options.command), logPath) : -1;
+    std::size_t logged = 0;
     if ((teeOut && ::pipe(outPipe) != 0) || (teeErr && ::pipe(errPipe) != 0)) { // xstyle: ignore LU-SYSCALL (standalone binary)
         warn_(std::string("no pipe: ") + std::strerror(errno));
         return 126;
@@ -198,6 +295,7 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         if (core >= 0) ::close(core);
         for (const int s: {SIGINT, SIGTERM, SIGHUP, SIGPIPE, SIGTTOU})
             std::signal(s, SIG_DFL);
+        (void)::setenv("CLUSTER_RUN_JOB", "1", 1); // inside a job: the shims of its heavy commands run them at once (never queued behind their own job)
         if (!options.cwd.empty() && ::chdir(options.cwd.c_str()) != 0) {
             warn_("cannot enter " + options.cwd + ": " + std::strerror(errno));
             ::_exit(126);
@@ -239,6 +337,11 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
             return;
         }
         tail = cluster::tail_of(tail + std::string(chunk, static_cast<std::size_t>(size)), 8192);
+        if (logFd >= 0 && logged < LOG_MAX) {
+            logged += static_cast<std::size_t>(size);
+            (void)!::write(logFd, chunk, static_cast<std::size_t>(size));
+            if (logged >= LOG_MAX) (void)!::write(logFd, "\n[log cut at 64 MB]\n", 21);
+        }
         for (ssize_t done = 0; done < size;) {
             const ssize_t written = ::write(k == 0 ? STDOUT_FILENO : STDERR_FILENO, chunk + done, static_cast<std::size_t>(size - done));
             if (written <= 0) break;
@@ -329,22 +432,86 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         (void)read_line_(coreFd, buffer, message, 2000);
         ::close(coreFd);
     }
-    if (!killedBy.empty()) {
-        warn_("killed by " + killedBy + (killedWhy.empty() ? "" : ": " + killedWhy));
-        return 143;
+    if (!killedBy.empty()) warn_("killed by " + killedBy + (killedWhy.empty() ? "" : ": " + killedWhy));
+    if (logFd >= 0) {
+        ::close(logFd);
+        if (code == 0 && killedBy.empty()) {
+            (void)::unlink(logPath.c_str());
+        } else { // the marker of a producer that kept everything: the output cap of code mode leaves it whole
+            const std::string line = "[full output: " + logPath + "]\n";
+            (void)!::write(STDERR_FILENO, line.data(), line.size());
+        }
     }
-    return code;
+    return killedBy.empty() ? code : 143;
+}
+
+/* the hooks of the sessions (their settings file: xcluster-run --hook <event>) */
+// post: a Bash call of an agent that waits by polling (sleep N > 20 s, an until / while loop around a sleep) gets one line of advice, at most
+// once in 10 minutes per session (a stamp in <runtime>/hooks); the call itself is left as it is
+int hook_(const std::string& event)
+{
+    if (event != "post") return 0;
+    std::string input;
+    char chunk[4096];
+    for (ssize_t size = 0; (size = ::read(STDIN_FILENO, chunk, sizeof(chunk))) > 0;)
+        input.append(chunk, static_cast<std::size_t>(size));
+    Json call;
+    try {
+        call = Json::parse(input);
+    } catch (const Json::exception&) {
+        return 0;
+    }
+    if (call.value("tool_name", std::string()) != "Bash" || !call.contains("tool_input") || !call["tool_input"].is_object()) return 0;
+    const std::string command = call["tool_input"].value("command", std::string());
+    if (call["tool_input"].value("run_in_background", false)) return 0;
+    static const std::regex sleeps(R"((^|[;&|(\s])sleep\s+([0-9]+)\s*([smh]?)(\s|;|&|\)|$))");
+    static const std::regex loops(R"(\b(until|while)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b)");
+    bool polls = std::regex_search(command, loops);
+    for (std::sregex_iterator it(command.begin(), command.end(), sleeps), end; !polls && it != end; ++it) {
+        const long seconds = std::atol((*it)[2].str().c_str()) * ((*it)[3] == "h" ? 3600 : (*it)[3] == "m" ? 60 : 1);
+        polls = seconds > 20;
+    }
+    if (!polls) return 0;
+    const std::string session = std::getenv("CLUSTER_RUN_SESSION") != nullptr ? std::getenv("CLUSTER_RUN_SESSION") : call.value("session_id", std::string("any"));
+    std::error_code error;
+    const std::filesystem::path stamps = std::filesystem::path(socket_path_()).parent_path() / "hooks";
+    std::filesystem::create_directories(stamps, error);
+    const std::filesystem::path stamp = stamps / ("poll-" + base_(session));
+    const std::filesystem::file_time_type last = std::filesystem::last_write_time(stamp, error);
+    if (!error && std::filesystem::file_time_type::clock::now() - last < std::chrono::minutes(10)) return 0;
+    std::FILE* touch = std::fopen(stamp.c_str(), "w");
+    if (touch != nullptr) std::fclose(touch);
+    const std::string hint = "xcluster: each wake-up of a poll re-reads the whole context. Wait for a long command with run_in_background (one notification at "
+        "its end) or one Monitor on a summary file; a heavy job: xcluster-run, then job_wait.";
+    std::printf("%s\n", Json{{"hookSpecificOutput", {{"hookEventName", "PostToolUse"}, {"additionalContext", hint}}}}.dump().c_str());
+    return 0;
 }
 
 } // namespace
 
 int main(int argc, char* argv[])
 {
+    if (argc == 3 && std::string(argv[1]) == "--hook") return hook_(argv[2]); // xstyle: ignore LU-ARGS (standalone binary)
     Options options;
     options.session = std::getenv("CLUSTER_RUN_SESSION") != nullptr ? std::getenv("CLUSTER_RUN_SESSION") : "";
     g_quiet = std::getenv("CLUSTER_RUN_QUIET") != nullptr && std::string(std::getenv("CLUSTER_RUN_QUIET")) != "0";
+    // a shim of <runtime>/heavy (cmake, make, cargo... -> xcluster-run, first in the PATH of the sessions): the real command of that name, its
+    // arguments as they are; the core queues its heavy forms only, the others (and every call inside a job) run at once
+    const std::string self = base_(argv[0]);
+    const bool shim = !self.starts_with("xcluster-run");
+    if (shim) {
+        const std::string real = real_of_(self);
+        if (real.empty()) {
+            warn_(self + ": command not found");
+            return 127;
+        }
+        options.command.push_back(real);
+        options.name = self;
+    }
+    const char* inJob = std::getenv("CLUSTER_RUN_JOB");
+    const char* off = std::getenv("CLUSTER_RUN_OFF");
     int i = 1;
-    for (; i < argc; ++i) {
+    for (; !shim && i < argc; ++i) {
         const std::string arg = argv[i]; // xstyle: ignore LU-ARGS (standalone binary)
         const std::function<std::string(void)> value = [&]() {
             if (i + 1 >= argc) {
@@ -380,6 +547,7 @@ int main(int argc, char* argv[])
     }
     for (; i < argc; ++i)
         options.command.push_back(argv[i]);
+    if (shim && ((inJob != nullptr && std::string(inJob) == "1") || (off != nullptr && std::string(off) == "1"))) return exec_(options.command);
     if (options.command.empty()) {
         usage_();
         return 2;
@@ -405,7 +573,7 @@ int main(int argc, char* argv[])
     std::signal(SIGTTOU, SIG_IGN); // the terminal taken back (tcsetpgrp) and its lines written from the background: never stopped for that
     // the low profile when the core can't say (not running, off): 1 thread, nice 19, ionice idle
     const cluster::Grant low{1, 19, 3, 0};
-    if (std::getenv("CLUSTER_RUN_OFF") != nullptr && std::string(std::getenv("CLUSTER_RUN_OFF")) == "1") return run_(options, low, false, -1);
+    if (off != nullptr && std::string(off) == "1") return run_(options, low, false, -1);
     const std::string socket = socket_path_();
     // the core gone: 30 s for it to come back, counted from the last time it answered (never from the start: a job waiting long in the queue would run at once, at any restart of the
     // core, with every other one waiting: what the queue exists to prevent)
@@ -420,6 +588,7 @@ int main(int argc, char* argv[])
     for (;;) {
         const int fd = connect_(socket);
         if (fd < 0) {
+            if (first && shim) return exec_(options.command); // no xcluster: the command as it is, silently
             if (first) {
                 warn_("xcluster is not running: the command runs directly, in the low profile");
                 return run_(options, low, true, -1);
@@ -430,7 +599,8 @@ int main(int argc, char* argv[])
         }
         first = false;
         Json request = {{"cmd", "job_run"}, {"session", options.session}, {"class", options.cls}, {"prio", options.prio}, {"name", options.name}, {"cwd", options.cwd},
-            {"argv", options.command}, {"command", join_(options.command)}, {"timeout_minutes", options.timeoutMinutes}, {"ram_mb", options.ramMb}, {"wrapper_pid", ::getpid()}};
+            {"argv", options.command}, {"command", join_(options.command)}, {"timeout_minutes", options.timeoutMinutes}, {"ram_mb", options.ramMb}, {"wrapper_pid", ::getpid()},
+            {"shim", shim}};
         if (request["cwd"] == "") {
             char here[4096];
             request["cwd"] = ::getcwd(here, sizeof(here)) != nullptr ? std::string(here) : std::string();
@@ -462,7 +632,7 @@ int main(int argc, char* argv[])
             if (!message.value("ok", false)) {
                 warn_("refused: " + message.value("error", std::string("?")));
                 ::close(fd);
-                return 125;
+                return shim ? exec_(options.command) : 125; // a shim never blocks the command it stands for
             }
             if (event == "queued") {
                 const std::string line = "queued: position " + std::to_string(message.value("position", 0)) + " of " + std::to_string(message.value("total", 0))
@@ -475,9 +645,9 @@ int main(int argc, char* argv[])
                 ::close(fd);
                 return 143;
             } else if (event == "go") {
-                if (message.value("unmanaged", false)) {
+                if (message.value("unmanaged", false)) { // the orchestrator off, or a light form of a shim
                     ::close(fd);
-                    return run_(options, low, false, -1);
+                    return shim ? exec_(options.command) : run_(options, low, false, -1);
                 }
                 if (!lastLine.empty()) say_("started");
                 cluster::Grant grant;

@@ -37,6 +37,10 @@ Un **sous-agent** est une fonction *à l'intérieur* d'une session Claude Code :
 | Démarrée par | vous ou la session globale | vous | l'agent lui-même |
 | Coût | ses propres tokens | ses propres tokens | tokens de la session parente |
 
+## Connecteurs et profil allégé {#lean}
+
+Une sous-session démarre allégée : aucun connecteur claude.ai (Gmail, Canva...) sauf ceux que la session globale lui donne (`session_spawn connectors: ["Gmail"]`, plus tard `session_connectors`, `["*"]` : tous), pas de `ListAgents` / `SendFeedback` / `Artifact`, et les skills des autres sortes de projets par leur nom seulement. Voir [les réglages](page:settings#savings).
+
 ## Limites et bonnes pratiques {#limits}
 
 - `[sessions] max_parallel` plafonne les sous-sessions qui travaillent en même temps ; les autres tâches attendent dans la file (`task_queue` la borne). Voir [Tâches et planifications](page:tasks-schedules).

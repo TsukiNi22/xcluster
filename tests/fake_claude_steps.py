@@ -2,7 +2,8 @@
 # a stand-in for `claude` (stream-json) whose turns have steps: a prompt holding "tool" is written for FAKE_WRITE seconds (no tool), then a tool
 # runs for FAKE_TOOL seconds (FAKE_STEPS tools in a row, each logged STEP n); a user message read while a tool runs is taken at the next step
 # (logged MIDTURN, told in the final answer), like the queue of Claude Code; a prompt holding "plain" is only written for FAKE_WRITE seconds;
-# every prompt read between turns is logged PROMPT; a prompt holding "edit" has Edit tools (a file out of its folder) instead of commands.
+# every prompt read between turns is logged PROMPT; a prompt holding "edit" has Edit tools (a file out of its folder) instead of commands,
+# "xctool" a tool of xcluster (mcp__xcluster__session_list).
 # Its transcript written like claude's (~/.claude/projects/fake/<id>.jsonl): a message read during the tool enqueued (its text only), taken at
 # the next step (attachment queued_command, queue-operation remove "absorbed_mid_turn": its uuid); "long": the turn goes on FAKE_LONG s after it
 import json, os, select, sys, time
@@ -82,6 +83,8 @@ while line := read_line(None):
         time.sleep(WRITE)
     # "edit": its tools edit a file of a project (out of its folder), else a command
     tool = {"name": "Edit", "input": {"file_path": "/elsewhere/project/main.c", "old_string": "a", "new_string": "b"}} if "edit" in prompt else {"name": "Bash", "input": {"command": "sleep"}}
+    if "xctool" in prompt:  # a tool of xcluster called directly
+        tool = {"name": "mcp__xcluster__session_list", "input": {}}
     for step in range(STEPS if "tool" in prompt else 0):
         log.write(f"STEP {step + 1}\n")
         log.flush()

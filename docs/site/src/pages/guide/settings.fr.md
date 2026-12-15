@@ -69,6 +69,19 @@ Un réglage qui change ce que fait un agent (politique de modèle, orchestration
 - Un réglage pris au **démarrage** d'un agent seulement (ses outils, son prompt système) laisse la session *en retard* : une session au repos redémarre dessus (même conversation) une fois son cache de prompt froid, sans coût. **Restart the sessions behind** le fait tout de suite, les tokens relus annoncés d'abord.
 - La page **Overview** (à la fin avec *Debug*, leurs onglets sur une ligne à part) regroupe ces réglages par thème avec leur valeur et leur défaut quand il diffère (`✱`) : Entrée ou un clic ouvre le réglage sur sa page. En dessous, l'état de chaque session (à jour, une note en attente, en retard) et les dernières notes données, en entier.
 
+## Économies automatiques {#savings}
+
+Chacune activée par défaut ; elles baissent les tokens qu'une session relit sans changer ce qu'elle fait.
+
+- **Conseil sur l'attente** (`[agent] poll_hint`) : un `sleep` de plus de 20 s ou une boucle `while` / `until` qui attend dans une commande reçoit une ligne de conseil (`run_in_background`, un Monitor), une fois par 10 minutes et par session.
+- **Hook rtk** (`[agent] rtk_hook`) : rtk installé et pas déjà branché par vous, les commandes d'une session passent par `rtk hook claude` (sorties compactes) ; pas en mode `auto`, dont le classifieur refuse une commande réécrite.
+- **Sous-sessions allégées** (`[agent] lean_profile`, `lean_deny`) : une sous-session n'a pas `ListAgents`, `SendFeedback`, `Artifact`, et voit les skills des autres sortes de projets (Roblox, média, C++, Python) par leur nom seulement.
+- **Connecteurs des sous-sessions** (`[agent] sub_connectors`, désactivé) : une sous-session n'a aucun connecteur claude.ai sauf ceux donnés (`session_spawn connectors`, `session_connectors`).
+- **Rappels de liste et du code mode** (`[agent] list_reminder`, `code_nudge`) : 15 appels d'outils sans liste de tâches, une liste inchangée depuis 10 appels, ou le 3e appel des outils d'xcluster un par un : une ligne cachée à l'étape suivante, une fois par tour. Les listes montrent le `fait/total` d'une liste, en couleur d'alerte quand elle est en retard.
+- **Réponses relayées** (`[agent] relay`, `relay_batch`) : voir [la session globale](page:global-session#relay).
+- **Compacter pendant l'attente** (`[agent] compact_wait`, désactivé) : une session qui attend son arrière-plan avec un contexte plus qu'à moitié plein est compactée, son réveil relit moins.
+- **Commandes lourdes en file** (`[orchestrator] heavy_shims`) : voir [l'orchestrateur](page:orchestrator#shims).
+
 ## Code mode {#code-mode}
 
 La page **Code mode** (avec *Overview* et *Debug*) regroupe ce que font les modes code avec les serveurs MCP - voir [le mode code](page:callbacks-mcp#code-routes) :

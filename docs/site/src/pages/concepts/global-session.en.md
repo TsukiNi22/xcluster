@@ -33,6 +33,10 @@ The work of a project (reading its code, edits, builds, tests, research) goes to
 | `work` | once a turn, at its next step, when it does the work itself: an edit out of its folder, a build, a test, five reads or commands |
 | `off` | never |
 
+## Answers relayed {#relay}
+
+`[agent] relay`: `final` (default) gives the global session a sub-session's answer once its work is over: a turn woken by its background while more of it still runs is held (given after 10 minutes at most); `all` gives every turn. `relay_batch` (3 s; 0: at once) joins the answers arriving together into one prompt, one turn of the global session.
+
 ## What it may and may not do {#rights}
 
 It can spawn, prompt, interrupt, close, restore, rename, move, describe and categorise sessions, change modes and models within your [policy](page:permissions-models), manage tasks, schedules and jobs, show displays and pins, read and change most settings. It never changes the **protected settings**, and a few powers are off until you allow them: forking sessions (`global_fork`), editing a sub-session's conversation (`global_edit`), rewriting its own system prompt (`rewrite_global_prompt`), answering the agents' questions for you (`global_answers`). Autonomy follows its prompt: what you ask explicitly is done without asking again; what it decides alone is proposed first.

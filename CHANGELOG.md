@@ -20,6 +20,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.2.0 - 2026-12-15
+### Added
+- **Heavy commands queued by themselves** (`[orchestrator] heavy_shims`).
+- `cmake`, `make`, `ctest`, `cargo`, `docker` and 5 more lead to `xcluster-run`.
+- Heavy forms wait in the queue; light forms and nested calls run at once.
+- **Run logs**: a failed `xcluster-run` command ends with `[full output: <path>]` (`<data>/run-logs`).
+- **Poll hint** (`[agent] poll_hint`): a long `sleep` or wait loop gets one line of advice.
+- **rtk hook** (`[agent] rtk_hook`): the commands of a session through `rtk hook claude` when rtk is installed.
+- **Lean sub-sessions** (`[agent] lean_profile`, `lean_deny`): fewer tools, other projects' skills by name.
+- **Connectors of the sub-sessions** (`[agent] sub_connectors`): none unless given.
+- MCP `session_connectors`, `session_spawn connectors`.
+- **Nudges** (`[agent] list_reminder`, `code_nudge`): stale task list, xcluster tools one by one.
+- **Task list badge** in the session lists (`done/total`, warning colour when stale).
+- **Answers relayed** (`[agent] relay`, `relay_batch`): final answers only, batched into one turn.
+- **Compact while waiting** (`[agent] compact_wait`, off).
+- Tests: `heavy_shims.sh`, `nudges.py`, `session_settings.py`.
+### Changed
+- MCP tool descriptions start with when to use them.
+- Rules of the sessions: heavy commands queued by themselves, which tool when.
+
 ## v3.1.2 - 2026-12-15
 ### Fixed
 - **Question popups**: every field is the prompt editor, on all front-ends.

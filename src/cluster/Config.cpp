@@ -250,6 +250,17 @@ _cold void cluster::Config::load(void)
     this->delegateReminder = table["agent"]["delegate_reminder"].value_or(this->delegateReminder);
     if (this->delegateReminder != "off" && this->delegateReminder != "prompt" && this->delegateReminder != "work") this->delegateReminder = "both";
     this->workMethodDetect = table["agent"]["work_method_detect"].value_or(this->workMethodDetect);
+    this->listReminder = table["agent"]["list_reminder"].value_or(this->listReminder);
+    this->codeNudge = table["agent"]["code_nudge"].value_or(this->codeNudge);
+    this->relay = table["agent"]["relay"].value_or(this->relay);
+    if (this->relay != "all") this->relay = "final";
+    this->relayBatch = std::clamp(static_cast<int>(table["agent"]["relay_batch"].value_or(this->relayBatch)), 0, 60);
+    this->compactWait = table["agent"]["compact_wait"].value_or(this->compactWait);
+    this->pollHint = table["agent"]["poll_hint"].value_or(this->pollHint);
+    this->rtkHook = table["agent"]["rtk_hook"].value_or(this->rtkHook);
+    this->subConnectors = table["agent"]["sub_connectors"].value_or(this->subConnectors);
+    this->leanProfile = table["agent"]["lean_profile"].value_or(this->leanProfile);
+    this->leanDeny = strings_(table["agent"]["lean_deny"], this->leanDeny);
     this->workMethodEvery = std::max(0, table["agent"]["work_method_every"].value_or(this->workMethodEvery));
     this->extraArgs = strings_(table["agent"]["extra_args"], {});
     if (const toml::table* commandsTable = table["commands"].as_table())
@@ -436,6 +447,7 @@ _cold void cluster::Config::load(void)
     this->orch.resumeAfter = std::clamp(static_cast<int>(oc["resume_after"].value_or(this->orch.resumeAfter)), 0, 3600);
     this->orch.killOnOom = oc["kill_on_oom"].value_or(this->orch.killOnOom);
     this->orch.memoryGuard = oc["memory_guard"].value_or(this->orch.memoryGuard);
+    this->orch.heavyShims = oc["heavy_shims"].value_or(this->orch.heavyShims);
     this->orch.guardFreeMb = std::max(0, static_cast<int>(oc["guard_free_mb"].value_or(this->orch.guardFreeMb)));
     this->orch.guardMinMb = std::max(1, static_cast<int>(oc["guard_min_mb"].value_or(this->orch.guardMinMb)));
     this->orch.agingSeconds = std::clamp(static_cast<int>(oc["aging_seconds"].value_or(this->orch.agingSeconds)), 1, 86400);

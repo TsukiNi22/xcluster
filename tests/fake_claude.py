@@ -50,7 +50,8 @@ def control(msg: dict) -> bool:
 
 
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "00000000-0000-0000-0000-000000000001", "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd(),
-    "skills": [x for x in os.environ.get("FAKE_CLAUDE_SKILLS", "").split(",") if x], "slash_commands": [x for x in os.environ.get("FAKE_CLAUDE_COMMANDS", "").split(",") if x]}), flush=True)
+    "skills": [x for x in os.environ.get("FAKE_CLAUDE_SKILLS", "").split(",") if x], "slash_commands": [x for x in os.environ.get("FAKE_CLAUDE_COMMANDS", "").split(",") if x],
+    "mcp_servers": [{"name": x, "status": "connected"} for x in os.environ.get("FAKE_CLAUDE_MCP", "").split(",") if x]}), flush=True)
 while True:
     line = backlog.pop(0) if backlog else sys.stdin.readline()
     if not line:

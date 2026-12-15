@@ -116,6 +116,7 @@ struct SpawnRequest {
     std::string kind{};         // its place in the trees (Tree.hpp): global | sub-global | sub-session | annex; empty: a lead a sub-global, a parent a sub-session, else an annex
     std::string parent{};       // the session it is under: the one that spawned it (a sub-session's own: its parent's); empty: none
     bool scratch = false;       // a neutral session: no folder given, a new one of its own (<data dir>/scratch/<id>, kept when it closes)
+    std::vector<std::string> connectors{}; // the claude.ai connectors it may use ("*": all); a sub-session has none else ([agent] sub_connectors)
 };
 
 struct TreeSplitPart {
@@ -198,6 +199,14 @@ class Manager {
         cluster::Json _handoff;                         // handoff.json read once at the start: the turns / queued prompts not given back yet
         bool _handoffRead = false;
         std::map<std::string, std::set<std::string>> _followed; // session -> who asked it (the global session, a sub-session's task): its wake-up turns come back to them too
+        struct Relay {                                  // an answer for the global session not sent yet
+            std::string text;
+            std::string id;                             // the session it is from
+            bool finished = false;                      // a one-shot session closed after it
+            std::int64_t at = 0;                        // when it came (ms)
+        };
+        std::vector<Relay> _relays;                     // sent together once the first is [agent] relay_batch seconds old (one turn of the global for several)
+        std::map<std::string, Relay> _heldRelays;       // [agent] relay final: a wake-up turn whose background still runs, held until its next turn (10 min at most)
         bool _globalNew = false;                        // the global session starts a new conversation (marked in its transcript)
         std::atomic<std::uint64_t> _focusVersion{0};
         std::atomic<std::uint64_t> _raiseVersion{0};    // a notification clicked: the interface to the front
@@ -359,6 +368,7 @@ class Manager {
         void replyUndo_(const std::string& id);
         void archiveOneShot_(const std::string& id);        // a one-shot session whose answer was relayed: closed to the trash when nothing keeps it
         std::unique_ptr<cluster::Orchestrator> _orch;   // the core: the queue of the heavy jobs (null: an interface of another core)
+        void relayFlush_(void);                         // the answers waiting for the global session sent together (each second)
         void replyEnd_(const cluster::Event& event, const std::string& name, const bool all = false);   // an end of turn: the global session told
         _cold bool describe_(const std::string& id, const std::string& text, const bool given); // false: no such session
         _cold void describeAuto_(const std::string& id);    // written by xcluster (its thread)
@@ -398,6 +408,7 @@ class Manager {
         _cold void place_(const cluster::SpawnRequest& request, cluster::SessionSpec& spec) const; // its kind and parent, checked (the lock held)
         _cold void pluginsSync_(void);                      // [plugins] changed: listed / installed (a thread)
         _cold void connectorsShare_(const cluster::SessionSpec& spec, cluster::Launch& launch) const; // [mcp] shared: the servers of codex / opencode / qwen
+        _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold void reviewAuto_(const std::string& id);
         _cold void reviewBaseline_(const cluster::SessionSpec& spec);    // the state of its repository when it starts (cross review auto)     // [policy] cross_review auto: a turn that changed its repository reviewed by another provider
         _cold void skillsSync_(void);                       // [plugins] skills_dir / skill_links changed (or the first tick): the skills linked again
@@ -562,6 +573,7 @@ class Manager {
         _cold _nodiscard std::string methodPropose(const std::string& preset, const std::string& text, const std::string& reason);
         _cold _nodiscard bool methodSpawned(void);
         // its category (none given: kept; "" removes it) and tags (tags: replaces them; add / remove: changes them), the trash too
+        _cold std::string connectors(const std::string& id, const std::vector<std::string>& names); // the claude.ai connectors it may use (its agent again: --settings)
         _cold void label(const std::string& id, const std::optional<std::string>& category, const std::optional<std::vector<std::string>>& tags,
             const std::vector<std::string>& add = {}, const std::vector<std::string>& remove = {});
         _cold void setMode(const std::string& id, const std::string& mode);

@@ -38,6 +38,7 @@ File Description:
 #include <regex>
 #include <tuple>
 #include <array>
+#include <set>
 #include <cmath>
 #include <map>
 
@@ -220,6 +221,13 @@ static constexpr const char* REMIND_PROMPT = "<xcluster-reminder>You are the dis
     "end your turn: its answer comes back by itself as [reply from ...]. Do it yourself only for an answer you already have, one or two basic commands on a known "
     "path, or when the user asked you to. Say you will come back later only when something will wake you (a reply owed, task_add on_event, a schedule)."
     "</xcluster-reminder>";
+// [agent] list_reminder and code_nudge: once a turn at its next step, hidden
+static constexpr const char* REMIND_LIST_NONE = "<xcluster-reminder>15 tool calls this turn and no task list: work of 3+ steps keeps one (TodoWrite / "
+    "TaskCreate), the item in progress marked.</xcluster-reminder>";
+static constexpr const char* REMIND_LIST_STALE = "<xcluster-reminder>Your task list has not changed for 10 tool calls: mark what is done and the item in "
+    "progress.</xcluster-reminder>";
+static constexpr const char* REMIND_CODE = "<xcluster-reminder>3 xcluster tool calls one by one this turn: for 3+ calls, a loop or a big result to filter, "
+    "one code mode script (execute) - only what it prints comes back.</xcluster-reminder>";
 static constexpr const char* REMIND_WORK = "<xcluster-reminder>You are doing the work of a project yourself (edits, builds or many reads). Unless the user asked "
     "you to do it yourself: stop here, send the rest to the sub-session of that project (session_send / task_add, session_spawn when there is none) with what "
     "you found so far, and end your turn - its answer comes back as [reply from ...].</xcluster-reminder>";
@@ -766,6 +774,10 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (event.contains("skills") && event["skills"].is_array())
             for (const cluster::Json& skill: event["skills"])
                 if (skill.is_string()) this->_data.skillsAvailable.push_back(skill.get<std::string>());
+        this->_data.mcpServers.clear();
+        if (event.contains("mcp_servers") && event["mcp_servers"].is_array())
+            for (const cluster::Json& server: event["mcp_servers"])
+                if (server.is_object() && server.contains("name") && server["name"].is_string()) this->_data.mcpServers.push_back(server["name"].get<std::string>());
         if (this->_data.state == cluster::State::Starting) this->_data.state = cluster::State::Idle;
         this->emit_(cluster::Event::Kind::Init);
     } else if (type == "system" && subtype == "bridge_state") {
@@ -1518,6 +1530,7 @@ _cold void cluster::Session::tool_(const std::string& id, const std::string& nam
     if (this->_data.tools.size() > 200) this->_data.tools.erase(this->_data.tools.begin());
     this->entry_(cluster::EntryKind::Tool, name == "TodoWrite" ? todos_(input) : summary, name);
     this->emit_(cluster::Event::Kind::Tool, name); // the statistics
+    this->nudge_(name);
     if (name == "TodoWrite") { // its list now (the Tasks session, its panel)
         this->_data.todos.clear();
         for (const cluster::Json& todo: input.value("todos", cluster::Json::array()))
@@ -1877,6 +1890,10 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_data.turnCompacted = 0;
     this->_worked = 0; // the work it does itself: counted again this turn
     this->_reminded = false;
+    this->_turnCalls = 0;
+    this->_mcpCalls = 0;
+    this->_listNudged = false;
+    this->_codeNudged = false;
     this->_remind.clear();
     this->_turnDispatched = true;
     this->_turnAsked = asked_(prompt);
@@ -1975,6 +1992,34 @@ _cold void cluster::Session::delegateWork_(const std::string& name, const cluste
     if (this->_worked < DELEGATE_WORK) return;
     this->_reminded = true;
     this->_remind = REMIND_WORK;
+}
+
+_cold void cluster::Session::nudge_(const std::string& name)
+{
+    // (locked) P3: a turn of 15 tool calls with no task list, or a list with an item open not changed for 10 calls; P4: the 3rd call of xcluster's tools one
+    // by one in a turn (its questions, reports and waits not counted). Each once a turn, at its next step, never over another reminder
+    static const std::set<std::string> single = {"ask", "report_status", "job_wait", "session_wait", "execute"};
+    const bool list = name == "TodoWrite" || name == "TaskCreate" || name == "TaskUpdate";
+    this->_data.todoCalls = list ? 0 : this->_data.todoCalls + 1;
+    ++this->_turnCalls;
+    if (this->_data.warming || !this->_remind.empty()) return;
+    const bool open = std::any_of(this->_data.todos.begin(), this->_data.todos.end(), [](const cluster::Todo& todo) {return todo.status != "completed";});
+    if (this->_listNudge && !this->_listNudged && ((this->_data.todos.empty() && this->_turnCalls >= 15) || (open && this->_data.todoCalls >= 10))) {
+        this->_listNudged = true;
+        this->_remind = this->_data.todos.empty() ? REMIND_LIST_NONE : REMIND_LIST_STALE;
+        return;
+    }
+    if (name.starts_with("mcp__xcluster__") && !single.contains(name.substr(15)) && ++this->_mcpCalls >= 3 && this->_codeNudge && !this->_codeNudged) {
+        this->_codeNudged = true;
+        this->_remind = REMIND_CODE;
+    }
+}
+
+_cold void cluster::Session::nudges(const bool list, const bool code)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_listNudge = list;
+    this->_codeNudge = code;
 }
 
 _cold void cluster::Session::giveQueued(const int delayMs, const std::string& mode, const std::string& delegate)

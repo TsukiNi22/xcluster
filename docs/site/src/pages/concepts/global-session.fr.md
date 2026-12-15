@@ -33,6 +33,10 @@ Le travail d'un projet (lire son code, modifier, compiler, tester, chercher) va 
 | `work` | une fois par tour, à son étape suivante, quand elle fait le travail elle-même : une modification hors de son dossier, une compilation, un test, cinq lectures ou commandes |
 | `off` | jamais |
 
+## Réponses relayées {#relay}
+
+`[agent] relay` : `final` (par défaut) donne à la session globale la réponse d'une sous-session une fois son travail fini : un tour réveillé par son arrière-plan alors qu'une autre partie tourne encore est retenu (donné au bout de 10 minutes au plus) ; `all` donne chaque tour. `relay_batch` (3 s ; 0 : tout de suite) réunit les réponses arrivées ensemble en un prompt, un seul tour de la session globale.
+
 ## Ce qu'elle peut et ne peut pas faire {#rights}
 
 Elle peut créer, solliciter, interrompre, fermer, restaurer, renommer, déplacer, décrire et catégoriser des sessions, changer modes et modèles dans les limites de votre [politique](page:permissions-models), gérer tâches, planifications et travaux, montrer affichages et épingles, lire et changer la plupart des réglages. Elle ne change jamais les **réglages protégés**, et quelques pouvoirs sont coupés tant que vous ne les autorisez pas : forker des sessions (`global_fork`), éditer la conversation d'une sous-session (`global_edit`), réécrire son propre prompt système (`rewrite_global_prompt`), répondre à votre place aux questions des agents (`global_answers`). L'autonomie suit son prompt : ce que vous demandez explicitement est fait sans redemander ; ce qu'elle décide seule est proposé d'abord.

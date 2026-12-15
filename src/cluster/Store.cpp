@@ -289,6 +289,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"context", context_json_(snap)},
         {"cost_usd", m.costKnown ? cluster::Json(m.cost) : cluster::Json("local / unknown")},
     };
+    if (const cluster::TodoCount todo = cluster::todo_count(snap); todo.total > 0) json["todo"] = {{"done", todo.done}, {"total", todo.total}, {"stale", todo.stale}}; // its task list
     json["permissions"] = cluster::Json::array();
     for (const cluster::Permission& p: snap.permissions) {
         json["permissions"].push_back({{"request_id", p.requestId}, {"tool", p.tool}, {"description", cluster::one_line(p.description, 200)}});

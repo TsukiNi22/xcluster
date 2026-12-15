@@ -16,7 +16,7 @@ TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "temp
 NAME = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
 WORD = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)+")
 # an argument every tool takes (Mcp.cpp sized_); the tool of the code mode, when it is on; a field of models_policy once a model has turns
-GENERIC = {"answer_tokens", "search_tools", "avg_turn_usd"}
+GENERIC = {"answer_tokens", "search_tools", "avg_turn_usd", "run_in_background"}  # run_in_background: a parameter of the Bash tool of Claude Code
 c = Core("prompt-tools", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n[agent]\nsub_read = true\nsub_tasks = true\n'
          'sub_schedules = true\nsub_pin = true\nsub_spawn = true\nquestions = "xcluster"\n[orchestrator]\nenabled = true\nsub_add = true\n'
          'profile = "low"\nproc_dir = "{T}/proc"\n[policy]\ncross_review = "on_demand"\n[images]\nenabled = true\n', "fake_claude.py", enabled=True)

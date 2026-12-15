@@ -162,6 +162,7 @@ _cold std::string cluster::job_class(const std::string& command, const std::vect
         if (head.starts_with("python") && std::find(words.begin(), words.end(), std::string("torch")) != words.end()) return "gpu";
         if (tests.contains(head) || head.ends_with("_tests") || head.ends_with("_test") || head == "tests.sh" || (head.starts_with("test") && head.ends_with(".sh"))) return "tests";
         if (containers.contains(head)) return "container";
+        if (head == "magick" && next() != "identify" && !next().starts_with("-version")) return "container";
         if (engines.contains(head) && (next() == "build" || next() == "buildx" || has("--build") || (next() == "compose" && has("build")))) return "container";
         if (gpu.contains(head) || head.starts_with("whisper") || head.starts_with("voice-")) return "gpu";
         if (head == "build.sh" || head.starts_with("build_") || head == "build") return "build";
@@ -235,6 +236,25 @@ _cold std::filesystem::path cluster::orchestrator_bin_dir(void)
     if (fs::exists(wrapper, error)) {
         if (!fs::is_symlink(link, error) || fs::read_symlink(link, error) != wrapper) {
             fs::remove(link, error);
+            fs::create_symlink(wrapper, link, error);
+        }
+    }
+    return dir;
+}
+
+_cold std::filesystem::path cluster::orchestrator_heavy_dir(void)
+{
+    // <runtime>/heavy/<tool> -> the wrapper: first in the PATH of the sessions, xcluster-run called by that name runs the real one (queued in its heavy forms)
+    static const char* tools[] = {"cmake", "ctest", "make", "ninja", "cargo", "ffmpeg", "magick", "docker", "podman", "gradle"};
+    const fs::path dir = cluster::socket_path().parent_path() / "heavy";
+    std::error_code error;
+    fs::create_directories(dir, error);
+    const fs::path wrapper = cluster::self_exe().parent_path() / "xcluster-run";
+    if (!fs::exists(wrapper, error)) return {};
+    for (const char* tool: tools) {
+        const fs::path link = dir / tool;
+        if (!fs::is_symlink(link, error) || fs::read_symlink(link, error) != wrapper) {
+            (void)fs::remove(link, error);
             fs::create_symlink(wrapper, link, error);
         }
     }
@@ -635,6 +655,18 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
     if (!c.enabled) { // nothing queued: it runs as it is
         (void)send({{"ok", true}, {"event", "go"}, {"unmanaged", true}, {"threads", 0}});
         return;
+    }
+    if (bool_(request, "shim", false) && str_(request, "class").empty()) {
+        // a shim (cmake, make, cargo... of a session): only its heavy forms are jobs, the others run at once (--version, configure, help...)
+        std::vector<std::string> argv;
+        if (request.contains("argv") && request["argv"].is_array())
+            for (const cluster::Json& word: request["argv"])
+                if (word.is_string()) argv.push_back(word.get<std::string>());
+        static const std::set<std::string> asks = {"--version", "-version", "--help", "-h", "-help", "help", "-N", "-n", "--dry-run"}; // one argument that only asks
+        if ((argv.size() == 2 && asks.contains(argv[1])) || cluster::job_class(str_(request, "command"), argv, c.patterns).empty()) {
+            (void)send({{"ok", true}, {"event", "go"}, {"unmanaged", true}, {"threads", 0}});
+            return;
+        }
     }
     cluster::Json made = request;
     made["origin"] = "wrap";

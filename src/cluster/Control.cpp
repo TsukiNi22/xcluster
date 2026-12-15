@@ -183,7 +183,7 @@ _cold static cluster::Json brief_(const cluster::Json& full)
 {
     // a session for a model listing them: what tells them apart and what needs it (detail: true, or session_status, for the rest)
     cluster::Json brief = cluster::Json::object();
-    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "lead", "role", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd"})
+    for (const char* key: {"id", "name", "cwd", "backend", "model_label", "state", "mode", "category", "lead", "role", "tags", "queued", "permissions", "error", "warning", "pinned", "cost_usd", "todo"})
         if (full.contains(key)) brief[key] = full[key];
     brief["summary"] = cluster::one_line(full.value("summary", std::string()), 160);
     const cluster::Json context = full.value("context", cluster::Json::object());
@@ -1122,7 +1122,7 @@ _cold static void treeGate_(cluster::Manager& manager, const std::string& asker,
 {
     // the session policy ([sessions] session_policy, annex_to_global): what a session may do to the other ones (you: everything); its reports and the
     // answers relayed by the core never pass here
-    static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "allow", "rename", "describe", "pin",
+    static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
         "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "transcript", "messages", "older",
         "export", "context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
         "background", "edit"};
@@ -1444,6 +1444,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             made.context = arg_(request, "context");
             made.role = arg_(request, "role");
             made.kind = arg_(request, "kind");
+            if (request.contains("connectors") && request["connectors"].is_array()) // the claude.ai connectors it may use (a sub-session: none else)
+                for (const cluster::Json& name: request["connectors"])
+                    if (name.is_string() && !name.get<std::string>().empty()) made.connectors.push_back(name.get<std::string>());
             made.parent = arg_(request, "parent").empty() ? asker : manager.resolve(arg_(request, "parent")); // the child of the one asking, unless told
             if (!from_global && !from_sub) cluster::new_session_folder(manager, made); // you, no folder: a scratch annex, a global in the home...
             data = {{"id", manager.spawn(made)}};
@@ -1657,6 +1660,12 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             }
         } else if (cmd == "mode") {
             manager.setMode(session(), arg_(request, "mode"));
+        } else if (cmd == "connectors") {
+            std::vector<std::string> names;
+            if (request.contains("connectors") && request["connectors"].is_array())
+                for (const cluster::Json& name: request["connectors"])
+                    if (name.is_string() && !name.get<std::string>().empty()) names.push_back(name.get<std::string>());
+            data = {{"message", manager.connectors(session(), names)}};
         } else if (cmd == "model") {
             // the model and / or the effort of a session (the same conversation started again); none: the current ones and the choices
             const std::string id = session();

@@ -209,6 +209,7 @@ _cold _nodiscard cluster::SettingsPage orchestrator_settings_page(void);      //
 _cold _nodiscard std::vector<cluster::Json> orchestrator_tools(void);          // the MCP tools (Mcp.cpp lists them)
 _cold _nodiscard std::string orchestrator_command(const std::string& tool);    // the control command of an MCP tool ("" : not one of them)
 _cold std::filesystem::path orchestrator_bin_dir(void);                        // <runtime>/bin: xcluster-run for the PATH of the sessions (made when missing)
+_cold std::filesystem::path orchestrator_heavy_dir(void);                      // <runtime>/heavy: cmake, make, cargo... -> xcluster-run (its shims, made when missing)
 
 } // namespace end
 

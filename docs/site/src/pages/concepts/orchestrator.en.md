@@ -20,6 +20,14 @@ With several sessions building and testing at once a computer saturates: load fa
 
 `xcluster-run` is installed next to `xcluster` and is in the `PATH` of every session. Without a running core it runs the command directly with a warning.
 
+## Heavy commands queued by themselves {#shims}
+
+`[orchestrator] heavy_shims` (on): the `PATH` of every session starts with `<runtime>/heavy`, where `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` and `gradle` lead to `xcluster-run`. A heavy form (`cmake --build`, `make -j8`, `cargo test`, `docker build`) waits in the queue as with `xcluster-run`; a light one (`--version`, `--help`, `-n`, `cmake -S . -B build`, `docker run`) and every command inside a job run at once. No core: the real command, silently. `CLUSTER_RUN_OFF=1` skips the queue for one command.
+
+## Full output of a failed command {#run-logs}
+
+When its output is not a terminal, `xcluster-run` also writes it to `<data>/run-logs/<date>-<name>-<pid>.log` (mode 600, 64 MB at most, the 50 newest kept). A success removes it; a failure ends with `[full output: <path>]` on stderr, so a session reads the part it needs instead of running the command again.
+
 ## Who sees what {#scope}
 
 The global session sees and manages every job. A sub-session adds, follows, waits for and kills **its own** jobs (`[orchestrator] sub_add`, `sub_kill_own`, `sub_see_others`). A closed or archived session loses its jobs.
