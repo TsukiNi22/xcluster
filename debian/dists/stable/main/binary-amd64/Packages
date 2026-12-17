@@ -449,6 +449,24 @@ Homepage: https://github.com/TsukiNi22/xcluster
 Description: Project xcluster (global)
 
 Package: xcluster
+Version: 3.16.1-1
+Maintainer: TsukiNi22
+Installed-Size: 4
+Depends: xcluster-op (>= 3.16.1)
+Conflicts: xcluster-pre
+Breaks: xcluster-pre
+Replaces: xcluster-pre (<= 3.16.1)
+Filename: pool/main/xcluster-3.16.1-Linux.deb
+Size: 612
+MD5sum: bef6813e2a18771c73ab643f23a7b841
+SHA1: 9df7532072e1054ba1391c2de2e8731ee6545391
+SHA256: 092849126306b1b0438ede83373bcd155aab55d3aedf18cd505ff570b3d9c0b4
+Section: devel
+Priority: optional
+Homepage: https://github.com/TsukiNi22/xcluster
+Description: Project xcluster (global)
+
+Package: xcluster
 Version: 3.2.0-1
 Maintainer: TsukiNi22
 Installed-Size: 4
@@ -990,6 +1008,25 @@ Size: 71507934
 MD5sum: e9a00befd336e2977c85bf608104d31f
 SHA1: 30f4465c4288ed03fe79ed49398ed71eaca635e3
 SHA256: 3fce05ec4315858764c4d418fd4141dab5606e8da8447bbc42a0ffc6727abfd2
+Section: devel
+Priority: optional
+Homepage: https://github.com/TsukiNi22/xcluster
+Description: Project xcluster (asan)
+
+Package: xcluster-as
+Version: 3.16.1-1
+Maintainer: TsukiNi22
+Installed-Size: 295408
+Depends: libssl3 | libssl3t64, libtomlplusplus3 | libtomlplusplus3t64, libqt6widgets6 | libqt6widgets6t64
+Suggests: python3, curl, git
+Conflicts: xcluster-db, xcluster-db-pre, xcluster-as-pre, xcluster-op, xcluster-op-pre
+Breaks: xcluster-db, xcluster-db-pre, xcluster-as-pre, xcluster-op, xcluster-op-pre
+Replaces: xcluster-as-pre (<= 3.16.1)
+Filename: pool/main/xcluster-as-3.16.1-Linux-bin.deb
+Size: 77191410
+MD5sum: aaac3a61219bf6ddbe1a894251a2bcba
+SHA1: 904b7f0c34aef57f45fea23d42cb6ee44773e682
+SHA256: 92159c1d27aea6f752f8e2b813f68fc7867b508f6c42df46c07fdce3ed7b40cb
 Section: devel
 Priority: optional
 Homepage: https://github.com/TsukiNi22/xcluster
@@ -1547,6 +1584,25 @@ Homepage: https://github.com/TsukiNi22/xcluster
 Description: Project xcluster (debug)
 
 Package: xcluster-db
+Version: 3.16.1-1
+Maintainer: TsukiNi22
+Installed-Size: 147225
+Depends: libssl3 | libssl3t64, libtomlplusplus3 | libtomlplusplus3t64, libqt6widgets6 | libqt6widgets6t64
+Suggests: python3, curl, git, gdb
+Conflicts: xcluster-db-pre, xcluster-as, xcluster-as-pre, xcluster-op, xcluster-op-pre
+Breaks: xcluster-db-pre, xcluster-as, xcluster-as-pre, xcluster-op, xcluster-op-pre
+Replaces: xcluster-db-pre (<= 3.16.1)
+Filename: pool/main/xcluster-db-3.16.1-Linux-bin.deb
+Size: 45631056
+MD5sum: c48cc66b8f2c42612cf6fefba2e0d3ad
+SHA1: a85fed043b3a79864e7b0417946fe5b55205c247
+SHA256: 3b5c42180fc9453ef2c2707a138fc932283edd1403a67bd2f0ff286faa94dfed
+Section: devel
+Priority: optional
+Homepage: https://github.com/TsukiNi22/xcluster
+Description: Project xcluster (debug)
+
+Package: xcluster-db
 Version: 3.2.0-1
 Maintainer: TsukiNi22
 Installed-Size: 138491
@@ -2092,6 +2148,25 @@ Size: 6962532
 MD5sum: e37508a0dbcebf6191df4d56c54bc2ab
 SHA1: 711c7d7e332e9c0c1af5f9376ba7af8ed21d1a3f
 SHA256: f1d69cff1d8f8677c6e883a488259a97c6674e6f12213295752d5fa89837805c
+Section: devel
+Priority: optional
+Homepage: https://github.com/TsukiNi22/xcluster
+Description: Project xcluster (optimized)
+
+Package: xcluster-op
+Version: 3.16.1-1
+Maintainer: TsukiNi22
+Installed-Size: 19844
+Depends: libssl3 | libssl3t64, libtomlplusplus3 | libtomlplusplus3t64, libqt6widgets6 | libqt6widgets6t64
+Suggests: python3, curl, git
+Conflicts: xcluster-db, xcluster-db-pre, xcluster-as, xcluster-as-pre, xcluster-op-pre
+Breaks: xcluster-db, xcluster-db-pre, xcluster-as, xcluster-as-pre, xcluster-op-pre
+Replaces: xcluster-op-pre (<= 3.16.1)
+Filename: pool/main/xcluster-op-3.16.1-Linux-bin.deb
+Size: 7485864
+MD5sum: d0a5f5bae0f7d34a473e3b128eccd15c
+SHA1: 600e0a4c4dd8518935fa0831a18f73c09610e89a
+SHA256: 969538e71b8527ce779916a4d65fb370103d0b283e61e11aff4f8b96b0ccc272
 Section: devel
 Priority: optional
 Homepage: https://github.com/TsukiNi22/xcluster
