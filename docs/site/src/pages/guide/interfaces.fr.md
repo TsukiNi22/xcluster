@@ -21,6 +21,7 @@ Chaque interface est une vue d'un seul **cœur** (`xcluster serve --linger`, lan
 - La liste et la grille montrent une barre d'en-tête par arbre et le groupe **Annexes** en bas.
 - Le terminal reste au premier plan : `Ctrl+Z` est « annuler » dans le prompt, jamais une suspension.
 - Les images de la transcription demandent `chafa` ou ImageMagick (`magick`).
+- La **vue traduite** (3.13.0, [language]) : les réponses en anglais, les titres et les questions d'une popup montrés dans votre langue avec une étiquette discrète `(translated en→fr)` ; Ctrl+K *Original* remontre les originaux. La fenêtre et la page web montrent la même étiquette : cliquez-la pour l'original. Voir [Réglages](page:settings#language).
 
 ## Fenêtre {#window}
 

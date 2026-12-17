@@ -544,7 +544,7 @@ _cold cluster::Json cluster::Manager::usageByAccount(const std::string& vendor) 
         }
     }
     std::vector<std::pair<std::string, Sum>> ordered(sums.begin(), sums.end());
-    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {return a.second.last > b.second.last;});
+    std::sort(ordered.begin(), ordered.end(), [](const std::pair<std::string, Sum>& a, const std::pair<std::string, Sum>& b) {return a.second.last > b.second.last;});
     const std::string active = cluster::account_active().first;
     cluster::Json out = cluster::Json::array();
     for (const auto &[id, s]: ordered)

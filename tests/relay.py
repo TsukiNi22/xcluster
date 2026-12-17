@@ -12,7 +12,6 @@ from fake_harness import Core, check
 AGENT = {"FAKE_CLAUDE_MCP": "claude.ai Gmail,claude.ai Canva,xcluster"}
 CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[agent]\nrtk_hook = false\nrelay_batch = {BATCH}\nsub_connectors = {SUB}\n[commands]\nclaude = "{AGENT}"\n'
 
-
 def run(batch: int, sub: bool) -> None:
     c = Core(f"relay{batch}", CONFIG.replace("{BATCH}", str(batch)).replace("{SUB}", "true" if sub else "false"), "fake_claude.py", AGENT, enabled=True)
 
@@ -55,7 +54,6 @@ def run(batch: int, sub: bool) -> None:
     finally:
         c.clean()
 
-
 def run_wait(relay: str, compact: bool) -> None:
     """A sub-session whose turn ends on a background job: its wait step relayed (all) or held (final); compact_wait: compacted meanwhile."""
     config = CONFIG.replace("{BATCH}", "0").replace("{SUB}", "false").replace("[commands]", f'relay = "{relay}"\ncompact_wait = {"true" if compact else "false"}\n[commands]', 1)
@@ -82,7 +80,6 @@ def run_wait(relay: str, compact: bool) -> None:
             check("compact_wait off: never compacted by itself", not compacted, str(c.prompts())[-400:])
     finally:
         c.clean()
-
 
 run(3, True)
 run(0, False)

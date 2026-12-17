@@ -15,9 +15,9 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/Manager.hpp"
 #include "cluster/Tools.hpp"
+#include <filesystem>
 #include <functional>
 #include <algorithm>
-#include <filesystem>
 #include <chrono>
 
 // ====================================================================================================
@@ -273,7 +273,7 @@ _cold void cluster::Manager::autonomeTick_(void)
     cluster::Json counts = state.value("counts", cluster::Json::object());
     cluster::Json hypotheses = state.value("hypotheses", cluster::Json::array());
     bool changed = false;
-    const std::function<void(const char*)> count = [&counts, &changed](const char* key) {
+    const std::function<void(const char*)> tally = [&counts, &changed](const char* key) {
         counts[key] = counts.value(key, 0) + 1;
         changed = true;
     };
@@ -297,7 +297,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                         const std::string rule = options.value("models", std::string("deny"));
                         const std::string label = rule == "deny" ? "Deny" : "Allow";
                         this->answerQuestions(id, p.requestId, {{questions[0].value("question", std::string()), label}});
-                        count("models");
+                        tally("models");
                         this->autonomeLog_(id, p.description, label, "models " + rule);
                         continue;
                     }
@@ -305,11 +305,11 @@ _cold void cluster::Manager::autonomeTick_(void)
                         if (options.value("global_questions", std::string("wait")) == "answer") {
                             const cluster::Json answers = recommended_(questions);
                             this->answerQuestions(id, p.requestId, answers);
-                            count("answered");
+                            tally("answered");
                             hypotheses.push_back({{"session", id}, {"name", snap.spec.name}, {"answers", answers}});
                             this->autonomeLog_(id, p.description, "recommended option", "global_questions answer");
                         } else {
-                            count("waiting");
+                            tally("waiting");
                             this->autonomeLog_(id, p.description, "left for the user", "global_questions wait");
                             (void)this->notify({GLOBAL_ID, "Autonomous mode: the global session asks", cluster::one_line(p.description, 200) + " (it waits for you, the rest goes on)",
                                 cluster::Face::Attentive, true, "message-new-instant"}, "question");
@@ -325,13 +325,13 @@ _cold void cluster::Manager::autonomeTick_(void)
                                 "what you can decide from the project; a product choice or one that cannot be undone: its recommended (first) option, and say in one "
                                 "line it is a hypothesis to check at the return. Never ask the user now.", false, {}, "mcp");
                         }
-                        count("global");
+                        tally("global");
                         this->autonomeLog_(id, p.description, "given to the global session", "questions " + questionsRule);
                         continue;
                     }
                     const cluster::Json answers = recommended_(questions);
                     this->answerQuestions(id, p.requestId, answers);
-                    count("answered");
+                    tally("answered");
                     if (questionsRule != "recommended") hypotheses.push_back({{"session", id}, {"name", snap.spec.name}, {"answers", answers}});
                     this->autonomeLog_(id, p.description, "recommended option (a hypothesis)", "questions " + questionsRule + (global ? "" : ", no global session"));
                     continue;
@@ -339,11 +339,11 @@ _cold void cluster::Manager::autonomeTick_(void)
                 if (coreAsk) continue;
                 if (permissions == "allow") {
                     this->answer(id, p.requestId, "allow");
-                    count("allowed");
+                    tally("allowed");
                     this->autonomeLog_(id, p.tool + ": " + p.description, "allowed", "permissions allow");
                 } else if (permissions == "deny" || id == GLOBAL_ID || !global) {
                     this->get_(id)->answer(p.requestId, "deny", AUTONOME_DENY);
-                    count("denied");
+                    tally("denied");
                     this->autonomeLog_(id, p.tool + ": " + p.description, "denied (user away)", "permissions " + permissions + (permissions == "deny" ? "" : id == GLOBAL_ID
                         ? ", the global's own request" : ", no global session"));
                 } else {
@@ -353,7 +353,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                             + " - request_id \"" + p.requestId + "\"\nThe user is away. Decide it with session_allow {session: \"" + id + "\", request_id, behavior: allow | deny}: "
                             "refuse what is really dangerous or implies too much (destroying data, spending tokens or money, rewriting the rules of a whole project), "
                             "allow ordinary work. Never ask the user now.", false, {}, "mcp");
-                    count("global");
+                    tally("global");
                     this->autonomeLog_(id, p.tool + ": " + p.description, "given to the global session to judge", "permissions " + permissions);
                 }
             } catch (const std::exception& e) {
@@ -374,7 +374,7 @@ _cold void cluster::Manager::autonomeTick_(void)
             const std::string done = this->resume(id);
             ++retry.first;
             retry.second = now + retry_delay_(retry.first);
-            count("retried");
+            tally("retried");
             this->autonomeLog_(id, "stopped: " + cluster::one_line(snap.lastError, 160), done + " (try " + std::to_string(retry.first) + ")", "retries "
                 + (most > 0 ? std::to_string(most) : std::string("no limit")));
         } catch (const std::exception& e) {
@@ -385,7 +385,7 @@ _cold void cluster::Manager::autonomeTick_(void)
     const bool busy = std::any_of(all.begin(), all.end(), [](const cluster::Snapshot& s) {
         return s.state == cluster::State::Working || s.state == cluster::State::Waiting || s.state == cluster::State::Starting || s.queued > 0;
     });
-    const bool retrying = std::any_of(this->_autoRetry.begin(), this->_autoRetry.end(), [&options](const auto& r) {
+    const bool retrying = std::any_of(this->_autoRetry.begin(), this->_autoRetry.end(), [&options](const std::pair<const std::string, std::pair<int, std::int64_t>>& r) {
         return options.value("retries", 0) == 0 || r.second.first < options.value("retries", 0);
     });
     const bool finished = !busy && !retrying;

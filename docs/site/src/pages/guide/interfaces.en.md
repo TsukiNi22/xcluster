@@ -21,6 +21,7 @@ Every interface is a view of one **core** (`xcluster serve --linger`, started by
 - The list and the grid show one header bar per tree and the **Annexes** group at the bottom.
 - The terminal stays in the foreground: `Ctrl+Z` is undo in the prompt, never a suspend.
 - Images in the transcript need `chafa` or ImageMagick (`magick`).
+- The **translated view** (3.13.0, [language]): the English answers, the titles and the questions of a popup shown in your language with a dim tag `(translated en→fr)`; Ctrl+K *Original* shows the originals again. The window and the web page show the same tag: click it for the original. See [Settings](page:settings#language).
 
 ## Window {#window}
 

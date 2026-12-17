@@ -9,11 +9,9 @@ from fake_harness import Core, check
 
 c = Core("autonome", '[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude_ask.py")
 
-
 def state() -> dict:
     """The state of the mode as the interfaces read it."""
     return c.ask({"cmd": "autonome"}).get("data") or {}
-
 
 try:
     c.start("--no-global")

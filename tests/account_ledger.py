@@ -12,12 +12,10 @@ from fake_harness import Core, check
 c = Core("account-ledger", '[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py",
          {"ANTHROPIC_API_KEY": ""})
 
-
 def login(uuid: str, name: str) -> None:
     """The account Claude Code is logged in with (claude /login writes it)."""
     with open(f"{c.T}/home/.claude.json", "w", encoding="utf-8") as state:
         json.dump({"oauthAccount": {"accountUuid": uuid, "displayName": name, "planDisplayName": "Max"}}, state)
-
 
 def anthropic() -> dict:
     """The usage of the anthropic vendor."""
@@ -25,10 +23,8 @@ def anthropic() -> dict:
         return item
     return {}
 
-
 def turns(item: dict) -> dict:
     return {a.get("name"): a.get("lifetime", {}).get("turns") for a in item.get("by_account", [])}
-
 
 try:
     login("acc-1", "One")

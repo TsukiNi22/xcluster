@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.14.0 - 2026-12-17
+### Changed
+- Docs: translated view in interfaces, troubleshooting and README features.
+- Terminal header: a narrow terminal drops whole keys, never cuts one.
+
+### Fixed
+- Terminal: the text of *Map this computer?* no longer touches its border.
+- Web page: no tab bar under the login screen on a phone.
+
 ## v3.13.0 - 2026-12-17
 ### Added
 - [language]: sessions answer in telegraphic English by default.

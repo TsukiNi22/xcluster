@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.13.0): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.14.0): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.
@@ -37,6 +37,9 @@ A **global session** drives the others through its MCP server, by text or voice.
 - **Voice:** push-to-talk, always on or a wake phrase, spoken answers.
 - **Work queue:** tasks with dependencies, schedules, an orchestrator for the heavy jobs.
 - **Tool manager:** each MCP tool and skill on, off or hidden until named, live.
+- **Usage:** tokens weighed like the limits, burn rate, usage per account.
+- **Autonomous mode:** sessions go on while you are away, a recap when you are back.
+- **Translated view:** answers in English, read in your language (local engine or a small model).
 
 ## Dependencies
 

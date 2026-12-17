@@ -61,3 +61,7 @@ Claude Code ne relance jamais un serveur MCP arrêté. Depuis la 3.5.0, le cœur
 | ce qui a échoué | une fenêtre *ce que vous avez fait, où ça a échoué, l'erreur* avec **OK** / **Retry** |
 
 Un rapport de bug peut inclure la trace de debug, la version et le commit affichés en bas de ce site.
+
+## Réponses non traduites {#translate}
+
+Réglages > *Language* montre l'état de la vue. `off: no local engine in ...` : le dossier de [language] `mt_dir` (`<data>/mt` par défaut) doit contenir `models/` avec le moteur (`bergamot-en-fr`...) et son Python (`venv310/` pour Bergamot, `venv/` pour les autres). Sans lui, `hybrid` n'utilise que le modèle, sous son plafond du jour ; une fois le plafond passé, plus rien de neuf n'est traduit jusqu'au lendemain. Un texte de code seul, ou déjà dans votre langue, n'est jamais traduit.

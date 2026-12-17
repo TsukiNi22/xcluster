@@ -61,3 +61,7 @@ Claude Code never starts a stopped MCP server again. Since 3.5.0 the core watche
 | what failed | a popup *what you did, where it failed, the error* with **OK** / **Retry** |
 
 A bug report can include the debug trace, the version and commit shown at the bottom of this site.
+
+## Answers not translated {#translate}
+
+Settings > *Language* shows the state of the view. `off: no local engine in ...`: the folder of [language] `mt_dir` (`<data>/mt` by default) needs `models/` with the engine (`bergamot-en-fr`...) and its Python (`venv310/` for Bergamot, `venv/` for the others). Without it, `hybrid` uses the model only, under its daily cap; past the cap, nothing new is translated until the next day. A text with code only, or already in your language, is never translated.

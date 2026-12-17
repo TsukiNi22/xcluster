@@ -8964,7 +8964,7 @@ class TtyUi {
                 const std::string no = !this->_machineStartup || forced ? "" : old ? " (proposed again in " + std::to_string(this->_manager.config().machineDays) + " days)"
                     : " (not asked again: settings > Global session)";
                 return box(ftxui::vbox({ftxui::text(title) | ftxui::bold, ftxui::text(""),
-                    ftxui::paragraph(cluster::machine_scope()) | ftxui::color(this->_theme.text), ftxui::text(""),
+                    ftxui::hbox({ftxui::text(" "), ftxui::paragraph(cluster::machine_scope()) | ftxui::color(this->_theme.text) | ftxui::flex, ftxui::text(" ")}), ftxui::text(""),
                     buttons("machine", {{"[y] yes", ftxui::Event::Character('y'), this->_theme.accent}, {"[n] / Esc no" + no, ftxui::Event::Character('n'), this->_theme.muted}}),
                     ftxui::text(" ←/→ / Tab: choose · Enter: do it") | ftxui::color(this->_theme.muted) | ftxui::dim,
                     this->_machineStartup ? ftxui::text(" [q] / Ctrl+C / " + this->_manager.config().keys.at("quit") + "  quit (asked again at the next start)")
@@ -10134,6 +10134,44 @@ class TtyUi {
                 return this->tap_(ftxui::text(label) | ftxui::color(this->_theme.muted), 0, [this, action]() {(void)this->shortcut_(action);});
             };
             const std::function<ftxui::Element(void)> dot = [this]() {return ftxui::text(" · ") | ftxui::color(this->_theme.muted);}; // new each time: drawn once
+            // the keys on the right: whole or not at all (a narrow terminal drops the least useful first, never a key cut in the middle)
+            const std::string modeLabel = this->_mode == Mode::Graph ? std::string(this->_graphHub ? "hub" : "graph") : this->_mode == Mode::Tree ? std::string("tree")
+                : layout == "grid" ? std::string("grid") : std::string("list");
+            struct Hint {
+                std::string label;
+                std::string action;
+                int rank;   // kept first: the lower
+            };
+            std::vector<Hint> wanted = {{simple ? c.keys.at("stats") + " " + this->sw_("stats") : c.keys.at("palette") + " palette", simple ? "stats" : "palette", 0},
+                {c.keys.at("settings") + " " + (simple ? this->sw_("settings") : std::string("settings")), "settings", 2}};
+            if (!simple) {
+                wanted.push_back({c.keys.at("next_session") + "/" + c.keys.at("prev_session") + " session", "next_session", 5});
+                wanted.push_back({c.keys.at("global") + " global", "global", 4});
+            }
+            wanted.push_back({c.keys.at("new_session") + " " + (simple ? this->sw_("nt_title") : std::string("new")), "new_session", 3});
+            wanted.push_back({c.keys.at("quit") + " " + (simple ? this->sw_("k_quit") : std::string("quit")), "", 1});
+            const std::size_t leftWidth = width_(std::string(" ") + cluster::face_text(face.face) + " " + cluster::display_name() + " ") + width_(" " + modeLabel)
+                + width_(" · " + this->_manager.ui("style", c.style) + (this->_manager.remote() ? " · remote" : "")) + (cluster::demo_enabled() ? 6 : 0) + 6;
+            std::size_t hintRoom = static_cast<std::size_t>(std::max(0, size.dimx)) > leftWidth ? static_cast<std::size_t>(size.dimx) - leftWidth : 0;
+            std::vector<const Hint*> byRank;
+            for (const Hint& hint: wanted)
+                byRank.push_back(&hint);
+            std::sort(byRank.begin(), byRank.end(), [](const Hint* a, const Hint* b) {return a->rank < b->rank;});
+            std::set<const Hint*> kept;
+            for (const Hint* hint: byRank) {
+                const std::size_t need = width_(hint->label) + 3;
+                if (need > hintRoom) break;
+                hintRoom -= need;
+                kept.insert(hint);
+            }
+            ftxui::Elements hintRow;
+            for (const Hint& hint: wanted) {
+                if (!kept.contains(&hint)) continue;
+                if (!hintRow.empty()) hintRow.push_back(dot());
+                hintRow.push_back(hint.action.empty() ? ftxui::text(hint.label) | ftxui::color(this->_theme.muted) : key(hint.label, hint.action));
+            }
+            hintRow.push_back(ftxui::text(" "));
+            const ftxui::Element hints = ftxui::hbox(std::move(hintRow));
             ftxui::Element top = ftxui::hbox({
                 this->tap_(ftxui::text(std::string(" ") + cluster::face_text(face.face) + " " + cluster::display_name() + " ") | ftxui::bold | ftxui::color(this->_theme.bg)
                     | ftxui::bgcolor(face.face == cluster::Face::Waiting ? this->_theme.warn : this->_theme.accent), 0,
@@ -10141,16 +10179,10 @@ class TtyUi {
                 cluster::demo_enabled() ? ftxui::text(" DEMO ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn) : ftxui::emptyElement(),
                 this->updateMark_(),
                 this->askChip_(),
-                simple ? ftxui::emptyElement() : key(" " + (this->_mode == Mode::Graph ? std::string(this->_graphHub ? "hub" : "graph") : this->_mode == Mode::Tree ? std::string("tree")
-                    : layout == "grid" ? std::string("grid") : std::string("list")), "layout"),
+                simple ? ftxui::emptyElement() : key(" " + modeLabel, "layout"),
                 ftxui::text(" · " + this->_manager.ui("style", c.style) + (this->_manager.remote() ? " · remote" : "")) | ftxui::color(this->_theme.muted),
                 ftxui::filler(),
-                simple ? key(c.keys.at("stats") + " " + this->sw_("stats"), "stats") : key(c.keys.at("palette") + " palette", "palette"), dot(),
-                key(c.keys.at("settings") + " " + (simple ? this->sw_("settings") : std::string("settings")), "settings"), dot(),
-                simple ? ftxui::emptyElement() : key(c.keys.at("next_session") + "/" + c.keys.at("prev_session") + " session", "next_session"), simple ? ftxui::emptyElement() : dot(),
-                simple ? ftxui::emptyElement() : key(c.keys.at("global") + " global", "global"), simple ? ftxui::emptyElement() : dot(),
-                key(c.keys.at("new_session") + " " + (simple ? this->sw_("nt_title") : std::string("new")), "new_session"), dot(),
-                ftxui::text(c.keys.at("quit") + " " + (simple ? this->sw_("k_quit") : std::string("quit")) + " ") | ftxui::color(this->_theme.muted),
+                hints,
             });
             // the web access under it: its state (● someone connected, ○ open, nobody), its address, its code, the mean ping; a click: the
             // code copied; devices: their list
