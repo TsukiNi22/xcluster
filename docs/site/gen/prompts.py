@@ -78,7 +78,7 @@ The first setup writes the defaults. When a new version changes them, you are as
 
 ## Full texts {#texts}
 
-Generated from the templates of this build (version %s, commit `%s`): they are always the ones the binary ships. Open one and use *Copy*, or download them from [Downloads](page:downloads).
+Generated from the templates of this build (version %s, commit `%s`): they are always the ones the binary ships. Since 3.16.0 they are compressed without loss (about 9 %% fewer tokens) from readable sources in `templates/source/`. Open one and use *Copy*, or download them from [Downloads](page:downloads).
 
 %s
 
@@ -136,7 +136,7 @@ Le premier réglage écrit les défauts. Quand une nouvelle version les change, 
 
 ## Textes complets {#texts}
 
-Générés depuis les modèles de ce build (version %s, commit `%s`) : ce sont toujours ceux que le binaire embarque. Ouvrez-en un et utilisez *Copier*, ou téléchargez-les depuis [Téléchargements](page:downloads).
+Générés depuis les modèles de ce build (version %s, commit `%s`) : ce sont toujours ceux que le binaire embarque. Depuis 3.16.0 ils sont compressés sans perte (environ 9 %% de tokens en moins) depuis des sources lisibles dans `templates/source/`. Ouvrez-en un et utilisez *Copier*, ou téléchargez-les depuis [Téléchargements](page:downloads).
 
 %s
 

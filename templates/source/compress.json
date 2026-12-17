@@ -1,0 +1,11 @@
+{
+  "root": "..",
+  "source": ".",
+  "groups": {
+    "global": ["global.md"],
+    "sessions": ["sessions.md", "lead.md"],
+    "rendering": ["rendering.md", "routing.md"]
+  },
+  "exclude": [],
+  "keep": ["^\\{\\{[A-Z_]+\\}\\}$", "^@@[A-Z_]+@@$"]
+}

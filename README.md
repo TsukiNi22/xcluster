@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.15.0): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.16.0): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.
@@ -222,7 +222,8 @@ xstyle --rtk -r . -e build,_deps,third_party -F major     # the style check of t
 | `src/cluster/ui/` | front-ends: terminal (`Tty.cpp`), window (`Gui.cpp`) |
 | `src/run/` | `xcluster-run`: a heavy command waits for its slot |
 | `include/cluster/` | headers |
-| `templates/` | default `config.toml`, prompts, web pages |
+| `templates/` | default `config.toml`, prompts (compressed), web pages |
+| `templates/source/` | readable sources of the prompts |
 | `android/` | sources of the phone app |
 | `tests/` | `ctest` checks and the scripts run by hand |
 | `cmake/` | package scripts, generators of the build |
@@ -230,6 +231,9 @@ xstyle --rtk -r . -e build,_deps,third_party -F major     # the style check of t
 
 > [!NOTE]
 > Every new `.cpp` goes in the `SRC` list of the `CMakeLists.txt` (`get_unregistered_files` lists the missing ones).
+
+> [!IMPORTANT]
+> The prompts in `templates/*.md` are generated: edit `templates/source/`, then run `compress.py --config templates/source/compress.json build` ([ai-utils](https://github.com/TsukiNi22/ai-utils) `scripts/compress`). The test `compress_sync` fails when they drift.
 
 ### Unit tests
 
