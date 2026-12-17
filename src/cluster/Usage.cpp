@@ -161,6 +161,20 @@ _cold std::optional<double> cluster::cost_of(const cluster::Config& config, cons
         + static_cast<double>(usage.cacheCreation1h) * price->cacheWrite1h + static_cast<double>(usage.cacheRead) * price->cacheRead) / 1000000.0;
 }
 
+_cold std::vector<std::pair<std::string, double>> cluster::cost_parts(const cluster::Config& config, const std::string& model, const cluster::Usage& usage)
+{
+    std::vector<std::pair<std::string, double>> out;
+    const std::optional<cluster::Price> price = cluster::price_of(config, model);
+    if (!price) return out;
+    const double write5m = static_cast<double>(std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h));
+    for (const auto &[name, micro]: std::vector<std::pair<std::string, double>>{{"input", static_cast<double>(usage.input) * price->input},
+            {"output", static_cast<double>(usage.output) * price->output},
+            {"cache write", write5m * price->cacheWrite5m + static_cast<double>(usage.cacheCreation1h) * price->cacheWrite1h},
+            {"cache read", static_cast<double>(usage.cacheRead) * price->cacheRead}})
+        if (micro > 0) out.emplace_back(name, micro / 1000000.0);
+    return out;
+}
+
 _cold void cluster::price_learn(const std::string& model, const cluster::Usage& usage, const double cost)
 {
     // the input price implied by the cost (output 5x, the cache 1.25x / 2x / 0.1x): kept as a weighted mean over the turns

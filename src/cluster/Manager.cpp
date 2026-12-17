@@ -34,6 +34,7 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/Wire.hpp"
 #include "cluster/Mcp.hpp"
+#include "cluster/Usage.hpp"
 #include <filesystem>
 #include <algorithm>
 #include <sys/prctl.h>
@@ -536,14 +537,12 @@ _cold void cluster::Manager::send(const std::string& id, const std::string& tagg
     this->deliver_(session, text, images, origin);
 }
 
-_cold void cluster::Manager::compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap)
+_cold std::pair<double, std::string> cluster::Manager::compactEstimate_(const cluster::Snapshot& snap) const
 {
-    // /compact reads its whole context again outside the cache and writes a summary: its cost told each time (in tokens of a fresh input), against a
-    // normal prompt now (its cache warm: a tenth of the context; cold: all of it written again); more than 2x: held, sent again within 2 min it goes
-    const std::string typed = cluster::trim(text);
-    if (typed != "/compact" && !typed.starts_with("/compact ")) return;
+    // /compact reads its whole context again outside the cache and writes a summary: its cost (in tokens of a fresh input), against a normal prompt now
+    // (its cache warm: a tenth of the context; cold: all of it written again); its price in $ when the model's price is known
     const std::int64_t context = std::max<std::int64_t>(snap.metrics.contextUsed, 0);
-    if (context <= 0) return;
+    if (context <= 0) return {0.0, ""};
     const std::int64_t now = cluster::now();
     const std::int64_t ttl = static_cast<std::int64_t>(snap.spec.cacheTtl > 0 ? snap.spec.cacheTtl : 5) * 60;
     const bool warm = snap.spec.cachedAt > 0 && now - snap.spec.cachedAt < ttl;
@@ -553,8 +552,23 @@ _cold void cluster::Manager::compactCost_(const std::string& id, const std::stri
     const double ratio = compact / std::max(normal, 1.0);
     char times[32];
     std::snprintf(times, sizeof(times), "%.1fx", ratio);
-    const std::string cost = "/compact: ~" + cluster::human_tokens(static_cast<std::int64_t>(compact)) + " tokens (" + times + " a prompt now, its cache "
-        + (warm ? "warm" : "cold") + ")";
+    std::string price;
+    if (const std::optional<cluster::Price> known = cluster::price_of(this->config(), snap.spec.model); known && known->input > 0) {
+        char dollars[32];
+        std::snprintf(dollars, sizeof(dollars), ", ~$%.2f API", compact * known->input / 1000000.0);
+        price = dollars;
+    }
+    return {ratio, "/compact: ~" + cluster::human_tokens(static_cast<std::int64_t>(compact)) + " tokens" + price + " (" + times + " a prompt now, its cache "
+        + (warm ? "warm" : "cold") + ")"};
+}
+
+_cold void cluster::Manager::compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap)
+{
+    // its cost told each time; more than 2x a prompt: held, sent again within 2 min (or Compact now in the popup) it goes
+    const std::string typed = cluster::trim(text);
+    if (typed != "/compact" && !typed.starts_with("/compact ")) return;
+    const auto [ratio, cost] = this->compactEstimate_(snap);
+    if (cost.empty()) return;
     const std::string key = snap.spec.id;
     bool held = false;
     if (ratio > 2.0) {
@@ -570,6 +584,39 @@ _cold void cluster::Manager::compactCost_(const std::string& id, const std::stri
             "after its cache expired costs about the same)");
     }
     this->notice_(id, cost);
+}
+
+_cold std::string cluster::Manager::compactAsk(const std::string& id, const std::string& line)
+{
+    // a costly /compact typed in an interface: its cost given back for the Cancel / Compact popup, the line kept for compactGo; cheap: "" (sent as usual)
+    if (this->_replica) return this->call({{"cmd", "compact_ask"}, {"session", id}, {"text", line}, {"only_cost", line.empty()}}).value("cost", std::string());
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    const auto [ratio, cost] = this->compactEstimate_(session->snapshotLight());
+    if (ratio <= 2.0 || cost.empty()) return "";
+    if (line.empty()) return cost; // only its cost (the popup's text)
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_compactLine[session->id()] = line;
+    return cost;
+}
+
+_cold void cluster::Manager::compactGo(const std::string& id)
+{
+    // Compact now in the popup: the line kept sent, its hold already answered
+    if (this->_replica) {
+        (void)this->call({{"cmd", "compact_go"}, {"session", id}});
+        return;
+    }
+    const std::string sid = this->resolve(id);
+    std::string line = "/compact";
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (const auto kept = this->_compactLine.find(sid); kept != this->_compactLine.end()) {
+            line = kept->second;
+            this->_compactLine.erase(kept);
+        }
+        this->_compactAsked[sid] = cluster::now_ms();
+    }
+    this->send(sid, line);
 }
 
 _cold void cluster::Manager::refuseOver_(const std::string& id, const cluster::Snapshot& snap)
@@ -2105,6 +2152,7 @@ _cold void cluster::Manager::load(void)
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         read("next", [&]() {this->_next = state->value("next", 1);});
+        (void)read("quit", [&]() {this->_previousQuit = state->value("quit", false);});
         read("next_task", [&]() {this->_nextTask = state->value("next_task", 1);});
         read("next_schedule", [&]() {this->_nextSchedule = state->value("next_schedule", 1);});
         for (const cluster::Json& w: state->value("schedules", cluster::Json::array()))
@@ -2163,6 +2211,7 @@ _cold void cluster::Manager::save(void) const
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         state["next"] = this->_next;
+        state["quit"] = this->_quitByUser.load(); // the run ends by the user's quit: the next start asks (else its sessions come back by themselves)
         state["next_task"] = this->_nextTask;
         state["next_schedule"] = this->_nextSchedule;
         state["schedules"] = cluster::Json::array();
@@ -2284,6 +2333,7 @@ _cold void cluster::Manager::tick(void)
     if (this->_faceKey.exchange(key) != key) ++this->_version;
     static int seconds = 0;
     this->ensureGlobal_();
+    this->mcpCheck_();
     if (this->_statsUp == 0) this->statsRecord("start");
     if (cluster::now() - this->_statsUp >= 60) {
         this->_statsUp = cluster::now();
@@ -2339,11 +2389,18 @@ _cold void cluster::Manager::tick(void)
     if (seconds % 3 == 0) this->upgradeCheck_();
     if (seconds % 5 == 0) cluster::accounts_status_set(this->accountsJson());
     const cluster::Config& config = this->config();
-    if (seconds % 5 == 2 && config.keepAwake != "off") { // the computer kept from sleeping by itself (the idle suspend only)
-        bool working = config.keepAwake == "always";
+    const bool stay = this->stayAwake();
+    if (seconds % 5 == 2 && (config.keepAwake != "off" || stay)) { // the computer kept from sleeping by itself (the idle suspend only)
+        bool working = false;
         for (const cluster::Snapshot& s: this->list(true))
             working = working || s.state == cluster::State::Working || s.queued > 0;
-        cluster::keep_awake(working);
+        if (config.keepAwake != "off") cluster::keep_awake(config.keepAwake == "always" || working);
+        // run while asleep (turned on by the user): the sleep menu and the lid blocked too while a session works; on battery under 20 %: let sleep
+        const std::string battery = stay && working ? cluster::battery_low(20) : std::string();
+        if (stay) cluster::stay_awake(working && battery.empty());
+        if (!battery.empty() && !this->_stayBatteryTold.exchange(true))
+            this->notice_("", "run while asleep: " + battery + " - the computer may sleep (it stays on while charging or above 20 %)", true);
+        else if (battery.empty() && working) this->_stayBatteryTold = false;
     }
     {
         // the prompts queued while a turn runs: given to claude while one of its tools runs (its next step)
@@ -2512,6 +2569,30 @@ int cluster::Manager::machineAsk(void) const
         later = std::stoll(this->ui("machine_later", "0"));
     } catch (const std::exception&) {} // a value of another shape in state.json: never answered
     return cluster::now() - later > static_cast<std::int64_t>(every) * 86400 ? 2 : 0;
+}
+
+_cold void cluster::Manager::mcpCheck_(void)
+{
+    // the MCP server of the global session (xcluster mcp, run by its claude) polls every 3 s once started; seen, then silent while its agent runs:
+    // it ended (a crash, killed) and Claude Code never starts it again - its tools gone for hours. The session started again on the same conversation
+    // (at the end of its turn), once per 10 min at most; a gap of the core (suspend) gives it time to poll again
+    const std::int64_t now = cluster::now_ms();
+    if (now - std::exchange(this->_mcpTick, now) > 10000 && this->_mcpBeat.load() > 0) this->_mcpBeat = now;
+    const std::int64_t beat = this->_mcpBeat.load();
+    if (beat <= 0) return;
+    const char* env = std::getenv("XCLUSTER_MCP_LOST_SECONDS"); // the tests: sooner
+    const std::int64_t lost = static_cast<std::int64_t>(env != nullptr && std::atoi(env) > 0 ? std::atoi(env) : 90) * 1000;
+    if (now - beat < lost || now - this->_mcpRestarted < 600000) return;
+    const std::optional<cluster::Snapshot> global = this->snapshot(GLOBAL_ID);
+    this->_mcpBeat = 0; // only again once a new server polled
+    if (!global || global->pid <= 0) return; // no agent: its next one starts its own server
+    this->_mcpRestarted = now;
+    try {
+        const std::string done = this->agentChange_(GLOBAL_ID, "its xcluster tools back", [](cluster::SessionSpec&) {});
+        this->notice_(GLOBAL_ID, "the xcluster tools of the global session were lost (its MCP server stopped): started again, same conversation" + done, true);
+    } catch (const utils::exception::IException& e) {
+        cluster::debug("core", "mcp lost: " + std::string(e.info()));
+    }
 }
 
 _cold void cluster::Manager::restartGlobal(void)
@@ -3006,6 +3087,17 @@ _cold cluster::Queued cluster::Manager::rewind(const std::string& id, const int 
     this->save(); // the cut is kept over a restart (until the next prompt)
     ++this->_version;
     return prompt;
+}
+
+_cold std::string cluster::Manager::setStayAwake(const std::string& value)
+{
+    // never automatic: the user turns it on by hand (Ctrl+K, /awake), it stays on until turned off
+    const bool on = value == "on" || (value != "off" && !this->stayAwake());
+    this->setUi("stay_awake", on ? "on" : "");
+    this->_stayBatteryTold = false;
+    return on ? "Run while asleep: ON - while a session works the computer never sleeps (idle, the sleep menu, the lid closed); on battery under 20 % "
+            "it may sleep. ☾ awake shows it; /awake or Ctrl+K turns it off"
+        : "Run while asleep: off - the computer sleeps as usual";
 }
 
 bool cluster::Manager::restorable(void) const

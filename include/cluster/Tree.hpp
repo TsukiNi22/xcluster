@@ -82,7 +82,17 @@ struct KindView {
     bool pinFolded = false;         // the pinned item collapsed
 };
 
-using KindViews = std::map<std::string, cluster::KindView>;   // by kind name (global, sub-global, sub-session, annex)
+using KindViews = std::map<std::string, cluster::KindView>;
+
+// How the kind of a session is shown (3.5.0): an icon before its name in the lists, a badge in the header of the session; one table for every
+// interface (terminal, window, web / phone), its colours never the ones of the status dots (ok / warn / error / busy) nor of the origins
+struct KindStyle {
+    std::string icon;               // one cell
+    std::string label;              // root | global | sub-global | sub-session | annex
+    int r = 0;                      // its colour
+    int g = 0;
+    int b = 0;
+};   // by kind name (global, sub-global, sub-session, annex)
 
 //----------------------------------------------------------------//
 /* FUNCTION */
@@ -97,6 +107,8 @@ _cold _nodiscard std::optional<cluster::AnnexReach> annex_reach_parse(const std:
 
 /* the forest */
 _cold _nodiscard cluster::SessionKind kind_of(const cluster::SessionSpec& spec);            // its kind (an old spec: from global / lead)
+_cold _nodiscard cluster::KindStyle kind_style(const cluster::SessionSpec& spec);           // its icon, label, colour (root: the primary global)
+_cold _nodiscard cluster::Json kind_style_json(const cluster::SessionSpec& spec);           // {icon, label, color: "#rrggbb"} for the web
 _cold _nodiscard cluster::Forest tree_forest(const std::vector<cluster::SessionSpec>& specs);
 _cold _nodiscard std::string tree_root(const cluster::Forest& forest, const std::string& id);    // the global of its tree ("": an annex, unknown)
 _cold _nodiscard int tree_depth(const cluster::Forest& forest, const std::string& id);           // a global: 0, its children: 1...

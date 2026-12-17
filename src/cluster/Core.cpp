@@ -107,6 +107,18 @@ _cold static bool display_(void)
     return (wayland && *wayland) || (x11 && *x11);
 }
 
+_cold static bool interrupted_run_(void)
+{
+    // the previous run of this instance left sessions (or a global conversation) and did not end by a quit of the user (state.json "quit")
+    try {
+        const std::optional<cluster::Json> state = cluster::read_json(cluster::data_dir() / "state.json");
+        if (!state || !state->is_object() || state->value("quit", false)) return false;
+        for (const cluster::Json& s: state->value("sessions", cluster::Json::array()))
+            if (s.is_object() && (!s.value("global", false) || !s.value("claude_id", std::string()).empty())) return true;
+    } catch (const std::exception&) {} // a state of another shape: the usual start (its menu)
+    return false;
+}
+
 /* app */
 _cold void cluster::App::start(void)
 {
@@ -639,6 +651,14 @@ _cold int cluster::Core::ui_(const bool serve)
         return true;
     };
     if (supervise && !supervisor()) return 0;
+    // the previous run stopped under it (an update, a reboot, a logout, a restart, a crash), not quit by the user: its sessions come back by
+    // themselves, as an independent instance's do, never the menu of the start in between (an interface run again by an update: the same)
+    if (!supervise && !serve && this->_options.restore.empty() && app.config.restore != "never"
+        && (std::getenv("XCLUSTER_UPGRADED_FROM") != nullptr || (!cluster::Control::alive() && interrupted_run_()))) {
+        cluster::debug("core", "the previous run stopped without a quit of the user: its sessions restored, no start menu");
+        this->_options.restore = "always";
+        app.options = this->_options;
+    }
     // the menu of the start (always, in a terminal that is really there): what to open or start; an isolated run (tests, the demo, a web terminal) has none
     if (!supervise && !serve && frontend == "tty" && app.config.startMenu && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
         && std::getenv("XCLUSTER_WEB_TTY") == nullptr && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice")) {
@@ -718,6 +738,7 @@ _cold int cluster::Core::ui_(const bool serve)
     if (app.manager->restorable()) {
         if (restore == "always") app.manager->restorePrevious(true);
         else if (restore == "never") app.manager->restorePrevious(false);
+        else if (!app.manager->previousQuit()) app.manager->restorePrevious(true); // stopped under it (not quit by the user): back as it was
         else if (linger) { // the core of the interfaces: its first interface asks
             app.manager->askRestoreLater();
             askedLater = true;
@@ -782,6 +803,7 @@ _cold int cluster::Core::ui_(const bool serve)
         app.stop();
         throw;
     }
+    if (!app.manager->replica() && !cluster::quit_requested() && !cluster::upgrade_requested()) app.manager->markQuitByUser(); // its quit key: the next start asks
     if (app.manager->background() && !app.manager->replica() && !cluster::quit_requested()) {
         // the core of this process kept: without interface, until every session is idle (the terminal stays busy; closed: they go on)
         std::cerr << cluster::display_named("xcluster: the sessions keep running in background (this terminal stays busy until they finish; closing it is "

@@ -210,6 +210,13 @@ _cold static cluster::Json processes_info_(cluster::Manager& manager, const clus
         {"notes", notes}};
 }
 
+_cold static bool linger_on_(void)
+{
+    const char* user = std::getenv("USER");
+    std::error_code error;
+    return user != nullptr && std::filesystem::exists(std::filesystem::path("/var/lib/systemd/linger") / user, error);
+}
+
 _cold cluster::Json cluster::services(cluster::Manager& manager)
 {
     if (manager.replica()) return manager.call({{"cmd", "services"}});
@@ -220,6 +227,7 @@ _cold cluster::Json cluster::services(cluster::Manager& manager)
     const bool installed = slow.value("installed", false);
     const std::string active = slow.value("active", std::string());
     out["service"] = {{"installed", installed}, {"active", active.empty() ? "inactive" : active}, {"enabled", slow.value("enabled", std::string())},
+        {"linger", linger_on_()}, // the services of the user kept after the logout (loginctl enable-linger)
         {"debug", slow.value("debug", false)}, {"log", slow.value("log", cluster::Json::array())},
         {"wake", c.service.wakeWord.empty() ? c.voice.wakeWord : c.service.wakeWord},
         {"detector", !installed ? "not installed (Setup writes it, Enable starts it with your session)" : active != "active" ? "stopped"
@@ -270,6 +278,24 @@ _cold cluster::Json cluster::services(cluster::Manager& manager)
     return out;
 }
 
+_cold static std::string linger_set_(const bool on)
+{
+    // loginctl enable-linger / disable-linger for this user: allowed without a password on most systems (polkit); refused: asked through
+    // pkexec (the password window of the desktop)
+    const char* user = std::getenv("USER");
+    if (user == nullptr) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no $USER");
+    const std::string verb = on ? "enable-linger" : "disable-linger";
+    std::string last;
+    const std::function<void(const std::string&)> log = [&last](const std::string& line) {
+        cluster::busy_log(line);
+        if (!cluster::trim(line).empty()) last = cluster::trim(line);
+    };
+    if (cluster::run_logged({"loginctl", verb, user}, log) != 0 && cluster::run_logged({"pkexec", "/usr/bin/loginctl", verb, user}, log) != 0)
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "loginctl " + verb + ": " + (last.empty() ? std::string("refused") : last));
+    return on ? "kept after the logout: the service (and xcluster with it) keeps running once you log out (loginctl enable-linger)"
+        : "stopped at the logout as usual (loginctl disable-linger)";
+}
+
 _cold static std::string run_service_(const std::string& action)
 {
     // xcluster service <action>: its output under the popup, its last line told when it fails
@@ -299,6 +325,7 @@ _cold static std::string act_(cluster::Manager& manager, const std::string& serv
         if (!ok) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown action " + action + " of " + service);
     };
     if (service == "service") {
+        if (action == "linger_on" || action == "linger_off") return linger_set_(action == "linger_on");
         static const std::set<std::string> allowed = {"setup", "enable", "disable", "start", "stop", "restart", "remove"};
         need(allowed.contains(action));
         return run_service_(action);
@@ -690,7 +717,8 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::service_buttons(
     const cluster::Json s = part_(name, all);
     using Button = std::pair<std::string, std::string>;
     if (name == "service") return {{"Start", "start"}, {"Stop", "stop"}, {"Restart", "restart"}, s.value("enabled", std::string()) == "enabled" ? Button{"Disable", "disable"}
-        : Button{"Enable", "enable"}, {"Setup", "setup"}, {"Remove", "remove"}};
+        : Button{"Enable", "enable"}, {"Setup", "setup"}, {"Remove", "remove"},
+        s.value("linger", false) ? Button{"Stop at logout", "linger_off"} : Button{"Keep after logout", "linger_on"}};
     if (name == "web") return {s.value("on", false) ? Button{"Close", "off"} : Button{"Open", "on"}, {"New code", "renew"}, {"Ask the router again", "reopen"}};
     if (name == "core") {
         std::vector<Button> buttons;

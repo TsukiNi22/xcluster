@@ -371,6 +371,8 @@ class Config {
         int toolsRareBelow = 3;             // [tools] rare_below: tagged rare under this count
         int toolsOftenFrom = 20;            // [tools] often_from: tagged often from this count
         int toolsMinHistory = 14;           // [tools] min_history_days: auto acts once the stats hold that many days
+        int toolsBackUnused = 7;            // [tools] back_unused_days: a tool hidden unused comes back on trial after that many days (0: never)
+        int toolsBackRare = 14;             // [tools] back_rare_days: a tool hidden rare (a few calls) comes back on trial after that many days (0: never)
         int workMethodEvery = 20;           // sessions started between two checks of the detection (0: only when asked)
         std::map<std::string, std::vector<std::string>> models; // [models] <provider> = [...]: offered in the palette, /model
         bool allowBypass = true;

@@ -26,6 +26,7 @@ File Description:
 #include "cluster/Paths.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Usage.hpp"
+#include "cluster/Vision.hpp"
 #include "cluster/Docs.hpp"
 #include "cluster/Cron.hpp"
 #include "cluster/Web.hpp"
@@ -79,7 +80,10 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
     std::vector<cluster::Action> list = {
         {"settings", "Settings: every option (setup page, like a BIOS)", "", "", true},
         {"plugins", "Plugins: sources (a repository, a folder, a .zip), install / remove, on / off, their files", "", "", true},
+        {"awake", manager.stayAwake() ? "Run while asleep: ON (☾ awake) - turn it off, the computer sleeps as usual"
+            : "Run while asleep: keep the computer awake while a session works (idle, sleep menu, lid), until turned off", "", "", false},
         {"keep_warm", "Keep this session warm (or not): woken up before its prompt cache expires, ♨ on it", "", "", false},
+        {"vision", "Vision: every project at a glance - a common timeline (done, running, to come) and a card per project (%, summary, sessions) (Alt+V)", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
         {"info", "Session info: model, thinking, api / login, cost, limits, everything about the one in focus", "", "", false},
@@ -372,7 +376,13 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
     cluster::ActionResult result;
 
     try {
-        if (base == "new_session") {
+        if (base == "vision") { // every project at a glance (its own view)
+            result.message = cluster::vision_text(cluster::vision_data(manager), 100);
+            result.ui = "vision";
+        } else if (base == "awake") { // run while asleep: toggled by the user (its popup says it)
+            result.message = manager.setStayAwake("toggle");
+            result.ui = "message";
+        } else if (base == "new_session") {
             const cluster::SpawnRequest request = cluster::new_session_request(manager, input);
             result.focus = manager.spawn(request);
             result.message = "session " + result.focus + " started" + (request.scratch ? " (a scratch folder of its own)" : "");
@@ -653,6 +663,9 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
                 result.message = "its prompt cache already expired: keep it warm anyway?";
                 result.ui = "pick:warm:" + manager.resolve(session); // Cancel first
             } else result.message = manager.setKeepWarm(session, "toggle");
+        } else if (base == "compact_go") { // Compact now (its popup): the /compact typed sent, its cost accepted
+            manager.compactGo(arg.empty() ? session : arg);
+            result.message = "compacting";
         } else if (base == "keep_warm_force") { // kept warm anyway: its cache expired, one wake-up now
             result.message = manager.warmNow(arg.empty() ? session : arg);
         } else if (base == "upgrade") { // the update by hand: its progress popup (waiting for the turns, saving, starting the new version) in every interface
@@ -872,6 +885,8 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"plugins", "the plugins browser: sources (repositories, folders, .zip), install / remove, on / off, their files"},
         {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
+        {"vision", "every project at a glance: a common timeline and a card per project (local, 0 token)"},
+        {"awake", "[on|off]: run while asleep - the computer never sleeps (idle, sleep menu, lid) while a session works, until turned off; local, 0 token"},
         {"keepwarm", "[on|off]: this session kept warm - woken up a little before its prompt cache expires (its context never unloaded); ♨ on it"},
         {"rewind", "go back in the conversation: the chooser of its prompts (= Esc on an empty prompt)"},
         {"exit", "close the session (= /close)"},
@@ -1060,7 +1075,16 @@ _cold std::vector<cluster::SessionRef> cluster::session_refs(const std::string& 
             ++end;
         while (end > at + 2 && (text[end - 1] == '.' || text[end - 1] == '-')) // the end of a sentence
             --end;
-        refs.push_back({at, end, text.substr(at + 2, end - at - 2)});
+        const std::size_t named = end;
+        if (text.compare(end, 2, " (") == 0) { // "::name (s12)" / "::name (g)": its id after it, in the same link (the punctuation after it left out)
+            std::size_t close = end + 3;
+            if (end + 2 < text.size() && text[end + 2] == 's')
+                while (close < text.size() && std::isdigit(static_cast<unsigned char>(text[close])))
+                    ++close;
+            const bool id = end + 2 < text.size() && ((text[end + 2] == 's' && close > end + 3) || (text[end + 2] == 'g' && close == end + 3));
+            if (id && close < text.size() && text[close] == ')') end = close + 1;
+        }
+        refs.push_back({at, end, text.substr(at + 2, named - at - 2)});
         at = end - 1;
     }
     return refs;
@@ -1641,7 +1665,8 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
             if (marks[i].start > at && marks[i].start < end) end = marks[i].start;
         if (text[at] == '@') marks.push_back({at, end, cluster::MarkKind::File});
         else if (text.compare(at, 2, "::") == 0) { // its punctuation after left out, as its link in the transcript
-            const std::vector<cluster::SessionRef> refs = cluster::session_refs(text.substr(at, end - at));
+            // its " (s12)" after it in the same mark (cluster::session_refs): a few bytes past the word
+            const std::vector<cluster::SessionRef> refs = cluster::session_refs(text.substr(at, std::min(text.size(), end + 12) - at));
             if (!refs.empty() && refs.front().start == 0) marks.push_back({at, at + refs.front().end, cluster::MarkKind::Session});
         } else if (text[at] == '/' && end - at > 1) {
             const std::string word = cluster::slash_untag(text.substr(at + 1, end - at - 1)); // its hidden id (several of that name) left out
@@ -2170,6 +2195,11 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
     if (mode) return cluster::run_prompt_mode(manager, session, line);
     const std::size_t space = line.find(' ');
     const std::string name = line.substr(1, space == std::string::npos ? std::string::npos : space - 1);
+    if (name == "compact" && cluster::failure_popups()) { // typed in an interface: a costly one asks first (Cancel / Compact now), a cheap one goes
+        const std::string cost = manager.compactAsk(session, line);
+        if (cost.empty()) return std::nullopt;
+        return cluster::ActionResult{cost + ": compact now?", false, "", "pick:compact:" + manager.resolve(session), ""};
+    }
     const std::string arg = space == std::string::npos ? "" : cluster::unescape_path(cluster::trim(line.substr(space + 1)));
     const std::vector<std::pair<std::string, std::string>>& local = cluster::slash_commands();
     const std::string bare = name.ends_with("!") ? name.substr(0, name.size() - 1) : name; // /delete!: forced
@@ -2453,6 +2483,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             result.ui = "plugins";
         } else if (name == "schedule") { // /schedule: a prompt at a time or repeated (its steps in a popup)
             result.ui = "pick:sched_to:" + manager.resolve(session);
+        } else if (name == "vision") { // /vision: every project at a glance (built from the sessions, their lists and tasks: no model)
+            result.message = cluster::vision_text(cluster::vision_data(manager), 100);
+            result.ui = "vision";
+        } else if (name == "awake") { // /awake [on|off]: run while asleep (a popup says it), never sent to the agent
+            const std::string value = cluster::trim(arg) == "on" || cluster::trim(arg) == "off" ? cluster::trim(arg) : std::string("toggle");
+            result.message = manager.setStayAwake(value);
+            result.ui = "message";
         } else if (name == "keepwarm") { // /keepwarm [on|off]: this session kept warm (toggled without a word)
             const std::string value = cluster::trim(arg) == "on" || cluster::trim(arg) == "off" ? cluster::trim(arg) : std::string("toggle");
             if (manager.warmExpired(session, value)) {
@@ -2534,7 +2571,7 @@ _cold std::string cluster::next_mode(const std::string& mode)
 _cold std::string cluster::help_text(const cluster::Config& config)
 {
     static const std::vector<std::pair<std::string, std::string>> actions = {
-        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
+        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"vision", "vision view: every project at a glance (timeline + cards)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
         {"next_session", "next session"}, {"prev_session", "previous session"}, {"prefix", "then an arrow: session on the left / right / above / below"},
         {"global", "the global session"}, {"new_session", "new session"}, {"close_session", "close the session (trash)"},
         {"restore", "reopen a closed session"}, {"allow", "allow the permission"}, {"always", "always allow (rule)"}, {"deny", "deny the permission"},
@@ -2791,6 +2828,14 @@ _cold static std::vector<cluster::Action> generated_(cluster::Manager& manager, 
         if (!snap) return out;
         out.push_back({"cancel", "Cancel: leave " + snap->spec.name + " cold (its cache " + cluster::cache_text(manager.config(), *snap) + ")", "", "", false});
         out.push_back({"keep_warm_force:" + id, "Keep it warm anyway: one turn now reads its whole context again (cached again: the cost of a new start)", "", "", false});
+        return out;
+    }
+    if (cluster::lower(wanted).starts_with("compact:")) {
+        // a costly /compact: Cancel first (a stray Enter keeps the context as it is)
+        const std::string id = cluster::trim(wanted.substr(8));
+        const std::string cost = manager.compactAsk(id, "");
+        out.push_back({"cancel", "Cancel: keep the context as it is", "", "", false});
+        out.push_back({"compact_go:" + id, "Compact now" + (cost.empty() ? std::string() : ": " + cost.substr(cost.find(' ') + 1)), "", "", false});
         return out;
     }
     if (cluster::lower(wanted).starts_with("archive:")) {

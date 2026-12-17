@@ -6,6 +6,7 @@ frontend = "auto"          # auto | tty | gui (the --tty / --gui flags win)
 layout = "list"            # list (list + active panel) | grid | tabs (window / web page; the terminal shows the list)
 mode = "classic"           # classic (every view, every setting) | simple (what needs you, a card per session, the useful settings; --simple)
 language = "en"            # the words of the simple mode: en | fr
+shell_context = "ask"      # a !command's output given to the agent: ask (after it ran) | always | never
 name = ""                  # the name of xcluster on this computer: shown everywhere and a command of its own (xcluster name <name>), empty: xcluster
 style = "html-dark"        # html-light | html-dark | nord | gruvbox | solarized-light | mono, or a [styles.<name>] below
 panels = ["skills", "tokens", "context", "cost", "usage", "git"] # default panels of a new session (+ "diff", "tools", "files")
@@ -213,6 +214,10 @@ https = true               # TLS, certificate of its own (~/.config/xcluster/web
 approve = true             # a new device: its code, then your yes here (allow, allow and trust, deny); the trusted ones: neither
 discovery = true           # the app finds this computer on this network by itself (UDP 8789 answered, this LAN only, never the code)
 app = true                 # the Android app built here at each new version (the Android SDK and a JDK found): /app.apk, xcluster app install
+remote = "off"             # beyond the LAN: off | tailscale (its network, nothing opened) | router (a port of the router, UPnP)
+remote_host = ""           # router: the name the devices use from outside (a dynamic DNS name; empty: its public address)
+remote_port = 0            # router: the port opened outside (0: the same as port)
+shell = false              # !command / :r !command allowed from the page (a shell of this computer)
 
 [images]                   # the image generation of the sessions, MCP image_generate (F9 > Images); off by default
 enabled = false            # the sessions may make images (the sub-sessions too); off: the tool refused
@@ -263,6 +268,10 @@ code_stats_period = "7d"   # the period of the stats of the Code mode page: 1d |
 skills_dir = ""            # where skill_create / skill_install keep them (empty: <data>/skills)
 skill_links = ["claude", "codex"] # the agents they are linked for: claude (~/.claude/skills; opencode reads it too) | codex
                            # | opencode | qwen | gemini | agents (~/.agents/skills) | a folder; an agent not installed: left out
+sync_hours = 24            # the sources pulled again every N hours (0: at the start of the core only)
+repos = []                 # links of repositories offering plugins / skills; the choices are kept in [plugins.select] ("<repo>:<name>"
+                           # or "<repo>:*" = installed), [plugins.off] (installed, turned off), [plugins.auto] ("<slug>" = false: synced
+                           # by hand only), [plugins.paused] ("<slug>" = true: every item of the source off) - written by settings > Plugins
 
 [mcp_tools]                # a tool of xcluster off for the global session: <tool> = false (refused at once, out of
                            # its list at its next start); every tool on when missing
@@ -288,6 +297,9 @@ hide_below = 1             # auto: fewer calls than this over the period, never 
 rare_below = 3             # tagged rare under this count
 often_from = 20            # tagged often from this count
 min_history_days = 14      # auto acts once the stats hold that many days
+back_unused_days = 7       # auto: a tool hidden with no call comes back on trial after that many days since it was hidden (0: never)
+back_rare_days = 14        # auto: a tool hidden with a few calls comes back on trial after that many days (0: never); a trial lasts
+                           # period_days, then the tool is judged again on the calls of its trial only
 [orchestrator]            # the heavy jobs of the sessions (builds, tests, containers / GPU) queued and limited: xcluster-run, heavy_run (F9 > Orchestrator)
 enabled = true             # off: nothing is queued, xcluster-run runs its command at once
 heavy_shims = true         # cmake, make, ctest, ninja, cargo, ffmpeg, magick, docker, podman, gradle of the sessions through xcluster-run (their

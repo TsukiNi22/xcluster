@@ -32,6 +32,9 @@ for line in sys.stdin:
         continue
     if msg.get("type") != "user":
         continue
+    if os.environ.get("FAKE_CLAUDE_LOG"):  # the prompts received (fake_harness: prompts())
+        with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as log:
+            log.write("PROMPT " + json.dumps(msg.get("message", {}).get("content")) + "\n")
     if os.environ.get("FAKE_TOOL"):
         for tool, size in (("Read", 8000), ("mcp__xcluster__session_list", 400)):
             use = "toolu_" + uuid.uuid4().hex

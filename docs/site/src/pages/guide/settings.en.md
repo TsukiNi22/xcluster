@@ -38,6 +38,7 @@ One card per sub service, with its state and buttons:
 - **Web access**: state, address, code, whether the outside is reached; open / close, new code.
 - **Core**: pid, version and build, who started it, its interfaces by kind, sessions working, how long it will stay in the background; restart, stop all.
 - **Voice**, **MCP servers**, **Outside (router / tailscale)**.
+- **Keep after logout** / **Stop at logout** (3.5.0): `loginctl enable-linger` (the password asked in a window), so the core keeps running once you log out.
 
 ## Profiles {#profiles}
 
@@ -98,6 +99,7 @@ The **Tools** page (with *Code mode*, *Overview* and *Debug*) lists every MCP to
 - A **state** per line, kept in `~/.config/xcluster/tools.json`: `on` (given), `off` (refused to every session), `manual` (hidden from the model, given for one turn when the prompt names it: a tool by its name, a connector by its name, a skill by `/name`), `auto` (the mode decides). A server's state covers its tools; a server of more than 40 tools lists only the ones used, named or set.
 - Applied **live**: each claude agent running gets the change within 5 s (`apply_flag_settings`: `permissions.deny`, `skillOverrides`), no restart; a new session starts with it.
 - **Mode** (`[tools] mode`): `manual` (default: only what you set) or `auto`: once the stats hold `min_history_days`, a line left on auto with fewer calls than `hide_below` over `period_days` and never named goes `manual`, back `on` once a prompt names it. Never the tools the system prompts of xcluster name, nor `ask`. Tags: `rare_below`, `often_from`.
+- **Rotation** (3.5.0): a line hidden by auto comes back on trial after `back_unused_days` (7, unused) or `back_rare_days` (14, rare); after `period_days` it is judged again on its trial calls only (kept in `<data>/tools-rotation.json`).
 
 ## Debug and the showcase {#debug}
 

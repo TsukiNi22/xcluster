@@ -42,6 +42,14 @@ An app older than the one the computer serves is blocked by a popup until update
 
 A popup *Reconnecting* means the core was lost (killed, crashed, restarting): it retries 1, 2, 4... 10 s apart, starts the core again when it is gone and resumes the sessions. **Retry now** (`r` / Enter) or **Quit** (`q`). If another version runs the core (installed again while it ran) a new interface asks whether to replace it. A crashed core is normally started again by its watcher (`[ui] restart_core`, on) before you see anything; turned off, an interface starts it when it notices.
 
+## After an update or a crash {#restore}
+
+Since 3.5.0 the sessions come back by themselves after an update, a crash or a restart of the computer: the start menu and the restore question show only after a real *Quit* (`[ui] restore = never` keeps them closed).
+
+## The global session lost its xcluster tools {#mcp}
+
+Claude Code never starts a stopped MCP server again. Since 3.5.0 the core watches the one of the global session (it polls every 3 s): seen, then silent for 90 s while the agent runs, the global session is started again on the same conversation (at the end of its turn), told in its transcript; once per 10 minutes at most.
+
 ## Where the logs are {#logs}
 
 | What | Where |

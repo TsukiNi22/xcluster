@@ -20,6 +20,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.5.0 - 2026-12-17
+### Added
+- **Vision view** (`Alt+V`, Ctrl+K *Vision*, `/vision`): every project at a glance.
+- A common timeline (done, running, to come), then a card per project.
+- Cards: progress from todo lists and tasks, summary, sessions; built from code, 0 token.
+- **Session type badges**: root, global, sub-global, sub-session, annex; icon and colour.
+- Shown in the lists and the header of the terminal, window and web page.
+- **Run while asleep** (`/awake`, Ctrl+K): no idle sleep, sleep menu, lid while working.
+- Off by default; `☾ awake` shown; on battery under 20 %, the computer sleeps as usual.
+- Settings > Service: *Keep after logout* (`loginctl enable-linger`).
+- **Tool rotation**: a hidden tool returns on trial after 7 days (unused), 14 (rare).
+- Judged again on its trial calls only; `[tools] back_unused_days`, `back_rare_days`.
+- **Costly `/compact` popup**: *Cancel* or *Compact now*, its tokens and API price told.
+- **Cost panel**: the running turn split live into input, output, cache write, cache read.
+- **Lost MCP server**: the global session restarts on the same conversation, told to you.
+- Tests: restart restore, rotation, awake, compact popup, relay, MCP reconnect, vision.
+### Changed
+- **Tool texts** of the global session shortened, every fact kept:
+
+| tools/list | tools | JSON chars | ~tokens |
+| ---------- | ----- | ---------- | ------- |
+| v3.4.0     | 100   | 73951      | 20.5k   |
+| v3.5.0     | 100   | 70701      | 19.6k   |
+
+- `templates/config.toml` documents `ui.shell_context`, `web.remote*`, `web.shell`, `plugins.*`.
+### Fixed
+- **Restart restore**: after an update or a crash, the sessions come back by themselves.
+- The start menu or the restore question shows only after a real *Quit*.
+- Terminal hover cards and popups clear the text behind them (no stray `%s`).
+- `::name (s12)` is one link with its id; `a.cpp(12)` links its line too.
+
 ## v3.4.0 - 2026-12-17
 ### Added
 - **Clickable files and folders** in every text: answers, tools, tables, code, questions.

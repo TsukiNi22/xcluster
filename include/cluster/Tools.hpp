@@ -138,7 +138,9 @@ _nodiscard std::string read_small(const std::string& path);    // a small file (
 _nodiscard std::string read_end(const std::string& path, const std::size_t size);   // the last bytes of a regular file of any size; empty on any error or for anything else
 _nodiscard std::string model_label(const std::string& backend, const std::string& modelUsed);   // provider/model loaded, '(default)' when none was chosen
 _nodiscard std::string effort_label(const std::string& effort, const std::string& configured, const std::string& backend, const std::string& modelUsed);   // think <level>, '(default)' when it is the default one
-void keep_awake(bool want);                                           // want: a systemd idle inhibitor kept alive (renewed before it ends); not: it ends by itself
+void keep_awake(bool want);
+void stay_awake(bool want);                                           // run while asleep (3.5.0): idle, the sleep menu and the lid blocked (renewed while wanted)
+_cold _nodiscard std::string battery_low(int below = 20);             // on battery under below %: "on battery, N %", else ""                                           // want: a systemd idle inhibitor kept alive (renewed before it ends); not: it ends by itself
 _nodiscard std::string claude_default_model(void);                    // the model Claude Code starts on (its settings.json, an alias resolved by the models used before)
 _nodiscard std::string claude_default_effort(const std::string& model);   // its thinking level for a model (settings.json modelSettings), empty: unknown
 _nodiscard std::string human_tokens(const std::int64_t tokens);   // 12.3k, 1.2M

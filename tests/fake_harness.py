@@ -24,6 +24,15 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 def finish() -> None:
     sys.exit(1 if failed else 0)
 
+def quit_by_user(T: str) -> None:
+    """The previous run marked as quit by the user (its quit key): the next start asks the previous-run question (else: restored by itself)."""
+    with open(f"{T}/data/state.json", encoding="utf-8") as f:
+        state = json.load(f)
+    state["quit"] = True
+    with open(f"{T}/data/state.json", "w", encoding="utf-8") as f:
+        json.dump(state, f)
+
+
 class Core:
     def __init__(self, name: str, config: str, agent: str, env: dict | None = None, enabled: bool = False):
         self.T = tempfile.mkdtemp(prefix=f"xc-{name}-")

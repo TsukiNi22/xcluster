@@ -3006,8 +3006,10 @@ class Window: public QMainWindow {
                 const cluster::ActionResult result = cluster::run_action(this->manager, *this->app.voice, id, session, value);
                 QMetaObject::invokeMethod(this, [this, result]() {
                     if (!result.focus.empty()) this->active = result.focus;
-                    if (!result.message.empty()) this->message(result.message, result.error);
-                    if (result.ui.starts_with("term:")) {
+                    if (!result.message.empty() && result.ui != "vision") this->message(result.message, result.error);
+                    if (result.ui == "vision") {
+                        this->info("# Vision\n```text\n" + result.message + "```"); // every project at a glance, its columns kept
+                    } else if (result.ui.starts_with("term:")) {
                         this->openProgram(result.ui.substr(5));
                     } else if (result.ui == "message") {
                         this->info(result.message); // a popup (/info...): never in the conversation
@@ -3887,6 +3889,7 @@ class Window: public QMainWindow {
             else if (action == "close_session") this->run({"close_session", "", "", "", false}, "");
             else if (action == "allow" || action == "deny" || action == "mute") this->run({action, "", "", "", false}, "");
             else if (action == "stats") this->run({"stats", "", "", "", false}, "");
+            else if (action == "vision") this->run({"vision", "", "", "", false}, "");
             else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
             else if (action == "resume") this->run({"resume", "", "", "", false}, "");
             else if (action == "send_next") this->run({"send_next", "", "", "", false}, "");
@@ -4171,6 +4174,7 @@ class Window: public QMainWindow {
                         if (local->focus == TASKS_ID) QTimer::singleShot(0, this, [this]() {this->showTasks();});
                         if (local->ui.starts_with("term:")) this->openProgram(local->ui.substr(5));
                         else if (local->ui == "message") this->info(local->message);
+                        else if (local->ui == "vision") this->info("# Vision\n```text\n" + local->message + "```");
                         else if (local->ui == "settings") this->settings();
                         else if (local->ui == "plugins") QTimer::singleShot(0, this, [this]() {this->pluginsDialog();});
                         else if (local->ui == "restore_menu") this->openRestore();
@@ -5277,7 +5281,9 @@ class Window: public QMainWindow {
                     const QString name = boldMetrics.elidedText(q_(s.spec.name), Qt::ElideRight, std::max(40, room - 72));
                     const QString what = smallMetrics.elidedText(q_(s.spec.summary.empty() ? s.spec.backend.substr(0, s.spec.backend.find('/')) + " · " + cluster::short_path(s.spec.cwd)
                         : cluster::one_line(s.spec.summary, 400)), Qt::ElideRight, room);
-                    row->setText("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td>" + span_(dot, "●") + "&nbsp; <b>" + name.toHtmlEscaped() + "</b>&nbsp; "
+                    const cluster::Json kind = cluster::kind_style_json(s.spec); // its kind: an icon before its name
+                    row->setText("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td>" + span_(dot, "●") + "&nbsp;"
+                        + span_(kind.value("color", st.muted), q_(kind.value("icon", std::string()))) + "&nbsp;<b>" + name.toHtmlEscaped() + "</b>&nbsp; "
                         + pill_(face, dot, mix_(st.surface, dot, 0.22))
                         + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
                         + (todo.total > 0 ? "&nbsp;" + span_(todo.stale ? st.warn : st.muted, "☐&nbsp;" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
@@ -7956,7 +7962,10 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
     const std::function<QString(const std::string&, const std::string&)> chip = [&st](const std::string& color, const std::string& text) {
         return pill_(text, color, mix_(st.surface, color, 0.2));
     };
-    QString head = "<span style=\"font-size:11.5pt\"><b>" + esc_(s.spec.name) + "</b></span>&nbsp;&nbsp;" + chip(tone, busy ? std::string("~_~ background") : std::string(cluster::state_name(s.state))) + "&nbsp; "
+    const cluster::Json kind = cluster::kind_style_json(s.spec); // its kind: a badge in its colour after its name
+    QString head = "<span style=\"font-size:11.5pt\"><b>" + esc_(s.spec.name) + "</b></span>&nbsp;"
+        + pill_(kind.value("icon", std::string()) + " " + kind.value("label", std::string()), st.bg, kind.value("color", st.muted), false, true, 8.5) + "&nbsp;"
+        + (manager.stayAwake() ? pill_("☾ awake", st.bg, st.warn, false, true, 8.5) + "&nbsp;" : QString()) + "&nbsp;" + chip(tone, busy ? std::string("~_~ background") : std::string(cluster::state_name(s.state))) + "&nbsp; "
         + chip(st.accent, model) + "&nbsp; " + chip(manager.authKind(s.spec.backend) == "api" ? st.warn : st.ok, manager.authKind(s.spec.backend))
         + "&nbsp; " + chip(st.muted, cluster::effort_label(s.spec.effort, manager.config().effort, s.spec.backend, s.modelUsed)) + "&nbsp; " + chip(st.muted, "mode " + s.spec.mode)
         + (compact ? QString() : "&nbsp;&nbsp;<a href=\"cluster-folder:\" style=\"color:" + q_(st.muted) + ";text-decoration:none;font-family:monospace;font-size:9pt\">"
@@ -8384,8 +8393,16 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
             ? cluster::cost_of(manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
         const bool later = turn && s.spec.backend == "claude";
+        const std::function<QString()> turnParts = [&]() {
+            QString rows;
+            const std::string model = s.modelUsed.empty() ? s.spec.model : s.modelUsed;
+            for (const auto &[name, cost]: cluster::cost_parts(manager.config(), model, m.current))
+                rows += line("  · " + name, "~" + cluster::human_cost(cost));
+            return rows;
+        };
         p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown")
             + (turn ? line("this turn", "~" + cluster::human_cost(*turn)) : QString())
+            + (turn ? turnParts() : QString())   // its cost by part, live with its tokens
             + line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-")
             + line(cluster::keep_warm_on(manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(manager.config(), s)); // before it unloads
         if (manager.config().budget > 0) p += line("budget", cluster::human_cost(manager.config().budget));

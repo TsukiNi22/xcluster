@@ -1164,7 +1164,7 @@ class TtyUi {
             lines.push_back(ftxui::text(""));
             lines.push_back(ftxui::text(p.done ? " Esc: close" : " Esc: hide (the scan goes on)") | ftxui::color(t.muted) | ftxui::dim);
             return ftxui::vbox(std::move(lines)) | ftxui::borderRounded | ftxui::color(t.border) | ftxui::bgcolor(t.surface)
-                | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 88) | ftxui::center;
+                | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 88) | ftxui::clear_under | ftxui::center;
         }
         int _upgradeFocus = 0;                      // the choice of the update popup under the cursor: 0 Update, 1 Ignore, 2 Quit (arrows, Tab, Enter)
         std::uint64_t _progressHidden = 0;          // the popup of a long operation hidden (Esc)
@@ -2339,6 +2339,10 @@ class TtyUi {
                     else if (local->ui == "plugins") this->openPlugins_();
                     else if (local->ui == "agents") this->openAgents_();
                     else if (local->ui == "graph") this->openGraph_(false);
+                    else if (local->ui == "vision") {
+                        this->textOpen_("Vision", local->message);
+                        return;
+                    }
                     else if (local->ui.starts_with("term:")) {
                         this->handOver_(local->ui.substr(5));
                         return;
@@ -3439,7 +3443,9 @@ class TtyUi {
                         if (over && this->_note == running) this->_note.clear();
                         if (over && result.ui != "message") this->settingsBack_();
                         if (!result.focus.empty()) this->_active = result.focus;
-                        if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
+                        if (result.ui == "vision") { // every project at a glance: its text as it is
+                            this->textOpen_("Vision", result.message);
+                        } else if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
                             this->messageOpen_(result.message, result.error);
                         } else if (!result.message.empty()) {
                             this->status_(result.message, result.error);
@@ -4154,6 +4160,8 @@ class TtyUi {
                 this->run_({action, "", "", "", false}, "");
             } else if (action == "graph") {
                 this->openGraph_(false);
+            } else if (action == "vision") {
+                this->run_({"vision", "", "", "", false}, "");
             } else if (action == "stats") {
                 this->run_({"stats", "", "", "", false}, "");
             } else if (action == "push_to_talk") {
@@ -6297,9 +6305,11 @@ class TtyUi {
             const cluster::TodoCount todo = cluster::todo_count(s);
             const ftxui::Color mark = s.state == cluster::State::Waiting ? this->_theme.warn : s.state == cluster::State::Error ? this->_theme.error
                 : s.state == cluster::State::Working ? this->_theme.ok : busy ? this->_theme.busy : this->_theme.muted;
+            const cluster::KindStyle kind = cluster::kind_style(s.spec); // its kind: an icon before its name (root, global, sub-global, sub-session, annex)
             ftxui::Elements row = {
                 ftxui::text((busy ? std::string("~") : state_mark_(s.state)) + " ") | ftxui::color(mark),
-                ftxui::text(cluster::one_line(s.spec.name, 16)) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text),
+                ftxui::text(kind.icon + " ") | ftxui::color(ftxui::Color::RGB(static_cast<std::uint8_t>(kind.r), static_cast<std::uint8_t>(kind.g), static_cast<std::uint8_t>(kind.b))),
+                ftxui::text(cluster::one_line(s.spec.name, 14)) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text),
                 cluster::keep_warm_on(this->_manager.config(), s) ? ftxui::text(" ♨") | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // kept warm
                 todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
                     : ftxui::emptyElement(), // its task list (stale: warn)
@@ -7592,7 +7602,8 @@ class TtyUi {
                     card.push_back(ftxui::text(" " + wrapped[k] + " ") | ftxui::color(this->_theme.text));
                 if (wrapped.size() > room) card.push_back(ftxui::text(" … " + std::to_string(wrapped.size() - room) + " more line(s) ") | ftxui::color(this->_theme.muted) | ftxui::dim);
                 card.push_back(ftxui::text(" " + hoverLabel + (hoverCard ? std::string() : " · a click: the whole text ")) | ftxui::color(this->_theme.muted));
-                ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg);
+                ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg)
+                | ftxui::clear_under; // the transcript behind it cleared (else its text shows after the short lines)
                 const bool low = hoverY < height / 2;
                 return ftxui::dbox({body, ftxui::vbox({low ? ftxui::filler() : ftxui::emptyElement(), ftxui::hbox({ftxui::filler(), framed}),
                     low ? ftxui::emptyElement() : ftxui::filler()})});
@@ -7603,7 +7614,8 @@ class TtyUi {
             ftxui::Elements card = preview_rows_(image);
             if (card.empty()) card.push_back(ftxui::text(" (no preview: chafa or magick needed) ") | ftxui::color(this->_theme.muted));
             card.push_back(ftxui::text(" " + cluster::one_line(std::filesystem::path(hoverPicture).filename().string(), 60) + " · a click: open ") | ftxui::color(this->_theme.muted));
-            ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg);
+            ftxui::Element framed = ftxui::vbox(std::move(card)) | ftxui::borderStyled(ftxui::ROUNDED, this->_theme.border) | ftxui::bgcolor(this->_theme.bg)
+                | ftxui::clear_under; // the transcript behind it cleared (else its text shows after the short lines)
             const bool low = hoverY < height / 2; // the mouse in the upper half: the preview at the bottom
             return ftxui::dbox({body, ftxui::vbox({low ? ftxui::filler() : ftxui::emptyElement(), ftxui::hbox({ftxui::filler(), framed}),
                 low ? ftxui::emptyElement() : ftxui::filler()})});
@@ -7710,7 +7722,14 @@ class TtyUi {
                 ftxui::Elements body = {line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown"),
                     line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-"),
                     line(cluster::keep_warm_on(this->_manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(this->_manager.config(), s))}; // before it unloads
-                if (turn) body.insert(body.begin() + 1, line("this turn", "~" + cluster::human_cost(*turn)));
+                if (turn) {
+                    // its parts, live with its tokens (input, output, cache written, cache read): what makes the turn cost what it does
+                    ftxui::Elements parts = {line("this turn", "~" + cluster::human_cost(*turn))};
+                    const std::string model = s.modelUsed.empty() ? s.spec.model : s.modelUsed;
+                    for (const auto &[name, cost]: cluster::cost_parts(this->_manager.config(), model, m.current))
+                        parts.push_back(line("  · " + name, "~" + cluster::human_cost(cost)));
+                    body.insert(body.begin() + 1, parts.begin(), parts.end());
+                }
                 if (this->_manager.config().budget > 0) body.push_back(line("budget", cluster::human_cost(this->_manager.config().budget)));
                 // its reset: how long before it (redrawn every second)
                 const std::function<std::string(const char*, std::int64_t)> limit = [](const char* name, const std::int64_t reset) {
@@ -8095,6 +8114,7 @@ class TtyUi {
                 const bool busy = cluster::background_busy(s);
                 const ftxui::Color mark = s.state == cluster::State::Waiting ? this->_theme.warn : s.state == cluster::State::Error ? this->_theme.error : busy ? this->_theme.busy : this->_theme.muted;
                 return ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold | ftxui::color(this->_theme.text),
+                    this->_manager.stayAwake() ? ftxui::text("☾ ") | ftxui::bold | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // run while asleep
                     ftxui::text(busy ? std::string("~_~ background") : state_mark_(s.state) + " " + cluster::state_name(s.state)) | ftxui::color(mark),
                     running_agents_(s) > 0 ? ftxui::text(" ⧉" + std::to_string(running_agents_(s))) | ftxui::color(this->_theme.accent) : ftxui::emptyElement(),
                     ftxui::filler(), ftxui::text(s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
@@ -8115,7 +8135,7 @@ class TtyUi {
                 path = level >= 5 ? std::string() : level >= 3 ? std::filesystem::path(cluster::expand_home(s.spec.cwd)).filename().string() : cluster::short_path(s.spec.cwd);
                 where = this->whereOf_(s);
                 if (level >= 3 && where.find(" · " + this->_host) != std::string::npos) where = where.substr(0, where.find(" · " + this->_host)); // the branch only
-                const int rest = ftxui::string_width(" " + s.spec.name + " " + " " + std::string(cluster::background_busy(s) ? "~_~ background" : cluster::state_name(s.state)) + " " + model + "  " + auth + "  " + effort + "  "
+                const int rest = ftxui::string_width(" " + s.spec.name + " " + " " + cluster::kind_style(s.spec).icon + " " + cluster::kind_style(s.spec).label + " " + " " + std::string(cluster::background_busy(s) ? "~_~ background" : cluster::state_name(s.state)) + " " + model + "  " + auth + "  " + effort + "  "
                     + mode + agents + "  " + where + " ");
                 if (rest + ftxui::string_width(path) <= width) break;
                 // the folder shortened first, from its start (its end is what tells it): the rest kept whole while it still says something
@@ -8124,8 +8144,14 @@ class TtyUi {
                     break;
                 }
             }
+            const cluster::KindStyle kind = cluster::kind_style(s.spec); // its kind: a small badge in its colour after its name
+            const ftxui::Color kindColor = ftxui::Color::RGB(static_cast<std::uint8_t>(kind.r), static_cast<std::uint8_t>(kind.g), static_cast<std::uint8_t>(kind.b));
             ftxui::Elements left = {
                 ftxui::text(" " + s.spec.name + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent),
+                ftxui::text(" " + kind.icon + " " + kind.label + " ") | ftxui::color(this->_theme.bg) | ftxui::bgcolor(kindColor),
+                // run while asleep (turned on by the user): always in sight while on
+                this->_manager.stayAwake() ? this->tap_(ftxui::text(" ☾ awake ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn), 0,
+                    [this]() {this->run_({"awake", "", "", "", false}, "");}) : ftxui::emptyElement(),
                 cluster::background_busy(s) ? ftxui::text(" ~_~ background ") | ftxui::color(this->_theme.busy)
                     : ftxui::text(" " + std::string(cluster::state_name(s.state)) + " ") | ftxui::color(s.state == cluster::State::Error ? this->_theme.error : this->_theme.text),
                 this->tap_(ftxui::text(model) | ftxui::color(this->_theme.muted), 0, [this]() {this->pick_("model:");}),
@@ -8227,7 +8253,8 @@ class TtyUi {
                         | ftxui::color(failing ? this->_theme.warn : this->_theme.accent), ftxui::text(""),
                     ftxui::text(" " + what + " ") | ftxui::color(this->_theme.text),
                     ftxui::text(""), ftxui::text(failing ? " it is started again by itself (every few seconds) " : " the other sessions are available meanwhile ") | ftxui::color(this->_theme.muted) | ftxui::dim})
-                    | ftxui::borderRounded | ftxui::color(failing ? this->_theme.warn : this->_theme.accent) | ftxui::bgcolor(this->_theme.surface) | ftxui::center;
+                    | ftxui::borderRounded | ftxui::color(failing ? this->_theme.warn : this->_theme.accent) | ftxui::bgcolor(this->_theme.surface) | ftxui::clear_under
+                    | ftxui::center;
                 transcriptView = ftxui::dbox({transcriptView, popup});
             }
             const ftxui::Element view = ftxui::vbox({
@@ -9601,7 +9628,7 @@ class TtyUi {
             // the keys of xcluster itself in the question popup (settings, a new session, another session, the graph, the palette...): done, the question
             // left waiting on its session (its popup back when its session is shown); the keys of a field typed stay its own (Ctrl+K: cut to the end)
             static const std::set<std::string> actions = {"palette", "next_session", "prev_session", "new_session", "restore", "settings", "stats", "agents", "graph",
-                "layout", "help", "search", "mute", "session_up", "session_down", "session_left", "session_right", "session_page_up", "session_page_down",
+                "vision", "layout", "help", "search", "mute", "session_up", "session_down", "session_left", "session_right", "session_page_up", "session_page_down",
                 "session_first", "session_last"};
             static const std::set<std::string> field = {"Ctrl+A", "Ctrl+E", "Ctrl+U", "Ctrl+K", "Ctrl+W"};
             return actions.contains(action) && !(typing && field.contains(key));

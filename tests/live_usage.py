@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The context and the tokens of a turn grow while it streams: the prompt and the output guessed (~4 characters a token, marked estimated),
-# replaced by the real ones as soon as the API tells them (message_start, message_delta), the mark gone.
+# replaced by the real ones as soon as the API tells them (message_start, message_delta), the mark gone; the Cost panel: the turn's cost by part, live.
 # Usage: tests/live_usage.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The context and the tokens guessed while a turn streams."""
 import fcntl
@@ -63,6 +63,7 @@ try:
         text = pump(1.5)
         check("the terminal: the context guessed marked ~", "~5" in text and "/ 200k" in text, text[-2500:])
         check("     the tokens of the turn too, its cost guessed", "this turn" in text, text[-2500:])
+        check("     its cost by part, live (input, output)", "· input" in text and "· output" in text, text[-2500:])
         c.wait(lambda: c.log().count("DONE") == 2, 15, 0.1)
         text = pump(1.5)
         check("     told: the mark gone", "5.8k / 200k" in text and "~5" not in text, text[-2500:])

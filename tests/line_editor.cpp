@@ -395,7 +395,7 @@ int main(void)
         const std::function<std::vector<std::string>(const std::string&)> names = [](const std::string& text) {
             std::vector<std::string> out;
             for (const cluster::SessionRef& ref: cluster::session_refs(text)) {
-                CHECK(text.substr(ref.start, ref.end - ref.start) == "::" + ref.name);
+                CHECK(text.substr(ref.start, ref.end - ref.start).starts_with("::" + ref.name));
                 out.push_back(ref.name);
             }
             return out;
@@ -408,6 +408,15 @@ int main(void)
         CHECK(names("::été ok") == std::vector<std::string>{"été"});
         CHECK(names("std::string and a:::b and x::y").empty()); // inside a word: C++ and the like
         CHECK(names(":: alone, ::- and ::.").empty());
+        // its id after it ("::name (s12)", "::name (g)"): in the same link, the punctuation after it left out; another "(...)" left out
+        const std::function<std::string(const std::string&)> linked = [](const std::string& text) {
+            const std::vector<cluster::SessionRef> refs = cluster::session_refs(text);
+            return refs.empty() ? std::string() : text.substr(refs[0].start, refs[0].end - refs[0].start) + "|" + refs[0].name;
+        };
+        CHECK(linked("see ::xcluster (s34).") == "::xcluster (s34)|xcluster");
+        CHECK(linked("ask ::boss (g), then") == "::boss (g)|boss");
+        CHECK(linked("::api (see below)") == "::api|api");
+        CHECK(linked("::api (s) and ::b (s1") == "::api|api");
         CHECK(names("no reference at all").empty());
         // the mark of the prompt: the same end (the dot after it out), a bare :: not marked
         const std::vector<cluster::PromptMark> marks = cluster::prompt_marks("ask ::s34. now :: and ::-", {});
@@ -502,6 +511,8 @@ int main(void)
         CHECK(cluster::md_spans("[d](https://x.y/z)")[0].target == "https://x.y/z");
         CHECK(kinds(cluster::md_spans("ask ::web-ui now")) == "T(ask )S(::web-ui)T( now)");
         CHECK(cluster::md_spans("ask ::web-ui now")[1].target == "web-ui");
+        CHECK(kinds(cluster::md_spans("done by ::web-ui (s7).")) == "T(done by )S(::web-ui (s7))T(.)");
+        CHECK(cluster::md_spans("done by ::web-ui (s7).")[1].target == "web-ui");
         CHECK(kinds(cluster::md_spans("snake_case_name and 2 * 3 * 4")) == "T(snake_case_name and 2 * 3 * 4)");   // no mark inside a word or between spaces
         CHECK(kinds(cluster::md_spans("**open and `never")) == "T(**open and `never)");                         // never closed: as typed
         CHECK(kinds(cluster::md_spans("[x](javascript:alert(1)) and std::string")) == "T([x](javascript:alert(1)) and std::string)");

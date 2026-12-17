@@ -24,6 +24,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+C</kbd> | a prompt written: clear it (the running turn goes on; copy when text is selected); an empty prompt: stop the running turn; none running: twice quits |
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
+| <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0) |
 | <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | push-to-talk / stop speaking |
 

@@ -34,6 +34,7 @@ try:
     code = c.stop()
     conversation = saved_id(c)
     check("the first run ends, its global conversation saved", code == 0 and bool(conversation), f"exit {code}, {conversation!r}")
+    fake_harness.quit_by_user(c.T)  # quit by the user: asked (a stop under it restores by itself, tests/restart_restore.py)
     time.sleep(6)  # both due
     open(f"{c.T}/fake.log", "w", encoding="utf-8").close()
     c.start("--linger")

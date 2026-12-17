@@ -14,6 +14,9 @@ Chaque interface est une vue d'un seul **cœur** (`xcluster serve --linger`, lan
 
 - Dispositions (`F2`, `--layout`) : `list` (liste plus panneau actif) et `grid` (chaque session dans une cellule ; les flèches passent d'une cellule à l'autre sur un prompt vide, `Shift+Entrée` / `Alt+O` en ouvre une). Voir [Dispositions](page:layouts).
 - `Alt+G` ouvre la [vue graphe](page:taxonomy#graph) : la session globale au milieu, les sessions autour.
+- `Alt+V` (Ctrl+K *Vision*, `/vision`, 3.5.0) ouvre la **vue vision** : une frise commune, une ligne par projet (`✓` fait, `─` travaillé, `▶` en cours, `···○` à venir), puis une carte par projet (avancement d'après les listes de tâches et la file, son résumé, ses sessions). Construite par le code seul : 0 token. La fenêtre et la page web la montrent dans une fenêtre.
+- Un **badge par type de session** (3.5.0) : racine `◆`, global `◈`, sous-global `◇`, sous-session `▹`, annexe `◌`, chacun dans sa couleur, dans la liste et l'en-tête.
+- `☾ awake` dans l'en-tête quand *Run while asleep* est activé (`/awake`, Ctrl+K) : l'ordinateur ne se met pas en veille (inactivité, menu veille, capot) tant qu'une session travaille ; sur batterie sous 20 %, il se met en veille comme d'habitude.
 - `Ctrl+T` ouvre le formulaire de nouvelle session : dossier, type, parent, nom, backend (un dossier vide : une session neutre dans un dossier scratch). Voir [Arbres de sessions](page:session-trees#new).
 - La liste et la grille montrent une barre d'en-tête par arbre et le groupe **Annexes** en bas.
 - Le terminal reste au premier plan : `Ctrl+Z` est « annuler » dans le prompt, jamais une suspension.

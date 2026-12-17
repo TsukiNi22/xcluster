@@ -233,7 +233,7 @@ _cold static std::string web_action_refused_(const cluster::Config& config, cons
     // a key of the terminal page (the palette, a click): what the API of the page lets a device do (Web.cpp), under the same gates, and the moves of its interface.
     // Never the web access itself, the voice, the keys of the providers, the desktop of this computer, an update, the trash emptied. Why, "" allowed
     static const std::set<std::string> open = {"new_session", "new", "profile", "send", "close_session", "delete_ask", "delete_session", "restore", "rename", "describe", "category", "tags", "cd", "fork",
-        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force",
+        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision",
         "task_add", "task_act", "task_menu", "sched_new", "sched_pick", "sched_when", "sched_text", "sched_make", "sched_act", "sched_edit", "sched_menu", "job_act",
         "display_tick", "display_click", "display_form", "display_play", "pin_display", "pin_entry", "pin_last", "unpin", "import", "importer", "importer_agent",
         "focus", "tasks_view", "cancel", "trash_view", "trash_item", "panel", "stats", "jobs", "shells", "info", "group", "vim"};
@@ -1125,7 +1125,7 @@ _cold static void treeGate_(cluster::Manager& manager, const std::string& asker,
     static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
         "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "transcript", "messages", "older",
         "export", "context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
-        "background", "edit"};
+        "background", "edit", "compact_ask", "compact_go"};
     if (asker.empty() || !acting.contains(cmd)) return;
     std::vector<std::string> targets;
     const std::function<void(const cluster::Json&, const char*)> take = [&targets](const cluster::Json& from, const char* key) {
@@ -1221,7 +1221,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             }
             data = manager.syncState(request);
         } else if (cmd == "detach") {
-            manager.clientGone(arg_(request, "client"));
+            manager.clientGone(arg_(request, "client"), request.value("quit", false));
         } else if (cmd == "client_focus") {
             manager.clientFocus(arg_(request, "client"), request.value("focused", false));
         } else if (cmd == "active") {
@@ -1281,7 +1281,11 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             data = {{"message", result.message}, {"error", result.error}, {"focus", result.focus}, {"ui", result.ui}};
         } else if (cmd == "actions") {
             data = cluster::Json::array();
-            for (const cluster::Action& action: cluster::actions(manager, arg_(request, "session", GLOBAL_ID)))
+            const std::vector<cluster::Action> all = cluster::actions(manager, arg_(request, "session", GLOBAL_ID));
+            const std::string filter = request.value("filter", std::string()); // a list made for it too (pick:<kind>:<id>: its popup's options)
+            const std::string wanted = filter.starts_with("pick:") ? filter.substr(5) : filter;
+            const std::vector<cluster::Action> shown = filter.empty() ? all : cluster::filter_actions(all, wanted, &manager);
+            for (const cluster::Action& action: shown)
                 if (!from_web || web_action_listed_(manager.config(), action.id))
                     data.push_back({{"id", action.id}, {"title", action.title}, {"input", action.input}, {"fill", action.fill}, {"ui", action.ui}});
         } else if (cmd == "slash") {
@@ -1307,6 +1311,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "code_mode") {
             // the code mode of the MCP of the global session: what its server lists (asked every few seconds), the profile with report
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");
+            if (request.value("beat", false)) manager.mcpBeat(cluster::now_ms()); // the MCP server of the global session alive
             data = manager.codeMode().state(manager.config().mcpCodeMode, manager.globalBypass());
             data["brief"] = manager.codeMode().brief(manager.config().mcpCodeMode);
             if (request.value("report", false) == true) data["profile"] = manager.codeMode().report();
@@ -1462,6 +1467,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (!local) local = cluster::tasks_prompt(manager, text);
             if (local->error) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, local->message);
             data = {{"id", TASKS_ID}, {"local", true}, {"message", local->message}, {"ui", local->ui}, {"focus", local->focus}, {"fill", local->fill}};
+        } else if (cmd == "compact_ask") {
+            data = {{"cost", manager.compactAsk(session(), request.value("only_cost", false) ? std::string() : arg_(request, "text", "/compact"))}};
+        } else if (cmd == "compact_go") {
+            manager.compactGo(session());
         } else if (cmd == "send") {
             // a local /command (/clear, /model, /mode...) runs here like typed in the prompt, the others go to the agent
             const std::string id = session();

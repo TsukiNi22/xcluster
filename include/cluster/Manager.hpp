@@ -321,6 +321,10 @@ class Manager {
         std::string _raiseToken;                        // the activation token of the last click (XDG_ACTIVATION_TOKEN: the window to the front)
         std::map<std::string, std::string> _origin;     // who sent the last prompt of a session: "host" or "web:<device>" (notified)
         std::set<std::string> _permToGlobal;   // "<session>/<request id>" of the permissions told to the global session (each told once)
+        std::atomic<std::int64_t> _mcpBeat{0};              // the last poll of the global session's MCP server (ms; 0: none since its last start)
+        std::int64_t _mcpRestarted = 0;                      // the global session last started again for its lost MCP server (ms)
+        std::int64_t _mcpTick = 0;                           // the last check (ms): a gap (suspend) gives the server time to poll again
+        std::map<std::string, std::string> _compactLine;    // a costly /compact waiting for its popup (Compact now sends it)
         std::map<std::string, std::int64_t> _compactAsked;  // a costly /compact held once (ms): sent again within 2 min, it goes
         std::map<std::string, std::set<std::string>> _toolLift; // the hidden tools / skills a prompt named: given that session until its turn ends
         std::int64_t _toolsAt = 0;                      // the last check of the tool states (toolsTick_)
@@ -357,6 +361,9 @@ class Manager {
         std::map<std::string, std::int64_t> _clients;   // the interfaces of other processes: last seen (sync)
         std::map<std::string, bool> _clientFocus;       // their focus (one in front: no notification)
         std::atomic<bool> _hadClients{false};
+        std::atomic<bool> _quitByUser{false};           // the last interface left by its quit key / close button (not a signal, not an update)
+        bool _previousQuit = false;
+        std::atomic<bool> _stayBatteryTold{false};      // run while asleep: the battery under 20 % said once (the PC let sleep)                      // the previous run ended by such a quit (state.json "quit"): asked at start, else restored
         std::size_t _historyWrites = 0;                 // prompts added since the history was last cut
         bool _background = false;                       // kept without interface: the web closed, stopped by itself once every session is idle
         bool _webBeforeBackground = false;              // the web access was open when the core went in background: opened again by an interface back
@@ -457,6 +464,8 @@ class Manager {
         _cold void giveBack_(const std::shared_ptr<cluster::Session>& session, const cluster::Queued& queued);   // a prompt kept during a replacement: held by an update, else sent (never lost: told)
         _cold void refuseOver_(const std::string& id, const cluster::Snapshot& snap);   // [limits] and the budget of a session reached: refused, told
         _cold _nodiscard std::string permissionMode_(const cluster::Snapshot& snap, const cluster::Permission& p) const;   // its extern mode outside its folder
+        _cold _nodiscard std::pair<double, std::string> compactEstimate_(const cluster::Snapshot& snap) const;   // /compact: x a prompt, its cost text
+        _cold void mcpCheck_(void);                          // the global session's MCP server lost (seen, then silent): the session started again
         _cold void compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap);    // /compact: its cost told, held once when costly
 
     public:
@@ -481,7 +490,7 @@ class Manager {
         _cold void startOrchestrator_(void);                // Manager-Jobs.cpp
         _cold _nodiscard cluster::Json runHeavy_(const std::string& command, const std::string& cwd, const int timeout, const std::string& session);   // a heavy command of a schedule through the queue (null: not heavy)
         _cold _nodiscard std::vector<std::pair<std::string, std::string>> jobEnv_(const std::string& session) const;   // the PATH / variables of xcluster-run for a session
-        _cold void clientGone(const std::string& client);
+        _cold void clientGone(const std::string& client, const bool quit = false); // quit: closed by the user (its quit key, its close button)
         _cold void clientFocus(const std::string& client, const bool focused);
         _cold _nodiscard std::size_t clients(void) const;   // its interfaces alive
         _cold void setBackground(const bool on); // the core kept without interface: its web access closed; off: an interface came back
@@ -536,6 +545,7 @@ class Manager {
         _cold void restorePrevious(const bool restore);     // restore the previous sessions, or move them to the trash
         _cold void answerRestore(const bool restore);       // the question at start: + the global session (resumed or new)
         _nodiscard bool restorable(void) const;              // sessions of the previous run, or a global conversation
+        _cold std::string setStayAwake(const std::string& value);   // on | off | toggle: its message (the popup that confirms it)
         _cold void startGlobal(void);
         _cold void shutdown(void);                          // stop every session (kept for the next run)
         _cold void tick(void);                              // every second: config reload, tasks, schedules, purge of the trash
@@ -554,6 +564,8 @@ class Manager {
         _cold cluster::Json treeChange(const cluster::TreeChange& change);
         _cold void send(const std::string& id, const std::string& text, const bool force = false,
             const std::vector<std::string>& images = {}, const std::string& origin = {}); // origin: mcp | task | schedule (empty: the user); not in the history: the prompts typed by the user only (addHistory)
+        _cold _nodiscard std::string compactAsk(const std::string& id, const std::string& line); // a costly /compact: its cost for the popup ("": cheap, send it)
+        _cold void compactGo(const std::string& id);                      // Compact now (the popup): the /compact kept sent
         _cold void clear(const std::string& id);                         // /clear: a new conversation, the transcript archived (empty)
         _cold void setBackend(const std::string& id, const std::string& provider); // the session again on another provider (anthropic: the login, anthropic-api: an API key), same model and conversation
         _cold void setModel(const std::string& id, const std::string& model);   // /model: the session again on this model (same conversation)
@@ -752,6 +764,10 @@ class Manager {
         _cold _nodiscard inline bool progressActive(void) const                                                 {return !this->progressQueue_().empty();}; // one running or its result shown (the interfaces redraw)
         _cold inline void notice(const std::string& session, const std::string& text, const bool error = false) {this->notice_(session, text, error);}; // the notices of the interfaces
         inline void requestMachineSync(void)                                                                    {++this->_machineRequest; ++this->_version;};  // the interfaces ask the user (its popup)
+        _nodiscard inline bool previousQuit(void) const                                                         {return this->_previousQuit;};              // the previous run quit by the user (else: stopped under it, restored)
+        _nodiscard inline bool stayAwake(void) const                                                            {return this->ui("stay_awake", "") == "on";}; // run while asleep: on (by the user only: Ctrl+K, /awake)
+        inline void markQuitByUser(void)                                                                        {this->_quitByUser = true;};                // the interface that is the core quit by the user (its quit key)
+        inline void mcpBeat(const std::int64_t at)                                                              {this->_mcpBeat = at;};                     // the MCP server of the global session alive (its watcher's poll, ms)
         inline void restartGlobalAfterTurn(void)                                                                {this->_restartAfterTurn = true;};          // after the turn running (it asked it)
         inline void machineLater(void)                                                                          {this->setUi("machine_later", std::to_string(cluster::now()));}; // an old map: proposed again machine_days later
         inline void machineDecline(void)                                                                        {this->setUi("machine", "no");};

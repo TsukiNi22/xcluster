@@ -64,12 +64,12 @@ _cold static cluster::Json question_schema_(void)
     // a question of the tool ask (questions, or each category of it)
     const std::function<cluster::Json(const std::string&)> text = [](const std::string& description) {return cluster::Json{{"type", "string"}, {"description", description}};};
     return {{"type", "object"}, {"properties", {
-        {"question", text("the full question, ending with ?")}, {"header", text("a very short label shown as a chip (12 characters at most)")},
+        {"question", text("the full question, ending with ?")}, {"header", text("chip label, 12 characters at most")},
         {"multiSelect", {{"type", "boolean"}, {"description", "several options may be chosen"}}},
-        {"was", {{"type", "integer"}, {"description", "with update: the number (from 1) of the question this one replaces (its answer carried)"}}},
-        {"answer", text("with update: keep | adapt | reset - its answer kept as it is, kept and marked to check, or cleared")},
-        {"options", {{"type", "array"}, {"description", "the choices (the user may always type another answer)"}, {"items", {{"type", "object"}, {"properties", {
-            {"label", text("1-5 words")}, {"description", text("what it means, its trade-offs")}, {"preview", text("optional: what to compare (see above)")}}},
+        {"was", {{"type", "integer"}, {"description", "with update: the question (from 1) this one replaces"}}},
+        {"answer", text("with update: keep | adapt | reset")},
+        {"options", {{"type", "array"}, {"items", {{"type", "object"}, {"properties", {
+            {"label", text("1-5 words")}, {"description", text("its meaning, trade-offs")}, {"preview", text("optional, see above")}}},
             {"required", {"label"}}}}}}}}, {"required", {"question", "options"}}};
 }
 
@@ -104,19 +104,17 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("session_read", "Same as session_status: the last messages of a session.", {{"session", session}}, {"session"}),
         tool_("session_spawn", "Start a new session in a project folder. backend: <provider>[/<model>] (claude, ollama/<model>, openai/<model>, opencode/<provider>/<model>, codex...). "
             "For a one-off task set one_shot: true, the session is then archived by itself when it is done.",
-            {{"cwd", str_("project folder (~ allowed), or the name of a project of machine.md (its git repositories: the closest by its name)")}, {"name", str_("name of the session (default: the folder name)")}, {"backend", str_("provider[/model], default from the config")},
-             {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}, {"profile", str_("profile of the config")}, {"prompt", str_("first prompt")}, {"reply", {{"type", "boolean"}, {"description", "the answer to the first prompt (and later wake-up turns) sent back to you as \"[reply from ...]\" (default true)"}}},
-             {"one_shot", {{"type", "boolean"}, {"description", "this session is for ONE precise task, never to be reused: closed to the trash (restorable) once its answer is relayed to you (needs reply, and the setting Archive one-shot sessions on; kept when the user typed in it, looks at it or it waits for them). Never for the session of a project you will talk to again (default false)"}}},
+            {{"cwd", str_("project folder (~ allowed) or a project name of machine.md")}, {"name", str_("name of the session (default: the folder name)")}, {"backend", str_("provider[/model], default from the config")},
+             {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}, {"profile", str_("profile of the config")}, {"prompt", str_("first prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answers (first prompt, wake-ups) sent back to you as \"[reply from ...]\" (default true)"}}},
+             {"one_shot", {{"type", "boolean"}, {"description", "for ONE precise task: trashed (restorable) once its answer is relayed (needs reply and the setting Archive one-shot sessions; kept when the user typed in it, looks at it or it waits for them). Never for a project you will talk to again (default false)"}}},
              {"effort", str_("thinking effort: default | low | medium | high | xhigh | max")},
-             {"context", str_("its context at most, compacted past it: 100k to 1M (200k, 500k) or auto (the setting Context at most of the sessions). Size it "
-                 "to the task: a small fix needs far less than a long refactor; every turn and a wake-up after its cache expired cost what it holds")},
-             {"role", str_("its role in a team of providers (plan, code, review, cheap... as models_policy roles): shown as a badge; when the policy's team is on and no "
-                 "backend is given, the backend of that role")},
-             {"kind", str_("its place in the session trees: sub-session (default: a worker under its parent), sub-global (it may have sessions of its own under it), "
-                 "global (the root of a new tree), annex (outside every tree)")},
-             {"parent", str_("the session it goes under (a global or a sub-global; default: you). Your session policy decides who you may act on")},
+             {"context", str_("its context at most, compacted past it: 100k to 1M (200k, 500k) or auto (the setting). Sized to the task: each turn, and a wake-up "
+                 "after its cache expired, costs what it holds")},
+             {"role", str_("its role in a team (plan, code, review, cheap...: models_policy roles): a badge; the policy's team on and no backend: that role's backend")},
+             {"kind", str_("sub-session (default: a worker under its parent) | sub-global (may have sessions under it) | global (root of a new tree) | annex (outside every tree)")},
+             {"parent", str_("the global / sub-global it goes under (default: you)")},
              {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "WHEN its task needs a claude.ai connector (Gmail, Canva...): their "
-                 "names, or \"*\" for all. A sub-session has none else (their tools stay out of its context)"}}}}, {"cwd"}),
+                 "names, or \"*\" for all (else none)"}}}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
             "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
@@ -205,12 +203,12 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"add_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to add"}}},
              {"remove_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to remove"}}}}, {"session"}),
         tool_("session_cd", "Move a session to another project folder (a new conversation there, same name).", {{"session", session}, {"cwd", str_("folder")}}, {"session", "cwd"}),
-        tool_("task_add", "WHEN work must wait for other work (after, after_sessions) or an event (on_event) instead of you waiting. Queue a task for a free session (target = session id / name, a project folder, or empty: any idle one). Runs when its triggers are met "
-            "(after: task ids; after_sessions: sessions idle; on_event) and a place is free (max_parallel). The result (its answer, capped) stays in task_list; "
-            "\"{{t3.result}}\" in a prompt is replaced by the result of t3 (a chain: t3 runs first). A task is cheaper than a session: no new context.",
+        tool_("task_add", "WHEN work must wait for other work (after, after_sessions) or an event (on_event) instead of you waiting. Queue a task for a free session (target: session, folder, or empty: any idle one); runs when its triggers are met "
+            "and a place is free (max_parallel). Its result (capped) stays in task_list; \"{{t3.result}}\" in a prompt: the result of t3 (t3 runs first). "
+            "Cheaper than a session: no new context.",
             {{"prompt", str_("the task")}, {"target", str_("session or folder (optional)")}, {"after", strs_("task ids to finish first")},
              {"after_sessions", strs_("sessions (id / name) that must be idle first")},
-             {"on_event", obj_("wait for {type: session_idle (session) | git_push (repo, branch: a commit pushed) | command (command; met when it exits 0, or code: N; and its output: stdout exactly / contains / regex; every: seconds or 'constantly' (default 30); fail_after: N failures in a row = the task fails and you are told, 1 = the first, 0 = never) | file (path, changed: true = modified, not only present)}")},
+             {"on_event", obj_("{type: session_idle (session) | git_push (repo, branch) | command (command; met on exit 0 or code: N, and stdout / contains / regex; every: seconds or 'constantly' (default 30); fail_after: N failures in a row fail the task, 0 never) | file (path, changed: modified, not only present)}")},
              {"spawn", obj_("its own session instead of looking for one: {cwd, name, backend, mode, effort, profile, one_shot (closed to the trash after it)}")},
              {"priority", int_("higher first (default 0)")}, {"timeout_minutes", int_("stopped when running longer")},
              {"retry", int_("tried again this many times after an error")}, {"retry_delay_minutes", int_("wait before a new try")},
@@ -220,13 +218,11 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"reply", bool_("its end told to you as a message (default true)")}}, {"prompt"}),
         tool_("task_list", "Tasks of the queue and their status, result, retries (a failed one: its reason in \"error\"; the finished ones are archived after 30 minutes: archived: true lists them too).",
             {{"archived", bool_("also the archived tasks (default false)")}, {"status", str_("only this status: queued | running | done | failed | cancelled")}, {"id", str_("one task")}}, {}),
-        tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A request on several sessions / projects at once (a group): a task each, sent as many at once as the parallel sessions "
-            "allow (the others wait in the task queue); you are woken ONCE with their answers as [group fN ...] to merge them - end your turn after it, "
-            "never poll. tasks: [{session or cwd, prompt (else the common prompt), after: [indexes of tasks of this group it builds on: their answers "
-            "given to it]}]; match: {under: folder, has: a file marking a project (default: a git repository), name: part of its name, max} for every "
-            "project found (its session reused, else created: shown to the user first, then confirmed: true); wait: {mode: all | first | count, count, "
-            "timeout_minutes (then woken with what came), stop_others (the wait met: the others stopped)}; retry (a failed task tried once more, "
-            "default true); merge: here (you) | session (a big merge by a session of its own, its answer to you); table: a comparison table asked too.",
+        tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A task each, as many at once as the parallel sessions allow (the others queued); you are woken ONCE with "
+            "their answers as [group fN ...] to merge - end your turn, never poll. tasks: [{session or cwd, prompt (else the common one), after: [indexes "
+            "whose answers it gets]}]; match: {under: folder, has: a project marker file (default: git), name, max}: every project found (its session reused, "
+            "else created: shown to the user first, then confirmed: true); wait: {mode: all | first | count, count, timeout_minutes (then woken with what came), "
+            "stop_others}; retry (a failed task once more, default true); merge: here | session (a session of its own merges); table: a comparison table too.",
             {{"label", str_("what the group does, a few words")}, {"prompt", str_("the common prompt")},
                 {"tasks", {{"type", "array"}, {"items", {{"type", "object"}}}, {"description", "[{session | cwd, prompt, after: [index]}]"}}},
                 {"match", {{"type", "object"}, {"description", "{under, has, name, max}"}}},
@@ -240,9 +236,9 @@ _cold cluster::Json cluster::mcp_tools(void)
             "set (change priority, timeout_minutes, retry, max_cost, max_tokens, notify, prompt of one not ended).",
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
-        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). Do something at a time or on a rule, while xcluster runs. action: prompt (default: to session, you by default - a wake up / reminder "
-            "\"[scheduled wN] text\") | notify (desktop) | spawn (a session, options.cwd, text = its prompt) | task (queue a task with options) | command "
-            "(options.command run locally, NO model: only its output, when not empty, is sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
+        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). While xcluster runs. action: prompt (default: to session, you by default: \"[scheduled wN] text\") | notify "
+            "(desktop) | spawn (options.cwd, text: its prompt) | task (options: task_add's) | command (options.command run locally, NO model: its output, "
+            "when not empty, sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
             "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
             "(\"09:00-18:00\"), quiet (\"22:00-07:00\"), tz (Europe/Paris), until, max_runs. Condition if: {session_idle, command (exits 0), file_changed, usage: \"5h>80\" | \"7d<30\"}; "
             "not met: that run is skipped. ack: asked again every nag minutes until schedule_act ack. dry_run: only shows when it would fire.",
@@ -262,27 +258,22 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"tz", str_("")}, {"until", str_("")}, {"max_runs", int_("")}, {"pause", bool_("paused / resumed")}, {"if", obj_("")}, {"options", obj_("")}}, {"id"}),
         tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
-        tool_("ask", "Ask the user one or more questions in the question popup of xcluster (every front-end; it replaces AskUserQuestion) and wait for "
-            "the answers. Use it for a real choice of the user instead of a question in text. Paths in any text (absolute, ~/, relative to your folder, "
-            "`[x](path)`) that exist become links; an option naming an image and no preview shows it. "
-            "No limit of 4: give as many questions / options as the choice really needs (the popup scrolls), within the sizes of the user. Each option may carry a preview "
-            "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or `![](path)`, a display "
-            "block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - give one to EVERY option when they are compared, not only the first "
-            "ones. Put the recommended option first with \" (Recommended)\" at the end of its label. The user may also type their own answer (Other) on any question. "
-            "The user may write to you from the popup while it waits (\"tell the session\"): the call then returns their message with the id of the popup, which stays "
-            "open; call ask again with update: <that id> and the questions as they should be now (rewritten, added, removed: the popup changes in place, never "
-            "re-opened) - an answer already given is kept on a question whose text is the same, \"was\" names the question (from 1) a rewritten one replaces, "
-            "\"answer\" says what to do with its answer: keep, adapt (kept, marked for the user to check) or reset (another meaning: asked anew); reply: one short "
-            "line shown in the popup. Nothing to change: answer in reply alone with the same questions. A big set of questions (a clarification, a survey: more "
-            "than one call holds, several themes): give categories instead of questions - [{name, description, questions}], each held to the size of one call; "
-            "the popup shows a menu of them (answered / partial / empty), the user answers them in any order and sends all of them at once (a question left: "
-            "\"(not answered)\" in the answers, given by category). With update, categories too; \"was\" counts the questions across the categories in order.",
-            {{"update", str_("the id of the popup open to rewrite in place (given when the user wrote to you), instead of a new popup")},
-             {"reply", str_("with update: a short line to the user, shown in the popup")},
-             {"questions", {{"type", "array"}, {"description", "the questions, asked one after the other in one popup"}, {"items", question_schema_()}}},
-             {"categories", {{"type", "array"}, {"description", "instead of questions, a big set sorted by theme: a menu of the categories, the user answers them in "
-                "the order they like and sends all at once"}, {"items", {{"type", "object"}, {"properties", {{"name", str_("its name, short (shown in the menu)")},
-                {"description", str_("one line: what its questions decide")}, {"questions", {{"type", "array"}, {"description", "its questions"}, {"items", question_schema_()}}}}},
+        tool_("ask", "Ask the user questions in xcluster's popup (every front-end; replaces AskUserQuestion) and wait for the answers: for a real choice of "
+            "the user, not a question in text. Existing paths in any text become links; an option naming an image shows it. As many questions / options as the choice "
+            "needs (the popup scrolls), within the user's sizes. Option preview (shown beside the list under the cursor): markdown, a ```diff block, an image path, a "
+            "display block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - one for EVERY option compared. Recommended option "
+            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). The user may write to you while it waits: the call returns "
+            "their message and the popup id (still open); call ask again with update: <id> and the questions as they should be now (changed in place) - an answer is "
+            "kept on a question of the same text, \"was\" names the question (from 1) a rewritten one replaces, \"answer\": keep | adapt (kept, to check) | reset; "
+            "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes, more than one call holds): "
+            "categories [{name, description, questions}] instead, each held to the size of one call; the user answers them in any order from a menu and sends all "
+            "at once (a question left: \"(not answered)\"); with update, \"was\" counts across the categories in order.",
+            {{"update", str_("popup id to rewrite in place (given when the user wrote to you)")},
+             {"reply", str_("with update: a short line shown in the popup")},
+             {"questions", {{"type", "array"}, {"description", "asked one after the other in one popup"}, {"items", question_schema_()}}},
+             {"categories", {{"type", "array"}, {"description", "instead of questions: a menu of themes"}, {"items", {{"type", "object"}, {"properties", {
+                {"name", str_("short, shown in the menu")}, {"description", str_("one line: what its questions decide")},
+                {"questions", {{"type", "array"}, {"description", "each one like an item of questions"}, {"items", {{"type", "object"}}}}}}},
                 {"required", {"name", "questions"}}}}}}}, {}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
@@ -336,9 +327,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"delete", {{"type", "array"}, {"description", "[index, ...]"}}}, {"keep", {{"type", "integer"}, {"description", "keep the first N messages"}}}},
             {"session"}),
         tool_("session_display", "WHEN you show the user a checklist, a table or a progress without a prompt. Show something in the transcript of a session (any sub-session, or g: yours) without a prompt: its agent "
-            "never sees it, the user does (terminal, window, web page). display = {type, title?, ...}: " + cluster::display_help() + ". Or only "
-            "text (markdown). For the user: a summary table, a chart of numbers, a diagram of an architecture, an image file, a drawing (SVG), "
-            "a callout, a progress bar.", {{"session", session}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}},
+            "never sees it, the user does (terminal, window, web page). display = {type, title?, ...}: " + cluster::display_help() + ". Or only text (markdown).", {{"session", session}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}},
             {"text", str_("markdown (when no display)")}, {"title", str_("its title")}}, {"session"}),
         tool_("session_display_update", "Replace a display you put (its id, given back by session_display): the steps of a long work, a "
             "progress, a checklist, a table that changes. The user sees it change in place.",
@@ -868,12 +857,15 @@ _cold static cluster::Json ask_sized_(cluster::Json tools)
 }
 
 /* code mode */
-_cold static cluster::Json code_state_(void)
+_cold static cluster::Json code_state_(const bool beat = false)
 {
-    // what the core says of the code mode of the global session (unreached: nothing, every tool direct)
+    // what the core says of the code mode of the global session (unreached: nothing, every tool direct); beat: the poll of its watcher, the core
+    // knows this server is alive (lost: the global session started again, its tools back)
     try {
-        return cluster::Control::request({{"cmd", "code_mode"}}).value("data", cluster::Json::object());
+        return cluster::Control::request({{"cmd", "code_mode"}, {"beat", beat}}).value("data", cluster::Json::object());
     } catch (const utils::exception::IException&) {
+        return cluster::Json::object();
+    } catch (const std::exception&) { // an odd answer: never the end of the server (its client would not start it again)
         return cluster::Json::object();
     }
 }
@@ -1091,7 +1083,7 @@ _cold int cluster::mcp_serve(void)
                 std::thread([&write, &codeMutex, &latest, &listed]() {
                     while (true) {
                         std::this_thread::sleep_for(std::chrono::seconds(3));
-                        const cluster::Json state = code_state_();
+                        const cluster::Json state = code_state_(true);
                         if (state.empty()) continue;
                         bool changed = false;
                         {

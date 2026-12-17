@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# The relay of the answers to the global session and the connectors of the sub-sessions: [agent] relay_batch (the answers of several sessions
+# ending together: one prompt of the global session, one turn), relay_batch = 0 (each at once), sub_connectors (the claude.ai connectors in
+# every sub-session: none taken away, none denied).
+# Usage: tests/relay.py [path/to/xcluster]   (default: <repository>/xcluster)
+"""Answers relayed together, connectors in every sub-session."""
+import json
+
+import fake_harness
+from fake_harness import Core, check
+
+AGENT = {"FAKE_CLAUDE_MCP": "claude.ai Gmail,claude.ai Canva,xcluster"}
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[agent]\nrtk_hook = false\nrelay_batch = {BATCH}\nsub_connectors = {SUB}\n[commands]\nclaude = "{AGENT}"\n'
+
+
+def run(batch: int, sub: bool) -> None:
+    c = Core(f"relay{batch}", CONFIG.replace("{BATCH}", str(batch)).replace("{SUB}", "true" if sub else "false"), "fake_claude.py", AGENT, enabled=True)
+
+    def idle(sid: str) -> bool:
+        return c.listed(sid).get("state") == "idle"
+
+    def asked(sid: str, text: str) -> None:
+        c.ask({"cmd": "send", "session": sid, "text": text, "reply": True, "from": "global", "origin": "mcp"})
+
+    def settings_of(sid: str) -> dict:
+        starts = [json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ")]
+        mine = [argv for argv in starts if any(a.endswith(f"/settings/{sid}.json") for a in argv)]
+        if not mine:
+            return {}
+        with open(mine[-1][mine[-1].index("--settings") + 1], encoding="utf-8") as out:
+            return json.load(out)
+
+    try:
+        c.start()
+        c.wait(lambda: idle("g"), 20)
+        a = c.spawn("ra", parent="g")
+        b = c.spawn("rb", parent="g")
+        c.wait(lambda: idle(a) and idle(b), 20)
+        asked(a, "first job")
+        asked(b, "second job")
+        both = lambda: [p for p in c.prompts() if "[reply from ra" in p and "[reply from rb" in p]
+        alone = lambda: [p for p in c.prompts() if ("[reply from ra" in p) != ("[reply from rb" in p)]
+        if batch > 0:
+            check(f"relay_batch = {batch}: two answers ending together, one prompt of the global session", c.wait(lambda: bool(both()), 20) and not alone(),
+                  str(c.prompts())[-600:])
+        else:
+            check("relay_batch = 0: each answer at once, a prompt each", c.wait(lambda: len(alone()) >= 2, 20) and not both(), str(c.prompts())[-600:])
+        if sub:
+            w = (c.ask({"cmd": "spawn", "cwd": f"{c.T}/work", "name": "rw", "parent": "g", "connectors": ["Gmail"]}).get("data") or {}).get("id", "")
+            c.wait(lambda: idle(w), 20)
+            given = settings_of(w)
+            check("sub_connectors: a sub-session given one connector keeps all of them (none denied, none taken away)",
+                  "disableClaudeAiConnectors" not in given and not (given.get("permissions") or {}).get("deny"), json.dumps(given))
+            check("     the plain sub-session too", "disableClaudeAiConnectors" not in settings_of(a), json.dumps(settings_of(a)))
+    finally:
+        c.clean()
+
+
+run(3, True)
+run(0, False)
+fake_harness.finish()

@@ -22,6 +22,7 @@ File Description:
 #include <algorithm>
 #include <cctype>
 #include <tuple>
+#include <cstdio>
 
 //----------------------------------------------------------------//
 /* TOOLS */
@@ -119,6 +120,26 @@ _cold cluster::SessionKind cluster::kind_of(const cluster::SessionSpec& spec)
     if (const std::optional<cluster::SessionKind> kind = cluster::kind_parse(spec.kind)) return *kind;
     if (spec.global) return cluster::SessionKind::Global;
     return spec.lead.empty() ? cluster::SessionKind::SubSession : cluster::SessionKind::SubGlobal;
+}
+
+_cold cluster::KindStyle cluster::kind_style(const cluster::SessionSpec& spec)
+{
+    // root: the global session of xcluster (id "g"); a global of another tree, the kinds under it, an annex
+    if (spec.id == "g") return {"◆", "root", 229, 192, 123};
+    switch (cluster::kind_of(spec)) {
+        case cluster::SessionKind::Global: return {"◈", "global", 86, 182, 194};
+        case cluster::SessionKind::SubGlobal: return {"◇", "sub-global", 97, 175, 239};
+        case cluster::SessionKind::SubSession: return {"▹", "sub-session", 150, 160, 180};
+        default: return {"◌", "annex", 205, 160, 110};
+    }
+}
+
+_cold cluster::Json cluster::kind_style_json(const cluster::SessionSpec& spec)
+{
+    const cluster::KindStyle style = cluster::kind_style(spec);
+    char color[8] = {};
+    (void)std::snprintf(color, sizeof(color), "#%02x%02x%02x", style.r & 0xff, style.g & 0xff, style.b & 0xff);
+    return {{"icon", style.icon}, {"label", style.label}, {"color", color}};
 }
 
 _cold cluster::Forest cluster::tree_forest(const std::vector<cluster::SessionSpec>& specs)

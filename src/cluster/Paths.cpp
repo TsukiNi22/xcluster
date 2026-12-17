@@ -186,6 +186,21 @@ _cold std::vector<cluster::PathLink> cluster::path_links(const std::string& text
             --end;
         const std::string word = text.substr(at, end - at);
         if (word.find_first_of("/.") != std::string::npos && take(word, at, end, word)) {
+            if (end == next && text.compare(end, 1, "(") == 0) { // "a.cpp(12)", "a.cpp(12,5)": its line in the same link
+                std::size_t close = end + 1;
+                int line = 0;
+                while (close < text.size() && std::isdigit(static_cast<unsigned char>(text[close])) && close - end < 9)
+                    line = line * 10 + (text[close++] - '0');
+                if (close > end + 1 && close < text.size() && text[close] == ',')
+                    for (++close; close < text.size() && std::isdigit(static_cast<unsigned char>(text[close])) && close - end < 16;)
+                        ++close;
+                if (close > end + 1 && close < text.size() && text[close] == ')') {
+                    end = close + 1;
+                    out.back().end = end;
+                    out.back().label = text.substr(at, end - at);
+                    if (out.back().line == 0) out.back().line = line;
+                }
+            }
             at = end;
             continue;
         }

@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 3.4.0 LANGUAGES CXX)
+project(${TARGET} VERSION 3.5.0 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -153,6 +153,7 @@ set(SRC
     src/cluster/Progress.cpp
     src/cluster/Services.cpp
     src/cluster/Showcase.cpp
+    src/cluster/Vision.cpp
     src/cluster/Demo.cpp
     src/cluster/Simple.cpp
     src/cluster/StartMenu.cpp

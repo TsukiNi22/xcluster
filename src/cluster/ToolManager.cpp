@@ -41,6 +41,7 @@ static long generation_ = 0;       // a state / the catalog changed: the view ma
 
 _cold static std::filesystem::path states_file_(void)  {return cluster::config_dir() / "tools.json";}
 _cold static std::filesystem::path catalog_file_(void) {return cluster::data_dir() / "tools-catalog.json";}
+_cold static std::filesystem::path rotation_file_(void) {return cluster::data_dir() / "tools-rotation.json";} // auto: when each was hidden, its trial
 
 _cold static std::string server_of_(const std::string& tool)
 {
@@ -88,11 +89,15 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
     const std::function<std::string(const std::filesystem::path&)> stamp = [&error](const std::filesystem::path& file) {return std::to_string(std::filesystem::last_write_time(file, error).time_since_epoch().count());};
     // a state set by an interface (its own process) seen here by the time of the file
     const std::string key = std::to_string(generation_) + "/" + stamp(states_file_()) + "/" + stamp(catalog_file_()) + "/" + config.toolsMode + "/" + std::to_string(config.toolsPeriod) + "/" + std::to_string(config.toolsHideBelow)
-        + "/" + std::to_string(config.toolsRareBelow) + "/" + std::to_string(config.toolsOftenFrom) + "/" + std::to_string(config.toolsMinHistory);
+        + "/" + std::to_string(config.toolsRareBelow) + "/" + std::to_string(config.toolsOftenFrom) + "/" + std::to_string(config.toolsMinHistory)
+        + "/" + std::to_string(config.toolsBackUnused) + "/" + std::to_string(config.toolsBackRare) + "/" + stamp(rotation_file_());
     if (key == cachedKey && now - cachedAt < 60) return cached;
     const std::optional<cluster::Json> catalog = cluster::read_json(catalog_file_());
     const std::optional<cluster::Json> stored = cluster::read_json(states_file_());
+    cluster::Json rotation = cluster::read_json(rotation_file_()).value_or(cluster::Json::object());
     guard.unlock();
+    if (!rotation.is_object() || !rotation.contains("items") || !rotation["items"].is_object()) rotation = {{"items", cluster::Json::object()}};
+    bool rotated = false;
     std::map<std::string, std::string> states;
     if (stored && stored->contains("states") && (*stored)["states"].is_object())
         for (const auto &[name, value]: (*stored)["states"].items())
@@ -103,6 +108,7 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
     std::map<std::string, long> calls;
     std::map<std::string, long> slashes;
     std::map<std::string, long> named;
+    std::map<std::string, std::vector<std::int64_t>> times;    // the time of each call of the period (tool, Skill:<name> as <name>, slash:<name>)
     std::int64_t oldest = now;
     {
         std::ifstream file(cluster::data_dir() / "stats.jsonl");
@@ -121,8 +127,10 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
             if (tool) {
                 const std::string called = json.value("tool", std::string());
                 ++calls[called.starts_with("Skill:") ? called.substr(6) : called];
+                times[called.starts_with("Skill:") ? called.substr(6) : called].push_back(t);
             } else if (slash) {
                 ++slashes[json.value("name", std::string())];
+                times["slash:" + json.value("name", std::string())].push_back(t);
             } else if (name) {
                 ++named[json.value("item", std::string())];
             }
@@ -142,7 +150,55 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
         return name == "mcp__xcluster__ask" || has_word_(prompts, shortName);
     };
     const std::string period = std::to_string(config.toolsPeriod) + " d";
-    const std::function<void(cluster::ToolItem&, const std::string&, const bool)> decide = [&](cluster::ToolItem& item, const std::string& inherited, const bool kept) {
+    // the calls of an item since a time (its trial)
+    const std::function<long(const std::vector<std::string>&, const std::int64_t)> callsSince = [&times](const std::vector<std::string>& keys, const std::int64_t from) {
+        long count = 0;
+        for (const std::string& k: keys)
+            if (times.contains(k)) count += std::count_if(times.at(k).begin(), times.at(k).end(), [from](const std::int64_t t) {return t >= from;});
+        return count;
+    };
+    // auto, an item it would hide: per item, from when it was hidden, back on trial after back_unused_days (no call) / back_rare_days (a few);
+    // a trial lasts the period, then it is judged on the calls of its trial only (used: kept, else hidden again, counted anew)
+    const std::function<void(cluster::ToolItem&, const std::vector<std::string>&)> rotate = [&](cluster::ToolItem& item, const std::vector<std::string>& keys) {
+        cluster::Json& items = rotation["items"];
+        const cluster::Json entry = items.contains(item.name) && items[item.name].is_object() ? items[item.name] : cluster::Json::object();
+        const std::int64_t trial = entry.value("trial", std::int64_t{0});
+        const std::int64_t hidden = entry.value("hidden", std::int64_t{0});
+        const std::int64_t day = 86400;
+        if (trial > 0 && now - trial < static_cast<std::int64_t>(config.toolsPeriod) * day) {
+            item.why = "auto: on trial for " + std::to_string((now - trial) / day) + " d of " + period + ", " + std::to_string(callsSince(keys, trial)) + " calls";
+            return;
+        }
+        const long judged = trial > 0 ? callsSince(keys, trial) : item.calls;
+        if (judged >= config.toolsHideBelow || item.named > 0) {
+            if (!entry.empty()) {
+                items.erase(item.name);
+                rotated = true;
+            }
+            item.why = trial > 0 ? "auto: used during its trial, kept" : "auto: used";
+            return;
+        }
+        std::string reason = entry.value("reason", std::string(judged == 0 ? "unused" : "rare"));
+        std::int64_t at = hidden;
+        if (hidden == 0 || trial > 0) { // hidden now (first time, or again after its trial)
+            reason = judged == 0 ? "unused" : "rare";
+            at = now;
+            items[item.name] = {{"hidden", now}, {"reason", reason}};
+            rotated = true;
+        }
+        const int back = reason == "unused" ? config.toolsBackUnused : config.toolsBackRare;
+        if (back > 0 && now - at >= static_cast<std::int64_t>(back) * day) {
+            items[item.name]["trial"] = now;
+            rotated = true;
+            item.why = "auto: back on trial (hidden " + std::to_string((now - at) / day) + " d, " + reason + ")";
+            return;
+        }
+        item.effective = "manual";
+        item.why = "auto: " + std::to_string(judged) + " calls in " + (trial > 0 ? std::string("its trial") : period)
+            + (back > 0 ? ", back on trial in " + std::to_string((at + static_cast<std::int64_t>(back) * day - now + day - 1) / day) + " d" : "");
+    };
+    const std::function<void(cluster::ToolItem&, const std::string&, const bool, const std::vector<std::string>&)> decide = [&](cluster::ToolItem& item,
+        const std::string& inherited, const bool kept, const std::vector<std::string>& keys) {
         if (item.state != "auto") {
             item.effective = item.state;
             item.why = "set by hand";
@@ -157,11 +213,8 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
             item.why = "auto: named in the system prompts, kept";
         } else if (item.tag == "new") {
             item.why = "auto: new, judged after " + period;
-        } else if (item.calls < config.toolsHideBelow && item.named == 0) {
-            item.effective = "manual";
-            item.why = "auto: " + std::to_string(item.calls) + " calls in " + period;
         } else {
-            item.why = "auto: used";
+            rotate(item, keys);
         }
     };
 
@@ -190,7 +243,7 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
             item.named = named.contains(name) ? named.at(name) : 0;
             item.state = states.contains(name) ? states.at(name) : "auto";
             item.tag = tag_(config, item.calls, item.named, seen, now);
-            decide(item, head.state, keep(name, name.substr(head.name.size() + 2)));
+            decide(item, head.state, keep(name, name.substr(head.name.size() + 2)), {name});
             item.listed = tools.size() <= TOOLS_BIG_SERVER || item.calls > 0 || item.named > 0 || item.state != "auto";
             head.calls += item.calls;
             head.named += item.named;
@@ -218,10 +271,15 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
             item.named = named.contains(name) ? named.at(name) : 0;
             item.state = states.contains(name) ? states.at(name) : "auto";
             item.tag = tag_(config, item.calls, item.named, seen.is_array() && !seen.empty() ? seen[0].get<std::int64_t>() : now, now);
-            decide(item, "", keep(name, base));
+            decide(item, "", keep(name, base), base != name ? std::vector<std::string>{name, "slash:" + name, "slash:" + base} : std::vector<std::string>{name, "slash:" + name});
             view.items.push_back(std::move(item));
         }
     guard.lock();
+    if (rotated) {
+        try {
+            cluster::write_json(rotation_file_(), rotation);
+        } catch (const utils::exception::IException&) {} // written again at the next view
+    }
     cached = view;
     cachedKey = key;
     cachedAt = now;
@@ -395,6 +453,11 @@ _cold cluster::SettingsPage cluster::tools_settings_page(const cluster::Config& 
         [](const cluster::Config& cf) {return std::to_string(cf.toolsOftenFrom);}});
     page.settings.push_back({"tools", "min_history_days", "Auto · stats needed (days)", SettingKind::Int, {}, "auto acts once the stats hold that many days "
         "(before: everything on)", false, [](const cluster::Config& cf) {return std::to_string(cf.toolsMinHistory);}});
+    page.settings.push_back({"tools", "back_unused_days", "Auto · unused back after (days)", SettingKind::Int, {}, "a tool hidden with no call comes back on trial "
+        "after that many days since it was hidden (0: never); the trial lasts the period, then it is judged on its calls of the trial only", false,
+        [](const cluster::Config& cf) {return std::to_string(cf.toolsBackUnused);}});
+    page.settings.push_back({"tools", "back_rare_days", "Auto · rare back after (days)", SettingKind::Int, {}, "a tool hidden with a few calls comes back on "
+        "trial after that many days since it was hidden (0: never)", false, [](const cluster::Config& cf) {return std::to_string(cf.toolsBackRare);}});
     long tools = 0;
     long skills = 0;
     long hidden = 0;

@@ -2,7 +2,8 @@
 # The answers of xcluster's MCP kept small for the model that reads them: a budget (from what is left of the caller's context, 6k
 # tokens when unknown; answer_tokens, full: true), the biggest lists shortened (the end of a transcript kept), the longest texts
 # cut, a notice in a block of its own (the data stays JSON); transcript / messages / search narrowed (query, kinds, from / count,
-# max_chars, limit); session_list in short (detail: true for every field); summarize and session_context summarize: a small model.
+# max_chars, limit); session_list in short (detail: true for every field); summarize and session_context summarize: a small model; the
+# tool texts of tools/list in their budget (~19.7k tokens).
 # Usage: tests/mcp_budget.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The answers of the MCP kept in a budget."""
 import json
@@ -42,7 +43,25 @@ class Mcp:
                 self.buffer += os.read(self.proc.stdout.fileno(), 1 << 20)
         return []
 
+def tools_size() -> tuple:
+    """tools/list as the global session reads it: (tools, json characters)."""
+    out = subprocess.run([fake_harness.BIN, "mcp"], env={**c.env, "XCLUSTER_SOCKET": f"{c.T}/none"}, cwd=c.T, capture_output=True, timeout=30,
+                         input=(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n").encode()).stdout.decode()
+    for line in out.splitlines():
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        if message.get("id") == 1:
+            tools = message.get("result", {}).get("tools", [])
+            return len(tools), len(json.dumps(tools))
+    return 0, 0
+
+
 try:
+    count, chars = tools_size()
+    print(f"     tools/list: {count} tools, {chars} json chars, ~{chars / 3.6:.0f} tokens", flush=True)
+    check("the tool texts in their budget (3.5.0: ~19.7k tokens at most)", count > 50 and chars <= 71000, f"{count} tools, {chars} chars")
     c.start("--no-global")
     sid = c.spawn("big", "turn 0")
     c.wait(lambda: c.listed(sid).get("state") == "idle", 20)

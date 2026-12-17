@@ -36,6 +36,7 @@ try:
     sid = c.spawn("worker")
     time.sleep(1)
     c.stop()
+    fake_harness.quit_by_user(c.T)  # quit by the user: the next start asks (its question waits during the update)
     c.start("--linger", binary=copy)
     c.interface()
     pid = c.ask({"cmd": "hello"}).get("data", {}).get("pid")

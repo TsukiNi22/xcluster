@@ -923,6 +923,37 @@ _cold void cluster::keep_awake(const bool want)
     }).detach();
 }
 
+_cold void cluster::stay_awake(const bool want)
+{
+    // run while asleep: an inhibitor of the idle suspend, the sleep menu and the lid of 120 s renewed every 100 s while wanted (it ends alone)
+    static std::mutex lock;
+    static std::int64_t last = 0;
+    const std::lock_guard<std::mutex> guard(lock);
+    if (!want || cluster::now() - last < 100) return;
+    last = cluster::now();
+    cluster::guarded([]() {
+        (void)std::system("systemd-inhibit --what=idle:sleep:handle-lid-switch --who=xcluster --why='run while asleep: sessions working' --mode=block sleep 120 >/dev/null 2>&1");
+    }).detach();
+}
+
+_cold std::string cluster::battery_low(const int below)
+{
+    // a battery discharging under below %: the computer let sleep (said once by the caller)
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator("/sys/class/power_supply", error)) {
+        const std::function<std::string(const char*)> read = [&entry](const char* name) {
+            std::ifstream in(entry.path() / name);
+            std::string value;
+            std::getline(in, value);
+            return cluster::trim(value);
+        };
+        if (read("type") != "Battery" || read("status") != "Discharging") continue;
+        const int capacity = std::atoi(read("capacity").c_str());
+        if (capacity < below) return "on battery, " + std::to_string(capacity) + " %";
+    }
+    return "";
+}
+
 _cold std::string cluster::claude_default_model(void)
 {
     // drawn at every frame by every interface: read at most once a minute (the ledger is scanned), from any thread

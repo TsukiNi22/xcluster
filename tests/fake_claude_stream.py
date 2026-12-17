@@ -23,7 +23,7 @@ for line in sys.stdin:
         continue
     if msg.get("type") != "user":
         continue
-    log.write("PROMPT\n")
+    log.write("PROMPT " + json.dumps(msg.get("message", {}).get("content")) + "\n")
     log.flush()
     time.sleep(1.5)  # the request sent, not read yet: the prompt guessed in the context
     stream({"type": "message_start", "message": {"usage": {"input_tokens": 1000, "cache_read_input_tokens": 4000, "output_tokens": 1}}})

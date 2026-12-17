@@ -49,6 +49,8 @@ struct Price {
 // The price of a model: the config ([usage.prices]), else the one learned from the cost Claude Code tells for its turns
 // (prices.json), else the public table of the known models; none: unknown (its cost is not shown)
 _cold _nodiscard std::optional<cluster::Price> price_of(const cluster::Config& config, const std::string& model);
+// A cost by part (input, output, cache write, cache read; USD, the parts at 0 left out), unknown price: none
+_cold _nodiscard std::vector<std::pair<std::string, double>> cost_parts(const cluster::Config& config, const std::string& model, const cluster::Usage& usage);
 _cold _nodiscard std::optional<double> cost_of(const cluster::Config& config, const std::string& model, const cluster::Usage& usage);
 // a turn with its cost told by Claude Code (total_cost_usd): the input price of its model kept (the output 5x, the cache
 // 1.25x / 2x / 0.1x as Anthropic prices them)

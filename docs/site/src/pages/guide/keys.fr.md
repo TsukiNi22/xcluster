@@ -24,6 +24,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | <kbd>Ctrl+C</kbd> | un prompt écrit : le vider (le tour en cours continue ; copier si du texte est sélectionné) ; un prompt vide : arrêter le tour en cours ; aucun en cours : deux fois quitte |
 | <kbd>Ctrl+Q</kbd> | quitter |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | disposition / vue graphe |
+| <kbd>Alt+V</kbd> | vue vision : tous les projets d'un coup d'œil (3.5.0) |
 | <kbd>Alt+Q</kbd> | la question en attente : sa fenêtre mise de côté / y revenir (les touches ci-dessus marchent aussi dans la fenêtre : elle attend) |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | appuyer pour parler / arrêter la lecture |
 

@@ -88,7 +88,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n')
 yesterday = int(time.time()) - 86400
 with open(f"{T}/data/state.json", "w", encoding="utf-8") as state:
-    json.dump({"version": 1, "next": 1, "sessions": [{"id": "g", "name": "global", "global": True, "cwd": f"{T}/data/global", "backend": "claude",
+    json.dump({"version": 1, "next": 1, "quit": True, "sessions": [{"id": "g", "name": "global", "global": True, "cwd": f"{T}/data/global", "backend": "claude",
                                                        "claude_id": "11111111-2222-3333-4444-555555555555", "created": yesterday}]}, state)
 answer = "ALPHA-START " + " ".join(f"word{i}" for i in range(60)) + " OMEGA-END"
 with open(f"{T}/data/logs/g.jsonl", "w", encoding="utf-8") as log:

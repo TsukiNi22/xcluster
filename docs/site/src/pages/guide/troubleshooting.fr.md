@@ -42,6 +42,14 @@ Une application plus ancienne que celle que sert l'ordinateur est bloquée par u
 
 Une fenêtre *Reconnecting* signifie que le cœur est perdu (tué, planté, en redémarrage) : elle réessaie à 1, 2, 4... 10 s d'écart, relance le cœur s'il a disparu et reprend les sessions. **Retry now** (`r` / Entrée) ou **Quit** (`q`). Si une autre version fait tourner le cœur (réinstallée pendant qu'il tournait), une nouvelle interface demande s'il faut le remplacer. Un cœur planté est normalement relancé par son surveillant (`[ui] restart_core`, activé) avant que vous ne voyiez quoi que ce soit ; désactivé, une interface le relance quand elle s'en aperçoit.
 
+## Après une mise à jour ou un plantage {#restore}
+
+Depuis la 3.5.0, les sessions reviennent seules après une mise à jour, un plantage ou un redémarrage de l'ordinateur : le menu de départ et la question de restauration ne s'affichent qu'après un vrai *Quit* (`[ui] restore = never` les laisse fermées).
+
+## La session globale a perdu ses outils xcluster {#mcp}
+
+Claude Code ne relance jamais un serveur MCP arrêté. Depuis la 3.5.0, le cœur surveille celui de la session globale (il interroge toutes les 3 s) : vu, puis muet 90 s pendant que l'agent tourne, la session globale est relancée sur la même conversation (à la fin de son tour), signalé dans sa transcription ; une fois par 10 minutes au plus.
+
 ## Où sont les journaux {#logs}
 
 | Quoi | Où |

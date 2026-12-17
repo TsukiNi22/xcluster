@@ -110,7 +110,7 @@ os.makedirs(f"{T}/work/notes")
 os.makedirs(f"{T}/work/variants")
 open(f"{T}/work/notes/plan.md", "w", encoding="utf-8").write("plan\n")
 open(f"{T}/work/variants/00-original.wav", "wb").write(b"RIFF")
-ENV["FAKE_TEXT"] = ("See [the shot](shot.png) and notes/plan.md here.\n\nThe variants:\n\n```text\n" + T + "/work/variants/\n```\n\n"
+ENV["FAKE_TEXT"] = ("See [the shot](shot.png) and notes/plan.md here. At notes/plan.md(3), then notes/plan.md:2.\n\nThe variants:\n\n```text\n" + T + "/work/variants/\n```\n\n"
                     "| File | What |\n|---|---|\n| 00-original | the base |\n| 99-missing | not there |\n")
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\ntypewriter = false\n'
@@ -146,6 +146,13 @@ try:
     for needle, what in (("(shot.png)", "a [label](path), drawn label (path)"), ("notes/plan.md", "a path relative to the folder of the session"), ("00-original", "a name under the folder above")):
         y, x = find(term.screen, needle)
         check(f"{what}: underlined", y >= 0 and term.screen.buffer[y][x + 1].underscore, term.text()[-1500:])
+    # its line after it, "(3)" or ":2": in the same link, the punctuation after it left out
+    y, x = find(term.screen, "plan.md(3),")
+    check("a path then (line): the (line) underlined too", y >= 0 and all(term.screen.buffer[y][x + k].underscore for k in range(len("plan.md(3)"))), term.text()[-1500:])
+    check("a path then (line): the comma after it plain", y >= 0 and not term.screen.buffer[y][x + len("plan.md(3)")].underscore, term.text()[-800:])
+    y, x = find(term.screen, "plan.md:2.")
+    check("a path then :line: the :line underlined too", y >= 0 and all(term.screen.buffer[y][x + k].underscore for k in range(len("plan.md:2"))), term.text()[-1500:])
+    check("a path then :line: the dot after it plain", y >= 0 and not term.screen.buffer[y][x + len("plan.md:2")].underscore, term.text()[-800:])
     y, x = find(term.screen, "99-missing")
     check("a name that is not on the disk: plain", y >= 0 and not term.screen.buffer[y][x + 1].underscore, term.text()[-800:])
     term.send(b"\x1bl", 1.0)  # Alt+L: the links one by one

@@ -38,6 +38,7 @@ Une carte par sous-service, avec son état et ses boutons :
 - **Web access** : état, adresse, code, si l'extérieur est joint ; ouvrir / fermer, nouveau code.
 - **Core** : pid, version et build, qui l'a lancé, ses interfaces par genre, sessions au travail, combien de temps il restera en arrière-plan ; redémarrer, tout arrêter.
 - **Voice**, **MCP servers**, **Outside (router / tailscale)**.
+- **Keep after logout** / **Stop at logout** (3.5.0) : `loginctl enable-linger` (le mot de passe demandé dans une fenêtre), pour que le cœur continue après la déconnexion.
 
 ## Profils {#profiles}
 
@@ -98,6 +99,7 @@ La page **Outils** (avec *Code mode*, *Overview* et *Debug*) liste chaque outil 
 - Un **état** par ligne, gardé dans `~/.config/xcluster/tools.json` : `on` (donné), `off` (refusé à toutes les sessions), `manual` (caché au modèle, donné pour un tour quand le prompt le nomme : un outil par son nom, un connecteur par son nom, un skill par `/nom`), `auto` (le mode décide). L'état d'un serveur couvre ses outils ; un serveur de plus de 40 outils ne liste que ceux utilisés, nommés ou réglés.
 - Appliqué **à chaud** : chaque agent claude en cours reçoit le changement en 5 s (`apply_flag_settings` : `permissions.deny`, `skillOverrides`), sans redémarrage ; une nouvelle session démarre avec.
 - **Mode** (`[tools] mode`) : `manual` (défaut : seulement ce que vous réglez) ou `auto` : dès que les stats couvrent `min_history_days`, une ligne laissée sur auto avec moins de `hide_below` appels sur `period_days` et jamais nommée passe `manual`, revient `on` dès qu'un prompt la nomme. Jamais les outils nommés par les prompts système de xcluster, ni `ask`. Étiquettes : `rare_below`, `often_from`.
+- **Rotation** (3.5.0) : une ligne cachée par auto revient à l'essai après `back_unused_days` (7, inutilisée) ou `back_rare_days` (14, rare) ; après `period_days`, elle est rejugée sur ses seuls appels d'essai (gardé dans `<data>/tools-rotation.json`).
 
 ## Debug et la vitrine {#debug}
 

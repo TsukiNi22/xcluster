@@ -260,6 +260,22 @@ int main(void)
         CHECK(cluster::kind_views_parse(cluster::Json::array()).empty());
         CHECK(cluster::kind_views_migrate({}).empty());
     }
+    {
+        // the kind shown (3.5.0): one icon, label and colour per kind, root for the global session of xcluster, all distinct
+        const std::vector<cluster::SessionSpec> kinds = {spec("g", "global", ""), spec("g2", "global", ""), spec("l", "sub-global", "g"), spec("w", "sub-session", "l"),
+            spec("a", "annex", "")};
+        const std::vector<std::string> labels = {"root", "global", "sub-global", "sub-session", "annex"};
+        std::set<std::string> icons;
+        std::set<std::string> colors;
+        for (std::size_t i = 0; i < kinds.size(); ++i) {
+            const cluster::Json style = cluster::kind_style_json(kinds[i]);
+            CHECK(style.value("label", std::string()) == labels[i]);
+            CHECK(style.value("color", std::string()).size() == 7 && style.value("color", std::string())[0] == '#');
+            icons.insert(style.value("icon", std::string()));
+            colors.insert(style.value("color", std::string()));
+        }
+        CHECK(icons.size() == kinds.size() && colors.size() == kinds.size());
+    }
     if (failures == 0) std::cout << "session_tree: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

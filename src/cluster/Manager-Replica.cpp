@@ -280,7 +280,8 @@ _cold void cluster::Manager::detach_(void)
     if (const int fd = this->_replica->fd; fd >= 0) (void)::shutdown(fd, SHUT_RDWR); // the sync waiting: it ends now
     if (this->_replica->thread.joinable()) this->_replica->thread.join();
     try {
-        (void)this->call({{"cmd", "detach"}});
+        // quit: by the user (its quit key, its close button), never a signal (the session closed, a reboot) or an update: the next start asks
+        (void)this->call({{"cmd", "detach"}, {"quit", !cluster::quit_requested() && !cluster::upgrade_requested()}});
     } catch (const utils::exception::IException&) {}
 }
 
@@ -299,15 +300,17 @@ _cold void cluster::Manager::clientSeen(const std::string& client)
         }
         this->_clients[client] = cluster::awake_s(); // awake time: a suspend of the computer never makes its interfaces look gone
         this->_hadClients = true;
+        this->_quitByUser = false;
     }
     if (webBack && this->_web != nullptr) this->_web.load()->setOn(true); // the web access closed by the background: open again (outside the lock)
 }
 
-_cold void cluster::Manager::clientGone(const std::string& client)
+_cold void cluster::Manager::clientGone(const std::string& client, const bool quit)
 {
-    cluster::debug("interfaces", "detached: " + client);
+    cluster::debug("interfaces", "detached: " + client + (quit ? " (quit by the user)" : ""));
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_clients.erase(client);
+    this->_quitByUser = quit && this->_clients.empty(); // the last one: the core stops by the user's quit
     this->_clientFocus.erase(client);
     this->_focused = std::any_of(this->_clientFocus.begin(), this->_clientFocus.end(), [](const std::pair<const std::string, bool>& f) {return f.second;}) ? 1 : 0;
 }

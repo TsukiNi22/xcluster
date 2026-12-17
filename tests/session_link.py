@@ -22,7 +22,7 @@ T = tempfile.mkdtemp(prefix="xc-sessionlink-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
-ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", FAKE_CLAUDE_REPLY="handed to ::beta, see ::nobody",
+ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", FAKE_CLAUDE_REPLY="\n".join(["filler " * 11] * 18 + ["handed to ::beta, see ::nobody"]),
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color")
 failed = False
 ROWS = 40
@@ -112,11 +112,18 @@ try:
     at = find("::beta (" + ids["beta"] + ").")  # a ::id written: shown with the name of its session
     check("the prompt and the answer drawn", at[0] >= 0 and "handed to ::beta" in shown, shown[-1500:])
     check("a ::id of an open session: underlined", term.screen.buffer[at[1]][at[0] + 2].underscore, str(term.screen.buffer[at[1]][at[0] + 2]))
+    check("its (id) after it: in the same link", all(term.screen.buffer[at[1]][at[0] + k].underscore for k in range(len("::beta (" + ids["beta"] + ")"))),
+          "".join("_" if term.screen.buffer[at[1]][at[0] + k].underscore else "." for k in range(20)))
     check("the dot after it: not in the link", not term.screen.buffer[at[1]][at[0] + len("::beta (" + ids["beta"] + ")")].underscore)
     nobody = find("::nobody")
     check("an unknown ::name: no link", not term.screen.buffer[nobody[1]][nobody[0] + 2].underscore, str(term.screen.buffer[nobody[1]][nobody[0] + 2]))
     term.send(("\x1b[<35;%d;%dM" % (at[0] + 3, at[1] + 1)).encode(), 1.0)  # the mouse over it, no button
     check("the mouse on it: the card of the session", "beta (" + ids["beta"] + ") · idle" in term.text(), term.text()[-1800:])
+    # the card over the transcript: its short lines cleared to its border (no text of the transcript behind it, "... ago %s jsonl |")
+    head = [line for line in term.text().split("\n") if "beta (" + ids["beta"] + ") · idle" in line]
+    tail = head[0].split(") · idle", 1)[1] if head else ""
+    tail = tail[:tail.find("│")] if "│" in tail else tail
+    check("the card: nothing of the transcript behind its lines", head != [] and "filler" not in tail and "handed" not in tail, tail)
     term.send(b"\x1b[<35;1;1M", 0.5)
     click(find("::beta"))
     check("a click on ::beta (an answer): beta shown", "::beta shown" in term.text(), term.text()[-1500:])

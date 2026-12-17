@@ -62,7 +62,7 @@ struct SlashEntry {
     std::string cost;       // what picking it costs (cluster::slash_cost): local, agent or tokens
 };
 
-// A ::name written in a text (a prompt, an answer): bytes [start, end) hold "::name" (cluster::session_refs)
+// A ::name written in a text (a prompt, an answer): bytes [start, end) hold "::name", its " (s12)" after it included (cluster::session_refs)
 struct SessionRef {
     std::size_t start = 0;
     std::size_t end = 0;

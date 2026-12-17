@@ -167,6 +167,7 @@ try:
         state = json.load(f)
     state["tasks"] = [{"id": "t7", "prompt": "TASK-AFTER-THE-QUESTION", "target": sid, "status": "queued", "created": int(time.time())}]
     state["next_task"] = 8
+    state["quit"] = True  # quit by the user: the next start asks
     with open(f"{box.T}/data/state.json", "w", encoding="utf-8") as f:
         json.dump(state, f)
     box.start("--linger")

@@ -757,6 +757,8 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
     body.simple #promptBox { order: -1; flex: 1 1 100%; }   /* the prompt on a line of its own, its buttons under it */
     body.simple #composer button[type="submit"] { margin-left: auto; }
 }
+.kind-icon { font-size: .9em; }
+.kind-badge { font-size: .75em; padding: 1px 6px; border-radius: 8px; color: #1b1b1b; margin-left: 6px; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -849,6 +851,8 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
         <div id="sessionBar">
             <button id="simpleBack" type="button" title="Back to the home">‹</button>
             <button id="sessionName" class="link" title="Sessions" style="border:none;background:none;padding:0;font-weight:600"></button>
+            <span id="kindBadge" class="kind-badge hidden"></span>
+            <span id="awakeBadge" class="kind-badge hidden" style="background:var(--warn)" title="Run while asleep: the computer never sleeps while a session works (Ctrl+K or /awake turns it off)">☾ awake</span>
             <span class="muted" id="sessionInfo"></span>
             <span class="where" id="sessionWhere"></span>
             <span class="desc" id="sessionLabels" title="Its category and tags (click: edit; the category first, then the tags, e.g. bugfix #api #urgent)"></span>
@@ -1629,7 +1633,7 @@ function render(state) {
         name.className = "name";
         const dot = document.createElement("span");
         dot.className = "dot " + stateClass(s.state, s);
-        name.append(dot, document.createTextNode(s.id === "g" ? "global" : s.name || s.id));
+        name.append(dot, kindIcon(s), document.createTextNode(s.id === "g" ? "global" : s.name || s.id));
         if (s.keep_warm) { // kept warm: woken up before its prompt cache expires
             const warm = document.createElement("span");
             warm.className = "warm";
@@ -1670,6 +1674,8 @@ function render(state) {
         return;
     }
     $("sessionName").textContent = s.id === "g" ? "global" : s.name || s.id;
+    kindBadge(s);
+    $("awakeBadge").classList.toggle("hidden", !state.stay_awake); // run while asleep: in sight while on
     $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : ""].filter(Boolean).join(" · ");
     // its prompt cache: counted down here (the time it unloads), "in use" during a turn
     cacheOf = typeof s.cache_left === "number" ? {left: s.cache_left, at: Date.now(), running: s.state === "working", warm: !!s.keep_warm} : null;
@@ -3554,6 +3560,7 @@ async function act(request) {
     try {
         const data = await cmd(request);
         if (data && data.message && data.ui === "message") infoBox(data.message); // a popup (/info...): never in the conversation
+        else if (data && data.message && data.ui === "vision") infoBox("# Vision\n```text\n" + data.message + "```"); // every project at a glance
         else if (data && data.ui === "plugins") pluginsWindow();
         else if (data && data.message) toast(data.message);
         shownAsk = "";
@@ -4975,6 +4982,23 @@ document.addEventListener("keydown", (e) => {
 });
 let view = "chat";   // every start on the list (as the terminal and the window); the other views by their buttons / tabs
 let lastState = null;
+// the kind of a session (root, global, sub-global, sub-session, annex): an icon before its name in the lists, a badge in its header
+function kindIcon(s) {
+    const k = s.kind_style || {};
+    const icon = document.createElement("span");
+    icon.className = "kind-icon";
+    icon.textContent = (k.icon || "") + " ";
+    icon.style.color = k.color || "";
+    icon.title = k.label || "";
+    return icon;
+}
+function kindBadge(s) {
+    const k = s.kind_style || {}, badge = $("kindBadge");
+    if (!badge) return;
+    badge.classList.toggle("hidden", !k.label);
+    badge.textContent = (k.icon || "") + " " + (k.label || "");
+    badge.style.background = k.color || "";
+}
 const shortName = (s) => (s.id === "g" ? "global" : s.name || s.id);
 const faceOf = (s) => (s.permissions && s.permissions.length ? "•_•" : s.state === "working" || s.state === "starting" ? ">_<" : s.state === "error" ? "o_o" : s.background_busy ? "~_~" : "-_-");
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
@@ -5095,8 +5119,12 @@ function linkSessionRefs(root) {
             const at = m.index + m[1].length;
             SESSION_REF.lastIndex = at + 2 + name.length;
             if (!card) continue;
-            parts.push(document.createTextNode(text.slice(last, at)), sessionLink(name, card));
-            last = at + 2 + name.length;
+            // "::name (s12)": its id after it in the same link (the punctuation after it left out)
+            const id = /^ \((s\d+|g)\)/.exec(text.slice(at + 2 + name.length));
+            const shown = "::" + name + (id ? id[0] : "");
+            parts.push(document.createTextNode(text.slice(last, at)), sessionLink(name, card, shown));
+            last = at + shown.length;
+            SESSION_REF.lastIndex = last;
         }
         if (!parts.length) continue;
         parts.push(document.createTextNode(text.slice(last)));
@@ -5104,8 +5132,8 @@ function linkSessionRefs(root) {
     }
 }
 
-function sessionLink(name, card) {
-    const link = el("a", "sref" + (card.closed ? " closed" : ""), "::" + name);
+function sessionLink(name, card, shown) {
+    const link = el("a", "sref" + (card.closed ? " closed" : ""), shown || "::" + name);
     link.href = "#";
     let press = 0, pressed = false;
     link.addEventListener("mouseenter", () => sessionCardShow(link, card));

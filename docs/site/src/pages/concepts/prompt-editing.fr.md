@@ -19,6 +19,8 @@ Ce qu'un retour a retiré est gardé dans `rewind/<session>-<heure>.json` du dos
 
 **Une commande de l'agent passe en premier.** `/compact`, `/init` ou toute commande de Claude Code ouvre son message, dans la session globale aussi. Les notes qu'xcluster ajoute à un prompt attendent le suivant. L'agent exécute la commande au lieu de la lire comme du texte.
 
+**Un `/compact` coûteux demande d'abord** (3.5.0). Il relit tout le contexte hors cache : son coût (tokens, et le prix API quand il est connu) est dit à chaque fois ; au-delà de 2x un prompt normal maintenant, une fenêtre propose *Cancel* (en premier) ou *Compact now*.
+
 ## Commandes et skills du même nom {#same-name}
 
 La complétion de `/` liste chaque commande et skill avec sa source (`local`, `built-in`, un plugin, un lien importé). Quand deux portent le même nom - le `/context` de xcluster et celui de l'agent, votre skill `export` et le `/export` de xcluster -, les deux sont listés, et celui choisi garde un identifiant caché après son nom : des caractères « tag » invisibles que le curseur et Retour arrière traitent comme un seul bloc avec la dernière lettre. Le cœur lance alors la commande de xcluster ou envoie la commande de l'agent / le skill à l'agent ; l'identifiant est retiré avant que quoi que ce soit n'atteigne l'agent ou le transcript. Un `/nom` tapé à la main reste la commande de xcluster.
