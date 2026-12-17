@@ -327,7 +327,9 @@ _cold void cluster::tools_catalog_note(const std::vector<std::string>& tools, co
     const std::function<void(const char*, const std::string&)> note = [&](const char* kind, const std::string& name) {
         cluster::Json& seen = catalog[kind][name];
         if (!seen.is_array() || seen.size() != 2) {
-            seen = {now, now};
+            // a short entry (an older or hand-written file) keeps its first day
+            const std::int64_t first = seen.is_array() && !seen.empty() && seen[0].is_number_integer() ? seen[0].get<std::int64_t>() : now;
+            seen = {first, now};
             changed = true;
         } else if (seen[1].get<std::int64_t>() / 86400 != now / 86400) {
             seen[1] = now;

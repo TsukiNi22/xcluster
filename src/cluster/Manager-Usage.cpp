@@ -960,3 +960,66 @@ _cold std::string cluster::Manager::authKind(const std::string& backend) const
     if (!provider || provider->local || provider->auth == cluster::AuthKind::None) return "local";
     return provider->auth == cluster::AuthKind::Key ? "api" : "auth";
 }
+
+_cold void cluster::Manager::scaleTick_(void)
+{
+    // every 60 s: the scale of the % shown beside the token counts (A.k) and the burn rate (A.d), from the account's windows and the
+    // transcripts of each window (else the ledger of xcluster)
+    const std::int64_t now = cluster::now();
+    std::vector<cluster::BurnWindow> windows;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (now - this->_scaleAt < 60) return;
+        this->_scaleAt = now;
+        const auto limits = this->_limits.find("anthropic");
+        if (limits != this->_limits.end())
+            for (const cluster::UsageWindow& w: limits->second.windows)
+                if ((w.name == "5h" || w.name == "7d") && w.reset > 0 && w.used >= 0.0) windows.push_back({w.name, w.code >= 0.0 ? w.code : w.used, w.reset, 0.0});
+    }
+    const std::vector<cluster::UsageRecord> ledger = this->usageLedger();
+    const std::function<cluster::UsageSum(const cluster::UsageRecord&)> sum_of = [](const cluster::UsageRecord& r) {
+        cluster::UsageSum s;
+        s.input = r.input;
+        s.cacheWrite = r.cacheWrite;
+        s.cacheWrite1h = r.cacheWrite1h;
+        s.cacheRead = r.cacheRead;
+        s.output = r.output;
+        return s;
+    };
+    const std::function<double(const std::int64_t)> weighed = [&](const std::int64_t start) {
+        double weighted = 0.0;
+        if (this->_transcripts.any()) {
+            for (const auto &[model, sum]: this->_transcripts.since(start))
+                if (cluster::vendor_of_model(model) == "anthropic") weighted += cluster::counted_tokens(sum);
+        } else {
+            for (const cluster::UsageRecord& r: ledger)
+                if (r.vendor == "anthropic" && r.time >= start) weighted += cluster::counted_tokens(sum_of(r));
+        }
+        return weighted;
+    };
+    for (cluster::BurnWindow& w: windows) {
+        if (w.used < 0.01) continue; // under 1 %: too little to tell
+        const double weighted = weighed(w.reset - (w.name == "5h" ? 5 * 3600 : 7 * 86400));
+        w.scale = weighted > 0.0 ? weighted / (w.used * 100.0) : 0.0;
+    }
+    this->_scale = !windows.empty() && windows.front().name == "5h" ? windows.front().scale : 0.0;
+    // the burn rate: the turns of the last burn_minutes minutes (this instance's ledger: every session of it)
+    const int minutes = this->config().burnMinutes;
+    double weighted = 0.0;
+    double usd = 0.0;
+    for (const cluster::UsageRecord& r: ledger) {
+        if (r.time < now - static_cast<std::int64_t>(minutes) * 60) continue;
+        if (r.vendor == "anthropic") weighted += cluster::counted_tokens(sum_of(r));
+        if (r.costKnown) usd += r.cost;
+    }
+    cluster::Json burn = this->config().burnRate ? cluster::burn_compute(weighted, usd, minutes, windows, now) : cluster::Json();
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_burn = std::move(burn);
+}
+
+_cold cluster::Json cluster::Manager::burn(void) const
+{
+    if (this->_replica) return this->replicaState("burn");
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_burn;
+}

@@ -25,6 +25,7 @@ File Description:
 #include <fcntl.h>
 #include <atomic>
 #include <cstdio>
+#include <cmath>
 #include <ctime>
 
 #define PRICES_FILE "prices.json"
@@ -99,6 +100,94 @@ _cold double cluster::counted_tokens(const cluster::UsageSum& sum)
     const std::int64_t write5m = std::max<std::int64_t>(0, sum.cacheWrite - sum.cacheWrite1h);
     return static_cast<double>(sum.input) + 1.25 * static_cast<double>(write5m) + 2.0 * static_cast<double>(sum.cacheWrite1h)
         + 0.1 * static_cast<double>(sum.cacheRead) + 5.0 * static_cast<double>(sum.output);
+}
+
+_cold double cluster::weighted_tokens(const cluster::Usage& usage)
+{
+    // the user's weights (task 10): cache read x0.1, cache written x1.25 (5 min) / x2 (1 h), the rest x1
+    const std::int64_t write5m = std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h);
+    return static_cast<double>(usage.input + usage.output) + 0.1 * static_cast<double>(usage.cacheRead) + 1.25 * static_cast<double>(write5m)
+        + 2.0 * static_cast<double>(usage.cacheCreation1h);
+}
+
+_cold static double limit_weighted_(const cluster::Usage& usage)
+{
+    // as the limits weigh them (counted_tokens: the output x5 too), the measure the scale of the % is made of
+    cluster::UsageSum sum;
+    sum.input = usage.input;
+    sum.cacheWrite = usage.cacheCreation;
+    sum.cacheWrite1h = usage.cacheCreation1h;
+    sum.cacheRead = usage.cacheRead;
+    sum.output = usage.output;
+    return cluster::counted_tokens(sum);
+}
+
+_cold std::string cluster::percent_label(const double percent)
+{
+    char text[32];
+    if (percent < 0.1) return "<0.1%";
+    if (percent < 10.0) std::snprintf(text, sizeof(text), "%.1f%%", percent);
+    else std::snprintf(text, sizeof(text), "%.0f%%", percent);
+    return text;
+}
+
+_cold cluster::Json cluster::burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
+    const std::int64_t now)
+{
+    const double hours = static_cast<double>(std::max(1, minutes)) / 60.0;
+    cluster::Json out = {{"minutes", minutes}, {"tokens_h", weighted / hours}, {"usd_h", usd / hours}, {"usd_day", 24.0 * usd / hours}, {"windows", cluster::Json::array()}};
+    for (const cluster::BurnWindow& w: windows) {
+        if (w.used < 0.0 || w.scale <= 0.0) continue;
+        const double perHour = weighted / w.scale / hours; // % of the window per hour
+        std::int64_t at = 0;
+        bool holds = false;
+        if (perHour > 0.0) {
+            at = now + static_cast<std::int64_t>(std::max(0.0, 100.0 - 100.0 * w.used) / perHour * 3600.0);
+            holds = w.reset > 0 && at >= w.reset; // the window resets before it runs out
+        }
+        out["windows"].push_back({{"name", w.name}, {"used", w.used}, {"per_h", perHour}, {"out", holds ? 0 : at}, {"reset", w.reset}, {"holds", holds}});
+    }
+    return out;
+}
+
+_cold std::string cluster::burn_text(const cluster::Json& burn, const bool api)
+{
+    if (!burn.is_object()) return "";
+    const std::function<std::string(const std::int64_t)> clock = [](const std::int64_t at) {
+        const std::time_t t = static_cast<std::time_t>(at);
+        std::tm tm{};
+        ::localtime_r(&t, &tm);
+        char text[16];
+        std::strftime(text, sizeof(text), "%H:%M", &tm);
+        return std::string(text);
+    };
+    char money[64];
+    if (api || burn.value("windows", cluster::Json::array()).empty()) {
+        if (burn.value("usd_h", 0.0) <= 0.0) return "";
+        std::snprintf(money, sizeof(money), "~$%.2f/h, ~$%.0f/day", burn.value("usd_h", 0.0), burn.value("usd_day", 0.0));
+        return money;
+    }
+    std::string out;
+    for (const cluster::Json& w: burn["windows"]) {
+        const double perHour = w.value("per_h", 0.0);
+        std::string one = w.value("name", std::string()) + " ~" + cluster::percent_label(perHour) + "/h";
+        if (perHour <= 0.0) one = w.value("name", std::string()) + " idle";
+        else if (w.value("holds", false)) one += ", holds to its reset" + (w.value("reset", std::int64_t{0}) > 0 ? " " + clock(w.value("reset", std::int64_t{0})) : std::string());
+        else if (w.value("out", std::int64_t{0}) > 0) one += ", out ~" + clock(w.value("out", std::int64_t{0}))
+            + (w.value("reset", std::int64_t{0}) > 0 ? " (reset " + clock(w.value("reset", std::int64_t{0})) + ")" : std::string());
+        out += (out.empty() ? "" : " · ") + one;
+    }
+    return out;
+}
+
+_cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow)
+{
+    const std::string raw = cluster::human_tokens(usage.total());
+    if (scale <= 0.0 || usage.total() <= 0) return raw;
+    const double weighted = cluster::weighted_tokens(usage);
+    const std::string percent = cluster::percent_label(limit_weighted_(usage) / scale);
+    if (narrow) return raw + " (" + percent + ")";
+    return raw + " (" + cluster::human_tokens(static_cast<std::int64_t>(std::llround(weighted))) + " / " + percent + ")";
 }
 
 _cold void cluster::add_usage(cluster::UsageSum& to, const cluster::UsageSum& from)

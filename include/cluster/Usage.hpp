@@ -62,7 +62,20 @@ _cold _nodiscard std::string day_of(const std::int64_t time);              // lo
 // the tokens as the limits of a subscription weigh them (an estimate: priced as input tokens, like the API prices them -
 // the cache read x0.1, the cache written x1.25 (5 min) / x2 (1 h), the output x5); the cache read alone counts for little
 _cold _nodiscard double counted_tokens(const cluster::UsageSum& sum);
-_cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);  // the sums of from added to to (the cost apart)
+_cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);
+// the tokens of a session weighted as the user asked (A.k / task 10): cache read x0.1, cache written x1.25 (5 min) / x2 (1 h), the rest x1
+_cold _nodiscard double weighted_tokens(const cluster::Usage& usage);
+// every token count of a session on a subscription (A.k): "144k (52k / 3%)" = raw (weighted / its share of a 5 h window); scale = weighted
+// tokens per 1 % of the 5 h window (Manager::percentScale), <= 0: not a subscription or not known yet -> "144k"; narrow: "144k (3%)"
+_cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false);
+_cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%
+// The burn rate (A.d): what the turns of the last minutes spend per hour and when a limit runs out at that pace. A window: its used part
+// (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %, <= 0 unknown). Json: {minutes, tokens_h, usd_h, usd_day,
+// windows: [{name, used, per_h, out, reset, holds}]} (out: the run-out time, 0: never at this pace; holds: the reset comes first)
+struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0;};
+_cold _nodiscard cluster::Json burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
+    const std::int64_t now);
+_cold _nodiscard std::string burn_text(const cluster::Json& burn, const bool api);  // "5h ~2.1%/h, out ~16:40 (reset 17:00) · 7d ~0.3%/h" | "$0.80/h ~$19/day"  // the sums of from added to to (the cost apart)
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
 // (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);

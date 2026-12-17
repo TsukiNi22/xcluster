@@ -20,6 +20,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.6.0 - 2026-12-17
+### Added
+- **Vision drawn**: the window and the web page draw the common timeline as SVG.
+- Vision cards: thumbnail of the last picture made in the project.
+- Vision gist: a small model sums up a changed project, view open only.
+- Gists cached, 30 a day at most; "summary coming…" while one is made.
+- **Token counts on a subscription**: `144k (52k / 3%)` = raw (weighted / share of a 5 h window).
+- Shown in the lists, Cost tables, `/info`, `/stats`, stats page, `session_list` (`tokens_label`).
+- Narrow: `144k (3%)`. Weights: cache read 0.1, write 1.25 / 2; the % as limits weigh.
+- **Burn rate**: % per hour of the 5 h / 7 d windows, run-out time, reset.
+- API key: $ per hour and per day. Shown in the Cost panels, `/usage` and the web header.
+- Settings `[ui] burn_rate` (on) and `burn_minutes` (30): the sliding window of the rate.
+- **Web page**: the running turn's cost and its parts, live (input, output, cache).
+- Tests: relay final / all, compact_wait, the token label, the burn rate, the web cost.
+
+### Changed
+- xcluster's own MCP tools always allowed in every session's settings (`permissions.allow`).
+- The allow rule rides every live tool push too (it replaced `--allowedTools`).
+
+### Fixed
+- compact_wait: xcluster's own `/compact` no longer held by the cost confirmation.
+- Tool rotation: a short catalog entry keeps its first day (no tool "new" again).
+
 ## v3.5.0 - 2026-12-17
 ### Added
 - **Vision view** (`Alt+V`, Ctrl+K *Vision*, `/vision`): every project at a glance.

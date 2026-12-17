@@ -156,6 +156,7 @@ struct ActionResult {
     std::string focus;      // session to show after the action
     std::string ui;         // front-end action to run after (settings, restore_menu, fill: fill in the prompt, quit, search:<text>)
     std::string fill{};     // ui fill: the text put in the prompt (a :s of the last prompt, a :r)
+    cluster::Json data{};   // ui vision: the projects, their drawn timeline (svg), gists and thumbnails (the window, the web page)
 };
 
 //----------------------------------------------------------------//

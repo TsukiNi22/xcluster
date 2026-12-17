@@ -377,7 +377,11 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
 
     try {
         if (base == "vision") { // every project at a glance (its own view)
-            result.message = cluster::vision_text(cluster::vision_data(manager), 100);
+            cluster::Json vision = cluster::vision_data(manager);
+            cluster::vision_gists(manager, vision, true); // the view open: the gists changed since asked again (A.a)
+            result.message = cluster::vision_text(vision, 100);
+            vision["svg"] = cluster::vision_svg(vision);
+            result.data = std::move(vision);
             result.ui = "vision";
         } else if (base == "awake") { // run while asleep: toggled by the user (its popup says it)
             result.message = manager.setStayAwake("toggle");
@@ -2158,7 +2162,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("mode", spec.mode + " in its folder · extern " + (spec.modeExtern.empty() ? manager.config().externMode + " (setting)" : spec.modeExtern) + " (/mode-extern)");
     put("folder", cluster::short_path(spec.cwd));
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
-    put("tokens", cluster::human_tokens(m.total.total()) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
+    put("tokens", cluster::tokens_label(m.total, manager.percentScale()) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
         + ", thinking " + cluster::human_tokens(m.total.thinking) + ")");
     put("context", cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow)
         + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
@@ -2299,7 +2303,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session");
             const cluster::Metrics& m = snap->metrics;
             result.message = "cost " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
-                + " · tokens " + cluster::human_tokens(m.total.total()) + " in " + std::to_string(m.turns) + " turn(s)";
+                + " · tokens " + cluster::tokens_label(m.total, manager.percentScale()) + " in " + std::to_string(m.turns) + " turn(s)";
         } else if (name == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
         } else if (name == "tokens") {
@@ -2349,6 +2353,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         + (cluster::left_time(w.reset).empty() ? "" : " · reset in " + cluster::left_time(w.reset)) + (w.locked.empty() ? "" : " · " + w.locked);
                 if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5h: " + gauge(u.limit5h) + (cluster::left_time(u.reset5h).empty() ? "" : " · reset in " + cluster::left_time(u.reset5h));
                 if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7d: " + gauge(u.limit7d) + (cluster::left_time(u.reset7d).empty() ? "" : " · reset in " + cluster::left_time(u.reset7d));
+                // the pace of the last minutes and when a limit runs out at it (A.d)
+                if (const std::string burn = cluster::burn_text(manager.burn(), false); !burn.empty())
+                    result.message += "\nburn (last " + std::to_string(manager.config().burnMinutes) + " min): " + burn;
                 // by scope: its tokens, the ones the limits count, its cost, its share of each window of the account
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
                 const cluster::Json rows = scopes.value("rows", cluster::Json::array());
@@ -2484,7 +2491,11 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
         } else if (name == "schedule") { // /schedule: a prompt at a time or repeated (its steps in a popup)
             result.ui = "pick:sched_to:" + manager.resolve(session);
         } else if (name == "vision") { // /vision: every project at a glance (built from the sessions, their lists and tasks: no model)
-            result.message = cluster::vision_text(cluster::vision_data(manager), 100);
+            cluster::Json vision = cluster::vision_data(manager);
+            cluster::vision_gists(manager, vision, true); // the view open: the gists changed since asked again (A.a)
+            result.message = cluster::vision_text(vision, 100);
+            vision["svg"] = cluster::vision_svg(vision);
+            result.data = std::move(vision);
             result.ui = "vision";
         } else if (name == "awake") { // /awake [on|off]: run while asleep (a popup says it), never sent to the agent
             const std::string value = cluster::trim(arg) == "on" || cluster::trim(arg) == "off" ? cluster::trim(arg) : std::string("toggle");
@@ -3089,7 +3100,7 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
                 fullest = &s;
             }
             table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), gauge_(ratio, 10),
-                guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + cluster::human_tokens(s.metrics.total.total()),
+                guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + cluster::tokens_label(s.metrics.total, manager.percentScale(), true),
                 s.metrics.costKnown ? cluster::human_cost(s.metrics.cost) : std::string("-"), std::to_string(s.metrics.turns)});
         }
         table += "\n" + row_({"all (" + std::to_string(all.size()) + ")", "", "", cluster::human_tokens(inContext), cluster::human_tokens(tokens), cluster::human_cost(cost), std::to_string(turns)});

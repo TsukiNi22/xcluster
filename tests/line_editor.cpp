@@ -20,7 +20,9 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/Actions.hpp"
 #include "cluster/Display.hpp"
+#include "cluster/Usage.hpp"
 #include <ftxui/screen/screen.hpp>
+#include <cmath>
 #include <functional>
 #include <iostream>
 #include <string>
@@ -541,6 +543,31 @@ int main(void)
         CHECK(cluster::md_html("- a\n  - b", {}) == "• a<br>&nbsp;&nbsp;&nbsp;&nbsp;• b");
         CHECK(cluster::md_html("`x`", {}, "#f00", "", "") == "<code style=\"color:#f00;\">x</code>");
         CHECK(cluster::md_html("| h |\n|---|\n| \"q\" |", {}).find("<th>h</th></tr><tr><td>&quot;q&quot;</td>") != std::string::npos);
+    }
+    {   // A.k: every token count on a subscription "raw (weighted / % of a 5 h window)", narrow: the % only, no scale: the raw count alone
+        cluster::Usage u;
+        u.input = 2000;
+        u.cacheRead = 100000;
+        u.output = 2000;
+        CHECK(cluster::weighted_tokens(u) == 2000.0 + 10000.0 + 2000.0);     // the user's weights: cache read x0.1, the rest x1
+        CHECK(cluster::tokens_label(u, 0.0) == "104k");
+        CHECK(cluster::tokens_label(u, 11000.0) == "104k (14k / 2.0%)");      // the % as the limits weigh them (output x5): 22k / 11k
+        CHECK(cluster::tokens_label(u, 11000.0, true) == "104k (2.0%)");
+        CHECK(cluster::tokens_label(u, 1000.0) == "104k (14k / 22%)");
+        CHECK(cluster::percent_label(0.01) == "<0.1%");
+        CHECK(cluster::tokens_label(cluster::Usage{}, 1000.0) == "0");
+        // A.d: 22k weighted in 30 min = 44k / h; 5 h window at 40 % with 1000 per 1 % -> 44 %/h, 60 % left -> out in ~1.36 h, before its reset
+        // in 3 h; the 7 d one (10 % left: ~14 min) resets in 10 min first: holds; no data: idle; an API key: its $ / h
+        const cluster::Json burn = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, 1000000 + 3 * 3600, 1000.0}, {"7d", 0.9, 1000000 + 600, 1000.0},
+            {"x", -1.0, 0, 0.0}}, 1000000);
+        CHECK(burn["windows"].size() == 2 && std::abs(burn["windows"][0]["per_h"].get<double>() - 44.0) < 1e-6);
+        CHECK(std::abs(burn["windows"][0]["out"].get<std::int64_t>() - (1000000 + static_cast<std::int64_t>(60.0 / 44.0 * 3600.0))) <= 1);
+        CHECK(burn["windows"][1]["holds"].get<bool>() && burn["windows"][1]["out"].get<std::int64_t>() == 0);
+        CHECK(std::abs(burn["usd_h"].get<double>() - 1.0) < 1e-9 && std::abs(burn["usd_day"].get<double>() - 24.0) < 1e-9);
+        CHECK(cluster::burn_text(burn, false).starts_with("5h ~44%/h, out ~") && cluster::burn_text(burn, false).find("7d ~44%/h, holds to its reset") != std::string::npos);
+        CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.5, 30, {}, 1000000), false) == "~$1.00/h, ~$24/day");
+        CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.0, 30, {{"5h", 0.1, 1000000 + 3600, 1000.0}}, 1000000), false) == "5h idle");
+        CHECK(cluster::burn_text(cluster::Json(), false).empty());
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

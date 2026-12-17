@@ -318,6 +318,8 @@ class Config {
         bool notifyQuestion = true;             // a question of an agent
         bool notifyError = true;                // an error, a crash, the safety check
         bool notifyLimits = true;               // a limit close / reached (5 h, 7 d, the budget)
+        bool burnRate = true;                   // [ui] burn_rate: the spending per hour and the time a limit runs out (Cost panels, usage, web)
+        int burnMinutes = 30;                   // [ui] burn_minutes: the sliding window the rate is measured on (5..300)
         bool notifyWeb = true;                  // a device of the web access: asks to connect, connected
         bool notifyTasks = true;                // the task queue done
         bool notifyReminders = true;            // a reminder (schedule add --notify)

@@ -49,6 +49,13 @@ _cold _nodiscard cluster::Json vision_data(const cluster::Manager& manager);
 // The view as text, width columns: the time axis (✓ done ─ worked ▶ running ··· ○ to come) then a card per project
 _cold _nodiscard std::string vision_text(const cluster::Json& data, const int width);
 
+// The time axis drawn (the window, the web page): an SVG of the rows of vision_text
+_cold _nodiscard std::string vision_svg(const cluster::Json& data);
+
+// The gist of each project by a small model (A.a "Hybride"): the cached one put in data (gist, gist_pending); open: the view shown - the
+// projects changed since asked again in the background (a daily cap), never when the view is closed
+_cold void vision_gists(cluster::Manager& manager, cluster::Json& data, const bool open);
+
 } // namespace end
 
 #endif /* VISION_H */

@@ -2869,6 +2869,39 @@ class Window: public QMainWindow {
                 : cluster::one_line(command, 40) + " opened in " + terminal, terminal.empty());
         }
 
+        void vision(const cluster::ActionResult& result)
+        {
+            // the vision view (A.a): the common timeline drawn (its svg as a file: the view shows it as an image), then a card per project -
+            // the thumbnail of its last picture, its %, its gist (a placeholder while it comes), its sessions; the text form without the data
+            const cluster::Json& data = result.data;
+            if (!data.is_object() || !data.contains("svg")) {
+                this->info("# Vision\n```text\n" + result.message + "```");
+                return;
+            }
+            const std::filesystem::path file = cluster::runtime_dir() / "vision.svg";
+            {
+                std::ofstream out(file);
+                out << data["svg"].get<std::string>();
+            }
+            const std::function<std::string(const std::string&)> esc = [](const std::string& text) {return q_(text).toHtmlEscaped().toStdString();};
+            std::string html = "<!--html--><h3>Vision</h3><img src=\"file://" + esc(file.string()) + "\"><table cellspacing=\"10\">";
+            for (const cluster::Json& p: data.value("projects", cluster::Json::array())) {
+                const std::string image = p.value("image", std::string());
+                const int percent = p.value("percent", -1);
+                const std::string gist = p.value("gist", std::string());
+                std::string sessions;
+                for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
+                    sessions += (sessions.empty() ? "" : "  ") + std::string(s.value("state", std::string()) == "working" ? "▶ " : s.value("state", std::string()) == "error" ? "✗ " : "● ")
+                        + esc(s.value("name", std::string()));
+                html += "<tr><td valign=\"top\" width=\"100\">" + (image.empty() ? std::string("<span style=\"color:#8a8f98\">no picture</span>")
+                    : "<img src=\"file://" + esc(image) + "\" width=\"96\">") + "</td><td valign=\"top\"><b>" + esc(p.value("name", std::string())) + "</b> "
+                    + (percent >= 0 ? std::to_string(percent) + "% · " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(p.value("total", 0L)) : std::string("no list"))
+                    + "<br>" + esc(!gist.empty() ? gist : p.value("summary", std::string()).empty() ? std::string("(no summary yet)") : p.value("summary", std::string()))
+                    + (p.value("gist_pending", false) ? " <i>(summary coming…)</i>" : "") + "<br><span style=\"color:#8a8f98\">" + sessions + "</span></td></tr>";
+            }
+            this->info(html + "</table>");
+        }
+
         void info(const std::string& text)
         {
             // an information in a popup (/info, /usage, /jobs, /tokens...): its titles, tables (bordered, the numbers to the right), notes and keys
@@ -2879,7 +2912,7 @@ class Window: public QMainWindow {
             QTextBrowser* view = new QTextBrowser(&dialog);
             view->setFrameShape(QFrame::NoFrame);
             view->setOpenExternalLinks(true);
-            view->setHtml(info_html_(text, this->theme()));
+            view->setHtml(text.starts_with("<!--html-->") ? q_(text) : info_html_(text, this->theme())); // made here as HTML (the vision view)
             layout->addWidget(view);
             QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
             QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -3008,7 +3041,7 @@ class Window: public QMainWindow {
                     if (!result.focus.empty()) this->active = result.focus;
                     if (!result.message.empty() && result.ui != "vision") this->message(result.message, result.error);
                     if (result.ui == "vision") {
-                        this->info("# Vision\n```text\n" + result.message + "```"); // every project at a glance, its columns kept
+                        this->vision(result); // every project at a glance: the drawn timeline and the cards
                     } else if (result.ui.starts_with("term:")) {
                         this->openProgram(result.ui.substr(5));
                     } else if (result.ui == "message") {
@@ -4174,7 +4207,7 @@ class Window: public QMainWindow {
                         if (local->focus == TASKS_ID) QTimer::singleShot(0, this, [this]() {this->showTasks();});
                         if (local->ui.starts_with("term:")) this->openProgram(local->ui.substr(5));
                         else if (local->ui == "message") this->info(local->message);
-                        else if (local->ui == "vision") this->info("# Vision\n```text\n" + local->message + "```");
+                        else if (local->ui == "vision") this->vision(*local);
                         else if (local->ui == "settings") this->settings();
                         else if (local->ui == "plugins") QTimer::singleShot(0, this, [this]() {this->pluginsDialog();});
                         else if (local->ui == "restore_menu") this->openRestore();
@@ -5288,7 +5321,7 @@ class Window: public QMainWindow {
                         + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
                         + (todo.total > 0 ? "&nbsp;" + span_(todo.stale ? st.warn : st.muted, "☐&nbsp;" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
                         + (s.permissions.empty() ? QString() : "&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
-                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(cluster::human_tokens(s.metrics.total.total()))
+                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(cluster::tokens_label(s.metrics.total, this->manager.percentScale()))
                         + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()
                         + "</span>") + chips);
                     if (!header.isEmpty()) row->setText(header + row->text());
@@ -8412,6 +8445,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             return std::string(name) + (left.empty() ? "" : " (" + left + ")");
         };
         if (m.limit5h >= 0) p += line(limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%");
+        if (const std::string burn = cluster::burn_text(manager.burn(), false); !burn.empty()) p += line("burn", burn); // A.d: pace, run-out
         if (m.limit7d >= 0) p += line(limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%");
         p += "</table>";
     }

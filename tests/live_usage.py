@@ -4,6 +4,7 @@
 # Usage: tests/live_usage.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The context and the tokens guessed while a turn streams."""
 import fcntl
+import json
 import os
 import pty
 import select
@@ -64,6 +65,9 @@ try:
         check("the terminal: the context guessed marked ~", "~5" in text and "/ 200k" in text, text[-2500:])
         check("     the tokens of the turn too, its cost guessed", "this turn" in text, text[-2500:])
         check("     its cost by part, live (input, output)", "· input" in text and "· output" in text, text[-2500:])
+        live = (c.ask({"cmd": "status", "session": sid}).get("data") or {}).get("turn_cost") or {}
+        check("     the web page too: the turn's cost and its parts in the state", isinstance(live.get("usd"), (int, float))
+              and {"input", "output"} <= {p.get("name") for p in live.get("parts", [])}, json.dumps(live))
         c.wait(lambda: c.log().count("DONE") == 2, 15, 0.1)
         text = pump(1.5)
         check("     told: the mark gone", "5.8k / 200k" in text and "~5" not in text, text[-2500:])

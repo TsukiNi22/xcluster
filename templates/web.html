@@ -737,6 +737,12 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 .s-kpi span { color: var(--muted); font-size: 13px; }
 .s-meter { height: 10px; border-radius: 99px; background: var(--code); overflow: hidden; margin: 6px 0 2px; }
 .s-meter i { display: block; height: 100%; background: var(--ok); }
+.vision-axis { overflow-x: auto; margin: 8px 0; }
+.vision-axis svg { max-width: 100%; height: auto; }
+.vision-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 8px 0; }
+.vision-card { border: 1px solid var(--line, var(--code)); border-radius: 8px; padding: 8px; }
+.vision-card .muted { color: var(--muted); font-size: 13px; }
+.vision-thumb { display: block; width: 100%; max-height: 120px; object-fit: cover; border-radius: 6px; margin-bottom: 6px; }
 .s-keyrow input.twice { color: var(--warn); border-color: var(--warn); }
 #simpleTabs { display: none; }
 @media (max-width: 760px) {
@@ -1112,6 +1118,52 @@ function infoRich(text) {
 }
 
 // an information in a popup (/info, /usage, /jobs...): styled (its titles, tables, notes); Esc / Enter / a click outside closes it
+// the vision view (A.a): the common timeline drawn (svg), then a card per project - the thumbnail of its last picture, its % bar, its gist (a
+// placeholder while it comes), its sessions; the text form when the core sent no data
+function visionBox(result) {
+    const data = result.data;
+    if (!data || !data.svg) { infoBox("# Vision\n```text\n" + result.message + "```"); return; }
+    const veil = el("div", "picker-veil");
+    const card = el("div", "picker");
+    card.style.maxWidth = "min(96vw, 900px)";
+    card.style.width = "auto";
+    card.append(el("b", "", "Vision"));
+    const axis = el("div", "vision-axis");
+    axis.innerHTML = data.svg; // made by the core from the sessions (names escaped there)
+    card.append(axis);
+    const grid = el("div", "vision-cards");
+    for (const p of data.projects || []) {
+        const c = el("div", "vision-card");
+        if (p.image) {
+            const img = el("img", "vision-thumb");
+            img.src = attachUrl((p.sessions && p.sessions[0] && p.sessions[0].id) || "g", p.image);
+            img.alt = "";
+            img.onerror = () => img.remove();
+            c.append(img);
+        }
+        const pct = p.percent >= 0 ? p.percent + "% · " + p.done + "/" + p.total : "no list";
+        c.append(el("b", "", p.name + "  "), el("span", "muted", pct));
+        if (p.percent >= 0) {
+            const meter = el("div", "s-meter");
+            const i = el("i");
+            i.style.width = p.percent + "%";
+            i.style.background = "var(--accent)";
+            meter.append(i);
+            c.append(meter);
+        }
+        c.append(el("div", "", (p.gist || p.summary || "(no summary yet)") + (p.gist_pending ? " (summary coming…)" : "")));
+        c.append(el("div", "muted", (p.sessions || []).map((s) => (s.state === "working" ? "▶ " : s.state === "error" ? "✗ " : "● ") + s.name).join("  ")));
+        grid.append(c);
+    }
+    card.append(grid);
+    const close = el("button", "primary", "Close");
+    close.onclick = () => veil.remove();
+    card.append(close);
+    veil.append(card);
+    veil.onclick = (e) => { if (e.target === veil) veil.remove(); };
+    document.body.append(veil);
+}
+
 function infoBox(text) {
     const veil = el("div", "picker-veil");
     const card = el("div", "picker");
@@ -1676,7 +1728,7 @@ function render(state) {
     $("sessionName").textContent = s.id === "g" ? "global" : s.name || s.id;
     kindBadge(s);
     $("awakeBadge").classList.toggle("hidden", !state.stay_awake); // run while asleep: in sight while on
-    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : ""].filter(Boolean).join(" · ");
+    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : "", turnCostText(s), burnText(state.burn)].filter(Boolean).join(" · ");
     // its prompt cache: counted down here (the time it unloads), "in use" during a turn
     cacheOf = typeof s.cache_left === "number" ? {left: s.cache_left, at: Date.now(), running: s.state === "working", warm: !!s.keep_warm} : null;
     showCache();
@@ -3560,7 +3612,7 @@ async function act(request) {
     try {
         const data = await cmd(request);
         if (data && data.message && data.ui === "message") infoBox(data.message); // a popup (/info...): never in the conversation
-        else if (data && data.message && data.ui === "vision") infoBox("# Vision\n```text\n" + data.message + "```"); // every project at a glance
+        else if (data && data.message && data.ui === "vision") visionBox(data); // every project at a glance: the drawn timeline and the cards
         else if (data && data.ui === "plugins") pluginsWindow();
         else if (data && data.message) toast(data.message);
         shownAsk = "";
@@ -7157,7 +7209,7 @@ async function simpleStats() {
             i.style.background = "var(--accent)";
             meter.append(i);
             meter.style.flex = "1";
-            const row = simpleRow(s.id === "g" ? sw("assistant") : s.name, sw("st_tokens", {n: fmt(used(s))}), meter);
+            const row = simpleRow(s.id === "g" ? sw("assistant") : s.name, sw("st_tokens", {n: (s.tokens && s.tokens.label) || fmt(used(s))}), meter);
             body.append(row);
         }
     }
@@ -7171,6 +7223,23 @@ let agentsOf = "";          // the session whose agents the panel lists
 let agentsData = [];
 let agentOpen = null;       // {session, task}: the agent shown in its window
 let agentTimer = 0;
+// the turn running: its cost so far and its parts, live (A.b: like the Cost panel of the terminal and the window)
+function turnCostText(s) {
+    const t = s && s.turn_cost;
+    if (!t || typeof t.usd !== "number") return "";
+    const usd = (v) => "$" + (v < 0.01 ? v.toFixed(4) : v.toFixed(2));
+    return "this turn ~" + usd(t.usd) + ((t.parts || []).length ? " (" + t.parts.map((p) => p.name + " " + usd(p.usd)).join(" · ") + ")" : "");
+}
+// the burn rate (A.d): the pace of the last minutes, the time a window runs out at it
+function burnText(b) {
+    if (!b || typeof b !== "object") return "";
+    const clock = (t) => new Date(t * 1000).toTimeString().slice(0, 5);
+    const pct = (v) => v < 0.1 ? "<0.1%" : v < 10 ? v.toFixed(1) + "%" : Math.round(v) + "%";
+    const ws = (b.windows || []).map((w) => w.per_h <= 0 ? w.name + " idle" : w.name + " ~" + pct(w.per_h) + "/h"
+        + (w.holds ? ", holds to its reset" : w.out ? ", out ~" + clock(w.out) + (w.reset ? " (reset " + clock(w.reset) + ")" : "") : ""));
+    if (ws.length) return "burn " + ws.join(" · ");
+    return b.usd_h > 0 ? "burn ~$" + b.usd_h.toFixed(2) + "/h" : "";
+}
 function fmtTokens(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0); }
 function agentUptime(a, nowMs) {
     // its time: from its start to its end (running: to now)

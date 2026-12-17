@@ -231,7 +231,9 @@ _cold cluster::Json cluster::Manager::toolFlags_(const cluster::SessionSpec& spe
         for (const std::string& skill: skills)
             if (!overrides.contains(skill)) overrides[skill] = own.contains(skill) ? own.at(skill) : "on";
     }
-    return {{"permissions", {{"deny", deny}}}, {"skillOverrides", overrides}};
+    // xcluster's own tools always allowed (A.j): never a permission prompt for them, whatever the mode; told in the settings file and in
+    // every live push (a push replaces the flag layer: --allowedTools alone was lost there)
+    return {{"permissions", {{"allow", cluster::Json::array({"mcp__xcluster"})}, {"deny", deny}}}, {"skillOverrides", overrides}};
 }
 
 _cold void cluster::Manager::toolsTick_(void)
@@ -282,7 +284,7 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
     const bool allConnectors = c.subConnectors || std::find(spec.connectors.begin(), spec.connectors.end(), "*") != spec.connectors.end();
     if (sub && !allConnectors && spec.connectors.empty()) settings["disableClaudeAiConnectors"] = true;
     const cluster::Json flags = this->toolFlags_(spec, cluster::tools_view(c), {}, false);
-    if (!flags["permissions"]["deny"].empty()) settings["permissions"] = flags["permissions"];
+    settings["permissions"] = flags["permissions"];
     if (!flags["skillOverrides"].empty()) settings["skillOverrides"] = flags["skillOverrides"];
     const std::filesystem::path file = cluster::runtime_dir() / "settings" / (spec.id + ".json");
     std::error_code error;

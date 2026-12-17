@@ -1896,7 +1896,7 @@ self.addEventListener("notificationclick", (e) => {
         for (const cluster::SessionSpec& spec: this->_manager.trash())
             archived.push_back({{"id", spec.id}, {"name", spec.name}, {"category", spec.category}, {"tags", spec.tags}});
         json_(conn, 200, {{"supervisor", supervising ? cluster::supervisor_json(cluster::supervisor_scan()) : cluster::Json()},
-            {"version", version()}, {"remote", this->_remoteUrl}, {"stay_awake", this->_manager.stayAwake()}, {"ask", this->_manager.asking().json()}, {"sessions", sessions}, {"session", session_json_(this->_manager, wanted, count)},
+            {"version", version()}, {"remote", this->_remoteUrl}, {"stay_awake", this->_manager.stayAwake()}, {"burn", this->_manager.burn()}, {"ask", this->_manager.asking().json()}, {"sessions", sessions}, {"session", session_json_(this->_manager, wanted, count)},
             {"group", this->_manager.ui("group_by_category", config.groupByCategory ? "true" : "false") == "true"},
             {"taxonomy", this->_manager.taxonomyJson()}, {"archived", archived},
             {"tasks_open", open}, {"schedules_waiting", waiting}, {"simple", cluster::simple_json(this->_manager)},

@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Display.hpp"
 #include "cluster/Tree.hpp"
 #include "cluster/Manager.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Tools.hpp"
 #include <algorithm>
 #include <fstream>
@@ -271,6 +272,21 @@ _cold static cluster::Json context_json_(const cluster::Snapshot& snap)
     return json;
 }
 
+// the turn running: its cost guessed from its tokens so far and its parts (input / output / cache write / cache read), live (A.b: the web
+// page, like the Cost panel of the terminal and the window); null when no turn runs or its price is not known
+_cold static cluster::Json turn_cost_json_(const cluster::Config& config, const cluster::Snapshot& snap)
+{
+    const cluster::Metrics& m = snap.metrics;
+    if (snap.state != cluster::State::Working || !m.costKnown || m.current.total() <= 0) return nullptr;
+    const std::string model = snap.modelUsed.empty() ? snap.spec.model : snap.modelUsed;
+    const std::optional<double> turn = cluster::cost_of(config, model, m.current);
+    if (!turn) return nullptr;
+    cluster::Json parts = cluster::Json::array();
+    for (const auto &[name, cost]: cluster::cost_parts(config, model, m.current))
+        parts.push_back({{"name", name}, {"usd", cost}});
+    return {{"usd", *turn}, {"parts", parts}};
+}
+
 _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, const bool full) const
 {
     const cluster::Metrics& m = snap.metrics;
@@ -287,9 +303,11 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"keep_warm", cluster::keep_warm_on(this->config(), snap)},
         {"cache_left", cluster::cache_left(this->config(), snap) ? cluster::Json(*cluster::cache_left(this->config(), snap)) : cluster::Json()},
         {"tokens", {{"last", m.last.total()}, {"current", m.current.total()}, {"total", m.total.total()},
+            {"label", cluster::tokens_label(m.total, this->percentScale())}, {"label_narrow", cluster::tokens_label(m.total, this->percentScale(), true)},
             {"detail", {{"last", usage_json_(m.last)}, {"current", usage_json_(m.current)}, {"total", usage_json_(m.total)}}}}},
         {"context", context_json_(snap)},
         {"cost_usd", m.costKnown ? cluster::Json(m.cost) : cluster::Json("local / unknown")},
+        {"turn_cost", turn_cost_json_(this->config(), snap)},
     };
     if (const cluster::TodoCount todo = cluster::todo_count(snap); todo.total > 0) json["todo"] = {{"done", todo.done}, {"total", todo.total}, {"stale", todo.stale}}; // its task list
     json["permissions"] = cluster::Json::array();

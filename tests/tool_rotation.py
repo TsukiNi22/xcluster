@@ -43,7 +43,7 @@ def denied() -> list:
 try:
     os.makedirs(f"{c.T}/data", exist_ok=True)
     with open(f"{c.T}/data/tools-catalog.json", "w", encoding="utf-8") as f:
-        json.dump({"mcp": {name: [now - 40 * DAY] for name in TOOLS}, "skill": {}}, f)
+        json.dump({"mcp": {name: [now - 40 * DAY, now - DAY] for name in TOOLS}, "skill": {}}, f)
     with open(f"{c.T}/data/stats.jsonl", "w", encoding="utf-8") as f:
         f.write(line(now - 40 * DAY, kind="start"))
         f.write(line(now - 20 * DAY, kind="tool", tool=TOOLS[1]))  # beta: one call (rare)

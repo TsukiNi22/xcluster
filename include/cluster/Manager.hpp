@@ -342,6 +342,9 @@ class Manager {
         cluster::CodeMode _codeMode;                    // the profile of the MCP calls of the global session (code-mode.json)
         std::map<std::string, cluster::UsageReport> _limits; // per vendor: the last limits seen (5 h / 7 d windows), the account's
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)
+        std::atomic<double> _scale{0.0};                // percentScale(): weighted tokens per 1 % of the 5 h window (scaleTick_), its time
+        std::int64_t _scaleAt = 0;
+        cluster::Json _burn;                            // burn(): the burn rate (scaleTick_, burn_compute)
         std::atomic<bool> _usageBusy{false};            // a scan of the transcripts running
         std::atomic<bool> _accountBusy{false};          // a read of the account running
         std::int64_t _accountTried = 0;                 // the last look at the shared copy of the account (unix seconds)
@@ -422,6 +425,7 @@ class Manager {
         _cold void connectorsShare_(const cluster::SessionSpec& spec, cluster::Launch& launch) const; // [mcp] shared: the servers of codex / opencode / qwen
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
+        _cold void scaleTick_(void);                        // percentScale() computed again (every 60 s)
         _cold void toolsTick_(void);                        // the tool states given the claude agents when they changed (every 5 s)
         _cold void toolsLift_(const std::shared_ptr<cluster::Session>& session, const std::string& text); // a prompt naming hidden tools: given for its turn
         _cold void reviewAuto_(const std::string& id);
@@ -747,6 +751,10 @@ class Manager {
         _cold _nodiscard std::vector<cluster::Progress> progressAll(void) const;   // this process's ones (running, results < 1.5 s)
         _cold _nodiscard std::optional<cluster::Queued> unqueue(const std::string& id); // last queued prompt, removed
         _nodiscard std::vector<cluster::UsageRecord> usageLedger(void) const;                               // a copy of the usage ledger
+        // a subscription: the weighted tokens (counted_tokens) worth 1 % of its 5 h window, from the account's % and the transcripts of the window
+        // (scaleTick_ every 60 s; read without a lock); 0: an API key, no window known yet or too little used to tell - no % shown then
+        _cold _nodiscard double percentScale(void) const;
+        _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         _cold void statsRecord(const std::string& kind, const cluster::Json& fields = cluster::Json::object()); // one event of the activity (core only)
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)
 

@@ -204,6 +204,8 @@ _cold void cluster::Config::load(void)
     this->notifyQuestion = table["ui"]["notify_question"].value_or(this->notifyQuestion);
     this->notifyError = table["ui"]["notify_error"].value_or(this->notifyError);
     this->notifyLimits = table["ui"]["notify_limits"].value_or(this->notifyLimits);
+    this->burnRate = table["ui"]["burn_rate"].value_or(this->burnRate);
+    this->burnMinutes = std::clamp(static_cast<int>(table["ui"]["burn_minutes"].value_or(this->burnMinutes)), 5, 300);
     this->notifyWeb = table["ui"]["notify_web"].value_or(this->notifyWeb);
     this->notifyTasks = table["ui"]["notify_tasks"].value_or(this->notifyTasks);
     this->notifyReminders = table["ui"]["notify_reminders"].value_or(this->notifyReminders);

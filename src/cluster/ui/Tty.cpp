@@ -16,6 +16,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/Name.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Stats.hpp"
 #include "cluster/AskLayout.hpp"
 #include "cluster/RewindChooser.hpp"
@@ -6314,7 +6315,7 @@ class TtyUi {
                 todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
                     : ftxui::emptyElement(), // its task list (stale: warn)
                 ftxui::filler(),
-                ftxui::text(cluster::human_tokens(s.metrics.total.total()) + " ") | ftxui::color(this->_theme.muted),
+                ftxui::text(cluster::tokens_label(s.metrics.total, this->_manager.percentScale(), true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
             };
             if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
             ftxui::Element line = ftxui::hbox(std::move(row));
@@ -7737,6 +7738,7 @@ class TtyUi {
                     return std::string(name) + (left.empty() ? "" : " (" + left + ")");
                 };
                 if (m.limit5h >= 0) body.push_back(line(limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%"));
+                if (const std::string burn = cluster::burn_text(this->_manager.burn(), false); !burn.empty()) body.push_back(line("burn", burn)); // A.d: pace, run-out
                 if (m.limit7d >= 0) body.push_back(line(limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%"));
                 section("Cost", std::move(body));
             }

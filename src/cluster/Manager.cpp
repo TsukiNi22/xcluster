@@ -2345,6 +2345,7 @@ _cold void cluster::Manager::tick(void)
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
+    this->scaleTick_(); // the % of a 5 h window the token counts show (A.k)
     this->toolsTick_(); // the tool / skill states (Settings > Tools) given the claude agents, live
     this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
     this->treeTick_(); // a change of place asked during a turn: done at its end; the splits suggested
@@ -2969,6 +2970,10 @@ void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string&
         this->tell_(by, text);
     const cluster::Config& config = this->config();
     if (config.compactWait && waiting && snap && !snap->spec.global && snap->context.window > 0 && snap->context.total * 2 > snap->context.window) {
+        {   // xcluster's own choice (the setting on): never held by the cost confirmation of a /compact typed by hand
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            this->_compactAsked[event.session] = cluster::now_ms();
+        }
         try { // its wake-up turn re-reads less: compacted while its job runs
             this->send(event.session, "/compact", false, {}, "mcp");
         } catch (const utils::exception::IException& e) {

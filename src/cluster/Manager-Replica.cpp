@@ -199,6 +199,14 @@ _cold cluster::Json cluster::Manager::replicaState(const std::string& key) const
     return this->_replica->state.value(key, cluster::Json());
 }
 
+_cold double cluster::Manager::percentScale(void) const
+{
+    // the core's (scaleTick_); an interface reads it from the state of the core
+    if (!this->_replica) return this->_scale.load();
+    const cluster::Json scale = this->replicaState("percent_scale");
+    return scale.is_number() ? scale.get<double>() : 0.0;
+}
+
 _cold void cluster::Manager::replicaPatchUi(const std::string& key, const std::string& value)
 {
     if (!this->_replica) return;
@@ -407,7 +415,8 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
         {"face", this->appFace(listening)}, {"focus", {this->_focusVersion.load(), this->_focus}}, {"raise", this->_raiseVersion.load()}, {"raise_token", this->raiseToken()},
         {"machine_request", this->_machineRequest.load()}, {"machine_ask", this->machineAsk()}, {"machine", machine},
         {"restore_ask", this->_restoreAsk.load() && !this->_restoreAnswered.load() && this->restorable()}, {"listening", listening},
-        {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()}};
+        {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()},
+        {"percent_scale", this->percentScale()}, {"burn", this->burn()}};
 }
 
 _cold bool cluster::start_core(const std::vector<std::string>& args)

@@ -189,7 +189,11 @@ _cold static cluster::Json brief_(const cluster::Json& full)
     const cluster::Json context = full.value("context", cluster::Json::object());
     if (context.value("window", std::int64_t{0}) > 0)
         brief["context"] = cluster::human_tokens(context.value("used", std::int64_t{0})) + " / " + cluster::human_tokens(context.value("window", std::int64_t{0}));
-    if (full.contains("tokens") && full["tokens"].is_object()) brief["tokens"] = full["tokens"].value("total", std::int64_t{0});
+    if (full.contains("tokens") && full["tokens"].is_object()) {
+        brief["tokens"] = full["tokens"].value("total", std::int64_t{0});
+        // a subscription: "144k (52k / 3%)" (weighted / share of a 5 h window), shown as it is to the user (A.k)
+        if (const std::string label = full["tokens"].value("label", std::string()); label.find('%') != std::string::npos) brief["tokens_label"] = label;
+    }
     if (full.contains("agents") && full["agents"].value("running", 0) > 0) brief["agents_running"] = full["agents"]["running"];
     return brief;
 }
@@ -1279,6 +1283,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const cluster::ActionResult result = cluster::run_action(manager, *manager.voice(), arg_(request, "id"), arg_(request, "session", GLOBAL_ID),
                 request.value("input", std::string()));
             data = {{"message", result.message}, {"error", result.error}, {"focus", result.focus}, {"ui", result.ui}};
+            if (!result.data.is_null()) data["data"] = result.data; // the vision view drawn (the web page)
         } else if (cmd == "actions") {
             data = cluster::Json::array();
             const std::vector<cluster::Action> all = cluster::actions(manager, arg_(request, "session", GLOBAL_ID));

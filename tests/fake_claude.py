@@ -106,6 +106,20 @@ while True:
                 log.write("CONTEXT_ASKED_IN_TURN\n"); log.flush()
                 print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": request.get("request_id"),
                     "response": json.loads(os.environ.get("FAKE_CONTEXT_USAGE", "{}"))}}), flush=True)
+    elif "bgjob" in json.dumps(content):  # a turn ending on a background shell: a step of its wait (a turn of its own), then the shell done
+        import threading
+        print(json.dumps({"type": "system", "subtype": "task_started", "task_id": "bg1", "tool_use_id": "tb1", "task_type": "local_bash", "description": "long job"}), flush=True)
+
+        def waiting() -> None:
+            step = float(os.environ.get("FAKE_BG_STEP", "2"))
+            time.sleep(step)
+            print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "bg step: still waiting"}],
+                "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
+            print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "bg step: still waiting", "session_id": "00000000-0000-0000-0000-000000000001",
+                "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1, "usage": {"input_tokens": 1, "output_tokens": 1}}), flush=True)
+            time.sleep(step)
+            print(json.dumps({"type": "system", "subtype": "task_notification", "task_id": "bg1", "tool_use_id": "tb1", "status": "completed", "summary": "job done"}), flush=True)
+        threading.Thread(target=waiting, daemon=True).start()
     elif "hog" in json.dumps(content):  # a command of the session left in the background holding memory (the memory guard's test)
         import subprocess
         hog = subprocess.Popen([sys.executable, "-c", "x = bytearray(int(150e6)); x[::4096] = b'1' * len(x[::4096]); import time; time.sleep(600)"])

@@ -21,6 +21,8 @@ keywords = "permissions mode auto manual acceptEdits plan dontAsk bypassPermissi
 
 **Folder and extern modes.** A session keeps two modes: one for its own folder (`/mode-local`) and one for files outside it (`/mode-extern`, default `[agent] extern_mode = "auto"`); `/info` shows both. A safety check or a classifier without a verdict switches to `default` for that turn only: the saved mode never changes. In `bypassPermissions` the remaining safety checks are answered by themselves; in `auto` / `dontAsk` they go to the global session once each, several pending ones in one message.
 
+xcluster's own tools (`mcp__xcluster__*`) never ask (3.6.0): every session's settings file holds `permissions.allow: ["mcp__xcluster"]`, and every live push of the tool manager carries it too, whatever the mode.
+
 ## Answering {#answering}
 
 A pending permission is a popup on the session, a notification (with *Allow* / *Deny*) and a line in `session_status`. You answer with `Alt+Y`, `Alt+A` (always, keeps the rule) or `Alt+D`; the global session answers with `session_allow`. The reason of every permission is shown with it. In `auto` mode, when the classifier gives no verdict (a failure on its side) one counted line is shown, and after two in a row the session goes manual for the rest of the turn.

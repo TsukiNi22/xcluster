@@ -64,7 +64,8 @@ try:
           json.dumps(argv2))
 
     sg = settings_of("g")
-    check("the global session: its hook only (connectors and skills its own)", list(sg) == ["hooks"], json.dumps(sg))
+    check("the global session: its hook and xcluster allowed only (connectors and skills its own)",
+          sorted(sg) == ["hooks", "permissions"] and sg["permissions"] == {"allow": ["mcp__xcluster"], "deny": []}, json.dumps(sg))
 
     before = starts_of(w1)
     said = c.ask({"cmd": "connectors", "session": w1, "connectors": ["Canva"]})
@@ -77,7 +78,8 @@ try:
     time.sleep(1.5)
     w3 = spawn_given("w3", ["*"])
     c.wait(lambda: idle(w3), 20)
-    check("all connectors, hook and lean off: no settings file", starts_of(w3) == 0, c.log()[-600:])
+    s3 = settings_of(w3)
+    check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "deny": []}}, json.dumps(s3))
     check("the core alive", c.core is not None and c.core.poll() is None)
 finally:
     c.clean()
