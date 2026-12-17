@@ -133,12 +133,15 @@ La page Réglages > *Language* ([language] dans `config.toml`) règle la langue 
 | Réglage | Défaut | Effet |
 |---|---|---|
 | `answers` | `english` | `english` : chaque session répond en anglais télégraphique (moins de tokens) ; `user` : dans votre langue |
-| `view` | `hybrid` | `off`, `local` (un moteur local), `model` (un petit modèle), `hybrid` (le moteur tout de suite, puis le modèle sur ce que vous lisez) |
+| `view` | `hybrid` | la politique de traduction : `off`, `local` (un moteur local), `model` (un petit modèle), `hybrid` (le moteur tout de suite, puis le modèle sur ce que vous lisez), `fallback` (le modèle seulement là où le moteur échoue) |
 | `target` | `fr` | la langue que vous lisez ; les moteurs locaux ne connaissent que le français |
 | `engine` | `bergamot` | `bergamot`, `opus-base`, `opus-big`, `argos`, `nllb-600m` |
-| `model`, `daily_cap_usd` | `haiku`, `0.5` | le modèle de la vue et son plafond de dépense par jour |
+| `model`, `daily_cap_usd` | `haiku`, `0.5` | le modèle de la vue (`haiku`, `sonnet`, `opus`) et son plafond de dépense par jour |
 | `mt_dir` | `<data>/mt` | le dossier des moteurs (`models/`, `venv/`, `venv310/`) |
 | `translate_*` | actifs | les parties traduites : réponses, titres, popups, rapports |
+| `in_terminal`, `in_window`, `in_web` | actifs | les interfaces qui montrent la vue traduite |
 | `prompts`, `prompt_engine` | off, `local` | vos prompts envoyés en anglais au modèle |
 
 Un texte traduit porte une étiquette `(translated en→fr)`. Dans la fenêtre et la page, cliquez-la pour voir l'original ; dans le terminal, Ctrl+K > *Original*. Le code, les chemins, les nombres et les tableaux ne sont jamais traduits. Les traductions sont gardées dans `<data>/translations.json`.
+
+Un **rapport** (un fichier `.md` montré par une session) reçoit une copie traduite une fois tous ses paragraphes connus : *(translated en→fr)* sous le fichier l'ouvre (un clic dans le terminal, un lien dans la fenêtre, un bouton dans la page web). Les copies sont gardées dans `<data>/translations/`.

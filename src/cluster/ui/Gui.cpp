@@ -695,6 +695,7 @@ class SessionView: public QFrame {
         QString sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color, const std::string& cwd = "",
             const std::vector<std::string>& folders = {});   // a text escaped, its known ::names links (a folder given: its paths too)
         QString displayHtml(const cluster::Json& display, const std::string& key, const cluster::Style& style, const bool expanded);
+        cluster::Manager* drawn = nullptr;  // the manager of the last update (displayHtml: the translated reports)
         void displayForm(Window* window, const std::string& displayId);    // a form of a display filled, its values sent
         void entryMenu(Window* window, QTextBrowser* from, const QPoint& at);   // right click on a message / block: Pin / Unpin
         void update(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded);
@@ -7516,7 +7517,10 @@ QString SessionView::displayHtml(const cluster::Json& d, const std::string& key,
                 + "</td><td valign=\"top\" nowrap bgcolor=\"" + q_(st.surface) + "\"><b>" + esc_(f.value("name", std::string())) + "</b><br>" + span_(st.muted,
                 esc_((size >= 1048576 ? std::to_string(size / 1048576) + " MB" : std::to_string(std::max<std::uintmax_t>(1, size / 1024)) + " KB") + " · "
                 + f.value("mime", std::string()))) + "<br><a href=\"cluster-open:" + target + "\">Open</a> · <a href=\"cluster-reveal:" + target + "\">Folder</a> · "
-                "<a href=\"cluster-save:" + target + "\">Save as…</a></td></tr>";
+                "<a href=\"cluster-save:" + target + "\">Save as…</a>"
+                + (this->drawn && this->drawn->config().languageWindow && this->drawn->translator().report(f.value("path", std::string())) // a report: its translation
+                    ? " · <a href=\"cluster-translated:" + target + "\">" + esc_(cluster::translated_tag(this->drawn->config().languageTarget, "")) + "</a>" : QString())
+                + "</td></tr>";
         }
         html += "</table>";
     } else {
@@ -7819,7 +7823,7 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
             }
             return;
         }
-        if (scheme == "cluster-open" || scheme == "cluster-reveal" || scheme == "cluster-save") {
+        if (scheme == "cluster-open" || scheme == "cluster-reveal" || scheme == "cluster-save" || scheme == "cluster-translated") {
             // a file of a file display: opened, its folder, saved elsewhere
             const std::size_t slash = path.rfind('/');
             const std::optional<cluster::Json> found = window->manager.displayOf(this->id, path.substr(0, slash));
@@ -7830,7 +7834,9 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
             if (!found || !found->contains("files") || which >= (*found)["files"].size()) return;
             const QString file = q_((*found)["files"][which].value("path", std::string()));
             if (scheme == "cluster-open") QDesktopServices::openUrl(QUrl::fromLocalFile(file));
-            else if (scheme == "cluster-reveal") QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
+            else if (scheme == "cluster-translated") { // a report: its translation ([language] translate_reports)
+                if (const std::optional<std::string> out = window->manager.translator().report(file.toStdString())) QDesktopServices::openUrl(QUrl::fromLocalFile(q_(*out)));
+            } else if (scheme == "cluster-reveal") QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
             else {
                 const QString to = QFileDialog::getSaveFileName(this, "Save as", QDir::homePath() + "/" + QFileInfo(file).fileName());
                 if (!to.isEmpty()) {
@@ -8091,6 +8097,7 @@ void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at
 
 void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {
+    this->drawn = &manager;
     static cluster::Git git; // lives as long as the program (its refresh threads)
     const cluster::Metrics& m = s.metrics;
     this->id = s.spec.id;
@@ -8252,7 +8259,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                 }
                 case cluster::EntryKind::Assistant: {
                     // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
-                    const std::optional<std::string> translated = manager.translator().get(e.text, "answers");
+                    const std::optional<std::string> translated = manager.config().languageWindow ? manager.translator().get(e.text, "answers") : std::nullopt;
                     const std::string shown = translated ? *translated : text;
                     html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, shown, st.accent, s.spec.cwd,
                         cluster::path_folders(shown, s.spec.cwd))) + "</p>";

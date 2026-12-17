@@ -2832,6 +2832,11 @@ const more = {
             const row = document.createElement("div");
             row.className = "filebuttons";
             row.append(get, open);
+            if (f.translated) { // a report (.md): its translation ([language] translate_reports)
+                const shown = Object.assign(document.createElement("button"), {textContent: f.translated, type: "button", title: "Open its translation"});
+                shown.addEventListener("click", () => openFile(url + "&translated=1", {name: f.name, mime: "text/markdown"}, shown).catch((e) => toast(e.message)));
+                row.append(shown);
+            }
             info.append(row);
             card.append(info);
             div.append(card);

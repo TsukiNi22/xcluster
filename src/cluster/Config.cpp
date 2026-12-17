@@ -223,7 +223,7 @@ _cold void cluster::Config::load(void)
             return allowed.empty() || std::find(allowed.begin(), allowed.end(), value) != allowed.end() ? value : fallback;
         };
     this->languageAnswers = word("answers", "english", {"english", "user"});
-    this->languageView = word("view", "hybrid", {"off", "local", "model", "hybrid"});
+    this->languageView = word("view", "hybrid", {"off", "local", "model", "hybrid", "fallback"});
     this->languageTarget = word("target", "fr", {});
     if (this->languageTarget.empty()) this->languageTarget = "fr";
     this->languageEngine = word("engine", "bergamot", {"bergamot", "opus-base", "opus-big", "argos", "nllb-600m"});
@@ -234,6 +234,9 @@ _cold void cluster::Config::load(void)
     this->languageTitles = table["language"]["translate_titles"].value_or(this->languageTitles);
     this->languagePopups = table["language"]["translate_popups"].value_or(this->languagePopups);
     this->languageReports = table["language"]["translate_reports"].value_or(this->languageReports);
+    this->languageTerminal = table["language"]["in_terminal"].value_or(this->languageTerminal);
+    this->languageWindow = table["language"]["in_window"].value_or(this->languageWindow);
+    this->languageWeb = table["language"]["in_web"].value_or(this->languageWeb);
     this->languagePrompts = table["language"]["prompts"].value_or(this->languagePrompts);
     this->languagePromptEngine = word("prompt_engine", "local", {"local", "model"});
     this->tokensFormat = table["ui"]["tokens_format"].value_or(this->tokensFormat);

@@ -28,6 +28,8 @@ def midturn(log: str) -> str:
 c = Core("change-notes", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude_steps.py", AGENT)
 try:
     c.start("--no-global")
+    before = overview(c).get("ov_summary", {}).get("value", "")  # the test config itself differs from the defaults (its policy, its language...)
+    changed = lambda text: int(text.split(" settings · ")[1].split(" changed")[0]) if " settings · " in text else -1
     sid = c.spawn("steps", "use a tool")
     c.wait(lambda: "STEP 1" in c.log(), 15, 0.1)
     c.ask({"cmd": "settings_set", "section": "agent", "key": "work_method", "value": "tasks-verify"})
@@ -37,7 +39,7 @@ try:
     check("      its regenerated part of the system prompt with it", "global checks" in taken or "pass" in taken, taken[:800])
     c.wait(lambda: c.listed(sid).get("state") == "idle", 30, 0.2)
     glance = overview(c).get("ov_summary", {}).get("value", "")
-    check("Overview at a glance: 1 setting changed", " settings · 1 changed · " in glance and glance.endswith(" notes"), glance)
+    check("Overview at a glance: 1 setting more changed", changed(glance) == changed(before) + 1 and changed(before) >= 0 and glance.endswith(" notes"), f"{before} -> {glance}")
     check("      hidden: nothing in the transcript", MARK not in shown(c, sid) and "told:" not in shown(c, sid), shown(c, sid)[-800:])
 
     c.ask({"cmd": "settings_set", "section": "agent", "key": "question_count", "value": "6"})

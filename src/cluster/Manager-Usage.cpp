@@ -544,8 +544,10 @@ _cold cluster::Json cluster::Manager::usageByAccount(const std::string& vendor) 
         }
     }
     std::vector<std::pair<std::string, Sum>> ordered(sums.begin(), sums.end());
-    std::sort(ordered.begin(), ordered.end(), [](const std::pair<std::string, Sum>& a, const std::pair<std::string, Sum>& b) {return a.second.last > b.second.last;});
     const std::string active = cluster::account_active().first;
+    std::sort(ordered.begin(), ordered.end(), [&active](const std::pair<std::string, Sum>& a, const std::pair<std::string, Sum>& b) {
+        return (a.first == active) != (b.first == active) ? a.first == active : a.second.last > b.second.last; // the active one first, then the latest used
+    });
     cluster::Json out = cluster::Json::array();
     for (const auto &[id, s]: ordered)
         out.push_back({{"id", id}, {"name", s.name}, {"active", id == active}, {"today", s.today}, {"week", s.week}, {"lifetime", s.total}, {"last", s.last}});

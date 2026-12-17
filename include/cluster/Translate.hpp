@@ -23,6 +23,7 @@ File Description:
     #include <utils/utils.hpp>      // _cold, _nodiscard
     #include "Types.hpp"            // cluster::Json
     #include <condition_variable>   // std::condition_variable
+    #include <filesystem>           // std::filesystem::file_time_type
     #include <optional>             // std::optional
     #include <string>               // std::string
     #include <thread>               // std::thread
@@ -52,6 +53,12 @@ class Translator {
             std::string engine;     // local | model
         };
 
+        struct Report {
+            std::filesystem::file_time_type changed;
+            std::string target;
+            std::string out;        // its translation (<data>/translations/<hash>.<target>.md)
+        };
+
         cluster::Manager& _manager;
         std::mutex _mutex;
         std::condition_variable _wake;
@@ -60,6 +67,7 @@ class Translator {
         std::set<std::string> _queued;                      // their keys
         std::set<std::string> _modelDone;                   // the ones the model already did (or tried)
         std::map<std::string, int> _asked;                  // an interface: the texts asked, how many times
+        std::map<std::string, Report> _reports;             // the reports translated, by path
         std::atomic<bool> _originals{false};                // the originals shown instead (Ctrl+K > Original)
         std::atomic<bool> _stop{false};
         bool _dirty = false;
@@ -85,6 +93,8 @@ class Translator {
         _nodiscard std::string missing(void);                         // why the local engine cannot run ("" ready)
         _nodiscard std::string toEnglish(const std::string& text);   // a prompt in English before the model (blocking; "" failed)
         _nodiscard bool on(const std::string& part = "answers");     // the view on for this part, the originals not asked
+        // a report (.md) shown by a session: the path of its translation once whole (its blocks asked meanwhile), else none
+        _nodiscard std::optional<std::string> report(const std::string& path);
 
         // ---------- Function ---------- //
         inline void showOriginals(const bool shown)  {this->_originals = shown;};

@@ -645,6 +645,9 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
             cluster::Json light = cluster::json_parse(e.text, nullptr, false);
             if (!light.is_object()) continue;
             light = light_display_(light);
+            if (manager.config().languageWeb && light.value("type", std::string()) == "file" && light.contains("files") && light["files"].is_array())
+                for (cluster::Json& f: light["files"]) // a report (.md): its translation ready to open ([language] translate_reports)
+                    if (f.is_object() && manager.translator().report(f.value("path", std::string()))) f["translated"] = cluster::translated_tag(manager.config().languageTarget, "");
             json["messages"].push_back({{"kind", "display"}, {"text", light.dump(-1, ' ', false, cluster::JSON_LENIENT)}, {"tool", ""}, {"time", e.time}, {"index", i}});
             continue;
         }
@@ -665,7 +668,7 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
         if ((long_text || (e.kind == cluster::EntryKind::ToolResult && cluster::answers_result(e.text))) && text.find("::") != std::string::npos) texts.push_back(text);
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
         if (long_text) // the translated view: its translation once known (asked meanwhile), tagged
-            if (const std::optional<std::string> translated = manager.translator().get(e.text, "answers")) {
+            if (const std::optional<std::string> translated = manager.config().languageWeb ? manager.translator().get(e.text, "answers") : std::nullopt) {
                 json["messages"].back()["translated"] = *translated;
                 json["messages"].back()["tag"] = cluster::translated_tag(manager.config().languageTarget, manager.translator().engineOf(e.text));
             }
@@ -1931,13 +1934,20 @@ self.addEventListener("notificationclick", (e) => {
             if (d.is_object() && d.contains("files") && which < d["files"].size()) file = d["files"][which];
         }
         std::error_code error;
-        const std::filesystem::path path = file.is_object() ? file.value("path", std::string()) : std::string();
-        if (path.empty() || !std::filesystem::is_regular_file(path, error) || cluster::hidden_path(path.string())) { // never a hidden file, however it got in the display
+        std::filesystem::path path = file.is_object() ? file.value("path", std::string()) : std::string();
+        const bool translation = request.query.contains("translated") && !path.empty() && this->_manager.config().languageWeb;
+        if (translation) { // a report: its translation (made by the translated view, never another file)
+            const std::optional<std::string> out = this->_manager.translator().report(path.string());
+            path = out ? std::filesystem::path(*out) : std::filesystem::path();
+            if (out) file["mime"] = "text/markdown";
+        }
+        if (path.empty() || (!translation && cluster::hidden_path(path.string())) || !std::filesystem::is_regular_file(path, error)) { // never a hidden file, however it got in the display
             json_(conn, 404, {{"error", "no such file"}});
         } else if (std::filesystem::file_size(path, error) > 512ULL * 1024 * 1024) {
             json_(conn, 413, {{"error", "bigger than 512 MB"}});
         } else {
-            const std::string name = safe_filename_(path.filename().string());
+            const std::string name = safe_filename_(translation ? std::filesystem::path(file.value("path", std::string())).stem().string() + "." + this->_manager.config().languageTarget
+                + ".md" : path.filename().string());
             // its type as the display says it (written by an agent: a type and nothing else in the header), sent to download, never run by the page
             const std::string mime = file.value("mime", std::string());
             const bool plain = !mime.empty() && mime.size() < 128 && std::all_of(mime.begin(), mime.end(), [](const unsigned char c) {return std::isalnum(c) != 0 || c == '/' || c == '.' || c == '+' || c == '-';});

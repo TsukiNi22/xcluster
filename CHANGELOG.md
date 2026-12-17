@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.15.0 - 2026-12-17
+### Added
+- Translation policy: `fallback` (the model only where the engine failed).
+- Model of the view picked in Settings: haiku, sonnet or opus.
+- Translated view per interface: terminal, window, web page.
+- Reports (.md) shown by a session: a translated copy to open.
+
 ## v3.14.0 - 2026-12-17
 ### Changed
 - Docs: translated view in interfaces, troubleshooting and README features.

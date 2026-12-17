@@ -326,7 +326,7 @@ class Config {
         int autonomeRetries = 0;                        // a stopped session started again: 0 = no limit
         int autonomeIdleMinutes = 60;                   // on by itself after so long without the user while work runs (0: never)
         std::string languageAnswers = "english";        // [language] answers: english (every session, the translated view for you) | user (your language)
-        std::string languageView = "hybrid";            // [language] view: off | local | model | hybrid (local at once, the model on what you read)
+        std::string languageView = "hybrid";            // [language] view: off | local | model | hybrid (local at once, the model on what you read) | fallback (the model where the engine failed)
         std::string languageTarget = "fr";              // [language] target: the language you read
         std::string languageEngine = "bergamot";        // [language] engine: bergamot | opus-base | opus-big | argos | nllb-600m (local, <mt_dir>/models)
         std::string languageModel = "haiku";            // [language] model: the model of the view (and of the prompts on model)
@@ -336,6 +336,9 @@ class Config {
         bool languageTitles = true;                     // [language] translate_titles: names, descriptions, task names, statuses
         bool languagePopups = true;                     // [language] translate_popups: the questions and their options
         bool languageReports = true;                    // [language] translate_reports: the .md files opened in xcluster
+        bool languageTerminal = true;                   // [language] in_terminal: the translated view in the terminal
+        bool languageWindow = true;                     // [language] in_window: the translated view in the window
+        bool languageWeb = true;                        // [language] in_web: the translated view in the web page and the app
         bool languagePrompts = false;                   // [language] prompts: your prompts translated to English before the model (off)
         std::string languagePromptEngine = "local";     // [language] prompt_engine: local | model
         std::string tokensFormat = "both";      // [ui] tokens_format: the token counts of the sessions - both (raw + weighted), raw, weighted

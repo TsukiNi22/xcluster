@@ -1135,6 +1135,8 @@ _cold static void treeGate_(cluster::Manager& manager, const std::string& asker,
         "export", "context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
         "background", "edit", "compact_ask", "compact_go"};
     if (asker.empty() || !acting.contains(cmd)) return;
+    if (cmd == "allow" && asker == GLOBAL_ID && request.contains("answers") && manager.asking().givenToGlobal(arg_(request, "request_id")))
+        return; // questions the user gave the global session: its answers fill the popup (never sent), whatever the tree
     std::vector<std::string> targets;
     const std::function<void(const cluster::Json&, const char*)> take = [&targets](const cluster::Json& from, const char* key) {
         if (from.is_object() && from.contains(key) && from[key].is_string() && !from[key].get<std::string>().empty()) targets.push_back(from[key].get<std::string>());
@@ -1433,6 +1435,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "translate") { // the translated view: the ones known, the others queued (an interface draws them next time)
             data = manager.translator().lookup(request.value("texts", cluster::Json::array()), arg_(request, "part", "answers"));
             if (request.value("state", false)) data = {{"known", data}, {"state", manager.translator().state()}};
+            if (request.contains("report") && request.value("origin", std::string()) != "web") // a report (.md): the path of its translation once whole ("" meanwhile)
+                data = {{"report", manager.translator().report(arg_(request, "report")).value_or("")}};
         } else if (cmd == "status" || cmd == "read") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session());
             if (snap) data = manager.toJson(*snap, true);

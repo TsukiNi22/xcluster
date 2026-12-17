@@ -376,17 +376,21 @@ idle_minutes = 60          # on by itself after so long without a prompt of your
 [language]                 # the language of the answers and the translated view (display only: the models read the originals)
 answers = "english"        # english: every session writes English (telegraphic on Sonnet / Opus, plain on Haiku), you read the
                            # translated view | user: the language of your message
-view = "hybrid"            # off | local (a local engine at once) | model (a small model) | hybrid (local at once, then the
-                           # model on the texts you read, under daily_cap_usd); tagged "(translated en→fr)", Ctrl+K > Original
+view = "hybrid"            # the translation policy: off | local (a local engine at once) | model (a small model) | hybrid (local
+                           # at once, then the model on the texts you read, under daily_cap_usd) | fallback (local, the model only
+                           # where the engine failed); tagged "(translated en→fr)", Ctrl+K > Original
 target = "fr"              # the language you read
 engine = "bergamot"        # the local engine: bergamot | opus-base | opus-big | argos | nllb-600m (installed in mt_dir)
-model = "haiku"            # the model of the view (haiku advised)
+model = "haiku"            # the model of the view: haiku (advised, the cheapest) | sonnet | opus
 daily_cap_usd = 0.5        # the model's spending a day at most, then local only
 mt_dir = ""                # the folder of the local engines (models/, venv/, venv310/); empty: <data>/mt; missing: local off (said)
 translate_answers = true   # the answers of the sessions
 translate_titles = true    # names, descriptions, task names, statuses
 translate_popups = true    # the questions and their options
-translate_reports = true   # the .md files opened in xcluster
+translate_reports = true   # the .md files shown by the sessions: a translated copy to open (code and tables kept)
+in_terminal = true         # the translated view in the terminal
+in_window = true           # in the window
+in_web = true              # in the web page and the phone app
 prompts = false            # your prompts translated to English before the model (the study: Haiku changed the meaning of 15 %
                            # of them, Bergamot 69 %; the gain ~$1 / 4 weeks)
 prompt_engine = "local"    # local | model

@@ -116,6 +116,14 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
 {
     // on: the options chosen in its popup over the settings [autonome]; minutes / until: the end of its window (then still locked)
     if (this->_replica) return this->call({{"cmd", "autonome"}, {"action", "start"}, {"options", options}, {"by", by}});
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_autonome.value("on", false)) { // already on: said first, its options left as they are (a wrong one too)
+            cluster::Json same = this->_autonome;
+            same["message"] = "the autonomous mode is already on";
+            return same;
+        }
+    }
     const cluster::Config& config = this->config();
     cluster::Json chosen = {{"permissions", config.autonomePermissions}, {"models", config.autonomeModels}, {"questions", config.autonomeQuestions},
         {"global_questions", config.autonomeGlobalQuestions}, {"retries", config.autonomeRetries}};

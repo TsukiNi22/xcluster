@@ -1077,6 +1077,12 @@ _cold std::string cluster::Asking::toGlobal(void)
     return "the global session answers it";
 }
 
+_cold bool cluster::Asking::givenToGlobal(const std::string& requestId) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_ask && this->_ask->requestId == requestId && this->_ask->global;
+}
+
 _cold std::string cluster::Asking::filledBy(const std::string& requestId, const cluster::Json& answers, const cluster::Json& notes)
 {
     // the global session answers questions the user gave it: filled in the popup, the review shown, never sent (the user checks, changes any,

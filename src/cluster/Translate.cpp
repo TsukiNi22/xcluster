@@ -23,7 +23,9 @@ File Description:
 
 /* type */
 #include <filesystem>
+#include <sstream>
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <chrono>
 #include <ctime>
@@ -92,6 +94,7 @@ bool cluster::Translator::on(const std::string& part)
 {
     const cluster::Config& config = this->_manager.config();
     if (config.languageView == "off" || this->_originals) return false;
+    if (const char* tests = std::getenv("XC_NO_TRANSLATE"); tests && *tests) return false; // the test suite: its own configs, never a translation in what they read
     if (part == "titles") return config.languageTitles;
     if (part == "popups") return config.languagePopups;
     if (part == "reports") return config.languageReports;
@@ -117,7 +120,9 @@ std::string cluster::Translator::state(void)
     const std::string why = this->missing();
     if (config.languageView == "model") return "model " + config.languageModel + " → " + config.languageTarget;
     if (!why.empty()) return config.languageView == "local" ? "off: " + why : "model " + config.languageModel + " only → " + config.languageTarget + " (" + why + ")";
-    return "local " + config.languageEngine + (config.languageView == "hybrid" ? " then " + config.languageModel + " (hybrid)" : std::string()) + " → " + config.languageTarget;
+    const std::string after = config.languageView == "hybrid" ? " then " + config.languageModel + " (hybrid)"
+        : config.languageView == "fallback" ? ", " + config.languageModel + " where it fails (fallback)" : std::string();
+    return "local " + config.languageEngine + after + " → " + config.languageTarget;
 }
 
 std::optional<std::string> cluster::Translator::get(const std::string& text, const std::string& part)
@@ -137,6 +142,65 @@ std::optional<std::string> cluster::Translator::get(const std::string& text, con
         this->_wake.notify_all();
     }
     return std::nullopt;
+}
+
+_cold static std::vector<std::string> blocks_(const std::string& content)
+{
+    // a Markdown text by blocks (blank lines between them), a code block whole: each translated alone, joined back the same way
+    std::vector<std::string> blocks;
+    std::string block;
+    bool fence = false;
+    for (const std::string& line: cluster::split(content, '\n')) {
+        if (cluster::trim(line).starts_with("```")) fence = !fence;
+        if (!fence && cluster::trim(line).empty() && !cluster::trim(block).empty() && !cluster::trim(line).starts_with("```")) {
+            blocks.push_back(block);
+            block.clear();
+            continue;
+        }
+        if (!fence && cluster::trim(line).empty()) continue;
+        block += (block.empty() ? "" : "\n") + line;
+    }
+    if (!cluster::trim(block).empty()) blocks.push_back(block);
+    return blocks;
+}
+
+std::optional<std::string> cluster::Translator::report(const std::string& path)
+{
+    // a report (.md) shown by a session: its blocks translated like answers (code blocks and tables kept), written whole once all are known
+    const cluster::Config& config = this->_manager.config();
+    std::error_code error;
+    if (!this->on("reports") || !path.ends_with(".md") || !std::filesystem::is_regular_file(path, error)) return std::nullopt;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    const std::filesystem::file_time_type changed = std::filesystem::last_write_time(path, error);
+    if (error || size > 256 * 1024) return std::nullopt;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (const auto it = this->_reports.find(path); it != this->_reports.end() && it->second.changed == changed && it->second.target == config.languageTarget)
+            return it->second.out;
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream read;
+    read << in.rdbuf();
+    const std::string content = read.str();
+    const std::filesystem::path out = cluster::data_dir() / "translations" / (cluster::content_hash(config.languageTarget + "\n" + content) + "." + config.languageTarget + ".md");
+    if (!std::filesystem::is_regular_file(out, error)) {
+        std::string whole;
+        bool ready = true;
+        for (const std::string& block: blocks_(content)) {
+            std::optional<std::string> done = cluster::translatable(block, config.languageTarget) ? this->get(block, "reports") : std::optional<std::string>(block);
+            ready = ready && done.has_value();
+            whole += (whole.empty() ? "" : "\n\n") + done.value_or(block);
+        }
+        if (!ready) return std::nullopt;
+        std::filesystem::create_directories(out.parent_path(), error);
+        const std::filesystem::path part = out.string() + ".part";
+        std::ofstream(part, std::ios::binary | std::ios::trunc) << "<!-- " << cluster::translated_tag(config.languageTarget, "") << " of " << path << " -->\n\n" << whole << "\n";
+        std::filesystem::rename(part, out, error);
+        if (error) return std::nullopt;
+    }
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_reports[path] = {changed, config.languageTarget, out.string()};
+    return out.string();
 }
 
 std::string cluster::Translator::engineOf(const std::string& text)
@@ -237,8 +301,9 @@ void cluster::Translator::work_(void)
         }
         const cluster::Config& config = this->_manager.config();
         const std::string target = config.languageTarget;
-        const bool local = (config.languageView == "local" || config.languageView == "hybrid") && this->missing().empty();
-        const bool model = config.languageView == "model" || config.languageView == "hybrid";
+        const bool local = config.languageView != "model" && this->missing().empty();
+        const bool fallback = config.languageView == "fallback";
+        const bool model = config.languageView == "model" || config.languageView == "hybrid" || fallback;
         std::vector<std::string> texts;
         for (const auto &[text, part]: batch)
             texts.push_back(text);
@@ -251,6 +316,7 @@ void cluster::Translator::work_(void)
         }
         if (local) this->_manager.bump(); // drawn at once
         for (std::size_t i = 0; model && i < texts.size() && !this->_stop; ++i) { // the model on what is read: replaces the engine's
+            if (fallback && local && !cluster::trim(fast[i]).empty()) continue; // fallback: the model only where the engine failed (or none installed)
             const std::string key = this->key_(texts[i]);
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);

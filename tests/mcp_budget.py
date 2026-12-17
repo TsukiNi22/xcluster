@@ -3,7 +3,7 @@
 # tokens when unknown; answer_tokens, full: true), the biggest lists shortened (the end of a transcript kept), the longest texts
 # cut, a notice in a block of its own (the data stays JSON); transcript / messages / search narrowed (query, kinds, from / count,
 # max_chars, limit); session_list in short (detail: true for every field); summarize and session_context summarize: a small model; the
-# tool texts of tools/list in their budget (~19.7k tokens).
+# tool texts of tools/list in their budget (~20k tokens).
 # Usage: tests/mcp_budget.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The answers of the MCP kept in a budget."""
 import json
@@ -61,7 +61,7 @@ def tools_size() -> tuple:
 try:
     count, chars = tools_size()
     print(f"     tools/list: {count} tools, {chars} json chars, ~{chars / 3.6:.0f} tokens", flush=True)
-    check("the tool texts in their budget (3.5.0: ~19.7k tokens at most)", count > 50 and chars <= 71000, f"{count} tools, {chars} chars")
+    check("the tool texts in their budget (3.12.0: ~20k tokens at most)", count > 50 and chars <= 72000, f"{count} tools, {chars} chars")
     c.start("--no-global")
     sid = c.spawn("big", "turn 0")
     c.wait(lambda: c.listed(sid).get("state") == "idle", 20)

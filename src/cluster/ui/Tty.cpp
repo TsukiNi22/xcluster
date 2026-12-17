@@ -6321,7 +6321,8 @@ class TtyUi {
             if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
             ftxui::Element line = ftxui::hbox(std::move(row));
             const std::string backend = s.spec.backend.substr(0, s.spec.backend.find('/'));
-            const std::optional<std::string> summaryShown = s.spec.summary.empty() ? std::nullopt : this->_manager.translator().get(s.spec.summary, "titles"); // translated view
+            const std::optional<std::string> summaryShown = s.spec.summary.empty() || !this->_manager.config().languageTerminal ? std::nullopt
+                : this->_manager.translator().get(s.spec.summary, "titles"); // translated view
             ftxui::Element sub = ftxui::text("  " + cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd)
                 : summaryShown ? "≈ " + *summaryShown : s.spec.summary, 26))
                 | ftxui::color(this->_theme.muted) | ftxui::dim;
@@ -7070,6 +7071,18 @@ class TtyUi {
                             this->status_("opened " + std::filesystem::path(path).filename().string());
                         });
                         lines.push_back({"    " + cluster::one_line(cluster::short_path(std::filesystem::path(path).parent_path().string()), room - 4), ftxui::color(th.muted) | ftxui::dim, "\n"});
+                        const std::optional<std::string> translated = this->_manager.config().languageTerminal ? this->_manager.translator().report(path) : std::nullopt;
+                        if (!translated) continue;
+                        // a report (.md): its translation to open too ([language] translate_reports)
+                        lines.push_back({"    ≈ " + cluster::translated_tag(this->_manager.config().languageTarget, "") + "   (a click: open)", ftxui::color(th.accent) | ftxui::dim, "\n"});
+                        lines.back().hits.emplace_back(0, 100000, [this, out = *translated]() {
+                            if (const std::string why = this->programRefused_(); !why.empty()) {
+                                this->status_(why, true);
+                                return;
+                            }
+                            cluster::detach({"xdg-open", out});
+                            this->status_("opened the translation");
+                        });
                     }
                 } else {
                     // image, diagram, svg: in blocks of colors (chafa), made once for a width
@@ -7214,7 +7227,8 @@ class TtyUi {
                         break;
                     case cluster::EntryKind::Assistant:
                         // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
-                        if (const std::optional<std::string> translated = i == frame.typed ? std::nullopt : this->_manager.translator().get(e.text, "answers")) {
+                        if (const std::optional<std::string> translated = i == frame.typed || !this->_manager.config().languageTerminal ? std::nullopt
+                            : this->_manager.translator().get(e.text, "answers")) {
                             markdown(cluster::session_names_text(*translated, this->sessionNames_()), "⏺ ", mark, s.spec.id + ":tr" + std::to_string(i));
                             add(cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(e.text)) + " · Ctrl+K > Original",
                                 "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
@@ -9249,7 +9263,7 @@ class TtyUi {
                 } else {
                     const int questionWidth = boxWidth - 1;
                     const std::string questionText = q.value("question", std::string()); // the translated view ([language] translate_popups): tagged
-                    const std::optional<std::string> askedShown = this->_manager.translator().get(questionText, "popups");
+                    const std::optional<std::string> askedShown = this->_manager.config().languageTerminal ? this->_manager.translator().get(questionText, "popups") : std::nullopt;
                     const ftxui::Elements questionLines = this->mdRows_(askedShown ? *askedShown + "  _" + cluster::translated_tag(this->_manager.config().languageTarget,
                         this->_manager.translator().engineOf(questionText)) + "_" : questionText, questionWidth, ftxui::color(this->_theme.text), " ", " ");
                     ftxui::Elements title = {ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text(sorted ? "  · " + within->name : "") | ftxui::color(this->_theme.accent),

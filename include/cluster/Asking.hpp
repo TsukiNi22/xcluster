@@ -163,6 +163,7 @@ class Asking {
         _cold _nodiscard std::string submit(const bool now); // categories: Submit from the menu (false: its confirmation; true: every answer sent now)
         _cold void adopt(const std::string& from, const std::string& to); // the same questions asked again (the earlier call dead): its popup goes on under the new one
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
+        _cold _nodiscard bool givenToGlobal(const std::string& requestId) const; // the user gave these questions to the global session (its answers fill them)
         _cold _nodiscard std::string filledBy(const std::string& requestId, const cluster::Json& answers, const cluster::Json& notes); // the ones given to the global: its answers filled, the review shown, never sent ("": not this popup)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
