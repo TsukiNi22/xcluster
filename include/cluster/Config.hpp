@@ -318,6 +318,13 @@ class Config {
         bool notifyQuestion = true;             // a question of an agent
         bool notifyError = true;                // an error, a crash, the safety check
         bool notifyLimits = true;               // a limit close / reached (5 h, 7 d, the budget)
+        // [autonome] the autonomous mode (the user away): the defaults of its popup
+        std::string autonomePermissions = "global";     // allow | deny | global | auto
+        std::string autonomeModels = "deny";            // costly models / efforts: allow | deny | global
+        std::string autonomeQuestions = "later";        // the sub-sessions' questions: later | recommended | global | mixed
+        std::string autonomeGlobalQuestions = "wait";   // the global's own questions: wait | answer
+        int autonomeRetries = 0;                        // a stopped session started again: 0 = no limit
+        int autonomeIdleMinutes = 60;                   // on by itself after so long without the user while work runs (0: never)
         std::string tokensFormat = "both";      // [ui] tokens_format: the token counts of the sessions - both (raw + weighted), raw, weighted
         std::string tokensWindow = "5h";        // [ui] tokens_window: the % beside them on a subscription - of the 5 h window or the week (7d)
         bool burnRate = true;                   // [ui] burn_rate: the spending per hour and the time a limit runs out (Cost panels, usage, web)

@@ -1313,6 +1313,20 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             for (const auto &[tool, on]: manager.config().mcpTools)
                 if (!on) data.push_back(tool);
             if (manager.config().questions != "xcluster") data.push_back("ask"); // AskUserQuestion of the agent instead
+        } else if (cmd == "autonome") {
+            // the autonomous mode: its state; on (an interface, the global session once the user said yes); quit: an interface only, the
+            // user's second confirmation in it
+            const std::string action = request.value("action", std::string("state"));
+            if (from_sub && action != "state") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the autonomous mode is the user's");
+            if (action == "start") {
+                data = manager.autonomeStart(request.value("options", cluster::Json::object()), from_global ? "the global session" : request.value("by", std::string("user")));
+            } else if (action == "stop") {
+                if (from_global || from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "only the user quits the autonomous mode "
+                    "(its dashboard, two confirmations)");
+                data = manager.autonomeStop(request.value("confirm", std::string()) == "quit");
+            } else {
+                data = manager.autonome();
+            }
         } else if (cmd == "code_mode") {
             // the code mode of the MCP of the global session: what its server lists (asked every few seconds), the profile with report
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");

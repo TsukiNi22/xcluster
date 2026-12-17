@@ -919,6 +919,24 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     return out;
                 }},
         }},
+        {"autonome", "Autonomous mode", {
+            {"autonome", "permissions", "Permissions", SettingKind::Choice, {"global", "deny", "allow", "auto"}, "the tools and commands the sessions ask: global = "
+                "the global session judges (refuses what is too dangerous), deny = refused with \"user away\", allow = every one allowed (no guardrail at all), "
+                "auto = the auto mode of Claude Code (its classifier)", false, [](const cluster::Config& cf) {return cf.autonomePermissions;}},
+            {"autonome", "models", "Costly models / efforts", SettingKind::Choice, {"deny", "allow", "global"}, "a costlier model or effort the global session asks "
+                "for a session: deny, allow, or global (its own judgment: allowed)", false, [](const cluster::Config& cf) {return cf.autonomeModels;}},
+            {"autonome", "questions", "Questions of the sessions", SettingKind::Choice, {"later", "recommended", "global", "mixed"}, "later = the recommended option "
+                "taken as a hypothesis, the question in the recap at the return; recommended = the same, not listed; global = the global session answers; "
+                "mixed = the global answers what it can, a choice of product or that cannot be undone set aside", false,
+                [](const cluster::Config& cf) {return cf.autonomeQuestions;}},
+            {"autonome", "global_questions", "Questions of the global session", SettingKind::Choice, {"wait", "answer"}, "wait = left for the user (it goes "
+                "on with the rest), answer = its recommended option taken", false, [](const cluster::Config& cf) {return cf.autonomeGlobalQuestions;}},
+            {"autonome", "retries", "Retries of a stopped session", SettingKind::Int, {}, "a session stopped (an API error, a cut, a usage limit) started again "
+                "after growing delays (30 s to 30 min): that many times at most, 0 = no limit", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.autonomeRetries);}},
+            {"autonome", "idle_minutes", "On by itself after (minutes)", SettingKind::Int, {}, "the mode turns itself on after so long without a prompt of the "
+                "user while sessions still work (0: never)", false, [](const cluster::Config& cf) {return std::to_string(cf.autonomeIdleMinutes);}},
+        }},
         {"debug", "Debug", {
             {"debug", "showcase_all", "Show everything", SettingKind::Action, {}, "every popup below in a row (the sounds apart), on this interface: the display blocks in the "
                 "showcase session, its states, a progress popup, a failure popup, a notification, a permission, the questions (QCM, Q&A, chat, review)", false,

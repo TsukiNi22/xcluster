@@ -107,3 +107,17 @@ The **Tools** page (with *Code mode*, *Overview* and *Debug*) lists every MCP to
 *Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, questions in categories, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.
 
 Below it, a **soundboard**: each sound of the notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) and all of them in a row, played on the computer of the core whatever *With a sound* says. The settings stay open, from any interface.
+
+## Autonomous mode {#autonome}
+
+For when you leave (3.9.0): the sessions go on and what they ask is decided for you. Start it with `/autonome` (options as `key=value`, a window with `for=8h` or `until=07:30`), *Autonomous mode* in Ctrl+K, or ask the global session ("I'm leaving": it asks you the options first, then calls its `autonome` tool). With `[autonome] idle_minutes` (60) it turns itself on after so long without a prompt of yours while sessions still work. It covers every session: the global, the sub-globals, the sub-sessions and the annex ones.
+
+| Option | Choices (default first) | What it does |
+|---|---|---|
+| `permissions` | `global`, `deny`, `allow`, `auto` | the global session judges / refused with "user away" / all allowed / the auto mode of Claude Code |
+| `models` | `deny`, `allow`, `global` | a costlier model or effort the global session asks |
+| `questions` | `later`, `recommended`, `global`, `mixed` | the recommended option as a hypothesis listed at the return / the same unlisted / the global answers / the global answers what it can |
+| `global_questions` | `wait`, `answer` | the global session's own questions wait for you, or take their recommended option |
+| `retries` | `0` (no limit) | a stopped session started again after 30 s, then twice longer each time (30 min at most) |
+
+While it is on, every screen (terminal, window, web page, phone) is locked under its dashboard: its options in a line, the counters (allowed, denied, answered, given to the global, waiting, retries), each session with its state and tokens, the last decisions. Nothing behind it is reached. Quit is asked twice (terminal: `q` then `y`); then the recap: what was allowed or denied, the hypotheses taken, the tokens spent. At the end of its window nothing more is decided but it stays locked until you quit. Every decision is logged with its rule; the state survives a restart of the core.

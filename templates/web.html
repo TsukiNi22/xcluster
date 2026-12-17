@@ -430,6 +430,20 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .setting.overview .gap { color: var(--warn); }
 .overview-theme { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 /* task 11: Overview / Code mode / Debug - tiles of key numbers, a card per theme, badges of state, the showcases as a grid */
+/* the autonomous mode: everything behind it greyed and blocked, its dashboard, quit with two confirmations */
+#autonome { position: fixed; inset: 0; z-index: 9000; background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: grayscale(1) blur(2px);
+    display: flex; align-items: center; justify-content: center; padding: 12px; }
+#autonome.hidden { display: none; }
+#autonome .ao-box { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; width: min(720px, 100%);
+    max-height: 100%; overflow: auto; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
+#autonome h2 { margin: 0 0 4px; font-size: 18px; }
+#autonome .ao-line { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+#autonome .ao-rows { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; font-size: 13px; margin: 8px 0; }
+#autonome .ao-rows .st { color: var(--muted); }
+#autonome .ao-log { font-family: monospace; font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 140px; overflow: auto; margin: 8px 0; }
+#autonome .ao-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+#autonome button { min-height: 44px; padding: 0 16px; }
+#autonome .danger { color: var(--error); border-color: var(--error); }
 .ov-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 6px 0 12px; }
 .ov-tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); min-height: 44px; }
 .ov-tile b { display: block; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -784,6 +798,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 </style>
 </head>
 <body>
+<div id="autonome" class="hidden" role="dialog" aria-modal="true" aria-label="Autonomous mode"></div>
 <div id="login">
     <form id="loginForm" autocomplete="off">
         <h1>@@XC_NAME@@</h1>
@@ -1222,6 +1237,74 @@ async function api(path, body, signal) {
     return data;
 }
 
+// the autonomous mode (the user away): a dashboard over everything, the keys / clicks behind it blocked; quit = two confirmations
+let autonomeStep = 0;
+let autonomeRecap = "";
+function autonomeOverlay(state) {
+    const box = $("autonome");
+    const a = state.autonome || {};
+    if (!a.on && !autonomeRecap) { box.classList.add("hidden"); autonomeStep = 0; return; }
+    box.classList.remove("hidden");
+    box.textContent = "";
+    const inner = el("div", "ao-box");
+    box.append(inner);
+    if (!a.on) { // its recap after the return
+        inner.append(el("h2", "", "Back: what happened"), el("pre", "ao-log", autonomeRecap));
+        const ok = el("button", "", "Close");
+        ok.addEventListener("click", () => { autonomeRecap = ""; box.classList.add("hidden"); });
+        const actions = el("div", "ao-actions");
+        actions.append(ok);
+        inner.append(actions);
+        return;
+    }
+    const o = a.options || {}, c = a.counts || {};
+    const since = a.since ? Math.round((Date.now() / 1000 - a.since) / 60) : 0;
+    inner.append(el("h2", "", (a.over ? "Autonomous mode - window over" : a.finished ? "Autonomous mode - all done" : "Autonomous mode") + " · " +
+        (since >= 60 ? Math.floor(since / 60) + " h " : "") + (since % 60) + " min"));
+    inner.append(el("div", "ao-line", "permissions " + o.permissions + " · models " + o.models + " · questions " + o.questions + " · global's questions " +
+        o.global_questions + " · retries " + (o.retries ? o.retries : "no limit") + (a.until ? " · until " + new Date(a.until * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : "") +
+        " · on by " + (a.by || "user")));
+    inner.append(overviewTiles(`${c.allowed || 0} allowed · ${c.denied || 0} denied · ${c.answered || 0} answered · ${c.global || 0} to global · ${c.waiting || 0} waiting · ${c.retried || 0} retries`));
+    const rows = el("div", "ao-rows");
+    for (const s of state.sessions || []) {
+        if (s.state === "stopped") continue;
+        rows.append(el("b", "", s.name || s.id), el("span", "st", [s.state, s.summary || s.step || ""].filter(Boolean).join(" · ")),
+            el("span", "st", (s.tokens && (s.tokens.label_narrow || s.tokens.label)) || ""));
+    }
+    inner.append(rows);
+    const log = (a.log || []).slice(-8).map((l) => new Date(l.at * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + " " + (l.name || "xcluster") + ": " +
+        l.decision + " - " + l.what + " (" + l.rule + ")").join("\n");
+    if (log) inner.append(el("div", "ao-log", log));
+    const actions = el("div", "ao-actions");
+    if (autonomeStep === 0) {
+        const quit = el("button", "", "Quit");
+        quit.addEventListener("click", () => { autonomeStep = 1; autonomeOverlay(lastState || state); });
+        actions.append(quit);
+    } else {
+        const back = el("button", "", "Stay");
+        back.addEventListener("click", () => { autonomeStep = 0; autonomeOverlay(lastState || state); });
+        const yes = el("button", "danger", "Yes, quit the mode");
+        yes.addEventListener("click", async () => {
+            try {
+                const done = await cmd({cmd: "autonome", action: "stop", confirm: "quit"});
+                autonomeRecap = (done && done.recap) || "";
+            } catch (error) { autonomeRecap = String(error.message || error); }
+            autonomeStep = 0;
+            autonomeOverlay({autonome: {on: false}});
+        });
+        actions.append(el("span", "ao-line", "Quit the autonomous mode? Nothing is decided for you any more."), back, yes);
+    }
+    inner.append(actions);
+}
+// its keys: nothing reaches the page behind it (Tab / Enter / Space on its own buttons only) - on window: before every listener of the page
+window.addEventListener("keydown", (e) => {
+    const box = $("autonome");
+    if (!box || box.classList.contains("hidden")) return;
+    if (box.contains(e.target) && ["Tab", "Enter", " "].includes(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+}, true);
+
 async function cmd(request) {
     const data = await api("/api/cmd", request);
     if (data.ok === false) throw new Error(data.error || "failed");
@@ -1637,6 +1720,7 @@ function chipsOf(s) {
 }
 $("groupToggle").addEventListener("click", () => act({cmd: "settings_set", section: "ui", key: "group_by_category", value: lastState && lastState.group ? "false" : "true"}).then(() => refresh()).catch(() => {}));
 function render(state) {
+    autonomeOverlay(state);
     paintTty(state);
     lastState = state;
     if (state.remote && window.ClusterApp && ClusterApp.remote && render.remote !== state.remote) { render.remote = state.remote; ClusterApp.remote(state.remote); }

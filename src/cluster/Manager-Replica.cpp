@@ -439,7 +439,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
         {"face", this->appFace(listening)}, {"focus", {this->_focusVersion.load(), this->_focus}}, {"raise", this->_raiseVersion.load()}, {"raise_token", this->raiseToken()},
         {"machine_request", this->_machineRequest.load()}, {"machine_ask", this->machineAsk()}, {"machine", machine},
         {"restore_ask", this->_restoreAsk.load() && !this->_restoreAnswered.load() && this->restorable()}, {"listening", listening},
-        {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()},
+        {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()}, {"autonome", this->autonome()},
         {"percent_scales", {{"5h", this->percentScale("5h")}, {"7d", this->percentScale("7d")}}}, {"burn", this->burn()}};
 }
 

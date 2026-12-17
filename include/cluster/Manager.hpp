@@ -344,6 +344,10 @@ class Manager {
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)
         std::atomic<double> _scale{0.0};                // percentScale(): weighted tokens per 1 % of the 5 h window (scaleTick_), its time
         std::atomic<double> _scale7d{0.0};              // the same for the 7 d window
+        cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
+        std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
+        std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
+        std::atomic<std::int64_t> _userAt{0};           // the user's last prompt (the idle trigger)
         std::int64_t _scaleAt = 0;
         cluster::Json _burn;                            // burn(): the burn rate (scaleTick_, burn_compute)
         std::atomic<bool> _usageBusy{false};            // a scan of the transcripts running
@@ -427,6 +431,9 @@ class Manager {
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
         _cold void scaleTick_(void);                        // percentScale() computed again (every 60 s)
+        _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
+        _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);
+        _cold void autonomeSave_(void);
         _cold void toolsTick_(void);                        // the tool states given the claude agents when they changed (every 5 s)
         _cold void toolsLift_(const std::shared_ptr<cluster::Session>& session, const std::string& text); // a prompt naming hidden tools: given for its turn
         _cold void reviewAuto_(const std::string& id);
@@ -760,6 +767,11 @@ class Manager {
         _cold _nodiscard std::string tokensLabel(const cluster::Metrics& metrics, const bool narrow) const;
         _cold _nodiscard std::string tokensTooltip(const cluster::Metrics& metrics) const;
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
+        // the autonomous mode (the user away): its state, started (the options of the popup over the settings [autonome]), quit (the user's
+        // second confirmation only: its recap back)
+        _cold _nodiscard cluster::Json autonome(void) const;
+        _cold cluster::Json autonomeStart(const cluster::Json& options, const std::string& by);
+        _cold cluster::Json autonomeStop(const bool confirmed);
         _cold void statsRecord(const std::string& kind, const cluster::Json& fields = cluster::Json::object()); // one event of the activity (core only)
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)
 

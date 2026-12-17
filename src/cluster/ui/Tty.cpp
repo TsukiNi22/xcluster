@@ -886,6 +886,7 @@ class TtyUi {
         Mode _mode = Mode::Normal;
         cluster::GraphView _graph;                  // the graph view (Mode::Graph): the sessions around global
         bool _graphHub = false;                     // Mode::Graph as the hub: every session around global (else the graph: the taxonomy between)
+        int _autonomeStep = 0;                      // the autonomous mode: 1 = its second confirmation asked
         int _treeSel = 0;                           // Mode::Tree: the session under the cursor (the sessions by folder)
         std::vector<std::string> _treeIds;          // its rows that are sessions, in their order
         std::string _active = GLOBAL_ID;
@@ -11335,6 +11336,38 @@ class TtyUi {
                 struct sigaction now{};
                 if (::sigaction(SIGSEGV, nullptr, &now) == 0 && now.sa_handler != terminal_fatal_) terminal_fatal_install_();
                 try {
+                    // the autonomous mode: its dashboard instead of everything (nothing behind it reached), q then y quits it
+                    if (const cluster::Json a = this->_manager.autonome(); a.value("on", false)) {
+                        const cluster::Json o = a.value("options", cluster::Json::object());
+                        const cluster::Json c = a.value("counts", cluster::Json::object());
+                        const std::int64_t since = (cluster::now() - a.value("since", cluster::now())) / 60;
+                        ftxui::Elements rows;
+                        rows.push_back(ftxui::text(std::string(a.value("over", false) ? " Autonomous mode - window over" : a.value("finished", false) ? " Autonomous mode - all done"
+                            : " Autonomous mode") + " · " + (since >= 60 ? std::to_string(since / 60) + " h " : std::string()) + std::to_string(since % 60) + " min") | ftxui::bold
+                            | ftxui::color(this->_theme.accent));
+                        rows.push_back(ftxui::paragraph(" permissions " + o.value("permissions", std::string()) + " · models " + o.value("models", std::string()) + " · questions "
+                            + o.value("questions", std::string()) + " · global's questions " + o.value("global_questions", std::string()) + " · retries "
+                            + (o.value("retries", 0) > 0 ? std::to_string(o.value("retries", 0)) : std::string("no limit")) + " · on by " + a.value("by", std::string("user")))
+                            | ftxui::color(this->_theme.muted));
+                        ftxui::Elements tiles;
+                        for (const char* key: {"allowed", "denied", "answered", "global", "waiting", "retried"})
+                            tiles.push_back(ftxui::vbox({ftxui::text(std::to_string(c.value(key, 0))) | ftxui::bold, ftxui::text(key) | ftxui::color(this->_theme.muted)}) | ftxui::border);
+                        rows.push_back(ftxui::hbox(std::move(tiles)));
+                        for (const cluster::Snapshot& s: this->_manager.shown())
+                            if (s.state != cluster::State::Stopped)
+                                rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_name(s.state))
+                                    + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,
+                                    ftxui::text(this->_manager.tokensLabel(s.metrics, true) + " ") | ftxui::color(this->_theme.muted)}));
+                        const cluster::Json log = a.value("log", cluster::Json::array());
+                        rows.push_back(ftxui::separator());
+                        for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
+                            rows.push_back(ftxui::text(" " + cluster::clock_time(log[i].value("at", static_cast<std::int64_t>(0))) + " " + log[i].value("name", std::string("xcluster")) + ": "
+                                + log[i].value("decision", std::string()) + " - " + cluster::one_line(log[i].value("what", std::string()), 100)) | ftxui::color(this->_theme.muted));
+                        rows.push_back(ftxui::filler());
+                        rows.push_back(this->_autonomeStep == 1 ? ftxui::text(" Quit the autonomous mode? Nothing is decided for you any more.  y: yes, quit   n: stay")
+                            | ftxui::bold | ftxui::color(this->_theme.error) : ftxui::text(" q: quit the mode (asked again)") | ftxui::color(this->_theme.muted));
+                        return ftxui::vbox(std::move(rows)) | ftxui::border;
+                    }
                     return this->render_();
                 } catch (const std::exception& e) {
                     cluster::debug("render", std::string("a frame failed: ") + e.what());
@@ -11345,6 +11378,16 @@ class TtyUi {
             root = ftxui::CatchEvent(root, [this](ftxui::Event event) {
                 // an action that fails (the core refused it, a session not loaded yet, a value it cannot take): told, never a crash
                 try {
+                    if (this->_manager.autonome().value("on", false)) { // the autonomous mode: q, then y quits; every other key / click kept from what is behind
+                        if (this->_autonomeStep == 0 && (event == ftxui::Event::Character('q') || event == ftxui::Event::Character('Q'))) this->_autonomeStep = 1;
+                        else if (this->_autonomeStep == 1 && (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)) this->_autonomeStep = 0;
+                        else if (this->_autonomeStep == 1 && (event == ftxui::Event::Character('y') || event == ftxui::Event::Character('Y'))) {
+                            this->_autonomeStep = 0;
+                            const cluster::Json done = this->_manager.autonomeStop(true);
+                            this->messageOpen_("# Back: what happened\n\n" + done.value("recap", std::string("autonomous mode off")), false);
+                        }
+                        return true;
+                    }
                     return this->event_(event) || event.input() == "\x1a";
                 } catch (const utils::exception::IException& e) {
                     this->status_(cluster::one_line(e.info(), 160), true);

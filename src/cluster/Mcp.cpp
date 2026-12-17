@@ -342,6 +342,11 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"session", session}, {"display", {{"description", "id of a display (session_display), or a block {type, ...}"}}},
              {"index", {{"type", "integer"}, {"description", "an entry of the transcript (negative: from the end)"}}}, {"title", str_("its title")}}, {"session"}),
         tool_("session_unpin", "Remove the pin of a session (its item stays in the transcript).", {{"session", session}}, {"session"}),
+        tool_("autonome", "The autonomous mode (the user away: the sessions go on, what they ask decided by its options, the screens locked under its "
+            "dashboard): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
+            "ask them its options first). Options: permissions global|deny|allow|auto, models deny|allow|global, questions later|recommended|global|mixed, "
+            "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Only the user quits it.",
+            {{"action", {{"type", "string"}, {"enum", {"state", "start"}}}}, {"options", {{"type", "object"}}}}, {"action"}),
         tool_("session_pin_get", "What is pinned on a session: {kind, id, title, by}, or nothing.", {{"session", session}}, {"session"}),
         tool_("docs", "The documentation of xcluster itself (its sessions, tools, settings, keys, interfaces, security), online (its index read once a day): action search (default) "
             "finds the pages, settings, tools and keys that answer a question (typos are tolerated); page gives the page of a screen of the app or a page name; open shows it to the user "
@@ -664,7 +669,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         {"session_restore", "restore"}, {"session_trash", "trash"}, {"session_purge", "purge"}, {"session_rename", "rename"}, {"session_describe", "describe"}, {"taxonomy", "taxonomy"}, {"session_continue", "resume"}, {"session_fanout", "fanout"}, {"group_status", "group_status"}, {"group_cancel", "group_cancel"}, {"session_cd", "cd"},
         {"report_status", "report_status"}, {"task_add", "task_add"}, {"task_list", "task_list"}, {"schedule_add", "schedule_add"}, {"schedule_list", "schedule_list"}, {"schedule_edit", "schedule_edit"}, {"schedule_act", "schedule_act"}, {"schedule_cancel", "schedule_cancel"}, {"notify", "notify"}, {"task_cancel", "task_cancel"}, {"task_act", "task_act"}, {"search", "search"}, {"export", "export"},
         {"providers", "providers"}, {"voice_engines", "voice_engines"}, {"docs", "docs"}, {"web_access", "web"},
-        {"session_display", "display"}, {"session_display_update", "display_update"}, {"session_display_get", "display_get"}, {"session_pin", "pin"}, {"session_unpin", "unpin"}, {"session_pin_get", "pin_get"}, {"external_conversations", "external"}, {"session_import", "import"}, {"session_fork", "fork"}, {"session_transcript", "transcript"},
+        {"session_display", "display"}, {"session_display_update", "display_update"}, {"session_display_get", "display_get"}, {"session_pin", "pin"}, {"session_unpin", "unpin"}, {"session_pin_get", "pin_get"}, {"autonome", "autonome"}, {"external_conversations", "external"}, {"session_import", "import"}, {"session_fork", "fork"}, {"session_transcript", "transcript"},
         {"session_context", "context"}, {"summarize", "summarize"}, {"session_messages", "messages"}, {"session_edit", "edit"}, {"remote_control", "remote"}, {"ui_state", "ui_state"}, {"ui_focus", "ui_focus"}, {"ui_layout", "ui_layout"},
         {"ui_style", "ui_style"}, {"ui_panel", "ui_panel"}, {"settings_get", "settings_get"}, {"settings_set", "settings_set"},
         {"code_profile_list", "code_profile_list"}, {"code_profile_read", "code_profile_read"}, {"code_profile_write", "code_profile_write"},

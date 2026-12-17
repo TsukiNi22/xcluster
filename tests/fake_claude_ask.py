@@ -30,14 +30,18 @@ for line in sys.stdin:
     content = json.dumps(msg.get("message", {}).get("content", ""))
     log.write("PROMPT " + content + "\n")
     log.flush()
-    if "ask me" not in content and "wait me" not in content:
+    if "ask me" not in content and "wait me" not in content and "perm me" not in content:
         end("ok")
         continue
+    if "perm me" in content:  # a permission of a tool (the autonomous mode decides it): its answer logged, the turn over
+        out({"type": "control_request", "request_id": "perm-1", "request": {"subtype": "can_use_tool", "tool_name": "Bash",
+             "input": {"command": "rm -rf build", "description": "remove the build folder"}}})
+        content = content.replace("perm me", "")
     if "ask me" in content:  # "wait me": a turn that runs until a message or an interrupt (the tool ask of xcluster called meanwhile)
         out({"type": "control_request", "request_id": "ask-1", "request": {"subtype": "can_use_tool", "tool_name": "AskUserQuestion",
              "input": {"questions": [{"question": "Which colour for the logo?", "header": "Colour", "multiSelect": False,
                                       "options": [{"label": "red", "description": "warm"}, {"label": "blue", "description": "calm"}]}]}}})
-    waiting = "ask me" not in content
+    waiting = "ask me" not in content and '"perm-1"' not in json.dumps(msg) and "remove the build" not in content
     while True:  # its answer, or an interrupt; "wait me": its turn over after 6 s (the agent goes on once its tool answered)
         if not select.select([sys.stdin], [], [], 6 if waiting else 60)[0]:
             if waiting:

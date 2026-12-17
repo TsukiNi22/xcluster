@@ -107,3 +107,17 @@ La page **Outils** (avec *Code mode*, *Overview* et *Debug*) liste chaque outil 
 *Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, questions en catégories, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.
 
 En dessous, un **soundboard** : chaque son des notifications (*a turn done*, *a job done*, *for you*, *a problem*, *ready*) et tous à la suite, joués sur l'ordinateur du cœur quoi que dise *With a sound*. Les réglages restent ouverts, depuis n'importe quelle interface.
+
+## Mode autonome {#autonome}
+
+Pour quand vous partez (3.9.0) : les sessions continuent et ce qu'elles demandent est décidé pour vous. Lancez-le avec `/autonome` (options en `clé=valeur`, une fenêtre avec `for=8h` ou `until=07:30`), *Autonomous mode* dans Ctrl+K, ou demandez-le à la session globale (« je pars » : elle vous demande d'abord les options, puis appelle son outil `autonome`). Avec `[autonome] idle_minutes` (60) il s'active seul après ce temps sans prompt de votre part tant que des sessions travaillent. Il couvre toutes les sessions : la globale, les sous-globales, les sous-sessions et les annexes.
+
+| Option | Choix (défaut en premier) | Effet |
+|---|---|---|
+| `permissions` | `global`, `deny`, `allow`, `auto` | la session globale juge / refusé avec « user away » / tout autorisé / le mode auto de Claude Code |
+| `models` | `deny`, `allow`, `global` | un modèle ou un effort plus cher demandé par la session globale |
+| `questions` | `later`, `recommended`, `global`, `mixed` | l'option recommandée comme hypothèse listée au retour / la même sans liste / la globale répond / la globale répond à ce qu'elle peut |
+| `global_questions` | `wait`, `answer` | les questions de la session globale vous attendent, ou prennent leur option recommandée |
+| `retries` | `0` (sans limite) | une session arrêtée relancée après 30 s, puis deux fois plus long à chaque fois (30 min au plus) |
+
+Tant qu'il est actif, chaque écran (terminal, fenêtre, page web, téléphone) est verrouillé sous son tableau de bord : ses options sur une ligne, les compteurs (autorisés, refusés, répondus, donnés à la globale, en attente, relances), chaque session avec son état et ses tokens, les dernières décisions. Rien derrière n'est atteint. Quitter est demandé deux fois (terminal : `q` puis `y`) ; puis le récapitulatif : ce qui a été autorisé ou refusé, les hypothèses prises, les tokens dépensés. À la fin de sa fenêtre plus rien n'est décidé mais il reste verrouillé jusqu'à ce que vous le quittiez. Chaque décision est journalisée avec sa règle ; l'état survit à un redémarrage du cœur.

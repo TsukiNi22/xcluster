@@ -20,6 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.9.0 - 2026-12-17
+### Added
+- **Autonomous mode** for the user away: `/autonome`, Ctrl+K, the global's `autonome` tool.
+- On by itself after `[autonome] idle_minutes` (60) without a prompt while work runs.
+- Permissions: global judges, deny ("user away"), allow or Claude Code auto mode.
+- Questions: recommended option as a hypothesis, or answered by the global session.
+- Costly model requests decided; the global's own questions wait or get answered.
+- Stopped sessions retried after growing delays (30 s to 30 min), limit optional.
+- A window (`for=8h`, `until=07:30`): at its end nothing more is decided.
+- Every screen locked under its dashboard: options, counters, sessions, last decisions.
+- Quit asked twice, then a recap: decisions, hypotheses, tokens spent.
+- Every decision logged with its rule; the state survives a core restart.
+- Settings page *Autonomous mode*; `tests/autonome.py`.
+
 ## v3.8.0 - 2026-12-17
 ### Added
 - Settings Overview and Code mode open on "at a glance" tiles.

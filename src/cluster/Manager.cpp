@@ -2344,6 +2344,7 @@ _cold void cluster::Manager::tick(void)
         if (this->config().error().empty()) this->notice_("", "config reloaded");
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
+    this->autonomeTick_(); // the autonomous mode: what the user away lets it decide
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     this->scaleTick_(); // the % of a 5 h window the token counts show (A.k)
     this->toolsTick_(); // the tool / skill states (Settings > Tools) given the claude agents, live

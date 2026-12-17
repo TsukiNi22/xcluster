@@ -361,6 +361,14 @@ sys_dir = "/sys"
 python = "~/.local/share/voice/venv/bin/python"   # the python of voice-listen (sherpa-onnx), its model is used
 source = ""                # microphone (PulseAudio / PipeWire source), empty: the default one
 
+[autonome]                 # the autonomous mode (you away): /autonome, Ctrl+K > Autonomous mode; the defaults of its options (F9 > Autonomous mode)
+permissions = "global"     # what the sessions ask to run: global (the global session judges) | deny ("user away") | allow (no guardrail) | auto
+models = "deny"            # a costlier model / effort asked: deny | allow | global
+questions = "later"        # their questions: later (recommended option, listed at the return) | recommended | global | mixed
+global_questions = "wait"  # the global session's own questions: wait (for you) | answer (its recommended option)
+retries = 0                # a stopped session started again after 30 s to 30 min: that many times at most (0: no limit)
+idle_minutes = 60          # on by itself after so long without a prompt of yours while sessions work (0: never)
+
 [keys]
 # action = "key": Ctrl+<letter>, Ctrl+Shift+<letter>, Alt+<letter>, F1..F12, Tab, Escape; alternatives with |
 # (most terminals keep Ctrl+Shift+<letter> for themselves: the Alt+ alternative is for them)

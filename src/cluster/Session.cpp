@@ -2259,7 +2259,7 @@ _cold std::optional<cluster::Queued> cluster::Session::unqueue(void)
     return last;
 }
 
-_cold void cluster::Session::answer(const std::string& requestId, const std::string& behavior)
+_cold void cluster::Session::answer(const std::string& requestId, const std::string& behavior, const std::string& message)
 {
     std::unique_lock<std::mutex> lock(this->_mutex);
     auto it = std::find_if(this->_data.permissions.begin(), this->_data.permissions.end(),
@@ -2297,7 +2297,7 @@ _cold void cluster::Session::answer(const std::string& requestId, const std::str
             "a question of the agent: answer it in its popup (or session_allow with answers {question: answer})");
 
     cluster::Json response = {{"behavior", behavior == "deny" ? "deny" : "allow"}};
-    if (behavior == "deny") response["message"] = "Denied by the user (xcluster)";
+    if (behavior == "deny") response["message"] = message.empty() ? "Denied by the user (xcluster)" : message;
     else response["updatedInput"] = it->input;
     if (behavior == "always" && it->suggestions.is_array()) {
         cluster::Json rules = cluster::Json::array();

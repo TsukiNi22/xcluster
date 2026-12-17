@@ -25,6 +25,7 @@ File Description:
 #include <toml++/toml.hpp>
 #include <type_traits>
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <fstream>
 #include <memory>
@@ -205,6 +206,17 @@ _cold void cluster::Config::load(void)
     this->notifyError = table["ui"]["notify_error"].value_or(this->notifyError);
     this->notifyLimits = table["ui"]["notify_limits"].value_or(this->notifyLimits);
     this->burnRate = table["ui"]["burn_rate"].value_or(this->burnRate);
+    const std::function<std::string(const char*, const std::string&, const std::vector<std::string>&)> pick
+        = [&table](const char* key, const std::string& fallback, const std::vector<std::string>& allowed) {
+            const std::string value = table["autonome"][key].value_or(fallback);
+            return std::find(allowed.begin(), allowed.end(), value) != allowed.end() ? value : fallback;
+        };
+    this->autonomePermissions = pick("permissions", "global", {"allow", "deny", "global", "auto"});
+    this->autonomeModels = pick("models", "deny", {"allow", "deny", "global"});
+    this->autonomeQuestions = pick("questions", "later", {"later", "recommended", "global", "mixed"});
+    this->autonomeGlobalQuestions = pick("global_questions", "wait", {"wait", "answer"});
+    this->autonomeRetries = std::clamp(static_cast<int>(table["autonome"]["retries"].value_or(this->autonomeRetries)), 0, 1000);
+    this->autonomeIdleMinutes = std::clamp(static_cast<int>(table["autonome"]["idle_minutes"].value_or(this->autonomeIdleMinutes)), 0, 1440);
     this->tokensFormat = table["ui"]["tokens_format"].value_or(this->tokensFormat);
     if (this->tokensFormat != "raw" && this->tokensFormat != "weighted") this->tokensFormat = "both";
     this->tokensWindow = table["ui"]["tokens_window"].value_or(this->tokensWindow);

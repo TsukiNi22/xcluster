@@ -151,6 +151,7 @@ _cold std::string cluster::Manager::exportMarkdown(const std::string& id) const
 /* prompts: history and stash */
 _cold void cluster::Manager::addHistory(const cluster::Draft& draft, const std::string& session)
 {
+    this->_userAt = cluster::now(); // the user is here (the idle trigger of the autonomous mode)
     // the [voice] mark is for the global session only: not in the history
     const std::string text = draft.text.starts_with("[voice] ") ? draft.text.substr(8) : draft.text;
     if (cluster::trim(text).empty()) return;

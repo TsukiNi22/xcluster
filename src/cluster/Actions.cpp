@@ -35,11 +35,14 @@ File Description:
 #include <fstream>
 #include <sstream>
 #include <cstdlib>
+#include <ctime>
 #include <cctype>
 #include <regex>
 #include <chrono>
 #include <mutex>
 #include <set>
+
+_cold static cluster::Json autonome_options_(const std::string& arg); // /autonome key=value...: its options
 
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);
@@ -83,6 +86,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"awake", manager.stayAwake() ? "Run while asleep: ON (☾ awake) - turn it off, the computer sleeps as usual"
             : "Run while asleep: keep the computer awake while a session works (idle, sleep menu, lid), until turned off", "", "", false},
         {"keep_warm", "Keep this session warm (or not): woken up before its prompt cache expires, ♨ on it", "", "", false},
+        {"autonome", "Autonomous mode: you leave, the sessions go on - what they ask decided by [autonome], the screens locked until you quit (twice)", "", "", false},
         {"vision", "Vision: every project at a glance - a common timeline (done, running, to come) and a card per project (%, summary, sessions) (Alt+V)", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
@@ -383,6 +387,10 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             vision["svg"] = cluster::vision_svg(vision);
             result.data = std::move(vision);
             result.ui = "vision";
+        } else if (base == "autonome") { // the autonomous mode with the options of [autonome] (the window, the web page: their popup first)
+            const cluster::Json state = manager.autonomeStart(input.empty() ? cluster::Json::object() : autonome_options_(input), "user");
+            result.message = state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));
+            result.ui = "message";
         } else if (base == "awake") { // run while asleep: toggled by the user (its popup says it)
             result.message = manager.setStayAwake("toggle");
             result.ui = "message";
@@ -890,6 +898,8 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
         {"vision", "every project at a glance: a common timeline and a card per project (local, 0 token)"},
+        {"autonome", "[permissions=global|deny|allow|auto] [questions=later|recommended|global|mixed] [models=deny|allow|global] [global_questions=wait|answer] "
+            "[retries=N] [for=8h|90m] [until=07:30] | state: the autonomous mode for the user away (local, 0 token); quit from its dashboard"},
         {"awake", "[on|off]: run while asleep - the computer never sleeps (idle, sleep menu, lid) while a session works, until turned off; local, 0 token"},
         {"keepwarm", "[on|off]: this session kept warm - woken up a little before its prompt cache expires (its context never unloaded); ♨ on it"},
         {"rewind", "go back in the conversation: the chooser of its prompts (= Esc on an empty prompt)"},
@@ -2497,6 +2507,16 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             vision["svg"] = cluster::vision_svg(vision);
             result.data = std::move(vision);
             result.ui = "vision";
+        } else if (name == "autonome") { // /autonome [key=value...] [for=8h] [until=07:30] | state: the autonomous mode, local, 0 token
+            if (cluster::trim(arg) == "state") {
+                const cluster::Json state = manager.autonome();
+                result.message = state.value("on", false) ? "autonomous mode on since " + cluster::clock_time(state.value("since", cluster::now())) + ": "
+                    + state.value("counts", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) : std::string("autonomous mode off");
+            } else {
+                const cluster::Json state = manager.autonomeStart(autonome_options_(arg), "user");
+                result.message = state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));
+            }
+            result.ui = "message";
         } else if (name == "awake") { // /awake [on|off]: run while asleep (a popup says it), never sent to the agent
             const std::string value = cluster::trim(arg) == "on" || cluster::trim(arg) == "off" ? cluster::trim(arg) : std::string("toggle");
             result.message = manager.setStayAwake(value);
@@ -2547,6 +2567,37 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
         result.error = true;
     }
     return result;
+}
+
+_cold static cluster::Json autonome_options_(const std::string& arg)
+{
+    // /autonome key=value...: its options (for=8h | 90m: its window from now; until=07:30: the next such time)
+    cluster::Json options = cluster::Json::object();
+    for (const std::string& word: cluster::split(cluster::trim(arg), ' ')) {
+        const std::size_t eq = word.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = word.substr(0, eq);
+        const std::string value = word.substr(eq + 1);
+        if (key == "for" && !value.empty()) {
+            const std::int64_t n = std::atoll(value.c_str());
+            options["minutes"] = value.back() == 'h' ? n * 60 : n;
+        } else if (key == "until" && value.size() == 5 && value[2] == ':') {
+            const std::time_t now = std::time(nullptr);
+            std::tm local{};
+            localtime_r(&now, &local);
+            local.tm_hour = std::atoi(value.substr(0, 2).c_str());
+            local.tm_min = std::atoi(value.substr(3, 2).c_str());
+            local.tm_sec = 0;
+            std::time_t at = std::mktime(&local);
+            if (at <= now) at += 24 * 3600;
+            options["until"] = static_cast<std::int64_t>(at);
+        } else if (key == "retries") {
+            options["retries"] = std::atoi(value.c_str());
+        } else {
+            options[key] = value;
+        }
+    }
+    return options;
 }
 
 _cold std::optional<cluster::ActionResult> cluster::run_slash(cluster::Manager& manager, const std::string& session, const std::string& tagged)

@@ -222,7 +222,7 @@ class Session {
         _cold bool wake(void);                              // a keep-warm wake-up (a turn running keeps the cache: nothing); false: retired
         _cold void scrub(void);                             // a wipe: every text it holds overwritten with zeros, then freed
         _cold void retire(const bool on);                   // on: replaced or closing, what is sent from now on refused (off: not replaced after all). Before its stop, then what it holds is read
-        _cold void answer(const std::string& requestId, const std::string& behavior); // allow | always | deny
+        _cold void answer(const std::string& requestId, const std::string& behavior, const std::string& message = ""); // allow | always | deny (its message to the agent)
         _cold void answerQuestions(const std::string& requestId, const cluster::Json& answers); // AskUserQuestion: {question: answer}
         _cold void showcasePermission(const cluster::Permission& permission); // the showcase: a permission / question answered here, never sent
         _cold void toolQuestion(const cluster::Permission& permission);       // a question of its agent through the MCP tool ask: shown, told, answered by the core

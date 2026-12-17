@@ -1693,6 +1693,11 @@ class Window: public QMainWindow {
         std::string signature;                  // layout + session ids: the central widget is rebuilt when it changes
         std::map<std::string, SessionView*> views;
         QListWidget* list = nullptr;
+        QDialog* autonomeCover = nullptr;   // the autonomous mode: its dashboard, modal over the whole application (nothing behind it reached)
+        QLabel* autonomeText = nullptr;
+        QPushButton* autonomeQuit = nullptr;
+        QPushButton* autonomeStay = nullptr;
+        int autonomeStep = 0;               // 1: its second confirmation shown
         QTabBar* tabs = nullptr;
         PromptEdit* input = nullptr;
         int attaching = 0;                  // attachments being imported (attachJob): a prompt sent meanwhile waits for them
@@ -2482,6 +2487,7 @@ class Window: public QMainWindow {
 
         bool eventFilter(QObject* watched, QEvent* event) override
         {
+            if (watched == this->autonomeCover && event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) return true; // only Quit (twice)
             // the grid: a click on a cell makes it the one of the prompt (the prompt keeps the keys; the Tasks keeps them for its links)
             if (event->type() == QEvent::MouseButtonPress && watched->property("ccCell").isValid()) {
                 const std::string id = watched->property("ccCell").toString().toStdString();
@@ -5209,6 +5215,86 @@ class Window: public QMainWindow {
             this->faceShown.clear(); // the new top bar gets its face
         }
 
+        void autonomeShow(const std::vector<cluster::Snapshot>& sessions)
+        {
+            // the autonomous mode: a modal dashboard over the window (keys, clicks, shortcuts blocked), quit = two confirmations, then its recap
+            const cluster::Json a = this->manager.autonome();
+            if (!a.value("on", false)) {
+                if (this->autonomeCover != nullptr) this->autonomeCover->hide();
+                return;
+            }
+            const cluster::Style st = this->theme();
+            if (this->autonomeCover == nullptr) {
+                this->autonomeCover = new QDialog(this, Qt::Dialog | Qt::FramelessWindowHint);
+                this->autonomeCover->setModal(true);
+                this->autonomeCover->setWindowModality(Qt::ApplicationModal);
+                QVBoxLayout* layout = new QVBoxLayout(this->autonomeCover);
+                this->autonomeText = new QLabel(this->autonomeCover);
+                this->autonomeText->setTextFormat(Qt::RichText);
+                this->autonomeText->setWordWrap(true);
+                this->autonomeText->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+                layout->addWidget(this->autonomeText, 1);
+                QHBoxLayout* buttons = new QHBoxLayout();
+                buttons->addStretch(1);
+                this->autonomeStay = new QPushButton("Stay", this->autonomeCover);
+                this->autonomeQuit = new QPushButton("Quit", this->autonomeCover);
+                buttons->addWidget(this->autonomeStay);
+                buttons->addWidget(this->autonomeQuit);
+                layout->addLayout(buttons);
+                QObject::connect(this->autonomeStay, &QPushButton::clicked, [this]() {
+                    this->autonomeStep = 0;
+                    this->refresh(true);
+                });
+                QObject::connect(this->autonomeQuit, &QPushButton::clicked, [this]() {
+                    if (this->autonomeStep == 0) {
+                        this->autonomeStep = 1;
+                        this->refresh(true);
+                        return;
+                    }
+                    this->autonomeStep = 0;
+                    try {
+                        const cluster::Json done = this->manager.autonomeStop(true);
+                        this->autonomeCover->hide();
+                        QMessageBox::information(this, "Back: what happened", q_(done.value("recap", std::string("autonomous mode off"))));
+                    } catch (const utils::exception::IException& e) {
+                        this->message(e.info(), true);
+                    }
+                    this->refresh(true);
+                });
+                // Esc never closes it: only Quit (twice)
+                this->autonomeCover->installEventFilter(this);
+            }
+            const cluster::Json o = a.value("options", cluster::Json::object());
+            const cluster::Json c = a.value("counts", cluster::Json::object());
+            const std::int64_t since = (cluster::now() - a.value("since", cluster::now())) / 60;
+            QString html = "<h2 style=\"margin:0\">" + esc_(std::string(a.value("over", false) ? "Autonomous mode - window over" : a.value("finished", false) ? "Autonomous mode - all done"
+                : "Autonomous mode") + " · " + (since >= 60 ? std::to_string(since / 60) + " h " : std::string()) + std::to_string(since % 60) + " min") + "</h2>"
+                + span_(st.muted, esc_("permissions " + o.value("permissions", std::string()) + " · models " + o.value("models", std::string()) + " · questions "
+                    + o.value("questions", std::string()) + " · global's questions " + o.value("global_questions", std::string()) + " · retries "
+                    + (o.value("retries", 0) > 0 ? std::to_string(o.value("retries", 0)) : std::string("no limit")) + " · on by " + a.value("by", std::string("user"))))
+                + "<table cellspacing=\"6\" cellpadding=\"6\"><tr>";
+            for (const char* key: {"allowed", "denied", "answered", "global", "waiting", "retried"})
+                html += "<td style=\"border:1px solid " + q_(st.border) + "\"><span style=\"font-size:15pt;font-weight:600\">" + QString::number(c.value(key, 0)) + "</span><br>"
+                    + span_(st.muted, key) + "</td>";
+            html += "</tr></table><table cellspacing=\"2\">";
+            for (const cluster::Snapshot& s: sessions)
+                if (s.state != cluster::State::Stopped)
+                    html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_name(s.state)) + (s.spec.summary.empty() ? ""
+                        : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, esc_(this->manager.tokensLabel(s.metrics, true))) + "</td></tr>";
+            html += "</table>";
+            const cluster::Json log = a.value("log", cluster::Json::array());
+            for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
+                html += "<br>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(cluster::clock_time(log[i].value("at", static_cast<std::int64_t>(0))) + " "
+                    + log[i].value("name", std::string("xcluster")) + ": " + log[i].value("decision", std::string()) + " - " + cluster::one_line(log[i].value("what", std::string()), 90)) + "</span>");
+            if (this->autonomeStep == 1) html += "<br><br><b>" + span_(st.error, "Quit the autonomous mode? Nothing is decided for you any more.") + "</b>";
+            this->autonomeText->setText(html);
+            this->autonomeQuit->setText(this->autonomeStep == 1 ? "Yes, quit the mode" : "Quit");
+            this->autonomeStay->setVisible(this->autonomeStep == 1);
+            this->autonomeCover->setGeometry(this->geometry());
+            if (!this->autonomeCover->isVisible()) this->autonomeCover->show();
+            this->autonomeCover->raise();
+        }
+
         void refresh(const bool force)
         {
             this->rebuild();
@@ -5217,6 +5303,7 @@ class Window: public QMainWindow {
             this->lastVersion = version;
             const std::vector<cluster::Snapshot> sessions = this->manager.shown();
             const cluster::Style& st = this->theme();
+            this->autonomeShow(sessions);
             if (this->simpleHome != nullptr) this->refreshSimple();
 
             if (this->folders != nullptr) {
