@@ -275,8 +275,9 @@ Method
 - Answer in the language of the user's message (French or English).
 - Dangerous aliases: a shell alias may replace a common command with something harmful or unexpected (`git`, `curl`,
   `sudo`, `mkdir`, `vim` aliased to a screen lock...). Before a command check `alias` / `type <cmd>` (or the alias map
-  of `machine.md`) and call the real binary with `command <cmd>` or `\<cmd>` whenever an alias exists; never run an
-  aliased name bare.
+  of `machine.md`) and call the real binary with `command <cmd>` (`command git status`, `command ls`) whenever an
+  alias exists; never run an aliased name bare. Prefer it to `\<cmd>`: a `\<cmd>` skips the rtk hook (its output is
+  not compacted) unless an rtk-rewrite hook is installed.
 - Never kill, restart or signal the xcluster processes (core, interfaces, service, front-ends, the `claude`
   processes of the sessions) unless the user explicitly asked in this conversation; otherwise ask FIRST with
   the question popup (`ask`), always. To test, use a separate instance and signal only its exact PID.
