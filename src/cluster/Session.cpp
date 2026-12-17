@@ -250,6 +250,11 @@ static constexpr std::int64_t LATE_WAKE_MS = 8000; // the end of a task never se
 static constexpr std::int64_t IDLE_SETTLE_MS = 2000; // the end of a turn: what claude was given during it starts the next one within it
 static constexpr int DELEGATE_WORK = 5; // the global session: an edit or a build, or this many reads / commands in a turn = the work of a project done by itself
 // [agent] delegate_reminder: with each prompt of the user (prompt), at the next step once it works on a project itself (work); hidden, never in its transcript
+// its last turn cut by the user (Ctrl+C, Esc, a message force-sent): claude told it "doesn't want to proceed ... STOP", which is not what happened
+static constexpr const char* INTERRUPT_NOTE = "<xcluster-interrupt>The user interrupted your last turn only to send this message (Ctrl+C or a message "
+    "sent at once), not because they refused or disliked what you were doing: the \"doesn't want to proceed / tool use rejected / STOP\" text of the "
+    "tool cut is the generic text of the interrupt. That tool may have run in part. Read this message and go on as it says (continue the work "
+    "unless it changes it).</xcluster-interrupt>";
 static constexpr const char* REMIND_PROMPT = "<xcluster-reminder>You are the dispatcher: the work of a project (reading its code, edits, builds, tests, research, "
     "several commands) goes to the sub-session of that project (session_send / task_add; several projects: one session_fanout; none yet: session_spawn), then "
     "end your turn: its answer comes back by itself as [reply from ...]. Do it yourself only for an answer you already have, one or two basic commands on a known "
@@ -799,7 +804,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->_data.spec.claudeId = event.value("session_id", this->_data.spec.claudeId);
         this->_data.spec.fork = false; // forked once: the copy goes on under its own id
         this->_data.modelUsed = event.value("model", std::string());
-        if (event.contains("permissionMode")) this->_data.spec.mode = event.value("permissionMode", this->_data.spec.mode);
+        if (event.contains("permissionMode") && this->_modeBack.empty()) this->_data.spec.mode = event.value("permissionMode", this->_data.spec.mode); // not a switch of a turn
         this->_data.skillsAvailable.clear();
         this->_data.slashCommands.clear(); // the ones of initialize too: told again here
         if (event.contains("slash_commands") && event["slash_commands"].is_array())
@@ -829,6 +834,12 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->entry_(cluster::EntryKind::System, "context compacted");
         const cluster::Json meta = event.value("compact_metadata", cluster::Json::object());
         this->_data.turnCompacted += meta.is_object() ? std::max<std::int64_t>(1, meta.value("pre_tokens", std::int64_t{1})) : 1;
+        // its fill shown at once, not after the next turn: what the boundary tells (post_tokens), else what its context answer tells below
+        if (const std::int64_t after = meta.is_object() ? meta.value("post_tokens", std::int64_t{0}) : 0; after > 0) {
+            this->_data.metrics.contextUsed = after;
+            this->_contextReal = after;
+        }
+        this->_compactFresh = true;
         this->askContext_(500); // its parts no longer the ones told: what is left of them
     } else if (type == "system" && subtype == "status") {
         // the request sent / the context being compacted (a null status: only its permission mode told)
@@ -1005,6 +1016,11 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 continue;
             }
             if (!error) this->_noVerdict = 0;
+            if (error && this->_interrupted && text.starts_with("The user doesn't want to proceed with this tool use")) { // the user's interrupt, not a refusal
+                this->entry_(cluster::EntryKind::System, "⏹ stopped by the user's interrupt (a message sent, Ctrl+C): not a refusal of the tool; it may have run in part");
+                this->_interruptNote = true;
+                continue;
+            }
             this->entry_(error ? cluster::EntryKind::Error : cluster::EntryKind::ToolResult, clip_(text, 6000));
             if (!error && this->_inputs.contains(id)) this->taskTool_(this->_inputs[id], text); // its todo list (TaskCreate, TaskList)
             if (error && text.find("denied by a built-in Claude Code safety check") != std::string::npos && this->_inputs.contains(id)) {
@@ -1092,6 +1108,12 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             usage.at = cluster::now();
             this->_data.context = std::move(usage);
             if (this->_data.context.window > 0) this->_data.metrics.contextWindow = this->_data.context.window; // the real one (settings, its variable)
+            if (this->_compactFresh && this->_data.context.total > 0) { // just compacted: its fill is this total until the next turn tells it
+                this->_data.metrics.contextUsed = this->_data.context.total;
+                this->_contextReal = this->_data.context.total;
+                this->_data.metrics.estimated = false;
+            }
+            this->_compactFresh = false;
             this->touch_();
             return;
         }
@@ -1118,8 +1140,15 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_data.remoteUrl = response["response"].value("session_url", std::string());
             this->entry_(cluster::EntryKind::System, "Remote Control on: " + this->_data.remoteUrl);
         } else if (response.contains("response") && response["response"].is_object() && response["response"].contains("mode")) {
-            this->_data.spec.mode = response["response"].value("mode", this->_data.spec.mode);
-            this->entry_(cluster::EntryKind::System, "permission mode: " + this->_data.spec.mode);
+            // xcluster's own switch for one turn (a safety check approved, a classifier without verdict): the session keeps its mode (saved, shown)
+            const std::string request = response.value("request_id", std::string());
+            const std::string told = response["response"].value("mode", this->_data.spec.mode);
+            if (request.starts_with("mode-ask-") || request.starts_with("mode-verdict-"))
+                this->entry_(cluster::EntryKind::System, "permission mode: " + told + " for this turn only (the session stays " + this->_data.spec.mode + ")");
+            else {
+                this->_data.spec.mode = told;
+                this->entry_(cluster::EntryKind::System, "permission mode: " + this->_data.spec.mode);
+            }
         }
     } else if (type == "control_cancel_request") {
         const std::string id = event.value("request_id", std::string());
@@ -1856,13 +1885,15 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         if (prompt.warm || agent_command_(prompt.text)) return;
         prompt.context.swap(this->_context);
         // the global session: what it is for, with each prompt of the user (hidden) - [agent] delegate_reminder prompt | both
-        const bool typed = prompt.origin != "mcp" && prompt.origin != "task" && prompt.origin != "wake" && prompt.origin != "schedule";
+        const bool typed = prompt.origin != "mcp" && prompt.origin != "task" && prompt.origin != "wake" && prompt.origin != "schedule" && prompt.origin != "continue";
         if (this->_data.spec.global && typed && (this->_delegate == "prompt" || this->_delegate == "both"))
             prompt.context += (prompt.context.empty() ? "" : "\n\n") + std::string(REMIND_PROMPT);
         if (!this->_placeNote.empty()) { // its place in the trees changed: told first, hidden
             prompt.context = this->_placeNote + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
             this->placeGiven_();
         }
+        if (std::exchange(this->_interruptNote, false) && prompt.origin != "continue") // its turn cut by the user: the "doesn't want to proceed / STOP" set right
+            prompt.context = std::string(INTERRUPT_NOTE) + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
         if (this->_note.empty()) return; // a change of settings not told yet: before it, hidden from the transcript
         prompt.context = this->_note + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
         this->noteGiven_();
@@ -2247,7 +2278,7 @@ _cold void cluster::Session::answer(const std::string& requestId, const std::str
         }
         this->_approved = stopped.input.dump(-1, ' ', false, cluster::JSON_LENIENT);
         const std::string mode = this->_data.spec.mode;
-        if (mode == "auto" || mode == "dontAsk") {
+        if (mode == "auto" || mode == "dontAsk" || mode == "bypassPermissions") {
             this->_modeBack = mode;
             this->write_({{"type", "control_request"}, {"request_id", "mode-ask-" + std::to_string(cluster::now())},
                 {"request", {{"subtype", "set_permission_mode"}, {"mode", "default"}}}});
@@ -2397,7 +2428,10 @@ _cold void cluster::Session::interrupt(void)
         this->_pending.clear();
         if (this->_running > 0) ::kill(this->_running, SIGINT);
     }
-    if (this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting) this->_interrupted = true;
+    if (this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting) {
+        this->_interrupted = true;
+        this->_interruptNote = true;
+    }
     this->entry_(cluster::EntryKind::System, "interrupted");
     this->touch_();
 }
@@ -2449,10 +2483,12 @@ _cold void cluster::Session::sendNext(void)
         } else if (this->_in != -1) {
             this->write_({{"type", "control_request"}, {"request_id", "int-" + std::to_string(cluster::now())}, {"request", {{"subtype", "interrupt"}}}});
             this->_interrupted = true;
+            this->_interruptNote = true;
         }
     } else if (running && this->_running > 0) {
         ::kill(this->_running, SIGINT); // its queue kept: the next turn takes it
         this->_interrupted = true;
+        this->_interruptNote = true;
     }
     this->entry_(cluster::EntryKind::System, "interrupted: the next queued prompt sent now");
     this->touch_();
@@ -2789,6 +2825,10 @@ _cold void cluster::Session::remoteControl(const bool on, const std::string& nam
 _cold void cluster::Session::rename(const std::string& name)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
+    std::vector<std::string>& former = this->_data.spec.formerNames;    // the name left kept: a ::name written before still finds it
+    std::erase_if(former, [&name](const std::string& n) {return cluster::lower(n) == cluster::lower(name);});
+    if (!this->_data.spec.name.empty() && this->_data.spec.name != name) former.push_back(this->_data.spec.name);
+    if (former.size() > 10) former.erase(former.begin(), former.end() - 10);
     this->_data.spec.name = name;
     this->touch_();
 }
@@ -2815,6 +2855,13 @@ _cold void cluster::Session::label(const std::string& category, const std::vecto
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_data.spec.category = category;
     this->_data.spec.tags = tags;
+    this->touch_();
+}
+
+_cold void cluster::Session::setModeExtern(const std::string& mode)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_data.spec.modeExtern = mode;
     this->touch_();
 }
 

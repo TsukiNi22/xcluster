@@ -19,6 +19,8 @@ keywords = "permissions mode auto manual acceptEdits plan dontAsk bypassPermissi
 
 `Shift+Tab` parcourt auto, acceptEdits, plan, bypassPermissions, manual ; `/mode <mode>`, `xcluster mode <s> <mode>` ou `session_set_mode` en fixent un. Les sessions sont lancées avec `--allow-dangerously-skip-permissions` (`[agent] allow_bypass`) pour que bypass puisse être choisi plus tard ; le mode affiché est celui que Claude Code confirme. Les autres pilotes lancent un processus par tour, donc leurs permissions suivent le mode et ne peuvent pas être demandées en direct.
 
+**Modes du dossier et extérieur.** Une session garde deux modes : un pour son dossier (`/mode-local`) et un pour les fichiers hors de lui (`/mode-extern`, par défaut `[agent] extern_mode = "auto"`) ; `/info` montre les deux. Un contrôle de sécurité ou un classificateur sans verdict passe en `default` pour ce tour seulement : le mode enregistré ne change jamais. En `bypassPermissions` les contrôles de sécurité restants sont répondus d'eux-mêmes ; en `auto` / `dontAsk` ils vont à la session globale une fois chacun, plusieurs en attente dans un seul message.
+
 ## Répondre {#answering}
 
 Une permission en attente est une fenêtre sur la session, une notification (avec *Allow* / *Deny*) et une ligne dans `session_status`. Vous répondez par `Alt+Y`, `Alt+A` (toujours, garde la règle) ou `Alt+D` ; la session globale répond avec `session_allow`. La raison de chaque permission est montrée avec elle. En mode `auto`, quand le classificateur ne donne pas de verdict (une panne de son côté), une seule ligne comptée s'affiche, et après deux de suite la session passe en manuel pour le reste du tour.

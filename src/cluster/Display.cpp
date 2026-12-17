@@ -1137,6 +1137,26 @@ _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
         {"tokens", tokens}, {"tools", tools}, {"steps", steps}, {"rounds", lines}, {"hidden_thinking", (step == "thinking") && s.thinking.empty() && s.stepDetail.empty()}};
 }
 
+_cold std::string cluster::continue_text(const cluster::Snapshot& s, const bool retried)
+{
+    // F4 / Continue: told by xcluster (its own colour, "continue"), not typed by the user; what it says follows why the turn stopped
+    const std::string error = cluster::lower(s.lastError + " " + (retried ? s.stepDetail : std::string()));
+    const std::function<bool(const char*)> has = [&error](const char* word) {return error.find(word) != std::string::npos;};
+    std::string why;
+    if (retried || has("api error") || has("overloaded") || has("529") || has("500") || has("timeout") || has("network"))
+        why = "Your last request failed on an API error" + (s.lastError.empty() ? std::string() : " (" + cluster::one_line(s.lastError, 160) + ")")
+            + ". Retry the step that failed, then go on with the work.";
+    else if (has("limit") || has("rate") || has("quota"))
+        why = "Your turn stopped on a usage limit, now lifted. Go on with the work where you stopped.";
+    else if (has("denied") || has("permission") || has("rejected"))
+        why = "Your turn stopped on a permission refused. Go on with the work: take another way for that step, or ask with the question tool if you need it.";
+    else if (!s.lastError.empty())
+        why = "Your turn stopped on an error (" + cluster::one_line(s.lastError, 160) + "), the agent restarted if it crashed. Check what was done, then go on "
+            "where you stopped.";
+    else why = "The user stopped your turn and now wants it to go on: continue the work where you stopped (a tool cut may have run in part: check it first).";
+    return "[continue] " + why;
+}
+
 _cold std::string cluster::resumable(const cluster::Snapshot& s)
 {
     // an error of the API retried after a wait: retry now; its last turn ended without its answer (interrupted, an error): continue

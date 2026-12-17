@@ -40,6 +40,7 @@ File Description:
 #include "cluster/Reveal.hpp"
 #include "cluster/Icons.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Paths.hpp"
 #include "cluster/Demo.hpp"
 #include "cluster/Cron.hpp"
 #include "cluster/Core.hpp"
@@ -96,6 +97,8 @@ struct FormField {                     // a field of the form of a display, fill
     std::string type;                  // text | number | choice | bool | date
     std::vector<std::string> options;
     std::string value;
+    std::set<std::string> off;          // a choice: its options not available here (greyed, skipped)
+    std::map<std::string, std::string> about;   // a choice: a line under it for the option chosen
 };
 
 struct Theme {
@@ -520,11 +523,27 @@ _cold std::string plain_md_(const std::string& line)
     out.reserve(line.size());
     std::size_t close = 0; // the next ] and the next ) kept from one [ to the other: 800000 [ on a line are one search, not one per [ at every frame
     std::size_t end = 0;
+    bool bold = false;  // inside __x__
+    bool name = false;  // inside a name that holds __
     for (std::size_t i = 0; i < line.size(); ++i) {
+        if (line.compare(i, 2, "__") == 0 && !bold && i > 0 && (std::isalnum(static_cast<unsigned char>(line[i - 1])) || line[i - 1] == '/' || line[i - 1] == '_')) { // a name: src/__init__.py
+            out += "__";
+            ++i;
+            name = true;
+            continue;
+        }
+        if (line.compare(i, 2, "__") == 0 && name) {
+            out += "__";
+            ++i;
+            name = false;
+            continue;
+        }
         if (line.compare(i, 2, "**") == 0 || line.compare(i, 2, "__") == 0) {
+            if (line[i] == '_') bold = !bold;
             ++i;
             continue;
         }
+        if (std::isspace(static_cast<unsigned char>(line[i]))) name = false;
         if (line[i] == '`') continue;
         if (line[i] == '[') {
             if (close <= i) close = line.find(']', i + 1);
@@ -960,6 +979,7 @@ class TtyUi {
             std::vector<std::string> joins;
             std::vector<CodeRow> code;              // per line: the code block it belongs to
             std::vector<std::vector<Hit>> hits;     // per line: its parts clicked (a display: tick, a button, play...)
+            std::vector<std::tuple<int, int, std::string>> links;   // its hits that open a file or a session (line, the cell they start at, what): the key of the links
             std::vector<std::size_t> entries;       // per line: its entry of the transcript (npos: none), for the right click (Pin)
         };
         std::map<std::string, View> _views;         // per session
@@ -982,7 +1002,11 @@ class TtyUi {
             int clip = -1;                          // the box it must be in too (a list that scrolls): its index
             std::function<bool(void)> act{};        // false: not for it (the mouse selection goes on); none: a dialog that stops the click
             bool link = false;                      // a link in a text (a question, an option): the row under it never takes the click
+            std::string label{};                    // what it opens (the key of the links tells it)
         };
+        int _linkAt = -1;                           // the link lit by its key (which one of those shown), -1: none
+        std::string _linkAsk;                       // the question _linkCwd is of
+        std::string _linkCwd;                       // the folder of the session asking: where the relative paths of its popup start
         ftxui::Mouse _clickMouse{};                 // where the click being given is (a row asks if a link of it is under)
         std::deque<Click> _clicks;                  // what the mouse clicks, made again by each drawing
         std::string _title;                         // the title of the terminal set (its face)
@@ -1633,6 +1657,8 @@ class TtyUi {
         };
         std::map<std::string, Anchor> _anchors;     // per session: the first line shown stays where it is when text is added or resized
         std::map<std::string, std::pair<std::int64_t, std::optional<cluster::SessionCard>>> _refCards;  // the cards of the ::names drawn (by name), read again after 2 s
+        cluster::SessionNames _names;           // the ids and names of the sessions (s4 written: its current name shown), read again after 2 s
+        std::int64_t _namesAt = -10000;
         std::pair<std::string, std::int64_t> _refRestore;       // a closed session's ::name clicked once (its id, when): a second click restores it
         std::map<std::string, std::size_t> _window; // per session: the newest entries drawn (300 more each time its top is reached)
         std::map<std::string, std::size_t> _olderSeen;  // per session: its entries left in the log at the last drawing (the anchor follows a load / a trim)
@@ -1786,6 +1812,19 @@ class TtyUi {
             // why the terminal page, its shell off, starts no program of this computer ("": it may): an editor is a shell (:!cmd, :w ~/.bashrc), whatever its name;
             // a viewer, a file manager: a program of the desktop of the computer, on what a device names
             return this->_webTty && !this->_manager.config().web.shell ? "the shell from the page is off (settings of the computer: Web > Shell from the page)" : "";
+        }
+
+        _nodiscard const cluster::SessionNames& sessionNames_(void)
+        {
+            // the ids and names (former ones too) of every session, kept 2 s like the cards
+            const std::int64_t now = now_ms_();
+            if (now - this->_namesAt >= 2000) {
+                this->_namesAt = now;
+                try {
+                    this->_names = cluster::session_names(this->_manager);
+                } catch (const std::exception&) {} // the core gone: the last ones kept
+            }
+            return this->_names;
         }
 
         _nodiscard std::optional<cluster::SessionCard> sessionCard_(const std::string& name)
@@ -2058,6 +2097,13 @@ class TtyUi {
             }
             std::vector<std::string> command = this->editorCommand_();
             command.push_back(path);
+            this->editorRun_(command);
+        }
+
+        void editorRun_(const std::vector<std::string>& command)
+        {
+            // the screen given to the editor, taken back after it
+            if (command.empty()) return;
             this->_screen.WithRestoredIO([&]() {
                 utils::encapsulation::Process process;
                 try {
@@ -2880,6 +2926,10 @@ class TtyUi {
                 f.value = value.is_string() ? value.get<std::string>() : value.is_boolean() ? (value.get<bool>() ? "yes" : "no") : value.dump(-1, ' ', false, cluster::JSON_LENIENT);
                 if (f.type == "bool" && f.value != "yes" && f.value != "true") f.value = "no";
                 if (f.type == "bool" && f.value == "true") f.value = "yes";
+                for (const cluster::Json& o: field.value("off", cluster::Json::array()))
+                    if (o.is_string()) f.off.insert(o.get<std::string>());
+                for (const auto& [option, line]: field.value("about", cluster::Json::object()).items())
+                    if (line.is_string()) f.about[option] = line.get<std::string>();
                 if (f.type == "choice" && f.value.empty() && !f.options.empty()) f.value = f.options.front();
                 this->_form.push_back(f);
             }
@@ -2901,7 +2951,8 @@ class TtyUi {
             const auto chosen = std::find_if(parents.begin(), parents.end(), [&parent](const std::string& p) {return !parent.empty() && p.starts_with(parent + " ");});
             const cluster::Json fields = cluster::Json::array({
                 {{"name", "cwd"}, {"label", "Folder (empty: a scratch folder of its own; a sub-session: its parent's)"}, {"type", "text"}},
-                {{"name", "kind"}, {"label", "Kind"}, {"options", {"session (annex)", "sub-session", "sub-global", "global"}}},
+                {{"name", "kind"}, {"label", "Kind"}, {"options", {"annex", "sub-session", "sub-global", "global"}},
+                    {"off", parents.empty() ? cluster::Json::array({"sub-session", "sub-global"}) : cluster::Json::array()}, {"about", cluster::new_session_kinds(!parents.empty())}},
                 {{"name", "parent"}, {"label", "Parent"}, {"options", parents}, {"value", chosen == parents.end() ? (parents.empty() ? std::string() : parents.front()) : *chosen}},
                 {{"name", "name"}, {"label", "Name (empty: the folder's)"}, {"type", "text"}},
                 {{"name", "backend"}, {"label", "Backend: provider[/model] (empty: the default)"}, {"type", "text"}}});
@@ -2983,7 +3034,11 @@ class TtyUi {
                 const auto at = std::find(f->options.begin(), f->options.end(), f->value);
                 const std::size_t index = at == f->options.end() ? 0 : static_cast<std::size_t>(at - f->options.begin());
                 const std::size_t size = f->options.size();
-                f->value = f->options[(index + (event == ftxui::Event::ArrowRight ? 1 : size - 1)) % size];
+                std::size_t next = index;
+                do // the options not available here skipped
+                    next = (next + (event == ftxui::Event::ArrowRight ? 1 : size - 1)) % size;
+                while (next != index && f->off.contains(f->options[next]));
+                f->value = f->options[next];
             } else if (f->type == "bool" && (event == ftxui::Event::Character(' ') || event == ftxui::Event::ArrowLeft || event == ftxui::Event::ArrowRight)) {
                 f->value = f->value == "yes" ? "no" : "yes";
             } else if (typed) {
@@ -5224,6 +5279,109 @@ class TtyUi {
             return std::any_of(this->_clicks.begin(), this->_clicks.end(), [this](const Click& c) {return c.link && c.box.Contain(this->_clickMouse.x, this->_clickMouse.y);});
         }
 
+        void openPath_(const cluster::PathLink& link)
+        {
+            // a file or a folder a text names: a text in the editor (at its line), the rest by the desktop; never started (a script, a launcher)
+            if (const std::string why = this->programRefused_(); !why.empty()) {
+                this->status_(cluster::short_path(link.path) + " · " + why, true);
+                return;
+            }
+            std::error_code error;
+            if (!std::filesystem::exists(link.path, error)) this->status_("gone: " + cluster::short_path(link.path), true);
+            else if (cluster::path_open(link.path) == cluster::PathOpen::Editor) {
+                this->editorRun_(cluster::path_editor(this->editorCommand_(), link));
+                this->status_("closed: " + cluster::short_path(link.path));
+            } else this->status_(cluster::path_desktop(link.path, this->_manager.config().imageViewer));
+        }
+
+        struct LinkShown {
+            int click = -1;         // its index in _clicks (a popup)
+            std::string view;       // else the transcript it is in: its line, the cell it starts at
+            int y = 0;
+            int from = 0;
+            std::string label;
+        };
+
+        _nodiscard std::vector<LinkShown> linksShown_(void) const
+        {
+            // the links on the screen: those of the question popup when it is open, else of the transcript shown, from the top
+            std::vector<LinkShown> out;
+            if (this->_mode == Mode::Question) {
+                for (std::size_t i = 0; i < this->_clicks.size(); ++i) {
+                    const Click& c = this->_clicks[i];
+                    if (c.link && c.layer == 1 && c.act && c.box.x_max >= c.box.x_min && c.box.x_min >= 0) out.push_back({static_cast<int>(i), "", 0, 0, c.label});
+                }
+                return out;
+            }
+            const std::map<std::string, View>::const_iterator view = this->_views.find(this->_active);
+            if (view == this->_views.end()) return out;
+            for (const auto &[y, from, label]: view->second.links)
+                out.push_back({-1, view->first, y, from, label});
+            return out;
+        }
+
+        void linkLight_(const LinkShown& link)
+        {
+            // lit as under the mouse
+            this->_hover = link.click;
+            this->_hitView = link.view;
+            this->_hitY = link.click >= 0 ? -1 : link.y;
+            this->_hitFrom = link.from;
+        }
+
+        bool linkKey_(const ftxui::Event& event, const std::string& key)
+        {
+            // the key of the links: the next one shown lit, its target told; Enter opens it, Esc leaves; any other key: as usual
+            if (this->_mode != Mode::Normal && this->_mode != Mode::Question) {
+                this->_linkAt = -1;
+                return false;
+            }
+            const bool next = cluster::key_action(this->_manager.config(), key) == "links";
+            if (!next && this->_linkAt < 0) return false;
+            const std::vector<LinkShown> links = this->linksShown_();
+            if (next) {
+                if (links.empty()) {
+                    this->_linkAt = -1;
+                    this->status_("no link shown");
+                    return true;
+                }
+                // from the bottom of a transcript (the newest first), from the top of a popup
+                const int count = static_cast<int>(links.size());
+                const bool popup = this->_mode == Mode::Question;
+                this->_linkAt = this->_linkAt < 0 || this->_linkAt >= count ? (popup ? 0 : count - 1) : (this->_linkAt + (popup ? 1 : count - 1)) % count;
+                const LinkShown& link = links[static_cast<std::size_t>(this->_linkAt)];
+                this->linkLight_(link);
+                this->status_("link " + std::to_string(popup ? this->_linkAt + 1 : count - this->_linkAt) + "/" + std::to_string(count) + ": " + link.label
+                    + " · Enter open · " + this->firstKey_("links") + " next · Esc");
+                return true;
+            }
+            const int at = this->_linkAt;
+            this->_linkAt = -1;
+            this->_hover = -1;
+            this->_hitView.clear();
+            this->_hitY = -1;
+            if (event == ftxui::Event::Escape) {
+                this->status_("");
+                return true;
+            }
+            if (event != ftxui::Event::Return || at >= static_cast<int>(links.size())) return false;
+            const LinkShown& link = links[static_cast<std::size_t>(at)];
+            if (link.click >= 0) {
+                const std::function<bool(void)> act = this->_clicks[static_cast<std::size_t>(link.click)].act;
+                (void)act();
+                return true;
+            }
+            const View& view = this->_views[link.view];
+            if (static_cast<std::size_t>(link.y) >= view.hits.size()) return true;
+            for (const auto &[from, to, act]: view.hits[static_cast<std::size_t>(link.y)])
+                if (from == link.from) {
+                    const std::function<void(void)> run = act;
+                    run();
+                    break;
+                }
+            return true;
+        }
+
         void openUrl_(const std::string& url)
         {
             // a link of a question clicked: the browser of the desktop (the terminal page: its address told, nothing started on the computer)
@@ -5248,6 +5406,18 @@ class TtyUi {
                 case cluster::MdSpanKind::Link: {
                     ftxui::Element link = this->tap_(ftxui::text(text) | ftxui::color(t.accent) | ftxui::underlined, layer, [this, url = span->target]() {this->openUrl_(url);});
                     this->_clicks.back().link = true;
+                    this->_clicks.back().label = span->target;
+                    return link;
+                }
+                case cluster::MdSpanKind::Path: {
+                    const std::size_t colon = span->target.find(':');
+                    cluster::PathLink to;
+                    to.line = std::atoi(span->target.c_str());
+                    to.path = span->target.substr(colon + 1);
+                    ftxui::Element link = this->tap_(ftxui::text(text) | ftxui::color(t.accent) | ftxui::underlined | ftxui::hyperlink(cluster::path_url(to.path)), layer,
+                        [this, to]() {this->openPath_(to);});
+                    this->_clicks.back().link = true;
+                    this->_clicks.back().label = cluster::short_path(to.path);
                     return link;
                 }
                 case cluster::MdSpanKind::Session: {
@@ -5256,6 +5426,7 @@ class TtyUi {
                     ftxui::Element link = this->tap_(ftxui::text(text) | ftxui::color(t.accent) | ftxui::underlined, layer,
                         [this, id = card->id, closed = card->closed, name = span->target]() {this->openRef_(id, closed, name);});
                     this->_clicks.back().link = true;
+                    this->_clicks.back().label = "::" + span->target;
                     return link;
                 }
                 default: return piece;
@@ -5304,7 +5475,7 @@ class TtyUi {
                         rows.push_back(ftxui::hbox(std::move(parts)));
                     }
                 };
-            for (const cluster::MdBlock& block: cluster::md_blocks(source, 8)) {
+            for (const cluster::MdBlock& block: cluster::md_blocks(source, 8, this->_linkCwd)) {
                 switch (block.kind) {
                     case cluster::MdBlockKind::Heading: {
                         const std::string at = head();
@@ -5510,6 +5681,13 @@ class TtyUi {
                 if (line.starts_with("-")) return ftxui::text(line) | ftxui::color(t.error) | ftxui::bgcolor(ftxui::Color::RGB(0x33, 0x18, 0x1d));
                 return ftxui::text(line) | ftxui::color(t.text);
             };
+            // a text that names a file, a folder or a link: drawn as the texts of the question (clicked, the key of the links); any other: as it is
+            const std::function<bool(const std::string&, const std::string&, ftxui::Decorator)> linked = [&](const std::string& text_, const std::string& head, const ftxui::Decorator look) {
+                if (cluster::path_links(text_, this->_linkCwd).empty() && text_.find("](") == std::string::npos && text_.find("://") == std::string::npos) return false;
+                for (ftxui::Element& row: this->mdRows_(text_, std::max(10, width), look, head, std::string(static_cast<std::size_t>(width_(head)), ' ')))
+                    add(std::move(row));
+                return true;
+            };
             bool fenced = false;
             std::string language;
             bool comment = false;
@@ -5538,8 +5716,10 @@ class TtyUi {
                 } else if (line.starts_with("\x02")) {
                     add(tables[static_cast<std::size_t>(std::stoul(line.substr(1)))]); // a row of a table
                 } else if (line.starts_with("#") && line.find_first_not_of('#') != std::string::npos) { // a line of # only: ordinary text
-                    add(ftxui::text(cluster::trim(line.substr(line.find_first_not_of('#')))) | ftxui::bold | ftxui::color(t.accent));
+                    const std::string title = cluster::trim(line.substr(line.find_first_not_of('#')));
+                    if (!linked(title, "", ftxui::bold | ftxui::color(t.accent))) add(ftxui::text(title) | ftxui::bold | ftxui::color(t.accent));
                 } else if (line.starts_with("- ") || line.starts_with("* ")) {
+                    if (linked(line.substr(2), "• ", ftxui::color(t.text))) continue;
                     std::vector<std::string> wrapped = wrap_(line.substr(2), static_cast<std::size_t>(std::max(10, width - 2)));
                     for (std::size_t k = 0; k < wrapped.size(); ++k)
                         add(ftxui::text((k == 0 ? "• " : "  ") + wrapped[k]) | ftxui::color(t.text));
@@ -5547,7 +5727,7 @@ class TtyUi {
                     add(ftxui::text(""));
                 } else if (line.starts_with("    ") || line.starts_with("\t") || line.find("  ") != std::string::npos) {
                     add(ftxui::text(line) | ftxui::color(t.text)); // a mock-up: its spaces kept
-                } else {
+                } else if (!linked(line, "", ftxui::color(t.text))) {
                     for (const std::string& part: wrap_(line, static_cast<std::size_t>(std::max(10, width))))
                         add(ftxui::text(part) | ftxui::color(t.text));
                 }
@@ -6170,6 +6350,7 @@ class TtyUi {
                 std::vector<Hit> hits{};                // its parts clicked
                 CodeRow code{};                         // a row of a code block: its text as written, its cells
                 std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
+                std::vector<std::pair<int, std::string>> links{};      // its hits that open something a text names (the cell they start at, what): the key of the links
                 std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
                 std::vector<std::tuple<int, std::string, std::string>> pastes{}; // its hits that are pastes of a prompt (the cell, the label, the text): the same
                 std::vector<std::tuple<int, std::string, std::string>> cards{};  // its hits that are ::names of sessions (the cell, the footer, the card): the same
@@ -6247,32 +6428,53 @@ class TtyUi {
                 };
             // the paths that exist in the rows from `from` (a tool, its result): underlined, a click opens them (a picture: the viewer), a
             // picture is previewed while the mouse is on it
-            const std::function<void(std::size_t)> linkPaths = [&](const std::size_t from) {
-                static const std::set<std::string> pictures = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"};
-                for (std::size_t r = from; r < lines.size(); ++r) {
-                    Row& row = lines[r];
-                    for (const auto &[a, b]: cluster::text_paths(row.text)) {
-                        const std::string path = cluster::expand_home(row.text.substr(a, b - a)).string();
-                        const int x0 = static_cast<int>(width_(row.text.substr(0, a)));
-                        const int x1 = static_cast<int>(width_(row.text.substr(0, b))) - 1;
-                        const bool picture = pictures.contains(cluster::lower(std::filesystem::path(path).extension().string()));
-                        row.spans.emplace_back(a, b, ftxui::underlined);
-                        if (picture) row.pictures.emplace_back(x0, path);
-                        row.hits.emplace_back(x0, x1, [this, path, picture]() {
-                            if (picture) {
-                                this->openPicture_(path);
-                                return;
+            // a path cut by the width of the view goes on over its rows: each part is the same link
+            // the names under a folder the entry names (a table of its files): links too
+            const std::function<void(std::size_t, const std::string&)> linkPaths = [&](const std::size_t from, const std::string& source) {
+                const std::vector<std::string> folders = cluster::path_folders(source, s.spec.cwd);
+                for (std::size_t r = from; r < lines.size();) {
+                    std::string whole;
+                    std::vector<std::tuple<std::size_t, std::size_t, std::size_t>> parts; // a row: where its text starts in whole, the bytes of its indent, the row
+                    std::size_t last = r;
+                    do {
+                        const std::string& text = lines[last].text;
+                        const std::size_t indent = last == r ? 0 : std::min(text.size(), text.find_first_not_of(' '));
+                        if (last > r) whole += lines[last].join;
+                        parts.emplace_back(whole.size(), indent, last);
+                        whole += text.substr(indent);
+                        ++last;
+                    } while (last < lines.size() && lines[last].join.find('\n') == std::string::npos && !lines[last].code.text && !lines[last].code.button && whole.size() < 8000);
+                    if (!lines[r].code.button) for (const cluster::PathLink& link: cluster::path_links(whole, s.spec.cwd, folders)) {
+                        const bool picture = cluster::path_picture(link.path);
+                        for (const auto &[start, indent, at]: parts) {
+                            Row& row = lines[at];
+                            const std::size_t size = row.text.size() - indent;
+                            if (link.end <= start || link.start >= start + size) continue;
+                            const std::size_t a = indent + (link.start > start ? link.start - start : 0);
+                            const std::size_t b = indent + std::min(size, link.end - start);
+                            const int x0 = static_cast<int>(width_(row.text.substr(0, a)));
+                            const int x1 = static_cast<int>(width_(row.text.substr(0, b))) - 1;
+                            // OSC 8: the terminal's own click; inside a span already there (a cell of a table, its colour): that span cut around it
+                            const ftxui::Decorator underline = ftxui::underlined | ftxui::hyperlink(cluster::path_url(link.path));
+                            const auto outer = std::find_if(row.spans.begin(), row.spans.end(), [a, b](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& span) {
+                                return std::get<0>(span) <= a && b <= std::get<1>(span);
+                            });
+                            if (outer == row.spans.end()) row.spans.emplace_back(a, b, underline);
+                            else {
+                                const auto [from, to, look] = *outer;
+                                row.spans.erase(outer);
+                                if (from < a) row.spans.emplace_back(from, a, look);
+                                row.spans.emplace_back(a, b, underline | look);
+                                if (b < to) row.spans.emplace_back(b, to, look);
                             }
-                            if (const std::string why = this->programRefused_(); !why.empty()) {
-                                this->status_(why, true);
-                                return;
-                            }
-                            cluster::detach({"xdg-open", path});
-                            this->status_("opened " + cluster::short_path(path));
-                        });
+                            if (picture) row.pictures.emplace_back(x0, link.path);
+                            if (link.start >= start) row.links.emplace_back(x0, cluster::short_path(link.path) + (link.line > 0 ? ":" + std::to_string(link.line) : ""));
+                            row.hits.emplace_back(x0, x1, [this, link]() {this->openPath_(link);});
+                            std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
+                                const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
+                        }
                     }
-                    std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
-                        const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
+                    r = last;
                 }
             };
             // the ::names of a prompt or an answer that point at a session (rows from `from`): underlined, a click shows it (a closed one: a second
@@ -6293,6 +6495,7 @@ class TtyUi {
                         row.cards.emplace_back(x0, "::" + ref.name + (card->closed ? " · closed: a click, then another, restores it " : " · a click: show it "),
                             cluster::session_card_text(*card));
                         row.hits.emplace_back(x0, x1, [this, id = card->id, closed = card->closed, name = ref.name]() {this->openRef_(id, closed, name);});
+                        row.links.emplace_back(x0, "::" + ref.name);
                     }
                     std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
                         const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& y) {return std::get<0>(x) < std::get<0>(y);});
@@ -6956,7 +7159,9 @@ class TtyUi {
                 const bool matched = searching && std::find(this->_matches.begin(), this->_matches.end(), i) != this->_matches.end();
                 if (i == hitEntry) hitLine = static_cast<int>(lines.size());
                 const ftxui::Decorator mark = i == hitEntry ? ftxui::inverted : matched ? ftxui::bgcolor(this->_theme.surface) : ftxui::nothing;
-                const std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
+                std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
+                // its sessions by id (s4) or by an old name: "::current-name (s4)", linked below (a prompt with pastes: its marks are bytes of its text, kept)
+                if (e.kind == cluster::EntryKind::Assistant || (e.kind == cluster::EntryKind::User && e.tool.empty())) text = cluster::session_names_text(text, this->sessionNames_());
                 if (e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT)) { // a keep-warm wake-up: one dim line, its answer not drawn
                     if (e.kind != cluster::EntryKind::User) continue;
                     starts.emplace_back(lines.size(), i);
@@ -7013,7 +7218,7 @@ class TtyUi {
                         } else {
                             const std::size_t from = lines.size();
                             add(e.tool + "(" + text + ")", "⏺ ", "  ", ftxui::color(this->_theme.ok) | ftxui::bold | mark);
-                            linkPaths(from);
+                            linkPaths(from, text);
                         }
                         break;
                     case cluster::EntryKind::ToolResult: {
@@ -7031,7 +7236,7 @@ class TtyUi {
                                 {ftxui::nothing, ftxui::color(this->_theme.accent) | ftxui::underlined, ftxui::color(this->_theme.accent)}, {});
                             linkSessions(from);
                         } else add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
-                        linkPaths(from);
+                        linkPaths(from, shown);
                         if (parts.size() > keep)
                             foldRow("     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim);
                         break;
@@ -7054,6 +7259,8 @@ class TtyUi {
                     }
                 }
                 if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(starts.back().first); // its ::names
+                if (e.kind == cluster::EntryKind::Assistant || e.kind == cluster::EntryKind::System || e.kind == cluster::EntryKind::Error
+                    || e.kind == cluster::EntryKind::Display) linkPaths(starts.back().first, e.text); // the files and folders it names
             }
             // the text streamed (typed), the live thinking, the state of the turn (like Claude Code)
             if (!lines.empty() && !lines.back().text.empty() && ((frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) || !s.thinking.empty()
@@ -7206,6 +7413,7 @@ class TtyUi {
             view.joins.clear();
             view.code.clear();
             view.hits.clear();
+            view.links.clear();
             // the mouse selection of this transcript: from (xa, ya) to (xb, yb), cells
             const bool selecting = this->_selection && this->_selection->session == s.spec.id;
             const Selection sel = selecting ? *this->_selection : Selection{};
@@ -7225,6 +7433,8 @@ class TtyUi {
                 view.joins.push_back(row.join);
                 view.code.push_back(row.code);
                 view.hits.push_back(row.hits);
+                for (const auto &[at, label]: row.links)
+                    view.links.emplace_back(y, at, label);
                 // a clickable part under the mouse: lit like a button; just clicked: flashed
                 const bool pressed = flash && this->_pressView == s.spec.id && this->_pressY == y;
                 const bool hovered = this->_hitView == s.spec.id && this->_hitY == y;
@@ -7314,21 +7524,36 @@ class TtyUi {
                     shown.push_back(ftxui::hbox(std::move(parts)));
                     continue;
                 }
-                if (!row.cells.empty()) { // a line of a picture: its colors
+                if (!row.cells.empty()) { // a line of a picture, a table: its colors; its links (a name in a cell) underlined over them
                     ftxui::Elements runs;
-                    for (const cluster::Cell& c: row.cells)
-                        runs.push_back(ftxui::text(c.text) | (c.hasFg ? ftxui::color(ftxui::Color::RGB((c.fg >> 16) & 255, (c.fg >> 8) & 255, c.fg & 255)) : ftxui::nothing)
-                            | (c.hasBg ? ftxui::bgcolor(ftxui::Color::RGB((c.bg >> 16) & 255, (c.bg >> 8) & 255, c.bg & 255)) : ftxui::nothing));
+                    std::size_t at = 0; // the bytes of the row before this cell (its text: the cells one after the other)
+                    for (const cluster::Cell& c: row.cells) {
+                        const ftxui::Decorator style = (c.hasFg ? ftxui::color(ftxui::Color::RGB((c.fg >> 16) & 255, (c.fg >> 8) & 255, c.fg & 255)) : ftxui::nothing)
+                            | (c.hasBg ? ftxui::bgcolor(ftxui::Color::RGB((c.bg >> 16) & 255, (c.bg >> 8) & 255, c.bg & 255)) : ftxui::nothing);
+                        std::size_t done = 0;
+                        for (const auto &[start, to, look]: row.spans) {
+                            if (to <= at + done || start >= at + c.text.size()) continue;
+                            const std::size_t a = std::max(start, at + done) - at;
+                            const std::size_t b = std::min(to, at + c.text.size()) - at;
+                            if (a > done) runs.push_back(ftxui::text(c.text.substr(done, a - done)) | style);
+                            runs.push_back(ftxui::text(c.text.substr(a, b - a)) | look | style);
+                            done = b;
+                        }
+                        if (done < c.text.size()) runs.push_back(ftxui::text(c.text.substr(done)) | style);
+                        at += c.text.size();
+                    }
                     shown.push_back(ftxui::hbox(std::move(runs)));
                     continue;
                 }
                 if ((!selecting || y < ya || y > yb || (ya == yb && xa == xb)) && !row.spans.empty()) {
                     ftxui::Elements parts;
                     std::size_t at = 0;
-                    for (const auto &[from, to, look]: row.spans) {
+                    for (const auto &[start, to, look]: row.spans) {
+                        if (to <= at || start >= row.text.size()) continue; // a span over one drawn already (a name linked twice): never drawn twice
+                        const std::size_t from = std::max(start, at);
                         if (from > at) parts.push_back(ftxui::text(row.text.substr(at, from - at)) | row.style);
-                        parts.push_back(ftxui::text(row.text.substr(from, to - from)) | look | row.style); // the inner colour wins: the mark first
-                        at = to;
+                        parts.push_back(ftxui::text(row.text.substr(from, std::min(to, row.text.size()) - from)) | look | row.style); // the inner colour wins: the mark first
+                        at = std::min(to, row.text.size());
                     }
                     if (at < row.text.size()) parts.push_back(ftxui::text(row.text.substr(at)) | row.style);
                     shown.push_back(ftxui::hbox(std::move(parts)));
@@ -8583,23 +8808,35 @@ class TtyUi {
                 const int slot = width - 6;
                 ftxui::Elements rows = {ftxui::text(" " + this->_formTitle) | ftxui::bold | ftxui::color(this->_theme.text), ftxui::text("")};
                 for (std::size_t i = 0; i < this->_form.size(); ++i) {
-                    if (this->formHidden_(i)) continue;
                     const FormField& f = this->_form[i];
+                    if (this->formHidden_(i)) { // a field that does not apply here (the parent of an annex / a global): "none", greyed
+                        rows.push_back(ftxui::text(" " + f.label) | ftxui::color(this->_theme.muted));
+                        rows.push_back(ftxui::text("    none (this kind has no " + cluster::lower(f.label) + ")") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                        continue;
+                    }
                     const bool on = i == this->_formFocus;
                     const ftxui::Color edge = on ? this->_theme.accent : this->_theme.border;
-                    rows.push_back(this->tap_(ftxui::text(" " + f.label + (f.type == "text" || f.label == f.name ? "" : "  (" + f.type + ")"))
-                        | (on ? ftxui::bold | ftxui::color(this->_theme.accent) : ftxui::color(this->_theme.text)), 1, [this, i]() {this->_formFocus = i;}));
+                    const std::string hint = f.type == "choice" ? (on ? " · ←→ to choose" : "") : f.type == "bool" ? (on ? " · Space to switch" : "") : "";
+                    rows.push_back(this->tap_(ftxui::hbox({ftxui::text(" " + f.label) | (on ? ftxui::bold | ftxui::color(this->_theme.accent) : ftxui::color(this->_theme.text)),
+                        ftxui::text(hint) | ftxui::color(this->_theme.muted)}), 1, [this, i]() {this->_formFocus = i;}));
                     ftxui::Element body;
                     if (f.type == "choice") {
                         ftxui::Elements chips = {ftxui::text(on ? " ◀ " : "   ") | ftxui::color(this->_theme.muted)};
-                        for (const std::string& option: f.options)
+                        for (const std::string& option: f.options) {
+                            if (f.off.contains(option)) { // not available here: greyed, not clickable
+                                chips.push_back(ftxui::text(" " + option + " ") | ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::strikethrough);
+                                continue;
+                            }
                             chips.push_back(this->tap_(ftxui::text(" " + option + " ") | (option == f.value ? ftxui::color(this->_theme.bg) | ftxui::bgcolor(on ? this->_theme.accent
                                 : this->_theme.muted) : ftxui::color(this->_theme.text)), 1, [this, i, option]() {
                                     this->_formFocus = i;
                                     this->_form[i].value = option;
                                 }));
+                        }
                         chips.push_back(ftxui::text(on ? " ▶" : "") | ftxui::color(this->_theme.muted));
-                        body = ftxui::hbox(std::move(chips));
+                        const auto about = f.about.find(f.value);
+                        body = about == f.about.end() ? ftxui::hbox(std::move(chips))
+                            : ftxui::vbox({ftxui::hbox(std::move(chips)), ftxui::text("    " + about->second) | ftxui::color(this->_theme.muted)});
                     } else if (f.type == "bool") {
                         const bool yes = f.value == "yes";
                         body = ftxui::hbox({ftxui::text(" "), this->tap_(ftxui::text(yes ? " ☑ yes " : " ☐ no ") | (on ? ftxui::bold | ftxui::color(this->_theme.accent)
@@ -8727,6 +8964,11 @@ class TtyUi {
             if (this->_mode == Mode::Question && asked) {
                 // like the questions of Claude Code: one at a time, its options, other (typed); the keys, the mouse and the voice
                 const cluster::Ask& a = *asked;
+                if (a.requestId != this->_linkAsk) {
+                    this->_linkAsk = a.requestId;
+                    const std::optional<cluster::Snapshot> asker = this->_manager.snapshot(a.session);
+                    this->_linkCwd = asker ? asker->spec.cwd : std::string("~");
+                }
                 const cluster::Json& q = a.questions[a.index];
                 const cluster::Json options = q.value("options", cluster::Json::array());
                 const bool multi = q.value("multiSelect", false);
@@ -8886,6 +9128,9 @@ class TtyUi {
                         }});
                 helps.push_back({"Alt+S: a whole session about it (its model, tables, pictures, no length; the question waits)", "Alt+S a session", link,
                     [this]() {this->askSession_();}});
+                if (!this->linksShown_().empty()) // the files, folders and pages its texts name
+                    helps.push_back({this->firstKey_("links") + ": the links of the question one by one (Enter opens it, Esc leaves)", this->firstKey_("links") + " links", link,
+                        [this]() {(void)this->linkKey_(ftxui::Event::Special(this->firstKey_("links")), this->firstKey_("links"));}});
                 helps.push_back({this->firstKey_("question") + ": later (it waits, a chip in the bar)", this->firstKey_("question") + " later", link, [this]() {this->askToggle_();}});
                 helps.push_back({"the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, " + this->firstKey_("new_session")
                     + " a new session, " + this->firstKey_("next_session") + " the next one, " + this->firstKey_("graph") + " the graph, " + this->firstKey_("palette")
@@ -9018,7 +9263,10 @@ class TtyUi {
                             rows.push_back(ftxui::text(indent + "  Enter keep · Esc leave · sent with its answer") | ftxui::color(this->_theme.muted) | ftxui::dim);
                             rows.push_back(this->completion_(true));
                         } else if (!other && noted != a.notes.end() && note != noted->second.end()) { // its note: every line of it (never cut)
-                            for (const std::string& line: wrap_("✎ " + note->second, std::max<std::size_t>(8, inner - static_cast<std::size_t>(width_(head)) - 2)))
+                            if (!cluster::path_links(note->second, this->_linkCwd).empty())
+                                for (ftxui::Element& line: this->mdRows_(note->second, static_cast<int>(inner), ftxui::color(this->_theme.accent), indent + "✎ ", indent + "  "))
+                                    rows.push_back(std::move(line));
+                            else for (const std::string& line: wrap_("✎ " + note->second, std::max<std::size_t>(8, inner - static_cast<std::size_t>(width_(head)) - 2)))
                                 rows.push_back(ftxui::text(indent + line) | ftxui::color(this->_theme.accent));
                         }
                         const int count = static_cast<int>(options.size());
@@ -10418,6 +10666,7 @@ class TtyUi {
                 return true;
             }
             const std::string key = key_name_(event);
+            if (event != ftxui::Event::Custom && this->linkKey_(event, key)) return true;
             this->_selection.reset(); // a key: the mouse selection (already copied) goes
 
             // the quit key works everywhere (a dialog open too); a question at start (restore, map of this computer): q /

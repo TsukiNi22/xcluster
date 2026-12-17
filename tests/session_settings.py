@@ -58,6 +58,10 @@ try:
     s2 = settings_of(w2)
     check("Gmail given: the other connectors denied", s2.get("permissions", {}).get("deny") == ["mcp__claude_ai_Canva"] and "disableClaudeAiConnectors" not in s2, json.dumps(s2))
     check("      not a C++ project: its C++ skills by name too", (s2.get("skillOverrides") or {}).get("cpp-style") == "name-only", json.dumps(s2))
+    argv2 = [json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ") and f"/settings/{w2}.json" in line][-1:]
+    taken = argv2[0][argv2[0].index("--disallowedTools") + 1:] if argv2 and "--disallowedTools" in argv2[0] else []
+    check("lean_deny: a sub-session never gets ListAgents, SendFeedback, Artifact", all(t in taken for t in ("ListAgents", "SendFeedback", "Artifact")),
+          json.dumps(argv2))
 
     sg = settings_of("g")
     check("the global session: its hook only (connectors and skills its own)", list(sg) == ["hooks"], json.dumps(sg))

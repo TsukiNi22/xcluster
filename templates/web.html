@@ -87,6 +87,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .todo-badge { margin-left: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; } .todo-badge.stale { color: var(--warn); font-weight: 600; }
 #newSession { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 #newSession .title { font-weight: 600; font-size: 13px; }
+#newKindAbout { color: var(--muted); font-size: 12px; margin-top: -4px; }
 #external { display: flex; flex-direction: column; gap: 4px; max-height: 45vh; overflow-y: auto; }
 #external .conv { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--surface); }
 #external .conv:hover { border-color: var(--accent); }
@@ -117,6 +118,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg.tool_result.answers { color: var(--text); } .msg.answers .sent-token { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; }
 .msg a.tool-path { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* a ::name of a known session: a link, its card on hover / a long press */
+.msg a.pref, .ask-md a.pref, .ask-preview a.pref { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 .msg a.sref { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .msg a.sref.closed { text-decoration-style: dashed; }
 #srefCard { position: fixed; z-index: 60; max-width: min(92vw, 420px); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 10px);
@@ -828,11 +830,12 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
             </label>
             <label class="field">Kind
                 <select id="newKind" title="session: on its own, outside the trees; sub-session: a worker under a global or a sub-global; sub-global: it may have sessions under it; global: the root of a new tree">
-                    <option value="annex">session (annex)</option><option value="sub-session">sub-session</option><option value="sub-global">sub-global</option><option value="global">global</option>
+                    <option value="annex">annex</option><option value="sub-session">sub-session</option><option value="sub-global">sub-global</option><option value="global">global</option>
                 </select>
             </label>
-            <label class="field hidden" id="newParentField">Parent
-                <select id="newParent"></select>
+            <div class="hint" id="newKindAbout">on its own, no parent: talks with the global session only</div>
+            <label class="field" id="newParentField">Parent
+                <select id="newParent" disabled><option>none (this kind has no parent)</option></select>
             </label>
             <label class="field">Name (optional)
                 <input id="newName" placeholder="app">
@@ -2240,6 +2243,7 @@ function askMarkdown(text) {
     const node = el(one ? "span" : "div", "ask-md");
     node.innerHTML = one ? inlineMarkdown(text || "") : markdown(text || "");
     linkSessionRefs(node);
+    linkPathRefs(node, askPathRefs, "ask=1");
     node.addEventListener("click", (e) => { if (e.target.closest("a")) e.stopPropagation(); });
     return node;
 }
@@ -2901,6 +2905,7 @@ document.addEventListener("keydown", (e) => {
 function renderTranscript(messages, error, s) {
     const box = $("transcript");
     sessionRefs = (s && s.session_refs) || {};
+    pathRefs = (s && s.path_refs) || {};
     const spot = viewSpot(box);
     const older = s ? s.older || 0 : 0;
     const above = (s ? s.above || 0 : 0) + older;
@@ -2934,6 +2939,7 @@ function renderTranscript(messages, error, s) {
         else if (m.kind === "assistant") renderAnswer(div, m.text || "");
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
         if (m.kind === "user" || m.kind === "assistant" || div.classList.contains("answers")) linkSessionRefs(div);
+        if (m.kind === "assistant" || m.kind === "system" || m.kind === "error") linkPathRefs(div, pathRefs, m.index !== undefined ? `index=${m.index}` : "");
         box.append(div);
     }
     if (error) {
@@ -3129,6 +3135,7 @@ function askMore(a) {
     return more;
 }
 function renderQuestion(a) {
+    askPathRefs = (a && a.path_refs) || {};
     // the question of an agent (one at a time, shared with the computer and its voice): choose, Other, next / answer, back, decline
     const box = $("ask");
     shownAsk = "";
@@ -3468,13 +3475,14 @@ function renderPreview(pane, source, question, option, about) {
             }
             i--;
             pane.append(styledTable(rows, true));
-        } else if (line.startsWith("#")) pane.append(el("b", "", line.replace(/^#+\s*/, "")));
-        else if (/^[-*] /.test(line)) pane.append(el("div", "", "• " + line.slice(2)));
+        } else if (line.startsWith("#")) pane.append(linkedPathLine(el("b", "", line.replace(/^#+\s*/, ""))));
+        else if (/^[-*] /.test(line)) pane.append(linkedPathLine(el("div", "", "• " + line.slice(2))));
         else if (!line.trim()) pane.append(el("div", "", " "));
         else if (/^\s{2,}|\t|\s{2,}/.test(line)) pane.append(el("div", "code", line)); // a mock-up: its spaces kept
-        else pane.append(el("div", "", line));
+        else pane.append(linkedPathLine(el("div", "", line)));
     }
 }
+const linkedPathLine = (node) => { linkPathRefs(node, askPathRefs, "ask=1"); return node; };
 
 function renderAsk(s) {
     const box = $("ask");
@@ -3867,6 +3875,91 @@ $("prompt").addEventListener("paste", (e) => {
     e.preventDefault();
     addFiles(files);
 });
+// what is typed is never told as pasted (as the core's paste_settle): a mark is glued to the letter before it, so the caret at the start
+// of a paste is inside it - a text typed there goes before the paste, typed within it cuts it around itself; a mark erased with its letter
+// stays (the rest still pasted), a paste erased whole goes with its two marks
+const pasteMarks = (text) => text.includes(PASTE_OPEN) || text.includes(PASTE_CLOSE);
+const nextMark = (text, at) => { const o = text.indexOf(PASTE_OPEN, at), c = text.indexOf(PASTE_CLOSE, at); return o < 0 ? c : c < 0 ? o : Math.min(o, c); };
+function pasteDepth(text, end) {
+    let depth = 0;
+    for (let at = nextMark(text, 0); at >= 0 && at < end; at = nextMark(text, at + PASTE_OPEN.length)) {
+        if (text.startsWith(PASTE_OPEN, at)) depth++;
+        else if (depth > 0) depth--;
+    }
+    return depth;
+}
+const markCut = (text, at) => [PASTE_OPEN, PASTE_CLOSE].some((mark) => { for (let q = Math.max(0, at - mark.length + 1); q < at; q++) if (text.startsWith(mark, q)) return true; return false; });
+const lowHalf = (text, at) => at < text.length && text.charCodeAt(at) >= 0xDC00 && text.charCodeAt(at) <= 0xDFFF;
+function marksBalanced(text) {
+    // a close of no paste and an open never closed dropped
+    let out = "", from = 0;
+    const opened = [];
+    for (let at = nextMark(text, 0); at >= 0; at = nextMark(text, from)) {
+        out += text.slice(from, at);
+        if (text.startsWith(PASTE_OPEN, at)) { opened.push(out.length); out += PASTE_OPEN; }
+        else if (opened.length) { opened.pop(); out += PASTE_CLOSE; }
+        from = at + PASTE_OPEN.length;
+    }
+    out += text.slice(from);
+    for (const at of opened.reverse()) out = out.slice(0, at) + out.slice(at + PASTE_OPEN.length);
+    return out;
+}
+function pasteSettle(before, after, caret) {
+    caret = Math.min(caret, after.length);
+    let tail = 0, head = 0;
+    const tailMax = Math.min(before.length, after.length - caret);
+    while (tail < tailMax && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    while (tail > 0 && (lowHalf(before, before.length - tail) || lowHalf(after, after.length - tail))) tail--;
+    const headMax = Math.min(before.length, after.length) - tail;
+    while (head < headMax && before[head] === after[head]) head++;
+    while (head > 0 && (lowHalf(before, head) || lowHalf(after, head))) head--;
+    if (markCut(before, head) || markCut(after, head) || markCut(before, before.length - tail) || markCut(after, after.length - tail)) return null;
+    const end = after.length - tail, removed = before.slice(head, before.length - tail);
+    let part = after.slice(head, end), closes = 0, opens = 0;
+    for (let at = nextMark(removed, 0); at >= 0; at = nextMark(removed, at + PASTE_OPEN.length)) {
+        if (removed.startsWith(PASTE_OPEN, at)) opens++;
+        else if (opens > 0) opens--;
+        else closes++;
+    }
+    const depth = pasteDepth(before, head), own = pasteMarks(part);
+    closes = Math.min(closes, depth);
+    if (own) part = marksBalanced(part);
+    const around = !part || own ? 0 : depth - closes;
+    if (!closes && !opens && !around && !own) return null;
+    const marked = PASTE_CLOSE.repeat(closes + around) + part + PASTE_OPEN.repeat(around + opens);
+    if (caret > head && caret < end) caret += (closes + around) * PASTE_CLOSE.length;
+    if (caret >= end) caret = caret - end + head + marked.length;
+    let text = after.slice(0, head) + marked + after.slice(end), to = head + marked.length + PASTE_OPEN.length;
+    const from = Math.max(0, head - PASTE_OPEN.length);
+    for (let again = true; again;) {
+        again = false;
+        for (const pair of [PASTE_OPEN + PASTE_CLOSE, PASTE_CLOSE + PASTE_OPEN]) {
+            const found = text.indexOf(pair, from);
+            if (found < 0 || found + pair.length > to) continue;
+            text = text.slice(0, found) + text.slice(found + pair.length);
+            if (caret > found) caret -= Math.min(caret - found, pair.length);
+            to -= pair.length;
+            again = true;
+        }
+    }
+    return {text, caret};
+}
+{
+    const p = $("prompt");
+    let before = null, composing = null; // the prompt before a key / before a composition (an IME, a phone keyboard)
+    const settle = (old) => {
+        const settled = old === null ? null : pasteSettle(old, p.value, p.selectionEnd);
+        if (settled && settled.text !== p.value) { p.value = settled.text; p.setSelectionRange(settled.caret, settled.caret); }
+    };
+    p.addEventListener("compositionstart", () => { composing = p.value; });
+    p.addEventListener("compositionend", () => { settle(composing); composing = null; });
+    p.addEventListener("beforeinput", (e) => { before = e.isComposing || composing !== null ? null : p.value; });
+    p.addEventListener("input", (e) => {
+        // a key, a deletion; never an undo / redo (a state of before), a paste (its marks with it) or a composition still going on
+        if (!e.isComposing && composing === null && e.inputType && !e.inputType.startsWith("history")) settle(before);
+        before = null;
+    });
+}
 for (const name of ["dragenter", "dragover"]) $("composer").addEventListener(name, (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types).includes("Files")) { e.preventDefault(); $("composer").classList.add("drop-over"); } });
 $("composer").addEventListener("dragleave", () => $("composer").classList.remove("drop-over"));
 $("composer").addEventListener("drop", (e) => {
@@ -3882,8 +3975,8 @@ $("composer").addEventListener("drop", (e) => {
 let originOn = true;
 function markOrigin(div, m) {
     const origin = m.origin || "user";
-    const group = origin === "schedule" || origin === "wake" ? "task" : origin; // a schedule and a wake-up are tasks
-    const label = origin === "mcp" ? "mcp" : origin === "task" ? "task" : origin === "schedule" ? "scheduled" : origin === "wake" ? "woken" : "";
+    const group = origin === "schedule" || origin === "wake" || origin === "continue" ? "task" : origin; // a schedule, a wake-up, a continue: like tasks
+    const label = origin === "mcp" ? "mcp" : origin === "task" ? "task" : origin === "schedule" ? "scheduled" : origin === "wake" ? "woken" : origin === "continue" ? "continue" : "";
     if (!originOn || (group === "user" && !document.documentElement.style.getPropertyValue("--o-user"))) return;
     div.dataset.origin = origin;
     div.style.setProperty("--o", "var(--o-" + group + ")");
@@ -4303,11 +4396,26 @@ function newParents() {
     }
     box.value = keep && [...box.options].some(o => o.value === keep) ? keep : near;
 }
-$("newKind").addEventListener("change", () => {
+// the kind of a new session: a line on what it is; sub-kinds greyed without a global / sub-global; the parent of an annex / a global: "none"
+const KIND_ABOUT = {"annex": "on its own, no parent: talks with the global session only", "sub-session": "a worker under a global or a sub-global (its parent below)",
+    "sub-global": "leads its own sub-sessions, under a global (its parent below)", "global": "an extra global session: dispatches to the others"};
+function newKindShown() {
+    const sessions = (lastState && lastState.sessions) || [];
+    const parents = sessions.some(s => s.kind === "global" || s.kind === "sub-global");
+    for (const option of $("newKind").options)
+        if (option.value.startsWith("sub-")) option.disabled = !parents;
+    if (!parents && $("newKind").value.startsWith("sub-")) $("newKind").value = "annex";
     const sub = $("newKind").value.startsWith("sub-");
-    $("newParentField").classList.toggle("hidden", !sub);
+    $("newKindAbout").textContent = KIND_ABOUT[$("newKind").value] || "";
+    $("newParent").disabled = !sub;
     if (sub) newParents();
-});
+    else {
+        $("newParent").textContent = "";
+        $("newParent").append(el("option", "", "none (this kind has no parent)"));
+    }
+}
+$("newKind").addEventListener("change", newKindShown);
+$("newSession").addEventListener("focusin", (e) => { if (e.target !== $("newParent")) newKindShown(); });
 
 $("newSession").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -4921,6 +5029,54 @@ function openSession(id) {
 // the ::names of a known session (open or closed) in the prompts and answers: links (the core finds them, session_refs: their cards), the card
 // on hover or a long press, a click shows the session (a closed one: restored when asked); the others left as typed
 let sessionRefs = {};
+// the files and folders an answer or a question names (the core finds them and checks them, path_refs: as written -> {path, picture, folder}): a
+// picture opens in a new tab (previewed on hover); any other path is shown and copied on a click, never opened on the computer from the page
+let pathRefs = {};
+let askPathRefs = {};
+function linkPathRefs(root, refs, where) {
+    const keys = Object.keys(refs || {}).filter((k) => k.length >= 3).sort((a, b) => b.length - a.length);
+    if (!keys.length) return;
+    const quoted = keys.slice(0, 300).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const found = new RegExp(`(^|[^A-Za-z0-9_./~-])(${quoted.join("|")})(?![A-Za-z0-9_/-])`, "g");
+    const nodes = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: (n) => n.parentElement.closest("a") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (keys.some((k) => n.nodeValue.includes(k))) nodes.push(n);
+    for (const node of nodes) {
+        const text = node.nodeValue;
+        const parts = [];
+        let last = 0;
+        found.lastIndex = 0;
+        for (let m; (m = found.exec(text));) {
+            const at = m.index + m[1].length;
+            const ref = refs[m[2]];
+            parts.push(document.createTextNode(text.slice(last, at)), pathLink(m[2], ref, where));
+            last = at + m[2].length;
+        }
+        if (!parts.length) continue;
+        parts.push(document.createTextNode(text.slice(last)));
+        node.replaceWith(...parts);
+    }
+}
+function pathLink(label, ref, where) {
+    const link = el("a", "pref" + (ref.folder ? " folder" : ""), label);
+    link.title = ref.path + (ref.picture ? "" : " - click: path copied (opened only on the computer)");
+    if (ref.picture && where) {
+        link.href = `/api/picture?session=${encodeURIComponent(current)}&${where}&path=${encodeURIComponent(ref.path)}`;
+        link.target = "_blank";
+        link.rel = "noopener";
+        pictureTip(link, ref.path.split("/").pop());
+    } else {
+        link.href = "#";
+        link.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            copyText(ref.path);
+            toast((ref.folder ? "folder " : "") + ref.path + " - copied (opened only on the computer)");
+        });
+    }
+    link.addEventListener("click", (e) => e.stopPropagation());
+    return link;
+}
 const SESSION_REF = /(^|[^A-Za-z0-9_:\u0080-\uffff])::([A-Za-z0-9_\u0080-\uffff][A-Za-z0-9_.\-\u0080-\uffff]*)/g;
 function linkSessionRefs(root) {
     if (!root.textContent.includes("::") || !Object.keys(sessionRefs).length) return;

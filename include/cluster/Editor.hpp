@@ -124,6 +124,7 @@ class Editor {
         _cold void put_(const std::string& text);   // at the cursor, as it is (its atom characters too)
         _nodiscard std::string ownAtoms_(const std::string& text) const;    // a text from outside: without the atom characters that are not of the prompt being written
         _cold void erase_(const std::size_t from, const std::size_t to);
+        _cold void settle_(const std::string& before);   // the marks of the pastes after an edit (cluster::paste_settle)
         _cold void refresh_(void);
         _cold void replaceWord_(const cluster::Candidate& candidate, const bool final);
         _cold _nodiscard std::size_t wordStart_(const std::size_t at) const;

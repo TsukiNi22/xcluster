@@ -22,6 +22,7 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/Voice.hpp"
 #include "cluster/Web.hpp"
+#include <algorithm>
 #include <csignal>
 #include <fstream>
 #include <thread>
@@ -190,15 +191,23 @@ _cold static cluster::Json processes_info_(cluster::Manager& manager, const clus
     std::int64_t tokens = 0;
     for (const cluster::UsageRecord& r: manager.usageLedger())
         tokens += r.time >= manager.startedAt() ? r.tokens : 0;
-    // the changes of the last three versions (the notes kept in the binary)
-    std::vector<std::string> parts = cluster::split(CLUSTER_VERSION, '.');
-    if (parts.size() == 3) parts[2] = std::to_string(std::max(0, std::atoi(parts[2].c_str()) - 3));
-    const std::string since = parts.size() == 3 ? parts[0] + "." + parts[1] + "." + parts[2] : std::string(CLUSTER_VERSION);
+    // the changes of the last three versions released (the notes kept in the binary, newest first), each with its own version
+    std::vector<std::string> notes;
+    std::vector<std::string> versions;
+    for (const std::string& note: cluster::release_notes("")) {
+        const std::vector<std::string> words = cluster::split(note, ' ');
+        if (words.size() < 3) continue;
+        if (std::find(versions.begin(), versions.end(), words[1]) == versions.end()) {
+            if (versions.size() == 3) break;
+            versions.push_back(words[1]);
+        }
+        notes.push_back(note);
+    }
     const cluster::Json jobs = manager.jobsState();
     return {{"version", CLUSTER_VERSION}, {"build", cluster::build_id()}, {"pid", ::getpid()}, {"since", manager.startedAt()}, {"total_kb", total},
         {"guard", jobs.is_object() ? jobs.value("guard", cluster::Json::object()) : cluster::Json::object()},
         {"core_kb", core.value("rss_kb", std::int64_t{0})}, {"interfaces", interfaces}, {"sessions", sessions}, {"tokens", tokens},
-        {"notes", cluster::release_notes(since)}};
+        {"notes", notes}};
 }
 
 _cold cluster::Json cluster::services(cluster::Manager& manager)
@@ -645,8 +654,27 @@ _cold std::vector<cluster::ServiceLine> cluster::service_lines(const std::string
         out.push_back({"tokens this launch: " + cluster::human_tokens(s.value("tokens", std::int64_t{0})) + " (every session, since the core started)", "muted"});
         const cluster::Json notes = s.value("notes", cluster::Json::array());
         if (!notes.empty()) out.push_back({"what the last versions brought:", "text"});
-        for (std::size_t i = 0; i < notes.size() && i < 12; ++i)
-            out.push_back({"  • " + cluster::one_line(notes[i].get<std::string>(), 200), "muted"});
+        std::string version;
+        std::size_t shown = 0;
+        std::size_t left = 0;
+        const std::function<void(void)> more = [&out, &left](void) { // the entries of a version not shown, counted
+            if (left > 0) out.push_back({"    +" + std::to_string(left) + " more (xcluster --notes <older version>)", "muted"});
+            left = 0;
+        };
+        for (const cluster::Json& note: notes) { // "fix 3.3.1 text": a heading per version, its first entries under it
+            const std::string line = note.get<std::string>();
+            const std::vector<std::string> words = cluster::split(line, ' ');
+            if (words.size() < 3) continue;
+            if (words[1] != version) {
+                more();
+                version = words[1];
+                shown = 0;
+                out.push_back({"  v" + version, "text"});
+            }
+            if (shown++ < 4) out.push_back({"    • " + words[0] + " " + cluster::one_line(line.substr(words[0].size() + words[1].size() + 2), 200), "muted"});
+            else ++left;
+        }
+        more();
     } else if (name == "outside") {
         if (s.value("mode", std::string("off")) != "off" && !s.value("remote_ok", false)) out.push_back({s.value("why", std::string()), "error"});
         out.push_back({"upnpc: " + std::string(s.value("upnpc", false) ? "installed" : "missing") + " · tailscale: " + s.value("tailscale", std::string()) + " · port outside "

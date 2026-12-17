@@ -20,6 +20,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.4.0 - 2026-12-17
+### Added
+- **Clickable files and folders** in every text: answers, tools, tables, code, questions.
+- Absolute, `~/`, relative and `[name](path)` paths; names listed under a folder named above.
+- Terminal: OSC 8 hyperlinks, `Alt+L` walks them (`Enter` opens); window, web: a click.
+- Links never start a script or a launcher: their folder is shown. Web: copies the path.
+- **Session ids written `s4`**: shown `::name (s4)`, clickable, in every front-end.
+- A renamed session keeps its old names: an old `::name` shows the current one.
+- **Group targets** `::sub-session`, `::sub-global`, `::root`, `::global`, `::here`, `::annex`.
+- Relative to the chat; `::-group` the others, `:::group` all of them.
+- The agent gets the sessions they mean; completion shows their count.
+- **Extern mode** per session (`/mode-extern`, `[agent] extern_mode`, default `auto`).
+- Files outside its folder: bypass allows, auto asks the global, manual asks you.
+- `/mode-local` = `/mode`; both modes shown by `/info`.
+- **`/compact` cost** told each time; above 2x a prompt, a second `/compact` confirms.
+### Changed
+- **F4 / Continue**: a `continue` prompt in its own colour, worded by why it stopped.
+- API error, usage limit, refused permission, crash, interrupt: each its own instruction.
+- **Interrupts**: Claude Code's "doesn't want to proceed" shown as *⏹ stopped by the user*.
+- The next prompt tells the model: no refusal, go on per the new message.
+- **New session form**: a line per kind; sub-kinds greyed without parent; Parent *none*.
+- **What the last versions brought** (Services): the last three versions, grouped under their version.
+- Rules of the sessions: `command <cmd>` first; `\<cmd>` skips the rtk hook.
+### Fixed
+- **Permission mode flipping to manual**: a one-turn switch (safety check, classifier) never saved.
+- **bypassPermissions** answers what Claude Code still asks (its safety check too), with a line.
+- **Permissions to the global session**: each request told once, pending ones in one message.
+- **Context fill after `/compact`**: updated at once, not after the next turn.
+- **Usage %**: the account % says *account, all apps*; shares use its Claude Code part.
+- No Claude Code part told: the shares are marked estimated.
+- **By instance**: a row *other* for closed, archived and outside sessions of the window.
+- **Switch of Claude account**: windows read again at once; the old account's never shown.
+- The account read is named in the usage panel and `xcluster usage`.
+- **Text typed next to a paste** no longer glued into it (its colour, marks).
+
 ## v3.3.1 - 2026-12-15
 ### Fixed
 - **Agent commands from any prompt**: `/compact`, `/init`... start their message, global session too.

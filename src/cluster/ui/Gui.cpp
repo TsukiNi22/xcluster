@@ -34,6 +34,7 @@ File Description:
 #include "cluster/Usage.hpp"
 #include "cluster/Icons.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Paths.hpp"
 #include "cluster/Cron.hpp"
 #include "cluster/Core.hpp"
 #include "cluster/Supervisor.hpp"
@@ -98,6 +99,7 @@ File Description:
 #include <QShortcut>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QStandardItemModel>
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QPainter>
@@ -316,7 +318,10 @@ _cold static QString info_html_(const std::string& text, const cluster::Style& s
     return html + "</div>";
 }
 
-_cold static QString preview_html_(const std::string& source, const cluster::Style& st)
+// a text with its file paths as links (defined below, used by the preview too)
+_cold QString paths_html_(const std::string& text, const std::string& cwd, const std::vector<std::string>& folders = {});
+
+_cold static QString preview_html_(const std::string& source, const cluster::Style& st, const std::string& cwd)
 {
     // the preview of an option of a question: markdown (headings, bullets, tables, fenced code, a diff in green / red), a picture (a path, ![](path)),
     // a display block ({"type": "image" | "table" | "chart"}), a mock-up in a fixed font
@@ -412,15 +417,15 @@ _cold static QString preview_html_(const std::string& source, const cluster::Sty
             --i;
             html += table_html_(grid, true, st);
         } else if (line.starts_with("#")) {
-            html += "<p><b style=\"color:" + q_(st.accent) + "\">" + escape(cluster::trim(line.substr(line.find_first_not_of('#')))) + "</b></p>";
+            html += "<p><b style=\"color:" + q_(st.accent) + "\">" + paths_html_(cluster::trim(line.substr(line.find_first_not_of('#'))), cwd) + "</b></p>";
         } else if (line.starts_with("- ") || line.starts_with("* ")) {
-            html += "<div>&bull; " + escape(line.substr(2)) + "</div>";
+            html += "<div>&bull; " + paths_html_(line.substr(2), cwd) + "</div>";
         } else if (cluster::trim(line).empty()) {
             html += "<div>&nbsp;</div>";
         } else if (line.starts_with("    ") || line.starts_with("\t") || line.find("  ") != std::string::npos) {
             html += "<div style=\"white-space:pre;font-family:monospace\">" + escape(line) + "</div>"; // a mock-up: its spaces kept
         } else {
-            html += "<div>" + escape(line) + "</div>";
+            html += "<div>" + paths_html_(line, cwd) + "</div>";
         }
     }
     return html;
@@ -430,6 +435,28 @@ _cold static QString preview_html_(const std::string& source, const cluster::Sty
 _cold QString esc_(const std::string& text)
 {
     return QString::fromStdString(text).toHtmlEscaped().replace("\n", "<br>");
+}
+
+_cold QString paths_html_(const std::string& text, const std::string& cwd, const std::vector<std::string>& folders)
+{
+    // a text escaped, the files and folders it names that exist: links (cluster-path:<line>:<path>, opened by the desktop)
+    QString out;
+    std::size_t at = 0;
+    for (const cluster::PathLink& link: cluster::path_links(text, cwd, folders)) {
+        if (link.start < at) continue;
+        out += esc_(text.substr(at, link.start - at)) + "<a href=\"cluster-path:" + q_(cluster::url_encode(std::to_string(link.line) + ":" + link.path)) + "\">"
+            + esc_(link.label) + "</a>";
+        at = link.end;
+    }
+    return out + esc_(text.substr(at));
+}
+
+_cold std::string path_target_(const QUrl& url)
+{
+    // cluster-path:<line>:<path>: the path (its line dropped)
+    const std::string target = QUrl::fromPercentEncoding(url.path().toUtf8()).toStdString();
+    const std::size_t colon = target.find(':');
+    return colon == std::string::npos ? target : target.substr(colon + 1);
 }
 
 _cold QString breakable_(const QString& text)
@@ -490,6 +517,7 @@ class Window;
 class PromptEdit: public QPlainTextEdit {
     protected:
         void keyPressEvent(QKeyEvent* event) override;
+        void inputMethodEvent(QInputMethodEvent* event) override;   // a text composed (dead keys, an IME): settled as typed
         void insertFromMimeData(const QMimeData* source) override;  // a long text pasted: one [Pasted text #N]; files / images dropped or pasted: attached
         bool canInsertFromMimeData(const QMimeData* source) const override {return source->hasUrls() || source->hasImage() || QPlainTextEdit::canInsertFromMimeData(source);};
         bool focusNextPrevChild(bool) override                             {return false;}; // Tab completes, never leaves the prompt
@@ -535,6 +563,7 @@ class PromptEdit: public QPlainTextEdit {
         _nodiscard std::string plain(void) const    {return this->completion.expand(this->raw());};               // to send / stash
         _nodiscard cluster::Draft draft(void) const {return this->completion.draftOf(this->raw());};          // + its images and pastes
         void loadDraft(const cluster::Draft& draft);                                                         // a prompt back, blocks again
+        void settle(const std::string& before);     // after an edit: what was typed never told as pasted (cluster::paste_settle), one undo step
         _nodiscard std::optional<std::pair<int, int>> atomNear(const int pos, const int where) const;           // -1 before, 1 after, 0 inside
 };
 
@@ -658,10 +687,13 @@ class SessionView: public QFrame {
         std::map<QString, QImage> pictures;     // the pictures of the displays (display:<entry>), given to the transcript
         std::map<QString, std::pair<std::string, std::string>> pastes; // the long pastes of its prompts (cluster-paste:<hash>): their label, their text
         std::map<std::string, std::pair<std::optional<cluster::SessionCard>, std::int64_t>> refCards; // its ::name links (lower name): their card, read again after 2 s
+        cluster::SessionNames names;    // the ids and names of the sessions (s4 written: its current name shown), read again after 2 s
+        std::int64_t namesAt = -10000;
 
         SessionView(Window* window, const std::string& sessionId, const bool compact);
         std::optional<cluster::SessionCard> sessionCard(cluster::Manager& manager, const std::string& name); // a ::name: its card (cached), none when unknown
-        QString sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color); // a text escaped, its known ::names links
+        QString sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color, const std::string& cwd = "",
+            const std::vector<std::string>& folders = {});   // a text escaped, its known ::names links (a folder given: its paths too)
         QString displayHtml(const cluster::Json& display, const std::string& key, const cluster::Style& style, const bool expanded);
         void displayForm(Window* window, const std::string& displayId);    // a form of a display filled, its values sent
         void entryMenu(Window* window, QTextBrowser* from, const QPoint& at);   // right click on a message / block: Pin / Unpin
@@ -3113,12 +3145,16 @@ class Window: public QMainWindow {
             QLineEdit* cwd = new QLineEdit(&dialog);
             cwd->setPlaceholderText("empty: a scratch folder of its own (a sub-session: its parent's)");
             QComboBox* kind = new QComboBox(&dialog);
-            kind->addItems({"session (annex)", "sub-session", "sub-global", "global"});
+            kind->addItems({"annex", "sub-session", "sub-global", "global"});
             QComboBox* parent = new QComboBox(&dialog);
+            QLabel* about = new QLabel(&dialog);     // what the kind chosen is (why not here)
+            about->setWordWrap(true);
+            about->setStyleSheet("color: palette(placeholder-text);");
+            const std::vector<std::string> parents = cluster::new_session_parents(this->manager);
             const cluster::Forest forest = this->manager.forest();
             std::string near = this->active;
             if (const auto at = forest.find(near); at != forest.end() && !cluster::kind_has_children(at->second.kind)) near = at->second.parent;
-            for (const std::string& p: cluster::new_session_parents(this->manager)) {
+            for (const std::string& p: parents) {
                 parent->addItem(q_(p));
                 if (!near.empty() && p.starts_with(near + " ")) parent->setCurrentIndex(parent->count() - 1);
             }
@@ -3127,14 +3163,23 @@ class Window: public QMainWindow {
             QLineEdit* backend = new QLineEdit(&dialog);
             backend->setPlaceholderText("provider[/model], empty: the default");
             form->addRow("Folder", cwd);
+            const cluster::Json kinds = cluster::new_session_kinds(!parents.empty());
+            if (QStandardItemModel* model = qobject_cast<QStandardItemModel*>(kind->model()); model != nullptr && parents.empty())
+                for (const int row: {1, 2}) // no global / sub-global to be the parent: greyed
+                    model->item(row)->setEnabled(false);
             form->addRow("Kind", kind);
+            form->addRow("", about);
             form->addRow("Parent", parent);
             form->addRow("Name", name);
             form->addRow("Backend", backend);
-            const std::function<void(void)> rowsShown = [form, kind, parent]() { // (setRowVisible: Qt 6.4, 6.2 is enough here)
+            const std::shared_ptr<int> kept = std::make_shared<int>(parent->currentIndex());
+            const std::function<void(void)> rowsShown = [kind, parent, about, kinds, kept]() { // the parent of an annex / a global: "none", greyed
                 const bool sub = kind->currentText().startsWith("sub-");
-                parent->setVisible(sub);
-                if (QWidget* label = form->labelForField(parent); label != nullptr) label->setVisible(sub);
+                if (!sub && parent->currentIndex() >= 0) *kept = parent->currentIndex();
+                parent->setEnabled(sub);
+                parent->setPlaceholderText("none (this kind has no parent)");
+                parent->setCurrentIndex(sub ? *kept : -1);
+                about->setText(q_(kinds.value(kind->currentText().toStdString(), std::string())));
             };
             QObject::connect(kind, &QComboBox::currentTextChanged, &dialog, [rowsShown](const QString&) {rowsShown();});
             rowsShown();
@@ -5587,6 +5632,8 @@ class Window: public QMainWindow {
             });
         }
 
+        std::string askCwd = "~";               // the folder of the session asking: where the relative paths of its questions start
+
         QString askHtml(const std::string& text)
         {
             // a text of a question (the question, an option, its description) in rich text: bold, italic, code, links, the ::names of a known
@@ -5597,13 +5644,17 @@ class Window: public QMainWindow {
                     if (cluster::session_card(this->manager, ref.name)) known.insert(cluster::lower(ref.name));
                 } catch (const std::exception&) {}
             const cluster::Style style = this->theme();
-            return q_(cluster::md_html(text, known, style.accent, style.surface, style.accent));
+            return q_(cluster::md_html(text, known, style.accent, style.surface, style.accent, this->askCwd));
         }
 
         void askLink(const QString& link)
         {
             // a link of a question clicked: the page in the browser; a ::name: that session shown behind the dialog (a closed one: restored when asked)
             const QUrl url(link);
+            if (url.scheme() == "cluster-path") { // a file / a folder it names: the desktop (a script or a launcher never started)
+                this->message(cluster::path_desktop(path_target_(url), this->manager.config().imageViewer), false);
+                return;
+            }
             if (url.scheme() != "cluster-session") {
                 QDesktopServices::openUrl(url);
                 return;
@@ -5648,6 +5699,7 @@ class Window: public QMainWindow {
 
         void askQuestions(const cluster::Ask& ask)
         {
+            if (const std::optional<cluster::Snapshot> asker = this->manager.snapshot(ask.session)) this->askCwd = asker->spec.cwd;
             // each question: its options (radio, or check boxes for a multi choice) and Other (typed); Decline: denied; the
             // one being answered follows the shared model both ways (the voice: a number, valide, retour...); answered
             // elsewhere (voice, web, MCP): closed
@@ -5769,7 +5821,8 @@ class Window: public QMainWindow {
                     line->addWidget(noteButton);
                     askList->addLayout(line);
                     QLabel* noteLabel = new QLabel(&dialog);
-                    noteLabel->setTextFormat(Qt::PlainText);
+                    noteLabel->setTextFormat(Qt::RichText);
+                    QObject::connect(noteLabel, &QLabel::linkActivated, &dialog, [this](const QString& link) {this->askLink(link);});
                     noteLabel->setWordWrap(true);
                     noteLabel->setStyleSheet("margin-left: 24px; font-style: italic;");
                     noteLabel->hide();
@@ -5781,7 +5834,7 @@ class Window: public QMainWindow {
                         const QString text = typed->trimmed();
                         this->manager.asking().note(static_cast<int>(n), at, text.toStdString());
                         noteLabel->setProperty("note", text);
-                        noteLabel->setText(breakable_("✎ " + text));
+                        noteLabel->setText(breakable_("✎ " + paths_html_(text.toStdString(), this->askCwd)));
                         noteLabel->setVisible(!text.isEmpty());
                     });
                     row.options.push_back(button);
@@ -5801,8 +5854,9 @@ class Window: public QMainWindow {
                     previewBox->setMinimumHeight(190);
                     previewBox->setOpenLinks(false);
                     const cluster::Style style = this->theme();
-                    const std::function<void(std::size_t)> show = [previewBox, previews, abouts, style](const std::size_t at) {
-                        previewBox->setHtml(at < previews.size() && !previews[at].empty() ? preview_html_(previews[at], style)
+                    QObject::connect(previewBox, &QTextBrowser::anchorClicked, &dialog, [this](const QUrl& url) {this->askLink(url.toString());});
+                    const std::function<void(std::size_t)> show = [previewBox, previews, abouts, style, cwd = this->askCwd](const std::size_t at) {
+                        previewBox->setHtml(at < previews.size() && !previews[at].empty() ? preview_html_(previews[at], style, cwd)
                             : at < abouts.size() ? abouts[at] : QString("<i style=\"color:gray\">(no preview for this option)</i>"));
                     };
                     show(0);
@@ -6047,7 +6101,7 @@ class Window: public QMainWindow {
                         const QString text = noted != now->notes.end() && note != noted->second.end() ? q_(note->second) : QString();
                         if (rows[k].notes[i]->property("note").toString() == text) continue;
                         rows[k].notes[i]->setProperty("note", text);
-                        rows[k].notes[i]->setText(breakable_("✎ " + text));
+                        rows[k].notes[i]->setText(breakable_("✎ " + paths_html_(text.toStdString(), this->askCwd)));
                         rows[k].notes[i]->setVisible(!text.isEmpty());
                     }
                     if (k == now->index) {
@@ -6817,7 +6871,9 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
     const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
     if (!open && this->text().isEmpty() && this->window->gridKey(event)) return;
     if (enter && (event->modifiers() & (Qt::ShiftModifier | Qt::AltModifier))) {
+        const std::string before = this->text().toStdString();
         this->insertPlainText("\n"); // Alt+Enter / Shift+Enter: new line
+        this->settle(before);
         return;
     }
     if (enter && !open) {
@@ -6873,7 +6929,46 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
         const QMimeData* mime = QApplication::clipboard()->mimeData();
         if (mime && mime->hasImage() && this->attachPicture(mime, "clipboard")) return; // stored with the attachments of the session (caps, EXIF, purge)
     }
+    const bool undo = event->matches(QKeySequence::Undo) || event->matches(QKeySequence::Redo); // a state of before: as it was
+    const std::string before = undo ? std::string() : this->text().toStdString();
     QPlainTextEdit::keyPressEvent(event);
+    if (!undo) this->settle(before);
+}
+
+void PromptEdit::inputMethodEvent(QInputMethodEvent* event)
+{
+    const std::string before = this->text().toStdString();
+    QPlainTextEdit::inputMethodEvent(event);
+    if (!event->commitString().isEmpty()) this->settle(before);
+}
+
+void PromptEdit::settle(const std::string& before)
+{
+    // the marks of the pastes after an edit (tag characters glued to the letter before them: the cursor at the start of a paste is inside
+    // it): only the part that changes is replaced, in the undo step of the edit
+    const QString now = this->text();
+    const std::string after = now.toStdString();
+    if (after == before) return;
+    const cluster::PasteSettled settled = cluster::paste_settle(before, after, static_cast<std::size_t>(now.left(this->textCursor().position()).toUtf8().size()));
+    const QString wanted = QString::fromStdString(settled.text);
+    if (wanted == now) return;
+    qsizetype head = 0;
+    while (head < now.size() && head < wanted.size() && now[head] == wanted[head])
+        ++head;
+    if (head > 0 && now[head - 1].isHighSurrogate()) --head;
+    qsizetype tail = 0;
+    while (tail < now.size() - head && tail < wanted.size() - head && now[now.size() - 1 - tail] == wanted[wanted.size() - 1 - tail])
+        ++tail;
+    if (tail > 0 && now[now.size() - tail].isLowSurrogate()) --tail;
+    QTextCursor cursor(this->document());
+    cursor.joinPreviousEditBlock();
+    cursor.setPosition(static_cast<int>(head));
+    cursor.setPosition(static_cast<int>(now.size() - tail), QTextCursor::KeepAnchor);
+    cursor.insertText(wanted.mid(head, wanted.size() - tail - head));
+    cursor.endEditBlock();
+    QTextCursor caret = this->textCursor();
+    caret.setPosition(static_cast<int>(QString::fromStdString(settled.text.substr(0, settled.caret)).size()));
+    this->setTextCursor(caret);
 }
 
 _cold static QImage chart_(const cluster::Json& d, const cluster::Style& st)
@@ -7550,6 +7645,10 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
             window->refresh(true);
             return;
         }
+        if (scheme == "cluster-path") { // a file / a folder a text names: the desktop (a script or a launcher never started)
+            window->message(cluster::path_desktop(path_target_(url), window->manager.config().imageViewer), false);
+            return;
+        }
         if (scheme == "cluster-paste") { // a long paste of a prompt sent: its whole text
             const std::map<QString, std::pair<std::string, std::string>>::const_iterator it = this->pastes.find(url.toString());
             if (it != this->pastes.end()) window->pasted(it->second.first, it->second.second);
@@ -7763,19 +7862,43 @@ std::optional<cluster::SessionCard> SessionView::sessionCard(cluster::Manager& m
     return card;
 }
 
-QString SessionView::sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color)
+QString SessionView::sessionLinks(cluster::Manager& manager, const std::string& written, const std::string& color, const std::string& cwd,
+    const std::vector<std::string>& folders)
 {
-    // the ::names of a known session (open or closed): links (cluster-session:<name>), the others left as typed
-    if (text.find("::") == std::string::npos) return esc_(text);
+    // the ::names of a known session (open or closed): links (cluster-session:<name>), the others left as typed; a folder given: the files and
+    // folders the text names too (cluster-path:<line>:<path>); a session by its id (s4) or an old name: "::current-name (s4)" (names read again after 2 s)
+    if (const std::int64_t now = cluster::now_ms(); now - this->namesAt >= 2000) {
+        this->namesAt = now;
+        try {
+            this->names = cluster::session_names(manager);
+        } catch (const std::exception&) {}
+    }
+    const std::string text = cluster::session_names_text(written, this->names);
+    std::vector<cluster::PathLink> paths = cwd.empty() ? std::vector<cluster::PathLink>() : cluster::path_links(text, cwd, folders);
+    if (text.find("::") == std::string::npos && paths.empty()) return esc_(text);
     QString out;
     std::size_t at = 0;
+    std::size_t next = 0; // the next path
+    const std::function<QString(std::size_t)> upTo = [&](const std::size_t end) { // the text from `at` to end, its paths linked
+        QString part;
+        for (; next < paths.size() && paths[next].start < end; ++next) {
+            const cluster::PathLink& link = paths[next];
+            if (link.start < at || link.end > end) continue;
+            part += esc_(text.substr(at, link.start - at)) + "<a href=\"cluster-path:" + q_(cluster::url_encode(std::to_string(link.line) + ":" + link.path)) + "\" style=\"color:"
+                + q_(color) + ";text-decoration:underline\">" + esc_(link.label) + "</a>";
+            at = link.end;
+        }
+        part += esc_(text.substr(at, end - at));
+        at = end;
+        return part;
+    };
     for (const cluster::SessionRef& ref: cluster::session_refs(text)) {
-        if (!this->sessionCard(manager, ref.name)) continue;
-        out += esc_(text.substr(at, ref.start - at)) + "<a href=\"cluster-session:" + QString::fromLatin1(QUrl::toPercentEncoding(q_(ref.name))) + "\" style=\"color:" + q_(color)
+        if (ref.start < at || !this->sessionCard(manager, ref.name)) continue;
+        out += upTo(ref.start) + "<a href=\"cluster-session:" + QString::fromLatin1(QUrl::toPercentEncoding(q_(ref.name))) + "\" style=\"color:" + q_(color)
             + ";text-decoration:underline\">" + esc_(text.substr(ref.start, ref.end - ref.start)) + "</a>";
         at = ref.end;
     }
-    return out + esc_(text.substr(at));
+    return out + upTo(text.size());
 }
 
 void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at)
@@ -7891,14 +8014,13 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         }
         const std::function<QString(const std::string&)> pre = [](const std::string& text) {return "<pre style=\"margin:0;white-space:pre-wrap\">" + esc_(text) + "</pre>";};
         // a text of a tool: its paths that exist as links (a click opens them, a picture previewed on hover)
-        const std::function<QString(const std::string&)> paths = [](const std::string& text) {
+        const std::function<QString(const std::string&)> paths = [&s](const std::string& text) {
             QString out;
             std::size_t at = 0;
-            for (const auto &[a, b]: cluster::text_paths(text)) {
-                if (a < at) continue;
-                const std::string path = cluster::expand_home(text.substr(a, b - a)).string();
-                out += esc_(text.substr(at, a - at)) + "<a href=\"" + QUrl::fromLocalFile(q_(path)).toString(QUrl::FullyEncoded) + "\">" + esc_(text.substr(a, b - a)) + "</a>";
-                at = b;
+            for (const cluster::PathLink& link: cluster::path_links(text, s.spec.cwd, cluster::path_folders(text, s.spec.cwd))) {
+                if (link.start < at) continue;
+                out += esc_(text.substr(at, link.start - at)) + "<a href=\"" + QUrl::fromLocalFile(q_(link.path)).toString(QUrl::FullyEncoded) + "\">" + esc_(link.label) + "</a>";
+                at = link.end;
             }
             return out + esc_(text.substr(at));
         };
@@ -7974,7 +8096,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     html += "<p>" + entryAnchor(i) + span_(ink, lead + body, true) + "</p>";
                     break;
                 }
-                case cluster::EntryKind::Assistant: html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, text, st.accent)) + "</p>"; break;
+                case cluster::EntryKind::Assistant: html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, text, st.accent, s.spec.cwd,
+                    cluster::path_folders(text, s.spec.cwd))) + "</p>"; break;
                 case cluster::EntryKind::Thinking:
                     // like Claude Code: folded, Ctrl+O shows it
                     if (compact) break;
@@ -8018,8 +8141,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                             + std::to_string(total - parts.size()) + " lines" + more.toStdString())) + "</a></div>";
                     break;
                 }
-                case cluster::EntryKind::System: html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.muted, "· " + esc_(text)) + "</div>"; break;
-                case cluster::EntryKind::Error: html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.error, "✗ " + esc_(text)) + "</div>"; break;
+                case cluster::EntryKind::System: html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.muted, "· " + this->sessionLinks(manager, text, st.accent, s.spec.cwd)) + "</div>"; break;
+                case cluster::EntryKind::Error: html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.error, "✗ " + this->sessionLinks(manager, text, st.accent, s.spec.cwd)) + "</div>"; break;
                 case cluster::EntryKind::Display: {
                     const cluster::Json d = cluster::json_parse(e.text, nullptr, false);
                     if (d.is_object()) {
@@ -8885,6 +9008,32 @@ _cold int cluster::run_gui(cluster::App& app)
         if (const char* typed = std::getenv("XCLUSTER_SCREENSHOT_TYPE")) QTimer::singleShot(1500, &window, [&window, typed]() {
             window.input->setText(typed); // debug: text typed in the prompt (completion list shown; XCLUSTER_SCREENSHOT_SEND: sent)
             window.input->refreshCompletion();
+            if (std::getenv("XCLUSTER_SCREENSHOT_SEND")) window.send();
+        });
+        if (const char* keys = std::getenv("XCLUSTER_SCREENSHOT_KEYS")) QTimer::singleShot(1500, &window, [&window, keys]() {
+            // debug: keys pressed in the prompt one by one - \x01 Left, \n Shift+Enter, \x02 the text up to \x03 pasted (Ctrl+V of the
+            // clipboard of this window, offscreen); XCLUSTER_SCREENSHOT_SEND: sent
+            const QString all = QString::fromUtf8(keys);
+            const std::function<void(const int, const Qt::KeyboardModifiers, const QString&)> press = [&window](const int key, const Qt::KeyboardModifiers mods, const QString& text) {
+                QKeyEvent event(QEvent::KeyPress, key, mods, text);
+                QApplication::sendEvent(window.input, &event);
+            };
+            for (qsizetype i = 0; i < all.size(); ++i) {
+                if (all[i] == QChar(1)) {
+                    press(Qt::Key_Left, Qt::NoModifier, QString());
+                } else if (all[i] == QChar('\n')) {
+                    press(Qt::Key_Return, Qt::ShiftModifier, QString());
+                } else if (all[i] == QChar(2)) {
+                    const qsizetype end = all.indexOf(QChar(3), i);
+                    QApplication::clipboard()->setText(all.mid(i + 1, end - i - 1));
+                    press(Qt::Key_V, Qt::ControlModifier, QString());
+                    i = end < 0 ? all.size() : end;
+                } else {
+                    const qsizetype size = all[i].isHighSurrogate() ? 2 : 1;
+                    press(0, Qt::NoModifier, all.mid(i, size));
+                    i += size - 1;
+                }
+            }
             if (std::getenv("XCLUSTER_SCREENSHOT_SEND")) window.send();
         });
         QTimer* done = new QTimer(&window);

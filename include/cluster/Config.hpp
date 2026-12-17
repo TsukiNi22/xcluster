@@ -333,6 +333,7 @@ class Config {
         std::string editor;                     // Ctrl+E (empty: nvim, vim, vi, $VISUAL, $EDITOR, emacs -nw, nano)
         std::string imageViewer;                // right click on an image chip (empty: xdg-open)
         std::string imagePreview = "blocks";    // terminal preview: blocks (pixels as half blocks) | chafa (symbols)
+        bool pathPreviews = true;               // question popup: an option that names an image shows it as its preview
         bool typewriter = true;                 // the answers typed as they come (also when they arrive at once)
         int typewriterSpeed = 400;              // characters per second (faster when a long text is behind)
 
@@ -340,6 +341,7 @@ class Config {
         std::string provider = "claude";    // [agent] provider: the one of EVERY session (global, existing, new, imported), <provider>[/<model>]
         std::string backend = "claude";     // the backend spec of the new sessions (= provider; --backend overrides it for one run)
         std::string mode = "auto";      // permission mode of the new sessions (empty: the default of the agent)
+        std::string externMode = "auto";    // mode of the requests on files outside a session's folder (bypassPermissions: allowed, auto: the global decides, else asked)
         std::string effort;             // thinking / reasoning effort of the new sessions (empty: the default of the agent)
         std::string orchestration = "hybrid"; // how readily the global session splits work into sub-sessions: compact | hybrid | ultra
         bool workflow = false;          // the model may (and should, on a big task) use its own multi-agent workflows (Claude Code: its Workflow tool, ultracode); off: never

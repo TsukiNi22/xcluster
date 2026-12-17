@@ -320,6 +320,8 @@ class Manager {
         std::atomic<pid_t> _notifyMonitorPid{0};        // its process: stopped with this manager (it never ends by itself: it only writes when a signal comes)
         std::string _raiseToken;                        // the activation token of the last click (XDG_ACTIVATION_TOKEN: the window to the front)
         std::map<std::string, std::string> _origin;     // who sent the last prompt of a session: "host" or "web:<device>" (notified)
+        std::set<std::string> _permToGlobal;   // "<session>/<request id>" of the permissions told to the global session (each told once)
+        std::map<std::string, std::int64_t> _compactAsked;  // a costly /compact held once (ms): sent again within 2 min, it goes
         std::map<std::string, std::set<std::string>> _toolLift; // the hidden tools / skills a prompt named: given that session until its turn ends
         std::int64_t _toolsAt = 0;                      // the last check of the tool states (toolsTick_)
         std::pair<cluster::Face, std::int64_t> _moment{cluster::Face::Idle, 0};   // a finished turn / a global answer: shown a moment
@@ -454,6 +456,8 @@ class Manager {
         _cold void deliver_(std::shared_ptr<cluster::Session> session, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // given to it, or to the object replacing it
         _cold void giveBack_(const std::shared_ptr<cluster::Session>& session, const cluster::Queued& queued);   // a prompt kept during a replacement: held by an update, else sent (never lost: told)
         _cold void refuseOver_(const std::string& id, const cluster::Snapshot& snap);   // [limits] and the budget of a session reached: refused, told
+        _cold _nodiscard std::string permissionMode_(const cluster::Snapshot& snap, const cluster::Permission& p) const;   // its extern mode outside its folder
+        _cold void compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap);    // /compact: its cost told, held once when costly
 
     public:
         std::function<void(const std::string&)> onGlobalAnswer;   // voice: text of an answer of the global session
@@ -583,6 +587,7 @@ class Manager {
         _cold void label(const std::string& id, const std::optional<std::string>& category, const std::optional<std::vector<std::string>>& tags,
             const std::vector<std::string>& add = {}, const std::vector<std::string>& remove = {});
         _cold void setMode(const std::string& id, const std::string& mode);
+        _cold void setModeExtern(const std::string& id, const std::string& mode);   // /mode-extern: the mode of its requests on files outside its folder
         _cold _nodiscard cluster::Queued rewind(const std::string& id, const int back = 1); // the last `back` prompts removed from the conversation, the oldest of them back (Esc)
         _cold void cd(const std::string& id, const std::string& cwd);
         _cold void togglePanel(const std::string& id, const std::string& panel);  // a section of the side panel: for every session of its kind

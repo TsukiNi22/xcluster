@@ -18,12 +18,18 @@ T = tempfile.mkdtemp(prefix="xc-account-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 hits = []
 failed = False
+answer = {"five": 42, "error": False}  # what the fake account answers (a switch of login gives other figures)
 
 
 class Usage(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         hits.append(time.time())
-        body = json.dumps({"five_hour": {"utilization": 42, "resets_at": "2030-01-01T00:00:00Z"},
+        if answer["error"]:
+            self.send_response(500)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = json.dumps({"five_hour": {"utilization": answer["five"], "resets_at": "2030-01-01T00:00:00Z"},
                            "seven_day": {"utilization": 7, "resets_at": "2030-01-05T00:00:00Z"}}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -83,7 +89,20 @@ def windows(name: str) -> dict:
     return {}
 
 
+def login(uuid: str, name: str) -> None:
+    # the account Claude Code is logged in with (~/.claude.json, written by claude /login)
+    with open(f"{T}/home/.claude.json", "w", encoding="utf-8") as state:
+        json.dump({"oauthAccount": {"accountUuid": uuid, "displayName": name, "planDisplayName": "Max"}}, state)
+
+
+def account(name: str) -> str:
+    for item in ask(f"{T}/{name}/sock", {"cmd": "usage", "vendor": "anthropic"}).get("data") or []:
+        return item.get("account", "")
+    return ""
+
+
 os.makedirs(f"{T}/home/.claude")
+login("acc-1", "One")
 with open(f"{T}/home/.claude/.credentials.json", "w", encoding="utf-8") as cred:
     json.dump({"claudeAiOauth": {"accessToken": "test-token", "expiresAt": int(time.time() + 3600) * 1000}}, cred)
 server = http.server.HTTPServer(("127.0.0.1", 0), Usage)
@@ -109,6 +128,22 @@ try:
         time.sleep(1)
     time.sleep(5)
     check("past account_refresh: asked again, once for both", len(hits) == asked + 1, str(len(hits)))
+    check("the account read is named", account("a") == "One · Max", account("a"))
+    # a switch of login: the copy of the other account is never shown, the new one is asked at once
+    answer["five"] = 11
+    login("acc-2", "Two")
+    deadline = time.time() + 45
+    while time.time() < deadline and windows("a").get("5h") != 11:
+        time.sleep(1)
+    check("a switch of account: its own windows", windows("a").get("5h") == 11, json.dumps(windows("a")))
+    check("a switch of account: its name", account("a") == "Two · Max", account("a"))
+    # a switch to an account that cannot be read: the windows of the one before are cleared, not kept as its own
+    answer["error"] = True
+    login("acc-3", "Three")
+    deadline = time.time() + 45
+    while time.time() < deadline and windows("a"):
+        time.sleep(1)
+    check("an unread account: no window of the one before", not windows("a"), json.dumps(windows("a")))
 finally:
     for process in cores:
         process.terminate()

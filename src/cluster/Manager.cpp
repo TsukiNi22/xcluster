@@ -15,6 +15,8 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/CodeExternal.hpp"
 #include "cluster/Orchestrator.hpp"
+#include "cluster/Actions.hpp"
+#include "cluster/Display.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Templates.hpp"
 #include "cluster/Settings.hpp"
@@ -55,7 +57,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
-        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"turns", spec.turns},
+        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
@@ -94,6 +96,8 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.lead = json.value("lead", std::string());
     spec.role = json.value("role", std::string());
     spec.tags = json.value("tags", std::vector<std::string>());
+    spec.formerNames = json.value("former_names", std::vector<std::string>());
+    spec.modeExtern = json.value("mode_extern", std::string());
     spec.turns = json.value("turns", std::int64_t{0});
     spec.pin = json.value("pin", cluster::Json());
     spec.context = json.value("context", std::string());
@@ -526,8 +530,46 @@ _cold void cluster::Manager::send(const std::string& id, const std::string& tagg
         this->_origin[session->id()] = "host"; // a web device marks it after (Web: setOrigin)
     }
     if (!force) this->refuseOver_(id, session->snapshotLight());
+    if (origin != "mcp" && origin != "task" && origin != "continue") this->compactCost_(id, text, session->snapshotLight());
+    if (const std::string groups = cluster::session_groups_note(*this, session->id(), text); !groups.empty()) session->addContext(groups); // ::sub-session...
     this->toolsLift_(session, text); // the hidden tools / skills it names: given before it arrives
     this->deliver_(session, text, images, origin);
+}
+
+_cold void cluster::Manager::compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap)
+{
+    // /compact reads its whole context again outside the cache and writes a summary: its cost told each time (in tokens of a fresh input), against a
+    // normal prompt now (its cache warm: a tenth of the context; cold: all of it written again); more than 2x: held, sent again within 2 min it goes
+    const std::string typed = cluster::trim(text);
+    if (typed != "/compact" && !typed.starts_with("/compact ")) return;
+    const std::int64_t context = std::max<std::int64_t>(snap.metrics.contextUsed, 0);
+    if (context <= 0) return;
+    const std::int64_t now = cluster::now();
+    const std::int64_t ttl = static_cast<std::int64_t>(snap.spec.cacheTtl > 0 ? snap.spec.cacheTtl : 5) * 60;
+    const bool warm = snap.spec.cachedAt > 0 && now - snap.spec.cachedAt < ttl;
+    const double summary = std::min(static_cast<double>(context) * 0.05, 20000.0) * 5.0;   // its output, priced 5 times an input
+    const double compact = static_cast<double>(context) + summary;
+    const double normal = static_cast<double>(context) * (warm ? 0.1 : 1.25);
+    const double ratio = compact / std::max(normal, 1.0);
+    char times[32];
+    std::snprintf(times, sizeof(times), "%.1fx", ratio);
+    const std::string cost = "/compact: ~" + cluster::human_tokens(static_cast<std::int64_t>(compact)) + " tokens (" + times + " a prompt now, its cache "
+        + (warm ? "warm" : "cold") + ")";
+    const std::string key = snap.spec.id;
+    bool held = false;
+    if (ratio > 2.0) {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const auto asked = this->_compactAsked.find(key);
+        held = asked == this->_compactAsked.end() || cluster::now_ms() - asked->second > 120000;
+        if (held) this->_compactAsked[key] = cluster::now_ms();
+        else this->_compactAsked.erase(asked);
+    }
+    if (held) { // told outside the lock (a notice takes it)
+        this->notice_(id, cost + ": send /compact again within 2 min to compact", true);
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, cost + " - send /compact again within 2 min to compact (a prompt "
+            "after its cache expired costs about the same)");
+    }
+    this->notice_(id, cost);
 }
 
 _cold void cluster::Manager::refuseOver_(const std::string& id, const cluster::Snapshot& snap)
@@ -1052,8 +1094,9 @@ _cold std::string cluster::Manager::resume(const std::string& id)
     const cluster::Snapshot snap = session->snapshot();
     const bool running = snap.state == cluster::State::Working || snap.state == cluster::State::Starting;
     if (running) this->interrupt(snap.spec.id);
-    if (this->hold_(snap.spec.id, "continue", {}, "")) return "held: continued by the new version (an update is switching)";
-    this->deliver_(session, "continue", {}, "");
+    const std::string text = cluster::continue_text(snap, running);
+    if (this->hold_(snap.spec.id, text, {}, "continue")) return "held: continued by the new version (an update is switching)";
+    this->deliver_(session, text, {}, "continue");
     this->notice_(snap.spec.id, snap.spec.name + (running ? ": retried now" : ": continued"));
     return running ? "retried now" : "continued";
 }
@@ -1084,6 +1127,33 @@ _cold void cluster::Manager::setMode(const std::string& id, const std::string& m
 {
     this->get_(id)->setMode(mode);
     this->save();
+}
+
+_cold void cluster::Manager::setModeExtern(const std::string& id, const std::string& mode)
+{
+    // /mode-extern: what its requests on files outside its folder get (the agent's own mode untouched)
+    const std::vector<std::pair<std::string, std::string>>& modes = cluster::permission_modes();
+    if (!mode.empty() && std::none_of(modes.begin(), modes.end(), [&mode](const std::pair<std::string, std::string>& m) {return m.first == mode;}))
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "'" + mode + "': auto | manual | bypassPermissions (empty: the setting)");
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    session->setModeExtern(mode);
+    session->mark("extern mode (files outside its folder): " + (mode.empty() ? this->config().externMode + " (the setting)" : mode));
+    this->save();
+}
+
+_cold std::string cluster::Manager::permissionMode_(const cluster::Snapshot& snap, const cluster::Permission& p) const
+{
+    // the mode a request is decided by: its extern mode when it names a file outside its folder, else its own
+    std::string path;
+    for (const char* key: {"file_path", "path", "notebook_path"})
+        if (p.input.is_object() && p.input.contains(key) && p.input[key].is_string()) path = p.input[key].get<std::string>();
+    if (path.empty()) return snap.spec.mode;
+    const std::string cwd = cluster::expand_home(snap.spec.cwd).lexically_normal().string();
+    std::string file = cluster::expand_home(path).string();
+    if (!file.starts_with("/")) return snap.spec.mode; // relative: in its folder
+    file = std::filesystem::path(file).lexically_normal().string();
+    if (file == cwd || file.starts_with(cwd.ends_with("/") ? cwd : cwd + "/")) return snap.spec.mode;
+    return snap.spec.modeExtern.empty() ? this->config().externMode : snap.spec.modeExtern;
 }
 
 _cold cluster::Json cluster::Manager::loadOlder(const std::string& id, const std::size_t count)
@@ -1663,6 +1733,24 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                 }
                 break;
             }
+            {
+                // bypassPermissions: what it still asks (the safety check of Claude Code too) allowed at once, a line in its transcript; never a popup
+                const std::optional<cluster::Snapshot> asked = this->snapshot(event.session);
+                if (asked && !asked->permissions.empty()) {
+                    bool done = true;
+                    for (const cluster::Permission& p: asked->permissions)
+                        try {
+                            if (p.tool == "AskUserQuestion" || this->permissionMode_(*asked, p) != "bypassPermissions") {
+                                done = false;
+                                continue;
+                            }
+                            this->get_(event.session)->answer(p.requestId, "allow");
+                            this->get_(event.session)->mark("bypass mode: " + std::string(p.safety ? "the safety check of Claude Code" : "a permission")
+                                + " answered allow at once (" + p.tool + ")");
+                        } catch (const utils::exception::IException&) {}
+                    if (done) break;
+                }
+            }
             this->notice_(event.session, name + " waits for a permission: " + event.text);
             {
                 // allowed / denied from the notification; the safety check of Claude Code: its own face
@@ -1679,16 +1767,27 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                 // a sub-session in a mode that never asks the user (bypassPermissions, auto, dontAsk): what it still asks - the safety check of
                 // Claude Code too - decided by the global session (the user can still answer it)
                 const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
-                const std::string mode = snap ? snap->spec.mode : std::string();
-                if (snap && (mode == "bypassPermissions" || mode == "auto" || mode == "dontAsk") && !snap->permissions.empty() && this->snapshot(GLOBAL_ID)) {
-                    const cluster::Permission& p = snap->permissions.back();
-                    try {
-                        this->send(GLOBAL_ID, "[" + std::string(p.safety ? "stopped by the safety check of Claude Code" : "permission request") + " from " + name + " (" + event.session + ")] "
-                            + p.tool + ": " + cluster::one_line(p.description, 400) + (p.reason.empty() ? "" : "\nwhy it asks: " + cluster::one_line(p.reason, 400))
-                            + "\nIts mode is " + mode + " (it never asks the user): you decide with session_allow {session: \"" + event.session + "\", request_id: \"" + p.requestId
-                            + "\", behavior: allow | deny}" + (p.safety ? " (allow: it runs anyway)" : "")
-                            + ". Ask the user first (AskUserQuestion) when it may destroy data or you are unsure.", false, {}, "mcp");
-                    } catch (const utils::exception::IException&) {}
+                const std::string mode = snap && !snap->permissions.empty() ? this->permissionMode_(*snap, snap->permissions.back()) : std::string();
+                if (snap && (mode == "auto" || mode == "dontAsk") && !snap->permissions.empty() && this->snapshot(GLOBAL_ID)) {
+                    // each request told once, the ones still pending in one message (never the same again, never one already answered)
+                    std::vector<cluster::Permission> fresh;
+                    {
+                        std::lock_guard<std::mutex> lock(this->_mutex);
+                        for (const cluster::Permission& p: snap->permissions)
+                            if (p.tool != "AskUserQuestion" && this->permissionMode_(*snap, p) == mode && this->_permToGlobal.insert(event.session + "/" + p.requestId).second) fresh.push_back(p);
+                        if (this->_permToGlobal.size() > 2000) this->_permToGlobal.clear();
+                    }
+                    std::string list;
+                    for (const cluster::Permission& p: fresh)
+                        list += "\n- " + std::string(p.safety ? "stopped by the safety check of Claude Code: " : "") + p.tool + ": " + cluster::one_line(p.description, 400)
+                            + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")") + " - request_id \"" + p.requestId + "\"";
+                    if (!fresh.empty())
+                        try {
+                            this->send(GLOBAL_ID, "[permission request" + std::string(fresh.size() > 1 ? "s" : "") + " from " + name + " (" + event.session + ")]" + list
+                                + "\nIts mode is " + mode + " (it never asks the user): you decide each with session_allow {session: \"" + event.session
+                                + "\", request_id, behavior: allow | deny} (allow on a safety check: it runs anyway). Ask the user first (AskUserQuestion) when it may "
+                                "destroy data or you are unsure. A request already answered is gone: never answer it again.", false, {}, "mcp");
+                        } catch (const utils::exception::IException&) {}
                 }
             }
             break;

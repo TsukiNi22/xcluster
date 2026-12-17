@@ -134,6 +134,7 @@ struct UsageSum {
 struct UsageWindow {
     std::string name;               // "5 h", "7 d", "7 d opus", "7 d sonnet", "extra usage"
     double used = -1.0;             // 0..1 (-1 unknown)
+    double code = -1.0;             // the part of used spent by Claude Code (the account's breakdown: chats, Cowork apart; -1: not told)
     std::int64_t reset = 0;         // unix seconds (0 unknown)
     double usedDollars = -1.0;      // the extra usage: credits used / its limit (-1: none)
     double limitDollars = -1.0;
@@ -153,6 +154,8 @@ struct UsageReport {
     std::int64_t reset7d = 0;
     std::vector<cluster::UsageWindow> windows;  // the account (the OAuth usage endpoint): every window it tells
     std::int64_t accountAt = 0;     // unix seconds of the last read of the account (0: never)
+    std::string account;            // the name of the account those windows belong to (empty: not told)
+    std::string accountId;          // its id (a switch of account clears the windows of the one before)
     std::string source;             // where the sums come from
 };
 
@@ -197,6 +200,8 @@ struct ToolRun {
 struct SessionSpec {
     std::string id;                 // short id (s1, s2...), stable
     std::string name;               // renamable
+    std::string modeExtern;         // permission mode for the files outside its folder (bypassPermissions: allowed, auto: the global decides, else asked; empty: [agent] extern_mode)
+    std::vector<std::string> formerNames;   // its names before a rename (a ::name written then still points at it, shown with the current one)
     std::string cwd;
     std::string backend = "claude"; // <provider>[/<model>]
     std::string claudeId;           // session id of the agent (--resume / -r / -s)

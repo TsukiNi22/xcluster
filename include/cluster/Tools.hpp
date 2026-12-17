@@ -82,6 +82,11 @@ _cold void shred(const std::filesystem::path& path, cluster::Shredded& done, con
 _cold _nodiscard std::string context_color(const std::string& part);   // #rrggbb of a part of the context (as /context colours it), empty: unknown
 _cold _nodiscard std::vector<std::pair<std::size_t, std::size_t>> text_paths(const std::string& text);   // the paths of a text that exist: [Image: <path>], /path, ~/path ([start, end) in bytes)
 _nodiscard std::string paste_strip(const std::string& kept, std::string* ranges);   // the marks of paste_keep() taken out, "paste:a-b,c-d" the bytes they held  // for the agent: each paste between <pasted> and </pasted>, nothing hidden left
+struct PasteSettled {
+    std::string text;
+    std::size_t caret = 0;      // in bytes of text
+};
+_nodiscard PasteSettled paste_settle(const std::string& before, const std::string& after, const std::size_t caret);  // an edit of a prompt (caret: in after): what was typed out of the pastes, the marks of a paste never lost with a letter
 _nodiscard std::string language_of(const std::string& text);      // "fr" | "en" | "es" | "it" | "de" | "pt" | "nl"
 _nodiscard std::string summary_of(const std::string& text, const std::size_t max);
 _nodiscard std::string clean_label(const std::string& text);                    // a category / a tag: lower case, one word (- and _ kept), 24 characters at most

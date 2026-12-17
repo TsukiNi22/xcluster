@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 3.3.1 LANGUAGES CXX)
+project(${TARGET} VERSION 3.4.0 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -168,6 +168,7 @@ set(SRC
     src/cluster/Plugins.cpp
     src/cluster/Policy.cpp
     src/cluster/Tree.cpp
+    src/cluster/Paths.cpp
     src/cluster/Method.cpp
     src/cluster/Manager-Policy.cpp
     src/cluster/Manager-Upgrade.cpp

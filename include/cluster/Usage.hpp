@@ -24,6 +24,7 @@ File Description:
     #include <optional>             // std::optional
     #include <atomic>               // std::atomic
     #include <string>               // std::string
+    #include <utility>              // std::pair
     #include <vector>               // std::vector
     #include <mutex>                // std::mutex
     #include <map>                  // std::map
@@ -63,8 +64,11 @@ _cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);  // 
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
 // (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);
+// the Claude account logged in here (~/.claude.json): its id and its name (both empty: not logged in, not told)
+_cold _nodiscard std::pair<std::string, std::string> account_active(void);
 // the same shared by every core of this user (~/.cache/xcluster/account-usage.json): read from that copy while younger than
-// maxAge seconds, else fetched by one core only (a lock; the others read the copy); *at: when the answer was read from the account
+// maxAge seconds, else fetched by one core only (a lock; the others read the copy); *at: when the answer was read from the account;
+// a copy of another account (a switch of login) is never given: fetched again; the answer holds xcluster_account(_id)
 _cold _nodiscard std::optional<cluster::Json> account_usage_shared(const int maxAge, std::int64_t* at);
 
 //----------------------------------------------------------------//

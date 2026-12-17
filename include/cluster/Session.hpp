@@ -168,6 +168,8 @@ class Session {
         std::int64_t _liveThinking = 0;     // tokens of its thinking guessed by claude (its text not sent)
         std::int64_t _addedChars = 0;       // characters put in the context since the last request (the prompt, the results of the tools)
         std::int64_t _contextReal = 0;      // the context the API told last (the base of the guess)
+        bool _interruptNote = false;        // its turn cut by the user (Ctrl+C, a message sent): the next prompt says it was no refusal
+        bool _compactFresh = false;         // just compacted: the next context answer sets its fill (not the next turn)
         double _costBase = 0.0;             // cost before the current process (claude resets its total)
         double _processCost = 0.0;          // last total_cost_usd of the current process
         std::ofstream _log;
@@ -259,6 +261,7 @@ class Session {
         _cold std::int64_t countTurn(void);                                // a turn finished: its count
         _cold void warn(const std::string& text);                           // a problem of its interfaces, shown a minute on it
         _cold void taskTool_(const cluster::Json& tool, const std::string& result); // its todo list from TaskCreate / TaskList
+        _cold void setModeExtern(const std::string& mode);                  // the mode of its requests on files outside its folder (saved with it)
         _cold void addContext(const std::string& text);                     // given to the agent with its next prompt (a !command and its output)
         _cold void holdContext(const std::string& text);                    // kept until shareContext() (the choice asked); a new one replaces it
         _cold bool shareContext(const bool give);                           // the one held given (or dropped); false: none held

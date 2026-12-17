@@ -18,6 +18,7 @@ File Description:
 #include "cluster/Asking.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Paths.hpp"
 #include <algorithm>
 #include <functional>
 #include <chrono>
@@ -389,6 +390,9 @@ _cold bool cluster::Asking::check(void)
             ask.questions = cluster::Json::array();
             for (const cluster::Json& question: p.input["questions"])
                 ask.questions.push_back(question_shaped_(question));
+            if (this->_manager.config().pathPreviews)
+                for (cluster::Json& question: ask.questions) // an image it names: shown in the preview pane
+                    cluster::path_previews(question, snap.spec.cwd);
             if (const auto kept = this->_kept.find(p.requestId); kept != this->_kept.end()) { // a popup of the last run: as it was
                 const cluster::Json& k = kept->second;
                 const std::size_t last = ask.questions.size() - 1;
@@ -1252,6 +1256,13 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     // the questions rewritten by the session: each answer given carried to its question (the same text, or the one it says it replaces): kept as it
     // is when nothing of it changed, adapted (a yellow ⚠: the options it chose mapped by label) when its question or options did, dropped when the
     // session says so (a question of another meaning) or when nothing of it is left; the popup stays where the user was
+    std::string asker;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_ask) asker = this->_ask->session;
+    }
+    const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(asker); // before the lock: the folder its relative paths start at
+    const std::string cwd = snap ? snap->spec.cwd : std::string("~");
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask || this->_ask->requestId != requestId) return; // not open: it opens with the new questions
     cluster::Ask& a = *this->_ask;
@@ -1269,6 +1280,9 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     cluster::Json now = cluster::Json::array();
     for (const cluster::Json& q: questions)
         now.push_back(question_shaped_(q));
+    if (this->_manager.config().pathPreviews)
+        for (cluster::Json& q: now) // an image it names: shown in the preview pane
+            cluster::path_previews(q, cwd);
     cluster::Json answers = cluster::Json::object();
     std::map<std::size_t, cluster::Ask::Given> given;
     std::map<std::size_t, std::string> typed;
@@ -1803,6 +1817,20 @@ _cold cluster::Json cluster::Asking::json(void) const
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
         {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"global", ask->global}, {"work", ask->work}, {"adapted", ask->adapted}, {"notes", notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
         {"menu", ask->menu}, {"whole", ask->whole}, {"confirm", ask->confirm},
+        {"path_refs", [this, &ask]() { // the files and folders its texts name: links of the page
+            const std::optional<cluster::Snapshot> asker = this->_manager.snapshot(ask->session);
+            std::vector<std::string> texts;
+            for (const cluster::Json& q: ask->questions) {
+                texts.push_back(q.value("question", std::string()));
+                for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+                    if (o.is_object()) texts.push_back(o.value("label", std::string()) + "\n" + o.value("description", std::string()) + "\n"
+                        + (o.contains("preview") && o["preview"].is_string() ? o["preview"].get<std::string>() : std::string()));
+            }
+            for (const auto &[k, n]: ask->notes)
+                for (const auto &[o, text]: n)
+                    texts.push_back(text);
+            return cluster::path_refs_json(texts, asker ? asker->spec.cwd : std::string("~"));
+        }()},
         {"chat", [&ask]() {
             cluster::Json chat = cluster::Json::array();
             for (const auto &[role, text]: ask->chat)

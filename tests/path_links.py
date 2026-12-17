@@ -105,6 +105,13 @@ VIEWER = f"{T}/viewer.sh"
 open(VIEWER, "w", encoding="utf-8").write(f"#!/bin/sh\necho \"$1\" > {T}/opened\n")
 os.chmod(VIEWER, 0o755)
 ENV["FAKE_PATH"] = PICTURE
+# an answer naming files: a [label](path), a path relative to the folder of the session, the names of a table under a folder given above
+os.makedirs(f"{T}/work/notes")
+os.makedirs(f"{T}/work/variants")
+open(f"{T}/work/notes/plan.md", "w", encoding="utf-8").write("plan\n")
+open(f"{T}/work/variants/00-original.wav", "wb").write(b"RIFF")
+ENV["FAKE_TEXT"] = ("See [the shot](shot.png) and notes/plan.md here.\n\nThe variants:\n\n```text\n" + T + "/work/variants/\n```\n\n"
+                    "| File | What |\n|---|---|\n| 00-original | the base |\n| 99-missing | not there |\n")
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\ntypewriter = false\n'
                  f'image_viewer = "{VIEWER}"\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n[commands]\nclaude = "{FAKE}"\n')
@@ -130,13 +137,26 @@ try:
     term.pump(5)
     if "asked again at the next start" in term.text():
         term.send(b"n", 1.5)
-    ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "paths"})
+    sid = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "paths"})["data"]["id"]
     term.pump(2)
-    for _ in range(3):
-        if "paths" in term.text():
-            break
-        term.send(b"\x1bn", 1)
+    ask({"cmd": "ui_focus", "session": sid})  # the session shown in the terminal
+    term.pump(2)
     term.send(b"read it\r", 3)
+    # the answer: its links (before any click: a click opens the viewer and may leave another view shown)
+    for needle, what in (("(shot.png)", "a [label](path), drawn label (path)"), ("notes/plan.md", "a path relative to the folder of the session"), ("00-original", "a name under the folder above")):
+        y, x = find(term.screen, needle)
+        check(f"{what}: underlined", y >= 0 and term.screen.buffer[y][x + 1].underscore, term.text()[-1500:])
+    y, x = find(term.screen, "99-missing")
+    check("a name that is not on the disk: plain", y >= 0 and not term.screen.buffer[y][x + 1].underscore, term.text()[-800:])
+    term.send(b"\x1bl", 1.0)  # Alt+L: the links one by one
+    check("Alt+L: a link lit, its target told", "link " in term.text() and "Enter open" in term.text(), term.text()[-600:])
+    term.send(b"\x1b", 0.8)
+    y, x = find(term.screen, "(shot.png)")
+    if y >= 0:
+        term.send(mouse(x + 2, y, 0) + mouse(x + 2, y, 0, True), 1.5)
+        opened = open(f"{T}/opened", encoding="utf-8").read().strip() if os.path.exists(f"{T}/opened") else ""
+        check("a click on [the shot](shot.png): the picture in the viewer", opened == PICTURE, opened)
+    os.path.exists(f"{T}/opened") and os.remove(f"{T}/opened")
     y, x = find(term.screen, "Read(" + T[:10])
     check("the tool line is shown", y >= 0, term.text()[-1500:])
     if y >= 0:

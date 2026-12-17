@@ -44,6 +44,7 @@ stash_rewound = false      # Esc (rewind chooser): the prompts it removes from t
 editor = ""                # Ctrl+E; empty: nvim, vim, vi, $VISUAL, $EDITOR, emacs -nw, nano (the first installed)
 machine_days = 30          # the map of this computer older than this: a sync proposed at start (0: never)
 image_viewer = ""          # right click on an image chip; empty: xdg-open (the viewer of the desktop)
+path_previews = true       # question popup: an option (or its question) that names an image file shows it in the preview pane
 image_preview = "blocks"   # terminal preview on hover: blocks (the pixels as half blocks) | chafa (its symbols)
 typewriter = true          # the answers typed as they come, also when the agent sends them at once (false: as received)
 typewriter_speed = 400     # characters per second (faster by itself when a long text is behind)
@@ -60,6 +61,7 @@ typewriter_speed = 400     # characters per second (faster by itself when a long
 #   codex driver: codex[/<model>] (OpenAI Codex CLI, `codex login`)
 provider = "claude"
 permission_mode = "auto"   # auto | manual | acceptEdits | plan | dontAsk | bypassPermissions (empty: the default of claude -p, manual)
+extern_mode = "auto"       # requests on files outside a session's folder: bypassPermissions (allowed), auto (the global decides), manual (asked)
 effort = ""                # thinking / reasoning effort of the new sessions (empty: the default of the agent):
                            #   claude low | medium | high | xhigh | max, codex / opencode minimal | low | medium | high...
                            #   per session: /effort <level>, the palette (Effort), `xcluster effort <s> <level>`
@@ -369,6 +371,7 @@ take_back = "Escape"       # a prompt queued or running: taken back to the edito
                            # chooser of the point of the conversation to go back to (↑ ↓, Enter, Esc cancels); a prompt written: pressed twice clears it
 history = "Ctrl+R"         # prompts sent before
 edit = "Ctrl+E"            # the prompt in an editor ([ui] editor, else nvim, vim, vi, $VISUAL, $EDITOR, emacs, nano)
+links = "Alt+L"            # the file, folder and web links shown: the next one (lit, its path told), Enter opens it, Esc leaves
 expand = "Ctrl+O"          # transcript: thinking and tool results in full / short (a click on a folded line too)
 search = "Ctrl+F"          # search in the transcript of the session
 mode_cycle = "Shift+Tab"   # next permission mode: auto, acceptEdits, plan, bypassPermissions, manual

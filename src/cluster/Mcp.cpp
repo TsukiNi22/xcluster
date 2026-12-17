@@ -262,8 +262,9 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"tz", str_("")}, {"until", str_("")}, {"max_runs", int_("")}, {"pause", bool_("paused / resumed")}, {"if", obj_("")}, {"options", obj_("")}}, {"id"}),
         tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
-        tool_("ask", "Ask the user one or more questions in the question popup of xcluster (terminal, window, web page, phone: the same popup as "
-            "AskUserQuestion, which is taken away here) and wait for the answers. Use it for a real choice of the user instead of a question in text. "
+        tool_("ask", "Ask the user one or more questions in the question popup of xcluster (every front-end; it replaces AskUserQuestion) and wait for "
+            "the answers. Use it for a real choice of the user instead of a question in text. Paths in any text (absolute, ~/, relative to your folder, "
+            "`[x](path)`) that exist become links; an option naming an image and no preview shows it. "
             "No limit of 4: give as many questions / options as the choice really needs (the popup scrolls), within the sizes of the user. Each option may carry a preview "
             "(shown beside the list when it is under the cursor): markdown (headings, bullets, tables, fenced code), a ```diff block, an image path or `![](path)`, a display "
             "block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - give one to EVERY option when they are compared, not only the first "

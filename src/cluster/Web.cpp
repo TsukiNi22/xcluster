@@ -29,6 +29,7 @@ File Description:
 #include "cluster/Origin.hpp"
 #include "cluster/Icons.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Paths.hpp"
 #include "cluster/Demo.hpp"
 #include "cluster/Wire.hpp"
 #include "cluster/Web.hpp"
@@ -64,6 +65,7 @@ File Description:
 #include <array>
 #include <set>
 #include <map>
+#include <mutex>
 
 /* tools */
 // One connection: plain, or TLS (https: the microphone of the browsers needs it)
@@ -577,6 +579,44 @@ _cold static cluster::Json sent_json_(const cluster::Config& config, const clust
         {"time", e.time}, {"index", index}, {"origin", cluster::prompt_origin(e.origin, e.text)}}; // user | mcp | task | schedule
 }
 
+_cold static cluster::Json path_refs_(const cluster::Snapshot& snap, const std::size_t start)
+{
+    // the files and folders its answers and notices name (as written: their path, a picture, a folder); the page links them. Kept 10 s per
+    // session and its last entry: the page asks every second
+    static std::mutex lock;
+    static std::map<std::string, std::tuple<std::string, std::int64_t, cluster::Json>> kept;
+    std::vector<std::string> texts;
+    for (std::size_t i = start; i < snap.entries.size(); ++i)
+        if (snap.entries[i].kind == cluster::EntryKind::Assistant || snap.entries[i].kind == cluster::EntryKind::System || snap.entries[i].kind == cluster::EntryKind::Error)
+            texts.push_back(snap.entries[i].text.substr(0, 30000));
+    const std::string key = std::to_string(snap.entries.size()) + "/" + std::to_string(start) + "/" + std::to_string(std::hash<std::string>{}(texts.empty() ? "" : texts.back()));
+    const std::int64_t now = cluster::now();
+    {
+        const std::lock_guard<std::mutex> guard(lock);
+        const auto it = kept.find(snap.spec.id);
+        if (it != kept.end() && std::get<0>(it->second) == key && now - std::get<1>(it->second) < 10) return std::get<2>(it->second);
+    }
+    cluster::Json refs = texts.empty() ? cluster::Json::object() : cluster::path_refs_json(texts, snap.spec.cwd);
+    const std::lock_guard<std::mutex> guard(lock);
+    if (kept.size() > 64) kept.clear();
+    kept[snap.spec.id] = {key, now, refs};
+    return refs;
+}
+
+_cold static cluster::SessionNames session_names_(cluster::Manager& manager)
+{
+    // the ids and names of the sessions (s4 written: its current name shown), read again after 2 s
+    static std::mutex lock;
+    static cluster::SessionNames names;
+    static std::int64_t at = -10000;
+    const std::lock_guard<std::mutex> guard(lock);
+    if (const std::int64_t now = cluster::now_ms(); now - at >= 2000) {
+        at = now;
+        names = cluster::session_names(manager);
+    }
+    return names;
+}
+
 _cold static cluster::Json session_json_(cluster::Manager& manager, const std::string& id, const std::size_t count = 150)
 {
     // the session shown: its state, permissions, questions and the last entries of its transcript (count: more as the page scrolls up)
@@ -595,6 +635,8 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
     const std::size_t start = snap->entries.size() > count ? snap->entries.size() - count : 0;
     json["above"] = start;          // in memory, not sent (a bigger count at its top)
     json["older"] = snap->older;    // in its log only (read again: cmd older)
+    const cluster::SessionNames names = session_names_(manager);
+    std::vector<std::string> texts;   // its prompts and answers as shown: their ::names linked below
     for (std::size_t i = start; i < snap->entries.size(); ++i) {
         const cluster::Entry& e = snap->entries[i];
         if (e.kind == cluster::EntryKind::Thinking) continue;
@@ -610,23 +652,24 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
             if (e.kind == cluster::EntryKind::User) json["messages"].push_back({{"kind", "warm"}, {"text", "♨ kept warm"}, {"tool", ""}, {"time", e.time}, {"index", i}});
             continue;
         }
-        if (e.kind == cluster::EntryKind::User) {
-            json["messages"].push_back(sent_json_(manager.config(), e, i));
+        if (e.kind == cluster::EntryKind::User) { // its sessions by id or an old name: "::current-name (s4)" (a prompt with pastes: its byte marks kept)
+            cluster::Entry shown = e;
+            if (e.tool.empty()) shown.text = cluster::session_names_text(e.text, names);
+            if (shown.text.find("::") != std::string::npos) texts.push_back(shown.text);
+            json["messages"].push_back(sent_json_(manager.config(), shown, i));
             continue;
         }
         const bool long_text = e.kind == cluster::EntryKind::Assistant;
         std::string text = e.text.size() > (long_text ? 30000 : 600) ? e.text.substr(0, long_text ? 30000 : 600) + " [...]" : e.text;
+        if (long_text) text = cluster::session_names_text(text, names);
+        if ((long_text || (e.kind == cluster::EntryKind::ToolResult && cluster::answers_result(e.text))) && text.find("::") != std::string::npos) texts.push_back(text);
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
     }
     {
         // the ::names of its prompts, its answers and the answers to its questions that point at a session: their links and the cards shown on hover
-        std::vector<std::string> texts;
-        for (std::size_t i = start; i < snap->entries.size(); ++i)
-            if ((snap->entries[i].kind == cluster::EntryKind::User || snap->entries[i].kind == cluster::EntryKind::Assistant
-                || (snap->entries[i].kind == cluster::EntryKind::ToolResult && cluster::answers_result(snap->entries[i].text))) && snap->entries[i].text.find("::") != std::string::npos)
-                texts.push_back(snap->entries[i].text);
         json["session_refs"] = texts.empty() ? cluster::Json::object() : cluster::session_cards_json(manager, texts);
     }
+    json["path_refs"] = path_refs_(*snap, start);
     // the pinned item, drawn at the bottom of the view: the display as it is now (its entry index for a picture), or the message
     if (const cluster::Json block = cluster::display_pinned(*snap); block.is_object()) {
         json["pin_block"] = light_display_(block);
@@ -1904,9 +1947,21 @@ self.addEventListener("notificationclick", (e) => {
         try {
             index = request.query.contains("index") ? std::stoul(request.query.at("index")) : 0;
         } catch (const std::exception&) {}
-        const bool held = snap && index < snap->entries.size() && !wanted.empty() && (((snap->entries[index].kind == cluster::EntryKind::Tool
+        // or a picture an answer of it names, or the question open names (ask=1): only a path its text resolves to
+        const std::function<bool(const std::vector<std::string>&, const std::string&)> named = [&wanted](const std::vector<std::string>& texts, const std::string& cwd) {
+            const cluster::Json refs = cluster::path_refs_json(texts, cwd);
+            return std::any_of(refs.begin(), refs.end(), [&wanted](const cluster::Json& ref) {return ref.value("picture", false) && ref.value("path", std::string()) == wanted;});
+        };
+        bool asked = false;
+        if (request.query.contains("ask") && !wanted.empty())
+            if (const std::optional<cluster::Ask> ask = this->_manager.asking().current()) {
+                const std::optional<cluster::Snapshot> asker = this->_manager.snapshot(ask->session);
+                asked = named({ask->questions.dump(-1, ' ', false, cluster::JSON_LENIENT)}, asker ? asker->spec.cwd : std::string("~"));
+            }
+        const bool held = asked || (snap && index < snap->entries.size() && !wanted.empty() && snap->entries[index].kind == cluster::EntryKind::Assistant
+            && named({snap->entries[index].text}, snap->spec.cwd)) || (snap && index < snap->entries.size() && !wanted.empty() && (((snap->entries[index].kind == cluster::EntryKind::Tool
             || snap->entries[index].kind == cluster::EntryKind::ToolResult) && snap->entries[index].text.find(wanted) != std::string::npos)
-            || (snap->entries[index].kind == cluster::EntryKind::User && snap->entries[index].text.find("[Image: " + wanted + "]") != std::string::npos)); // a picture of a prompt
+            || (snap->entries[index].kind == cluster::EntryKind::User && snap->entries[index].text.find("[Image: " + wanted + "]") != std::string::npos))); // a picture of a prompt
         std::error_code error;
         const std::filesystem::path path = held ? std::filesystem::weakly_canonical(cluster::expand_home(wanted), error) : std::filesystem::path();
         const std::string ours = std::filesystem::weakly_canonical(cluster::data_dir(), error).string() + "/";

@@ -23,6 +23,7 @@ File Description:
 #include "cluster/Stats.hpp"
 #include "cluster/TokenStats.hpp"
 #include "cluster/Match.hpp"
+#include "cluster/Paths.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Usage.hpp"
 #include "cluster/Docs.hpp"
@@ -327,6 +328,16 @@ _cold cluster::SpawnRequest cluster::new_session_request(cluster::Manager& manag
     }
     cluster::new_session_folder(manager, request);
     return request;
+}
+
+_cold cluster::Json cluster::new_session_kinds(const bool parents)
+{
+    // the line under the kind chosen in the form of a new session (terminal, window, web)
+    const std::string none = "none here: no global / sub-global to be its parent";
+    return {{"annex", "on its own, no parent: talks with the global session only"},
+        {"sub-session", parents ? "a worker under a global or a sub-global (its parent below)" : none},
+        {"sub-global", parents ? "leads its own sub-sessions, under a global (its parent below)" : none},
+        {"global", "an extra global session: dispatches to the others"}};
 }
 
 _cold std::vector<std::string> cluster::new_session_parents(cluster::Manager& manager)
@@ -830,6 +841,8 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"pwd", "where the session runs (its folder, the computer, its pid) - shown here only, nothing sent to the agent"},
         {"new", "[folder] [backend]: new session (no folder: a scratch session)"},
         {"mode", "[mode]: permission mode of the session; none: pick it"},
+        {"mode-local", "<mode>: permission mode of the session in its folder (= /mode)"},
+        {"mode-extern", "[mode]: mode of its requests on files outside its folder (none: the setting extern_mode)"},
         {"rename", "<name>: rename the session"},
         {"describe", "[text]: its short description (none: written again)"},
         {"category", "[word]: its category (one word: bugfix, docs...; none: removed)"},
@@ -1079,7 +1092,13 @@ _cold static bool md_word_(const char c)
     return std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80;
 }
 
-_cold std::vector<cluster::MdSpan> cluster::md_spans(const std::string& line)
+_cold static std::string path_target_(const cluster::PathLink& link)
+{
+    // "<line>:<absolute path>" (0: no line)
+    return std::to_string(link.line) + ":" + link.path;
+}
+
+_cold std::vector<cluster::MdSpan> cluster::md_spans(const std::string& line, const std::string& cwd)
 {
     std::vector<cluster::MdSpan> out;
     std::string text;
@@ -1089,16 +1108,27 @@ _cold std::vector<cluster::MdSpan> cluster::md_spans(const std::string& line)
         out.push_back({kind, shown, target});
     };
     const std::vector<cluster::SessionRef> refs = cluster::session_refs(line);
+    const std::vector<cluster::PathLink> paths = cwd.empty() ? std::vector<cluster::PathLink>() : cluster::path_links(line, cwd);
     std::size_t ref = 0;
+    std::size_t path = 0;
     MarkFinder marks(line);
     for (std::size_t i = 0; i < line.size();) {
         while (ref < refs.size() && refs[ref].start < i)
             ++ref;
+        while (path < paths.size() && paths[path].start < i)
+            ++path;
         const char c = line[i];
-        if (c == '`') { // code: nothing else read inside
+        if (path < paths.size() && paths[path].start == i) { // a file, a folder: its whole (the marks of Markdown in a name: __init__.py)
+            push(cluster::MdSpanKind::Path, paths[path].label, path_target_(paths[path]));
+            i = paths[path].end;
+            continue;
+        }
+        if (c == '`') { // code: nothing else read inside; a path alone in it: its link
             const std::size_t end = marks.find("`", i + 1);
             if (end != std::string::npos && end > i + 1) {
-                push(cluster::MdSpanKind::Code, line.substr(i + 1, end - i - 1), "");
+                const std::string code = line.substr(i + 1, end - i - 1);
+                const std::optional<cluster::PathLink> link = cwd.empty() ? std::nullopt : cluster::path_link(code, cwd);
+                push(link ? cluster::MdSpanKind::Path : cluster::MdSpanKind::Code, code, link ? path_target_(*link) : "");
                 i = end + 1;
                 continue;
             }
@@ -1151,7 +1181,7 @@ _cold std::vector<cluster::MdSpan> cluster::md_spans(const std::string& line)
     return out;
 }
 
-_cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, const std::size_t maxRows)
+_cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, const std::size_t maxRows, const std::string& cwd)
 {
     // the lines as they are (split() trims them and drops the empty ones: the indent of a bullet and the blank lines count here)
     std::vector<std::string> lines;
@@ -1164,10 +1194,10 @@ _cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, 
         const std::string t = cluster::trim(line);
         return t.starts_with("|") && t.find('-') != std::string::npos && t.find_first_not_of("|-: ") == std::string::npos;
     };
-    const std::function<std::vector<std::vector<cluster::MdSpan>>(const std::string&)> cells = [](const std::string& line) {
+    const std::function<std::vector<std::vector<cluster::MdSpan>>(const std::string&)> cells = [&cwd](const std::string& line) {
         std::vector<std::vector<cluster::MdSpan>> out;
         for (const std::string& cell: cluster::table_cells(line))   // the empty cells kept (the columns stay in place)
-            out.push_back(cluster::md_spans(cell));
+            out.push_back(cluster::md_spans(cell, cwd));
         return out;
     };
     std::vector<cluster::MdBlock> out;
@@ -1193,7 +1223,7 @@ _cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, 
         } else if (trimmed.starts_with("#") && trimmed.find_first_not_of('#') != std::string::npos && trimmed.find_first_not_of('#') <= 6
             && trimmed[trimmed.find_first_not_of('#')] == ' ') {
             block.kind = cluster::MdBlockKind::Heading;
-            block.spans = cluster::md_spans(cluster::trim(trimmed.substr(trimmed.find_first_not_of('#'))));
+            block.spans = cluster::md_spans(cluster::trim(trimmed.substr(trimmed.find_first_not_of('#'))), cwd);
         } else if (trimmed.size() >= 3 && (trimmed.find_first_not_of('-') == std::string::npos || trimmed.find_first_not_of('*') == std::string::npos
             || trimmed.find_first_not_of('_') == std::string::npos)) {
             block.kind = cluster::MdBlockKind::Rule;
@@ -1205,13 +1235,13 @@ _cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, 
             if (trimmed.size() > 2 && (trimmed[0] == '-' || trimmed[0] == '*' || trimmed[0] == '+') && trimmed[1] == ' ') {
                 block.kind = cluster::MdBlockKind::Bullet;
                 block.marker = "•";
-                block.spans = cluster::md_spans(cluster::trim(trimmed.substr(2)));
+                block.spans = cluster::md_spans(cluster::trim(trimmed.substr(2)), cwd);
             } else if (digits > 0 && digits + 1 < trimmed.size() && (trimmed[digits] == '.' || trimmed[digits] == ')') && trimmed[digits + 1] == ' ') {
                 block.kind = cluster::MdBlockKind::Bullet;
                 block.marker = trimmed.substr(0, digits) + ".";
-                block.spans = cluster::md_spans(cluster::trim(trimmed.substr(digits + 2)));
+                block.spans = cluster::md_spans(cluster::trim(trimmed.substr(digits + 2)), cwd);
             } else {
-                block.spans = cluster::md_spans(trimmed);
+                block.spans = cluster::md_spans(trimmed, cwd);
             }
             if (block.kind == cluster::MdBlockKind::Bullet) block.depth = std::min(4, static_cast<int>(indent == std::string::npos ? 0 : indent / 2));
             // blank lines: one at most, none at the start or the end
@@ -1234,7 +1264,7 @@ _cold std::string cluster::md_plain(const std::vector<cluster::MdSpan>& spans)
 }
 
 _cold std::string cluster::md_html(const std::string& text, const std::set<std::string>& sessions, const std::string& codeInk, const std::string& codeBg,
-    const std::string& linkInk)
+    const std::string& linkInk, const std::string& cwd)
 {
     const std::function<std::string(const std::string&)> escape = [](const std::string& raw) {
         std::string out;
@@ -1253,6 +1283,7 @@ _cold std::string cluster::md_html(const std::string& text, const std::set<std::
                 case cluster::MdSpanKind::Italic: out += "<i>" + escape(span.text) + "</i>"; break;
                 case cluster::MdSpanKind::Code: out += "<code" + codeStyle + ">" + escape(span.text) + "</code>"; break;
                 case cluster::MdSpanKind::Link: out += "<a href=\"" + escape(span.target) + "\"" + linkStyle + ">" + escape(span.text) + "</a>"; break;
+                case cluster::MdSpanKind::Path: out += "<a href=\"cluster-path:" + escape(cluster::url_encode(span.target)) + "\"" + linkStyle + ">" + escape(span.text) + "</a>"; break;
                 case cluster::MdSpanKind::Session:
                     out += sessions.contains(cluster::lower(span.target)) ? "<a href=\"cluster-session:" + escape(span.target) + "\"" + linkStyle + ">" + escape(span.text) + "</a>"
                         : escape(span.text);
@@ -1262,7 +1293,7 @@ _cold std::string cluster::md_html(const std::string& text, const std::set<std::
         return out;
     };
     std::string html;
-    for (const cluster::MdBlock& block: cluster::md_blocks(text))
+    for (const cluster::MdBlock& block: cluster::md_blocks(text, 12, cwd))
         switch (block.kind) {
             case cluster::MdBlockKind::Heading: html += "<b>" + inline_(block.spans) + "</b><br>"; break;
             case cluster::MdBlockKind::Bullet:
@@ -1309,6 +1340,164 @@ _cold std::optional<std::pair<std::string, bool>> cluster::session_ref_pick(cons
     return std::nullopt;
 }
 
+_cold std::optional<std::vector<std::string>> cluster::session_group(const cluster::Forest& forest, const std::string& from, const std::string& written)
+{
+    std::string group = cluster::lower(written);
+    const bool all = group.starts_with(":");
+    const bool others = !all && group.starts_with("-");
+    if (all || others) group.erase(0, 1);
+    if (group == "annexe" || group == "annexes" || group == "annexs") group = "annex";
+    if (group.ends_with("s") && group != "annex") group.pop_back();        // ::sub-sessions, ::globals
+    static const std::map<std::string, cluster::SessionKind> kinds = {{"sub-session", cluster::SessionKind::SubSession}, {"sub-global", cluster::SessionKind::SubGlobal},
+        {"global", cluster::SessionKind::Global}, {"annex", cluster::SessionKind::Annex}, {"root", cluster::SessionKind::Global}, {"here", cluster::SessionKind::Annex}};
+    const auto kind = kinds.find(group);
+    if (kind == kinds.end()) return std::nullopt;
+    const auto node = forest.find(from);
+    const std::string parent = node == forest.end() ? std::string() : node->second.parent;
+    const std::string root = cluster::tree_root(forest, from);
+    std::vector<std::string> near;   // relative: under the chat or under its parent (those it may talk to)
+    std::vector<std::string> every;
+    for (const auto& [id, n]: forest) {
+        const bool here = group == "here" ? id == from : group == "root" ? (n.kind == cluster::SessionKind::Global && n.parent.empty()) : n.kind == kind->second;
+        if (!here) continue;
+        every.push_back(id);
+        bool close = false;
+        if (group == "here") close = true;
+        else if (group == "root") close = id == (root.empty() ? std::string(GLOBAL_ID) : root);
+        else if (group == "global") close = id == root || id == from || id == parent;
+        else if (group == "annex") close = node != forest.end() && node->second.kind == cluster::SessionKind::Global; // a global talks with the annexes
+        else close = id != from && ((n.parent == from) || (!parent.empty() && n.parent == parent));
+        if (close) near.push_back(id);
+    }
+    if (all) return every;
+    if (!others) return near;
+    std::vector<std::string> rest;
+    for (const std::string& id: every)
+        if (std::find(near.begin(), near.end(), id) == near.end() && id != from) rest.push_back(id);
+    return rest;
+}
+
+_cold std::string cluster::session_groups_note(cluster::Manager& manager, const std::string& from, const std::string& text)
+{
+    // "::sub-session" in a prompt: the sessions it means said in a hidden line (their ids and names), the agent never guesses them
+    if (text.find("::") == std::string::npos) return "";
+    const cluster::Forest forest = manager.forest();
+    std::map<std::string, std::string> names;
+    for (const cluster::Snapshot& s: manager.listLight(true))
+        names[s.spec.id] = s.spec.name;
+    std::string note;
+    std::set<std::string> seen;
+    for (std::size_t at = text.find("::"); at != std::string::npos; at = text.find("::", at + 2)) {
+        if (at > 0 && (std::isalnum(static_cast<unsigned char>(text[at - 1])) || text[at - 1] == ':')) continue;
+        std::size_t end = at + 2;
+        if (end < text.size() && (text[end] == ':' || text[end] == '-')) ++end;
+        while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '-'))
+            ++end;
+        const std::string word = text.substr(at + 2, end - at - 2);
+        const std::optional<std::vector<std::string>> ids = cluster::session_group(forest, from, word);
+        if (!ids || !seen.insert(cluster::lower(word)).second) continue;
+        std::string list;
+        for (const std::string& id: *ids)
+            list += (list.empty() ? "" : ", ") + id + (names.contains(id) ? " (" + names[id] + ")" : std::string());
+        note += (note.empty() ? "" : "\n") + std::string("::") + word + " = " + (list.empty() ? std::string("no session") : list);
+    }
+    return note.empty() ? note : "<xcluster-groups>The groups of sessions named in this message (relative to this chat; ::-x: the others, :::x: all):\n" + note
+        + "</xcluster-groups>";
+}
+
+_cold cluster::SessionNames cluster::session_names(cluster::Manager& manager)
+{
+    // ids first, then the current names, then the former ones: an id or a name of now never taken by an old name of another
+    cluster::SessionNames names;
+    std::vector<cluster::SessionSpec> specs;
+    for (const cluster::Snapshot& s: manager.listLight(true))
+        specs.push_back(s.spec);
+    for (const cluster::SessionSpec& spec: manager.trash())
+        specs.push_back(spec);
+    for (const cluster::SessionSpec& spec: specs)
+        names.try_emplace(cluster::lower(spec.id), spec.id, spec.name);
+    for (const cluster::SessionSpec& spec: specs)
+        if (!spec.name.empty()) names.try_emplace(cluster::lower(spec.name), spec.id, spec.name);
+    for (const cluster::SessionSpec& spec: specs)
+        for (const std::string& former: spec.formerNames)
+            names.try_emplace(cluster::lower(former), spec.id, spec.name);
+    return names;
+}
+
+_cold static bool session_id_(const std::string& text, const std::size_t at, const std::size_t end)
+{
+    // s<digits> alone: not in a word, a path, a version or a flag (s4, s4: s4, s4. but not s4x, a/s4, -s4, v1.s4, s4.txt, s4-b)
+    if (end - at < 2 || end - at > 6 || text[at] != 's') return false;
+    for (std::size_t i = at + 1; i < end; ++i)
+        if (!std::isdigit(static_cast<unsigned char>(text[i]))) return false;
+    if (at > 0) {
+        const unsigned char before = static_cast<unsigned char>(text[at - 1]);
+        if (std::isalnum(before) || before >= 0x80 || std::string_view("_:./-\\@#$%=~").find(static_cast<char>(before)) != std::string_view::npos) return false;
+    }
+    if (end < text.size()) {
+        const unsigned char after = static_cast<unsigned char>(text[end]);
+        if (std::isalnum(after) || after >= 0x80 || after == '_' || after == '-' || after == '/' || after == '\\') return false;
+        if ((after == '.' || after == ':') && end + 1 < text.size() && std::isalnum(static_cast<unsigned char>(text[end + 1]))) return false;
+    }
+    return true;
+}
+
+_cold std::string cluster::session_names_text(const std::string& text, const cluster::SessionNames& names)
+{
+    // a session written by its id (s4, ::s4) or by a name it had (::old-name): "::current-name (s4)", which the front-ends link; code
+    // (`...`, ``` blocks) left as it is; "(s4)" left as it is (already beside its name)
+    if (names.empty()) return text;
+    std::string out;
+    out.reserve(text.size() + 32);
+    bool fenced = false;
+    for (std::size_t start = 0; start <= text.size();) {
+        const std::size_t stop = std::min(text.find('\n', start), text.size());
+        const std::string line = text.substr(start, stop - start);
+        if (cluster::trim(line).starts_with("```")) fenced = !fenced;
+        if (fenced || cluster::trim(line).starts_with("```") || (line.find("::") == std::string::npos && line.find('s') == std::string::npos)) out += line;
+        else {
+            bool code = false;
+            for (std::size_t i = 0; i < line.size();) {
+                if (line[i] == '`') {
+                    code = !code;
+                    out += line[i++];
+                    continue;
+                }
+                std::size_t from = i;
+                const bool ref = !code && line.compare(i, 2, "::") == 0 && (i == 0 || !(std::isalnum(static_cast<unsigned char>(line[i - 1])) || line[i - 1] == ':'));
+                if (ref) from = i + 2;
+                std::size_t end = from;
+                while (end < line.size() && (std::isalnum(static_cast<unsigned char>(line[end])) || line[end] == '-' || line[end] == '_' || line[end] == '.'
+                    || static_cast<unsigned char>(line[end]) >= 0x80))
+                    ++end;
+                while (end > from && (line[end - 1] == '.' || line[end - 1] == '-'))
+                    --end;
+                if (code || end == from || (!ref && i > 0 && (std::isalnum(static_cast<unsigned char>(line[i - 1])) || static_cast<unsigned char>(line[i - 1]) >= 0x80))) {
+                    out += line[i++];
+                    continue;
+                }
+                const std::string word = line.substr(from, end - from);
+                const bool id = session_id_(line, from, end);
+                const auto found = (ref || id) ? names.find(cluster::lower(word)) : names.end();
+                const bool inParens = !ref && from > 0 && line[from - 1] == '(' && end < line.size() && line[end] == ')';
+                if (found == names.end() || inParens || (ref && !id && cluster::lower(word) == cluster::lower(found->second.second))) {
+                    out += line.substr(i, end - i);
+                    i = end;
+                    continue;
+                }
+                const auto& [sid, name] = found->second;
+                const std::string shown = name.empty() || cluster::lower(name) == cluster::lower(sid) ? sid : name;
+                out += "::" + shown;
+                if (shown != sid && line.compare(end, sid.size() + 3, " (" + sid + ")") != 0) out += " (" + sid + ")";
+                i = end;
+            }
+        }
+        out += stop < text.size() ? "\n" : "";
+        start = stop + 1;
+    }
+    return out;
+}
+
 _cold std::optional<cluster::SessionCard> cluster::session_card(cluster::Manager& manager, const std::string& name)
 {
     // the sessions without their entries (cheap), the closed ones only when no open one has that name
@@ -1324,6 +1513,13 @@ _cold std::optional<cluster::SessionCard> cluster::session_card(cluster::Manager
         for (const cluster::SessionSpec& spec: trash)
             closed.emplace_back(spec.id, spec.name);
         found = cluster::session_ref_pick(name, {}, closed);
+        const std::string wanted = cluster::lower(name);
+        for (const cluster::Snapshot& snap: sessions) // a name it had before a rename: still it
+            for (const std::string& former: snap.spec.formerNames)
+                if (!found && cluster::lower(former) == wanted) found = std::make_pair(snap.spec.id, false);
+        for (const cluster::SessionSpec& spec: trash)
+            for (const std::string& former: spec.formerNames)
+                if (!found && cluster::lower(former) == wanted) found = std::make_pair(spec.id, true);
     }
     if (!found) return std::nullopt;
     const std::function<cluster::SessionCard(const cluster::SessionSpec&)> card = [](const cluster::SessionSpec& spec) {
@@ -1720,7 +1916,21 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
                 } catch (const utils::exception::IException&) {}
                 break;
             case cluster::CompletionKind::Session: {
-                // the sessions: open ones first (their state, their folder), then the closed ones; a name with a space: its id
+                // the groups (relative to this chat) with the count of sessions they mean, then the sessions: open ones first (their state, their
+                // folder), then the closed ones; a name with a space: its id
+                {
+                    const cluster::Forest forest = manager.forest();
+                    const std::string from = session();
+                    static const std::vector<std::pair<std::string, std::string>> groups = {{"here", "this chat"}, {"sub-session", "the sub-sessions under it or its parent"},
+                        {"sub-global", "the sub-globals under it or its parent"}, {"global", "its global"}, {"root", "the root global"}, {"annex", "the annexes (from a global)"}};
+                    for (const auto& [group, about]: groups)
+                        for (const std::string& prefix: {std::string(), std::string("-"), std::string(":")}) {
+                            const std::optional<std::vector<std::string>> ids = cluster::session_group(forest, from, prefix + group);
+                            if (!ids || (!prefix.empty() && !wanted.starts_with(prefix))) continue;
+                            add(prefix + group, std::to_string(ids->size()) + (ids->size() == 1 ? " session · " : " sessions · ") + (prefix == "-" ? "the others than " : prefix == ":"
+                                ? "every one of " : "") + about);
+                        }
+                }
                 const std::function<std::string(const cluster::SessionSpec&)> handle = [](const cluster::SessionSpec& spec) {
                     return spec.name.find_first_of(" \t") == std::string::npos && !spec.name.empty() ? spec.name : spec.id;
                 };
@@ -1920,7 +2130,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("agent", provider + " · " + (auth == "api" ? "API key (billed per token)" : auth == "auth" ? "login (a subscription)" : "local (no cost)"));
     put("model", (model.empty() ? std::string("the default of the agent") : model) + (spec.model.empty() || spec.model == model ? "" : "  (asked: " + spec.model + ")"));
     put("thinking", spec.effort.empty() ? std::string("default (the one of the agent)") : spec.effort);
-    put("mode", spec.mode);
+    put("mode", spec.mode + " in its folder · extern " + (spec.modeExtern.empty() ? manager.config().externMode + " (setting)" : spec.modeExtern) + " (/mode-extern)");
     put("folder", cluster::short_path(spec.cwd));
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
     put("tokens", cluster::human_tokens(m.total.total()) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
@@ -1997,8 +2207,10 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             result.message = "session " + result.focus + " started" + (request.scratch ? " (a scratch folder of its own)" : "");
         } else if (name == "mode" && cluster::trim(arg).empty()) {
             result.ui = "pick:mode:"; // its choices to pick from (like Claude Code)
-        } else if (name == "mode") {
+        } else if (name == "mode" || name == "mode-local") {
             manager.setMode(session, arg);
+        } else if (name == "mode-extern") {
+            manager.setModeExtern(session, cluster::trim(arg));
         } else if (name == "continue" || name == "retry") {
             result.message = manager.resume(session);
         } else if (name == "rename") {
@@ -2128,6 +2340,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         std::string scope = row.value("scope", std::string());
                         const std::int64_t since = row.value("since", std::int64_t{0});
                         if (scope == "this session") scope += " (" + cluster::one_line(snap->spec.name, 24) + ")";
+                        else if (row.value("account_all_apps", false)) // the account counts the chats and Cowork too: its Claude Code part beside
+                            scope += " (account, all apps" + (row.contains("claude_code_percent") ? " · Claude Code " + cluster::one_line(row["claude_code_percent"].dump(), 8) + "%" : std::string())
+                                + ")";
                         else if (since > 0) scope += cluster::now() - since < 86400 ? " (since " + cluster::clock_time(since) + ")" : " (up " + cluster::human_age(since) + ")";
                         std::vector<std::string> cells = {scope, cluster::human_tokens(row.value("tokens", std::int64_t{0})),
                             cluster::human_tokens(row.value("counted", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
@@ -2153,9 +2368,10 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         result.message += "\n\n## By instance\n\n" + row_(by) + "\n" + under;
                         for (const cluster::Json& it: instances) {
                             const cluster::Json cost = it.value("cost_usd", cluster::Json());
+                            const bool special = it.value("special", false); // the share of the windows outside the ledgers: no tokens of its own
                             std::vector<std::string> cells = {(it.value("this", false) ? "● " : "") + it.value("instance", std::string()),
-                                cluster::human_tokens(it.value("today", std::int64_t{0})), cluster::human_tokens(it.value("week", std::int64_t{0})),
-                                cluster::human_tokens(it.value("tokens", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
+                                special ? "-" : cluster::human_tokens(it.value("today", std::int64_t{0})), special ? "-" : cluster::human_tokens(it.value("week", std::int64_t{0})),
+                                special ? "-" : cluster::human_tokens(it.value("tokens", std::int64_t{0})), special ? "-" : cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
                             const cluster::Json percent = it.value("window_percent", cluster::Json::object());
                             for (const cluster::Json& w: windows) {
                                 const std::string window = w.get<std::string>();
@@ -2182,7 +2398,8 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         cluster::Json every = cluster::Json::object();
                         for (const cluster::Json& row: rows)
                             if (row.value("scope", std::string()).starts_with("xcluster, every instance")) every = row.value("window_percent", cluster::Json::object());
-                        std::vector<std::string> total = {"total (" + std::to_string(instances.size()) + ")", cluster::human_tokens(today), cluster::human_tokens(week),
+                        const std::size_t counted = static_cast<std::size_t>(std::count_if(instances.begin(), instances.end(), [](const cluster::Json& it) {return !it.value("special", false);}));
+                        std::vector<std::string> total = {"total (" + std::to_string(counted) + ")", cluster::human_tokens(today), cluster::human_tokens(week),
                             cluster::human_tokens(lifetime), priced ? cluster::human_cost(spent) : "?"};
                         for (const cluster::Json& w: windows) {
                             const std::string window = w.get<std::string>();
@@ -2323,7 +2540,7 @@ _cold std::string cluster::help_text(const cluster::Config& config)
         {"restore", "reopen a closed session"}, {"allow", "allow the permission"}, {"always", "always allow (rule)"}, {"deny", "deny the permission"},
         {"interrupt", "clear the prompt (copy with a selection), the turn running goes on; an empty prompt: stop the running turn; twice on an empty prompt, nothing running: quit"}, {"mode_cycle", "next permission mode"},
         {"layout", "next layout"}, {"push_to_talk", "voice: listen / stop"}, {"resume", "retry now / continue the session"}, {"send_next", "the next queued prompt now (the turn interrupted)"}, {"mute", "voice: stop speaking"},
-        {"question", "the question waiting: its popup put aside (it waits, a chip in the bar) / back to it"}, {"quit", "quit"},
+        {"question", "the question waiting: its popup put aside (it waits, a chip in the bar) / back to it"}, {"links", "the links shown (files, folders, pages, sessions) one by one: Enter opens it, Esc leaves"}, {"quit", "quit"},
         {"undo", "undo"}, {"redo", "redo"}, {"select_all", "select all"}, {"cut", "cut"}, {"paste", "paste (text or image)"},
         {"stash", "stash the prompt"}, {"unstash", "take the last stashed prompt back"}, {"stashes", "list of the stashed prompts"}, {"take_back", "take the prompt back / go back in the conversation"}, {"history", "history of the prompts"},
         {"search", "search in the transcript"}, {"edit", "edit the prompt in $EDITOR (Other / the chat of a question: that field)"},

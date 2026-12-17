@@ -176,9 +176,19 @@ _cold void cluster::Editor::save_(const bool typing)
 
 _cold void cluster::Editor::erase_(const std::size_t from, const std::size_t to)
 {
+    const std::string before = this->_text;
     this->_text.erase(from, to - from);
     this->_cursor = from;
     this->_anchor.reset();
+    this->settle_(before);
+}
+
+_cold void cluster::Editor::settle_(const std::string& before)
+{
+    // what was typed never told as pasted (the cursor at the start of a paste is inside its mark), a mark never lost with a letter
+    cluster::PasteSettled settled = cluster::paste_settle(before, this->_text, this->_cursor);
+    this->_text = std::move(settled.text);
+    this->_cursor = settled.caret;
 }
 
 _cold void cluster::Editor::move_(const std::size_t to, const bool select)
@@ -196,8 +206,10 @@ _cold void cluster::Editor::put_(const std::string& text)
     this->save_(text.size() == 1 && text != " ");
     const std::pair<std::size_t, std::size_t> sel = this->selection();
     if (sel.first != sel.second) this->erase_(sel.first, sel.second);
+    const std::string before = this->_text;
     this->_text.insert(this->_cursor, text);
     this->_cursor += text.size();
+    this->settle_(before);
     this->refresh_();
 }
 
@@ -666,6 +678,7 @@ _cold void cluster::Editor::refresh_(void)
 _cold void cluster::Editor::replaceWord_(const cluster::Candidate& candidate, const bool final)
 {
     this->save_();
+    const std::string before = this->_text;
     const std::string tail = this->_text.substr(this->_cursor);
     if (candidate.value.starts_with(cluster::ATTACH_IMAGE) || candidate.value.starts_with(cluster::ATTACH_TEXT)) {
         // a picture / a pasted text chosen for [I / [T: its block in place of the word
@@ -673,13 +686,13 @@ _cold void cluster::Editor::replaceWord_(const cluster::Candidate& candidate, co
         const std::string atom = candidate.value.starts_with(cluster::ATTACH_IMAGE) ? this->newImage(what) : this->pasteAtom(what);
         this->_text = this->_text.substr(0, this->_start) + atom + " " + tail;
         this->_cursor = this->_start + atom.size() + 1;
-        this->_anchor.reset();
-        return;
+    } else {
+        const std::string add = candidate.value + (final && !candidate.directory ? " " : "");
+        this->_text = this->_text.substr(0, this->_start) + add + tail;
+        this->_cursor = this->_start + add.size();
     }
-    const std::string add = candidate.value + (final && !candidate.directory ? " " : "");
-    this->_text = this->_text.substr(0, this->_start) + add + tail;
-    this->_cursor = this->_start + add.size();
     this->_anchor.reset();
+    this->settle_(before);
 }
 
 _cold void cluster::Editor::tab(void)
@@ -842,8 +855,10 @@ _cold void cluster::Editor::operate_(const char op, std::size_t from, std::size_
         return;
     }
     this->save_();
+    const std::string before = this->_text;
     this->_text.erase(from, to - from);
     this->_cursor = std::min(from, this->_text.size());
+    this->settle_(before);
     if (op == 'c') this->enterInsert_();
 }
 

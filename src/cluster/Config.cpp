@@ -96,7 +96,7 @@ _cold void cluster::Config::defaults_(void)
         {"graph_fit", "0|Home"}, {"graph_focus", "F"}, {"graph_next", "Tab"}, {"graph_prev", "Shift+Tab"}, {"graph_open", "Enter"}, {"graph_legend", "L"}, {"graph_map", "M"},
         {"graph_close", "Escape"},
         {"restore", "Ctrl+Shift+T|Ctrl+Shift+R|Alt+T"}, {"prefix", "Ctrl+B"},
-        {"mode_cycle", "Shift+Tab"}, {"search", "Ctrl+F"}, {"edit", "Ctrl+E"}, {"expand", "Ctrl+O"}, {"help", "F1"},
+        {"mode_cycle", "Shift+Tab"}, {"search", "Ctrl+F"}, {"edit", "Ctrl+E"}, {"expand", "Ctrl+O"}, {"links", "Alt+L"}, {"help", "F1"},
         {"transcript_top", "Shift+PageUp|Ctrl+Home"}, {"transcript_bottom", "Shift+PageDown|Ctrl+End"},
         {"session_up", "Alt+Up"}, {"session_down", "Alt+Down"}, {"session_left", "Alt+Left"}, {"session_right", "Alt+Right"},
         {"grid_open", "Shift+Enter|Alt+O"}, {"session_page_up", "Alt+PageUp"}, {"session_page_down", "Alt+PageDown"}, {"session_first", "Alt+Home"}, {"session_last", "Alt+End"},
@@ -219,6 +219,7 @@ _cold void cluster::Config::load(void)
     this->editor = table["ui"]["editor"].value_or(this->editor);
     this->imageViewer = table["ui"]["image_viewer"].value_or(this->imageViewer);
     this->imagePreview = table["ui"]["image_preview"].value_or(this->imagePreview);
+    this->pathPreviews = table["ui"]["path_previews"].value_or(this->pathPreviews);
     this->typewriter = table["ui"]["typewriter"].value_or(this->typewriter);
     this->typewriterSpeed = table["ui"]["typewriter_speed"].value_or(this->typewriterSpeed);
 
@@ -231,6 +232,7 @@ _cold void cluster::Config::load(void)
     else if (legacyGlobal && !legacyGlobal->empty()) this->provider = *legacyGlobal;
     this->backend = this->provider;
     this->mode = table["agent"]["permission_mode"].value_or(this->mode);
+    this->externMode = table["agent"]["extern_mode"].value_or(this->externMode);
     this->effort = table["agent"]["effort"].value_or(this->effort);
     this->allowBypass = table["agent"]["allow_bypass"].value_or(this->allowBypass);
     this->orchestration = table["agent"]["orchestration"].value_or(this->orchestration);

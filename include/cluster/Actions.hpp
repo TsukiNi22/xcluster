@@ -92,6 +92,7 @@ enum class MdSpanKind {
     Code,       // `x`
     Link,       // [x](http...), a bare http(s) address: target the address
     Session,    // ::name: target the name as written (a link when a session has it)
+    Path,       // a file or a folder that exists: target "<line>:<absolute path>" (0: no line)
 };
 
 struct MdSpan {
@@ -174,6 +175,7 @@ _cold _nodiscard cluster::SpawnRequest new_session_request(cluster::Manager& man
 _cold void new_session_folder(cluster::Manager& manager, cluster::SpawnRequest& request);   // the folder of one made without a folder (above)
 // the parents a new session may have: the globals and sub-globals, "<id> · <name> (<kind>)", g first
 _cold _nodiscard std::vector<std::string> new_session_parents(cluster::Manager& manager);
+_cold _nodiscard cluster::Json new_session_kinds(const bool parents);  // the kinds of a new session: a line each (what it is, why not here)
 _cold _nodiscard cluster::CompletionProvider completion_provider(cluster::Manager& manager, std::function<std::string(void)> session);
 _cold _nodiscard std::optional<cluster::ActionResult> run_slash(cluster::Manager& manager, const std::string& session, const std::string& line);
 _cold _nodiscard std::string prompt_refused(const cluster::Config& config, const std::string& tagged, const bool web, const bool global); // why a device of the page / the global session may not run this prompt ("": allowed)
@@ -197,19 +199,27 @@ _cold _nodiscard std::vector<cluster::SessionRef> session_refs(const std::string
 _cold _nodiscard std::optional<std::pair<std::string, bool>> session_ref_pick(const std::string& name, const std::vector<std::pair<std::string, std::string>>& open,
     const std::vector<std::pair<std::string, std::string>>& closed);
 _cold _nodiscard std::optional<cluster::SessionCard> session_card(cluster::Manager& manager, const std::string& name);
+// ::sub-session, ::sub-global, ::root, ::global, ::here, ::annex (relative to the chat `from`: under it or its parent, those it may talk to),
+// ::-<group> (the others of that kind), :::<group> (every one of that kind): the ids it means; nullopt: not a group
+_cold _nodiscard std::optional<std::vector<std::string>> session_group(const cluster::Forest& forest, const std::string& from, const std::string& group);
+_cold _nodiscard std::string session_groups_note(cluster::Manager& manager, const std::string& from, const std::string& text);  // the groups a prompt names, told to its agent
+using SessionNames = std::map<std::string, std::pair<std::string, std::string>>;  // an id, a name or a former name (lowercase) -> its id and current name
+_cold _nodiscard cluster::SessionNames session_names(cluster::Manager& manager);    // every session, open first, then closed
+_cold _nodiscard std::string session_names_text(const std::string& text, const cluster::SessionNames& names);   // s4, ::s4, ::old-name -> ::current-name (s4)
 _cold _nodiscard std::string session_card_text(const cluster::SessionCard& card);   // its preview: a few lines (terminal, window)
 _cold _nodiscard cluster::Json session_card_json(const cluster::SessionCard& card);  // the same for the web page
 // the cards of the ::names of these texts that point at a session (by the name as written, lower case): what the web page links
 _cold _nodiscard cluster::Json session_cards_json(cluster::Manager& manager, const std::vector<std::string>& texts);
 // the Markdown of the questions, options and replies of a popup, one parser for every interface: the pieces of a line (code first, then
-// links, ::names, bold, italic; no nesting), its blocks (fenced code, tables of at most maxRows rows, bullets, headings, rules, lines)
-_cold _nodiscard std::vector<cluster::MdSpan> md_spans(const std::string& line);
-_cold _nodiscard std::vector<cluster::MdBlock> md_blocks(const std::string& text, const std::size_t maxRows = 12);
+// links, ::names, bold, italic; no nesting), its blocks (fenced code, tables of at most maxRows rows, bullets, headings, rules, lines);
+// cwd (the folder of the session): the files and folders that exist are links too; empty: not looked for
+_cold _nodiscard std::vector<cluster::MdSpan> md_spans(const std::string& line, const std::string& cwd = "");
+_cold _nodiscard std::vector<cluster::MdBlock> md_blocks(const std::string& text, const std::size_t maxRows = 12, const std::string& cwd = "");
 _cold _nodiscard std::string md_plain(const std::vector<cluster::MdSpan>& spans);     // its text alone (widths, a tooltip, the voice)
 // the same as HTML for the window (Qt rich text) and the tests: escaped, <b> <i> <code>, links <a href> (a ::name: cluster-session:<name>,
-// only for the names known when given), bullets, small tables, code in <pre>; colours: code text / background, link
+// only for the names known when given; a path: cluster-path:<line>:<absolute path>), bullets, small tables, code in <pre>; colours: code text / background, link
 _cold _nodiscard std::string md_html(const std::string& text, const std::set<std::string>& sessions, const std::string& codeInk = "", const std::string& codeBg = "",
-    const std::string& linkInk = "");
+    const std::string& linkInk = "", const std::string& cwd = "");
 _cold _nodiscard std::vector<cluster::PromptMark> prompt_marks(const std::string& text, const std::set<std::string>& known); // what is coloured in a prompt
 // a prompt sent (its entry: its text, its tool "paste:a-b,c-d"), a mark per byte: 2 pasted, 1 a token (a /skill, an @file, a ::session, [Image ...])
 _cold _nodiscard std::vector<std::uint8_t> sent_marks(const std::string& text, const std::string& pastes, const std::set<std::string>& known);

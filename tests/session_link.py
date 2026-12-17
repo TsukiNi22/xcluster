@@ -109,10 +109,10 @@ try:
     term.send(b"tell ::Gamma and ::" + ids["beta"].encode() + b".", 0.5)
     term.send(b"\r", 3)
     shown = term.text()
-    at = find("::" + ids["beta"] + ".")
+    at = find("::beta (" + ids["beta"] + ").")  # a ::id written: shown with the name of its session
     check("the prompt and the answer drawn", at[0] >= 0 and "handed to ::beta" in shown, shown[-1500:])
     check("a ::id of an open session: underlined", term.screen.buffer[at[1]][at[0] + 2].underscore, str(term.screen.buffer[at[1]][at[0] + 2]))
-    check("the dot after it: not in the link", not term.screen.buffer[at[1]][at[0] + 2 + len(ids["beta"])].underscore)
+    check("the dot after it: not in the link", not term.screen.buffer[at[1]][at[0] + len("::beta (" + ids["beta"] + ")")].underscore)
     nobody = find("::nobody")
     check("an unknown ::name: no link", not term.screen.buffer[nobody[1]][nobody[0] + 2].underscore, str(term.screen.buffer[nobody[1]][nobody[0] + 2]))
     term.send(("\x1b[<35;%d;%dM" % (at[0] + 3, at[1] + 1)).encode(), 1.0)  # the mouse over it, no button

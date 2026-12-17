@@ -258,6 +258,26 @@ _cold std::optional<cluster::Json> cluster::account_usage(void)
     return json;
 }
 
+_cold std::pair<std::string, std::string> cluster::account_active(void)
+{
+    // the account Claude Code is logged in with: a switch (claude /login with another one) changes its id
+    const std::optional<cluster::Json> state = cluster::read_json(cluster::expand_home("~/.claude.json"));
+    if (!state || !state->is_object() || !state->contains("oauthAccount") || !(*state)["oauthAccount"].is_object()) return {};
+    const cluster::Json& account = (*state)["oauthAccount"];
+    const std::function<std::string(const char*)> text = [&account](const char* key) -> std::string {
+        return account.contains(key) && account[key].is_string() ? account[key].get<std::string>() : std::string();
+    };
+    std::string name = text("displayName");
+    if (name.empty()) name = text("organizationName");
+    if (!text("planDisplayName").empty()) name += (name.empty() ? "" : " · ") + text("planDisplayName");
+    return {text("accountUuid"), name};
+}
+
+_cold static std::string text_of_(const cluster::Json& object, const char* key)
+{
+    return object.is_object() && object.contains(key) && object[key].is_string() ? object[key].get<std::string>() : std::string();
+}
+
 _cold static std::filesystem::path account_cache_(void)
 {
     // one copy for the user (every instance, every core): the cache folder, not the data of an instance
@@ -274,14 +294,22 @@ _cold std::optional<cluster::Json> cluster::account_usage_shared(const int maxAg
         const std::optional<cluster::Json> copy = cluster::read_json(path);
         return copy && copy->is_object() ? copy : std::nullopt;
     };
-    const std::function<std::optional<cluster::Json>(const std::optional<cluster::Json>&)> answer = [at](const std::optional<cluster::Json>& copy) -> std::optional<cluster::Json> {
-        if (!copy || !copy->contains("usage") || !(*copy)["usage"].is_object()) return std::nullopt;
+    // the copy of another account than the one logged in now (a switch): never given, asked again at once
+    const std::pair<std::string, std::string> active = cluster::account_active();
+    const std::function<bool(const std::optional<cluster::Json>&)> other = [&active](const std::optional<cluster::Json>& copy) {
+        return copy && !active.first.empty() && !text_of_(*copy, "account").empty() && text_of_(*copy, "account") != active.first;
+    };
+    const std::function<std::optional<cluster::Json>(const std::optional<cluster::Json>&)> answer = [at, &other](const std::optional<cluster::Json>& copy) -> std::optional<cluster::Json> {
+        if (!copy || other(copy) || !copy->contains("usage") || !(*copy)["usage"].is_object()) return std::nullopt;
         if (at != nullptr) *at = count_of_(*copy, "at");
-        return (*copy)["usage"];
+        cluster::Json usage = (*copy)["usage"];
+        usage["xcluster_account"] = text_of_(*copy, "account_name");
+        usage["xcluster_account_id"] = text_of_(*copy, "account");
+        return usage;
     };
     // a failed read counts too (tried): the account asked again only once maxAge has passed, never at every tick
-    const std::function<bool(const std::optional<cluster::Json>&)> fresh = [maxAge](const std::optional<cluster::Json>& copy) {
-        return copy && cluster::now() - std::max(count_of_(*copy, "at"), count_of_(*copy, "tried")) < maxAge;
+    const std::function<bool(const std::optional<cluster::Json>&)> fresh = [maxAge, &other](const std::optional<cluster::Json>& copy) {
+        return copy && !other(copy) && cluster::now() - std::max(count_of_(*copy, "at"), count_of_(*copy, "tried")) < maxAge;
     };
     std::optional<cluster::Json> copy = read();
     if (fresh(copy)) return answer(copy);
@@ -300,8 +328,12 @@ _cold std::optional<cluster::Json> cluster::account_usage_shared(const int maxAg
     if (lock.fd < 0 || ::flock(lock.fd, LOCK_EX | LOCK_NB) != 0) return answer(copy); // another core reads the account now: its copy at the next tick
     copy = read(); // written meanwhile by the core that held the lock
     if (!fresh(copy)) {
-        cluster::Json next = copy ? *copy : cluster::Json::object();
+        cluster::Json next = copy && !other(copy) ? *copy : cluster::Json::object(); // another account: nothing of it kept
         next["tried"] = cluster::now();
+        if (!active.first.empty()) {
+            next["account"] = active.first;
+            next["account_name"] = active.second;
+        }
         if (const std::optional<cluster::Json> json = cluster::account_usage()) {
             next["usage"] = *json;
             next["at"] = cluster::now();

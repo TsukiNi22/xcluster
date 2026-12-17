@@ -102,6 +102,55 @@ int main(void)
         command.paste("!ls -la");               // a command starting the prompt: its mode kept, no mark
         CHECK(command.text() == "!ls -la");
     }
+    // what is typed is never told as pasted: at the start of a paste (its mark glued to the letter before it, the cursor already inside)
+    // it goes before it, within it cuts it around itself, at its end after it; a mark erased with its letter stays, a paste erased whole
+    // goes with its marks, and a text typed then erased leaves the paste as it was
+    {
+        const std::function<std::string(const cluster::Editor&)> told = [](const cluster::Editor& e) {return cluster::paste_reveal(e.text());};
+        cluster::Editor editor;
+        editor.insert("line\n");
+        editor.paste("JC a failli");
+        CHECK(told(editor) == "line\n<pasted>JC a failli</pasted>");
+        for (int i = 0; i < 11; ++i)
+            editor.left(false);                 // the start of the line: after the mark
+        editor.insert("D\xC3\xA9" "faite : ");
+        CHECK(told(editor) == "line\nD\xC3\xA9" "faite : <pasted>JC a failli</pasted>");
+        editor.insert("x");                     // typed on: still before the paste
+        CHECK(told(editor) == "line\nD\xC3\xA9" "faite : x<pasted>JC a failli</pasted>");
+        editor.backspace();
+        CHECK(told(editor) == "line\nD\xC3\xA9" "faite : <pasted>JC a failli</pasted>");
+        editor.end(false);
+        editor.insert(" !");                    // its end: after it
+        CHECK(told(editor) == "line\nD\xC3\xA9" "faite : <pasted>JC a failli</pasted> !");
+        cluster::Editor middle;
+        middle.paste("abcd");
+        middle.left(false);
+        middle.left(false);
+        middle.insert("XY");                    // within it: cut around the text typed
+        CHECK(told(middle) == "<pasted>ab</pasted>XY<pasted>cd</pasted>");
+        CHECK(cluster::paste_strip(middle.text(), nullptr) == "abXYcd");
+        middle.backspace();
+        middle.backspace();                     // erased again: one paste, as it was
+        CHECK(told(middle) == "<pasted>abcd</pasted>");
+        CHECK(middle.text() == cluster::paste_mark("abcd"));
+        cluster::Editor joined;
+        joined.insert("one\n");
+        joined.paste("two");
+        for (int i = 0; i < 3; ++i)
+            joined.left(false);
+        joined.backspace();                     // the line break erased with the mark glued to it: the paste still pasted
+        CHECK(told(joined) == "one<pasted>two</pasted>");
+        cluster::Editor whole;
+        whole.insert("a ");
+        whole.paste("bc");
+        whole.insert(" d");
+        whole.place(2, false);
+        whole.place(whole.text().size() - 2, true);
+        whole.insert("Z");                      // the paste selected whole and typed over: no mark left
+        CHECK(whole.text() == "a Z d");
+        const cluster::PasteSettled same = cluster::paste_settle("ab", "abc", 3); // no paste: as it is
+        CHECK(same.text == "abc" && same.caret == 3);
+    }
     // words, kill ring, undo / redo, selection replaced by typing
     {
         cluster::Editor editor;
