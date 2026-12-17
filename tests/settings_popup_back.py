@@ -7,6 +7,7 @@
 import fcntl
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -95,7 +96,9 @@ try:
         if LINE in term.text():
             break
         term.send(b"\t", 0.3)
-    term.send(b"\x1b[B", 0.6)  # its second line: the code mode of xcluster
+    rows = [line for line in term.screen.display if re.match(r"\s*\*?\s*\S.*? \.{3,}", line)]  # the lines of the page, the cursor on the first one
+    for _ in range(next((i for i, line in enumerate(rows) if "Stats · xcluster" in line), 1)):  # down to the code mode of xcluster
+        term.send(b"\x1b[B", 0.6)
     check("Settings > Code mode: its line chosen", term.chosen().startswith("Stats · xcluster"), term.chosen() + " | " + term.text()[-600:])
     term.send(b"\r", 2.5)  # Enter: the popup of the code mode
     shown = term.text()

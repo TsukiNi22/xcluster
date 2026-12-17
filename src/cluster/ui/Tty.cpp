@@ -2925,7 +2925,7 @@ class TtyUi {
             this->_form.clear();
             for (const cluster::Json& field: fields) {
                 FormField f{field.value("name", std::string()), field.value("label", field.value("name", std::string())),
-                    field.value("type", std::string(field.contains("options") ? "choice" : "text")), {}, ""};
+                    field.value("type", std::string(field.contains("options") ? "choice" : "text")), {}, "", {}, {}};
                 for (const cluster::Json& o: field.value("options", cluster::Json::array()))
                     f.options.push_back(o.is_string() ? o.get<std::string>() : o.dump(-1, ' ', false, cluster::JSON_LENIENT));
                 const cluster::Json value = values.contains(f.name) ? values[f.name] : field.value("value", cluster::Json(""));
@@ -2934,7 +2934,8 @@ class TtyUi {
                 if (f.type == "bool" && f.value == "true") f.value = "yes";
                 for (const cluster::Json& o: field.value("off", cluster::Json::array()))
                     if (o.is_string()) f.off.insert(o.get<std::string>());
-                for (const auto& [option, line]: field.value("about", cluster::Json::object()).items())
+                const cluster::Json about = field.value("about", cluster::Json::object()); // kept: items() of a temporary would dangle
+                for (const auto& [option, line]: about.items())
                     if (line.is_string()) f.about[option] = line.get<std::string>();
                 if (f.type == "choice" && f.value.empty() && !f.options.empty()) f.value = f.options.front();
                 this->_form.push_back(f);

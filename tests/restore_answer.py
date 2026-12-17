@@ -77,6 +77,7 @@ try:
     check("the same conversation saved", saved_id(c) == conversation, f"{saved_id(c)} != {conversation}")
 
     # start new: the sessions in the trash, a new conversation
+    fake_harness.quit_by_user(c.T)  # quit by the user again: asked
     open(f"{c.T}/fake.log", "w", encoding="utf-8").close()
     c.start("--linger")
     got = c.ask({"cmd": "restore_answer", "restore": False}, 40)

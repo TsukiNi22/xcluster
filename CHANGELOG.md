@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.16.1 - 2026-12-17
+### Fixed
+- Autonomous mode: quitting it crashed the core (a loop over a temporary).
+- Form fields of a display: same dangling loop in the terminal.
+- Translated reports: a heading and its paragraph were translated as one block.
+- `rendering.md` regenerated with the fixed `compress.py` (its final new line kept).
+- Tests: autonome, settings_popup_back, session_settings, restore_answer, mcp_budget.
+
 ## v3.16.0 - 2026-12-17
 ### Changed
 - Prompts compressed without loss: 18.1k to 16.4k tokens a turn.

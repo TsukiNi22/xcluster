@@ -23,7 +23,7 @@ try:
     check("      already on: said, nothing changed", (bad.get("data") or {}).get("message", "").startswith("the autonomous mode is already on"), str(bad)[:300])
 
     asker = c.spawn("asker", "ask me")
-    check("a question: its recommended option taken", c.wait(lambda: '"red"' in c.log() and "answered" in str(c.prompts()), 20), c.log()[-800:])
+    check("a question: its recommended option taken", c.wait(lambda: '"red"' in c.log() and "\"answers\"" in str(c.prompts()), 20), c.log()[-800:])
     check("      counted, a hypothesis for the recap", c.wait(lambda: state().get("counts", {}).get("answered") == 1 and len(state().get("hypotheses", [])) == 1, 5),
           str(state())[:500])
     perm = c.spawn("perm", "perm me")

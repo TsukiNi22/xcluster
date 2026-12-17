@@ -23,10 +23,10 @@ File Description:
 
 /* type */
 #include <filesystem>
-#include <sstream>
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <chrono>
 #include <ctime>
 
@@ -150,7 +150,8 @@ _cold static std::vector<std::string> blocks_(const std::string& content)
     std::vector<std::string> blocks;
     std::string block;
     bool fence = false;
-    for (const std::string& line: cluster::split(content, '\n')) {
+    std::istringstream lines(content);
+    for (std::string line; std::getline(lines, line);) { // its blank lines kept (they cut the blocks)
         if (cluster::trim(line).starts_with("```")) fence = !fence;
         if (!fence && cluster::trim(line).empty() && !cluster::trim(block).empty() && !cluster::trim(line).starts_with("```")) {
             blocks.push_back(block);

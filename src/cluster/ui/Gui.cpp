@@ -695,7 +695,7 @@ class SessionView: public QFrame {
         QString sessionLinks(cluster::Manager& manager, const std::string& text, const std::string& color, const std::string& cwd = "",
             const std::vector<std::string>& folders = {});   // a text escaped, its known ::names links (a folder given: its paths too)
         QString displayHtml(const cluster::Json& display, const std::string& key, const cluster::Style& style, const bool expanded);
-        cluster::Manager* drawn = nullptr;  // the manager of the last update (displayHtml: the translated reports)
+        cluster::Manager* drawnBy = nullptr;  // the manager of the last update (displayHtml: the translated reports)
         void displayForm(Window* window, const std::string& displayId);    // a form of a display filled, its values sent
         void entryMenu(Window* window, QTextBrowser* from, const QPoint& at);   // right click on a message / block: Pin / Unpin
         void update(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded);
@@ -7518,8 +7518,8 @@ QString SessionView::displayHtml(const cluster::Json& d, const std::string& key,
                 esc_((size >= 1048576 ? std::to_string(size / 1048576) + " MB" : std::to_string(std::max<std::uintmax_t>(1, size / 1024)) + " KB") + " · "
                 + f.value("mime", std::string()))) + "<br><a href=\"cluster-open:" + target + "\">Open</a> · <a href=\"cluster-reveal:" + target + "\">Folder</a> · "
                 "<a href=\"cluster-save:" + target + "\">Save as…</a>"
-                + (this->drawn && this->drawn->config().languageWindow && this->drawn->translator().report(f.value("path", std::string())) // a report: its translation
-                    ? " · <a href=\"cluster-translated:" + target + "\">" + esc_(cluster::translated_tag(this->drawn->config().languageTarget, "")) + "</a>" : QString())
+                + (this->drawnBy && this->drawnBy->config().languageWindow && this->drawnBy->translator().report(f.value("path", std::string())) // a report: its translation
+                    ? " · <a href=\"cluster-translated:" + target + "\">" + esc_(cluster::translated_tag(this->drawnBy->config().languageTarget, "")) + "</a>" : QString())
                 + "</td></tr>";
         }
         html += "</table>";
@@ -8097,7 +8097,7 @@ void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at
 
 void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {
-    this->drawn = &manager;
+    this->drawnBy = &manager;
     static cluster::Git git; // lives as long as the program (its refresh threads)
     const cluster::Metrics& m = s.metrics;
     this->id = s.spec.id;

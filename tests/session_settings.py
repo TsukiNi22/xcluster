@@ -76,10 +76,12 @@ try:
     c.ask({"cmd": "settings_set", "section": "agent", "key": "poll_hint", "value": "false"})
     c.ask({"cmd": "settings_set", "section": "agent", "key": "lean_profile", "value": "false"})
     time.sleep(1.5)
-    w3 = spawn_given("w3", ["*"])
-    c.wait(lambda: idle(w3), 20)
+    spawned = c.ask({"cmd": "spawn", "cwd": f"{c.T}/work/plain", "name": "w3", "parent": "g", "connectors": ["*"]})
+    w3 = (spawned.get("data") or {}).get("id", "")
+    c.wait(lambda: idle(w3) and starts_of(w3) > 0, 20)
     s3 = settings_of(w3)
-    check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "deny": []}}, json.dumps(s3))
+    check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "deny": []}},
+          json.dumps({"settings": s3, "spawn": spawned, "listed": c.listed(w3) if w3 else {}}))
     check("the core alive", c.core is not None and c.core.poll() is None)
 finally:
     c.clean()

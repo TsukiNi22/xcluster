@@ -8,7 +8,7 @@ log.write("ARGV " + json.dumps(sys.argv[1:]) + "\n"); log.flush()
 # FAKE_ONESHOT: a one-shot question of xcluster (a summary, a description: -p, plain text in) answered "<FAKE_ONESHOT> <its size>"
 if os.environ.get("FAKE_ONESHOT") and "-p" in sys.argv and "--input-format" not in sys.argv:
     asked = sys.stdin.read()
-    log.write("ONESHOT " + json.dumps(asked[-300:]) + "\n"); log.flush()
+    log.write("ONESHOT " + json.dumps(asked if len(asked) <= 900 else asked[:500] + " ... " + asked[-300:]) + "\n"); log.flush()  # its head (the instructions) and its end
     print(os.environ["FAKE_ONESHOT"] + " " + str(len(asked)))
     sys.exit(0)
 log.write("MCPENV " + os.environ.get("MCP_TOOL_TIMEOUT", "-") + " " + os.environ.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "-") + "\n"); log.flush()  # the timeouts of its MCP calls

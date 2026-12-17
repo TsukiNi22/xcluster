@@ -188,7 +188,8 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
         if (!this->_autonome.value("on", false)) return {{"message", "the autonomous mode is not on"}, {"recap", ""}};
         state = this->_autonome;
     }
-    for (const auto &[id, mode]: state.value("modes", cluster::Json::object()).items())
+    const cluster::Json modes = state.value("modes", cluster::Json::object()); // kept: items() of a temporary would dangle
+    for (const auto &[id, mode]: modes.items())
         try {
             this->setMode(id, mode.get<std::string>());
         } catch (const std::exception&) {}
@@ -203,9 +204,11 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
     const cluster::Json hypotheses = state.value("hypotheses", cluster::Json::array());
     if (!hypotheses.empty()) {
         recap += "\nHypotheses taken (the recommended option, to check):";
-        for (const cluster::Json& h: hypotheses)
-            for (const auto &[question, answer]: h.value("answers", cluster::Json::object()).items())
+        for (const cluster::Json& h: hypotheses) {
+            const cluster::Json answers = h.value("answers", cluster::Json::object()); // kept: items() of a temporary would dangle
+            for (const auto &[question, answer]: answers.items())
                 recap += "\n- " + h.value("name", std::string()) + ": " + cluster::one_line(question, 120) + " -> " + (answer.is_string() ? answer.get<std::string>() : answer.dump());
+        }
     }
     if (counts.value("waiting", 0) > 0) recap += "\nThe questions left for you still wait in their popups.";
     {
