@@ -69,6 +69,7 @@ A setting that changes what an agent does (model policy, orchestration, work met
 - **Global session: dispatch reminder** (`[agent] delegate_reminder`): `both` (default), `prompt`, `work` or `off` - see [the global session](page:global-session#dispatch).
 - A setting taken at the **start** of an agent only (its tools, its system prompt) leaves the session *behind*: an idle one starts again on it (same conversation) once its prompt cache is cold, for free. **Restart the sessions behind** does it now, the tokens read again told first.
 - The **Overview** page (at the end with *Debug*, their tabs on a line of their own) gathers these settings by theme with their value and their default when it differs (`✱`): Enter or a click opens the setting on its page. Below, the state of each session (up to date, a note waiting, behind) and the last notes given, in full.
+- **At a glance** (3.8.0): the page opens on tiles - the settings gathered, how many differ from their default, the sessions behind, those with a note waiting, the notes given (warn colour when not zero). Each theme is a card; each session shows its state as a badge. The *Code mode* page opens the same way (calls, scripts, tokens and cost saved, failures) and *Debug* shows its showcases as a grid of buttons.
 
 ## Automatic savings {#savings}
 

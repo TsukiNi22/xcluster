@@ -69,6 +69,7 @@ Un réglage qui change ce que fait un agent (politique de modèle, orchestration
 - **Global session: dispatch reminder** (`[agent] delegate_reminder`) : `both` (défaut), `prompt`, `work` ou `off` - voir [la session globale](page:global-session#dispatch).
 - Un réglage pris au **démarrage** d'un agent seulement (ses outils, son prompt système) laisse la session *en retard* : une session au repos redémarre dessus (même conversation) une fois son cache de prompt froid, sans coût. **Restart the sessions behind** le fait tout de suite, les tokens relus annoncés d'abord.
 - La page **Overview** (à la fin avec *Debug*, leurs onglets sur une ligne à part) regroupe ces réglages par thème avec leur valeur et leur défaut quand il diffère (`✱`) : Entrée ou un clic ouvre le réglage sur sa page. En dessous, l'état de chaque session (à jour, une note en attente, en retard) et les dernières notes données, en entier.
+- **En un coup d'œil** (3.8.0) : la page s'ouvre sur des tuiles - les réglages rassemblés, combien diffèrent de leur défaut, les sessions en retard, celles avec une note en attente, les notes données (couleur d'alerte quand ce n'est pas zéro). Chaque thème est une carte ; chaque session montre son état en badge. La page *Code mode* s'ouvre de même (appels, scripts, tokens et coût économisés, échecs) et *Debug* montre ses démonstrations en grille de boutons.
 
 ## Économies automatiques {#savings}
 

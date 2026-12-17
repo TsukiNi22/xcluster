@@ -107,6 +107,21 @@ _cold cluster::SettingsPage cluster::code_mode_settings_page(const cluster::Conf
     const std::vector<std::string> routes = {"auto", "internal", "external", "direct"};
     const bool installed = !cluster::codemode_script().empty();
     cluster::SettingsPage page{"code_mode", "Code mode", {}};
+    // at a glance (task 11): the key numbers of the period as tiles (the web page, the window); a line elsewhere
+    page.settings.push_back({"code_mode", "cm_summary", "At a glance", SettingKind::Action, {}, "the calls of the period through code (xcluster's code mode "
+        "and the skill), the tokens they saved, their cost saved, the failures", false, [installed](const cluster::Config& cf) {
+            if (!installed) return std::string("skill not installed");
+            const cluster::Json now = stats_(cf);
+            if (now.value("reading", false)) return std::string("reading...");
+            if (now.contains("error")) return "not read: " + now.value("error", std::string());
+            const cluster::Json total = now.value("total", cluster::Json::object());
+            std::ostringstream out;
+            out << n_(total, "all_calls") << " calls · " << n_(total, "runs") << " scripts · ~" << tokens_(n_(total, "saved")) << " saved";
+            if (total.contains("share") && total["share"].is_number()) out << " · " << std::fixed << std::setprecision(0) << total["share"].get<double>() * 100 << "% saved";
+            if (total.contains("usd") && total["usd"].is_number() && total["usd"].get<double>() > 0) out << " · ~$" << std::fixed << std::setprecision(2) << total["usd"].get<double>() << " saved";
+            out << " · " << n_(total, "failed") + n_(total, "errors") << " failed";
+            return out.str();
+        }});
     page.settings.push_back({"mcp", "code_stats_period", "Stats · period", SettingKind::Choice, {"1d", "7d", "30d", "all"}, "the period of the stats of the code-mode "
         "skill on this page: the last day, 7 days, 30 days, everything it kept", false, [](const cluster::Config& cf) {return cf.mcpStatsPeriod;}});
     page.settings.push_back({"code_mode", "cm_internal", "Stats · xcluster's code mode", SettingKind::Action, {}, internal_(config), false,

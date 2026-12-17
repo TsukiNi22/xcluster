@@ -36,6 +36,8 @@ try:
     check("a turn running: the change taken at its next step", "tasks-verify" in taken and "Work method" in taken, c.log()[-1500:])
     check("      its regenerated part of the system prompt with it", "global checks" in taken or "pass" in taken, taken[:800])
     c.wait(lambda: c.listed(sid).get("state") == "idle", 30, 0.2)
+    glance = overview(c).get("ov_summary", {}).get("value", "")
+    check("Overview at a glance: 1 setting changed", " settings · 1 changed · " in glance and glance.endswith(" notes"), glance)
     check("      hidden: nothing in the transcript", MARK not in shown(c, sid) and "told:" not in shown(c, sid), shown(c, sid)[-800:])
 
     c.ask({"cmd": "settings_set", "section": "agent", "key": "question_count", "value": "6"})

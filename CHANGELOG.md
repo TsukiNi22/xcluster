@@ -20,6 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.8.0 - 2026-12-17
+### Added
+- Settings Overview and Code mode open on "at a glance" tiles.
+- Overview tiles: settings, changed, behind, waiting, notes.
+- Code mode tiles: calls, scripts, tokens and cost saved, failures.
+
+### Changed
+- Web Overview and Code mode: one card per theme.
+- Web Overview: each session's state as a coloured badge.
+- Web Debug page: the showcases as a grid of buttons.
+- Window: the summary rows drawn as tiles.
+
 ## v3.7.0 - 2026-12-17
 ### Added
 - `[ui] tokens_format`: token counts as `both`, `raw` or `weighted`.

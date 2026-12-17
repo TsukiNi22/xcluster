@@ -78,6 +78,9 @@ try:
     keys = [r.get("key") for r in rows("code_mode")]
     check("      xcluster's stats, the skill's, a server, a profile", {"cm_internal", "cm_external", "cm_prof:blender"} <= set(keys), str(keys))
     check("      the stats of the skill read (7d)", c.wait(lambda: "37 calls" in row("code_mode", "cm_external").get("value", ""), 10), json.dumps(row("code_mode", "cm_external")))
+    check("      at a glance first: the key numbers as tiles", keys[0] == "cm_summary"
+          and c.wait(lambda: "37 calls · " in row("code_mode", "cm_summary").get("value", "") and " failed" in row("code_mode", "cm_summary").get("value", ""), 5),
+          json.dumps(row("code_mode", "cm_summary")))
     check("      by server", c.wait(lambda: "37 calls" in row("code_mode", "cm_srv:files").get("value", ""), 5), str(keys))
     check("      a profile: its header and its stats", "mode direct" in row("code_mode", "cm_prof:blender").get("value", "")
           and "37 calls" in row("code_mode", "cm_prof:blender").get("value", ""), json.dumps(row("code_mode", "cm_prof:blender")))

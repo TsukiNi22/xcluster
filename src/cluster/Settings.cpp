@@ -24,6 +24,7 @@ File Description:
 #include "cluster/Profiles.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Skills.hpp"
+#include <memory>
 #include "cluster/Display.hpp"
 #include "cluster/Machine.hpp"
 #include "cluster/Method.hpp"
@@ -176,6 +177,23 @@ _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::Set
     static const cluster::Config defaults; // a bare config: every default
     cluster::SettingsPage page{"overview", "Overview", {}};
     const cluster::Json status = cluster::overview_status_get();
+    // at a glance (task 11): "N settings · N changed · N behind · N notes", drawn as tiles where the interface can (the web page, the window)
+    std::shared_ptr<std::vector<std::function<std::string(const cluster::Config&)>>> reads = std::make_shared<std::vector<std::function<std::string(const cluster::Config&)>>>();
+    page.settings.push_back({"overview", "ov_summary", "At a glance", cluster::SettingKind::Action, {}, "the settings that drive the agents, how many "
+        "differ from their default (✱), the sessions behind a change they take at their start only, the notes given", false, [reads](const cluster::Config& cf) {
+            std::size_t changed = 0;
+            for (const std::function<std::string(const cluster::Config&)>& read: *reads)
+                changed += read(cf) != read(defaults) ? 1 : 0;
+            const cluster::Json now = cluster::overview_status_get();
+            std::size_t behind = 0;
+            std::size_t waits = 0;
+            for (const cluster::Json& s: now.value("sessions", cluster::Json::array())) {
+                behind += s.value("state", std::string()).starts_with("behind") ? 1 : 0;
+                waits += s.value("state", std::string()).starts_with("a note waits") ? 1 : 0;
+            }
+            return std::to_string(reads->size()) + " settings · " + std::to_string(changed) + " changed · " + std::to_string(behind) + " behind · "
+                + std::to_string(waits) + " waiting · " + std::to_string(now.value("notes", cluster::Json::array()).size()) + " notes";
+        }});
     page.settings.push_back({"overview", "ov_restart", "Restart the sessions behind", cluster::SettingKind::Action, {}, "the sessions whose agent misses a change it takes at its start "
         "only (its tools, its system prompt): the idle ones started again now, the others once their turn is over. Each one reads its whole context again at its "
         "next turn (cached again: the cost shown); without it, an idle one starts again by itself once its cache is cold (free)", false,
@@ -196,6 +214,7 @@ _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::Set
                     where = p.title;
                 }
         if (found == nullptr) continue;
+        reads->push_back(found->value);
         const std::string who = b.audience == "global" ? "told to the global session" : b.audience == "subs" ? "told to the sub-sessions" : "told to every session";
         page.settings.push_back({"overview", "ov:" + b.key, b.theme + " · " + found->label, cluster::SettingKind::Action, {}, where + " > " + found->label + " (" + who
             + (b.restart ? ", taken at the start of an agent" : "") + "): " + found->description, false, [read = found->value](const cluster::Config& cf) {

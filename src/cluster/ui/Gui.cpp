@@ -3533,6 +3533,30 @@ class Window: public QMainWindow {
                         svc->fills.back()(cluster::Json()); // "reading…"
                         read = [current]() {return current;}; // not an option: never a change
                         widget = card;
+                    } else if (setting.kind == cluster::SettingKind::Action && (setting.key == "ov_summary" || setting.key == "cm_summary")) {
+                        // at a glance (task 11): the key numbers as tiles - a number big, its word under it, warn when a change / a failure is told
+                        const cluster::Style st = this->theme();
+                        QString html = "<table cellspacing=\"6\" cellpadding=\"6\"><tr>";
+                        std::vector<std::string> parts;
+                        for (std::size_t from = 0; from <= current.size();) {
+                            const std::size_t at = std::min(current.find(" · ", from), current.size());
+                            parts.push_back(current.substr(from, at - from));
+                            from = at + std::string(" · ").size();
+                        }
+                        for (const std::string& part: parts) {
+                            const std::size_t space = part.find(' ');
+                            const std::string number = space == std::string::npos ? part : part.substr(0, space);
+                            const std::string word = space == std::string::npos ? std::string() : part.substr(space + 1);
+                            const bool warn = (word.find("changed") != std::string::npos || word.find("behind") != std::string::npos || word.find("failed") != std::string::npos
+                                || word.find("waiting") != std::string::npos) && number != "0";
+                            html += "<td style=\"border:1px solid " + q_(st.border) + ";background:" + q_(st.surface) + "\"><span style=\"font-size:15pt;font-weight:600;color:"
+                                + q_(warn ? st.warn : st.text) + "\">" + esc_(number) + "</span><br>" + span_(st.muted, esc_(word)) + "</td>";
+                        }
+                        QLabel* tiles = new QLabel(html + "</tr></table>", tab);
+                        tiles->setTextFormat(Qt::RichText);
+                        tiles->setToolTip(q_(setting.description));
+                        read = [current]() {return current;}; // not an option: never a change
+                        widget = tiles;
                     } else if (setting.kind == cluster::SettingKind::Action && page.section == "overview") {
                         // Overview: a setting (opened on its page), a session (its view), a note (in full), Restart (the cost asked first)
                         QPushButton* button = new QPushButton(q_(current), tab);

@@ -429,6 +429,22 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .setting.overview { cursor: pointer; }
 .setting.overview .gap { color: var(--warn); }
 .overview-theme { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+/* task 11: Overview / Code mode / Debug - tiles of key numbers, a card per theme, badges of state, the showcases as a grid */
+.ov-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.ov-tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); min-height: 44px; }
+.ov-tile b { display: block; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ov-tile span { color: var(--muted); font-size: 12px; }
+.ov-tile.warn b { color: var(--warn); }
+.ov-tile.ok b { color: var(--ok, var(--accent)); }
+.ov-card { border: 1px solid var(--line); border-radius: 8px; padding: 2px 10px 6px; margin: 0 0 10px; background: var(--surface); }
+.ov-card > .overview-theme { margin-top: 8px; }
+.ov-card .setting.overview { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.ov-card .setting.overview:last-child { border-bottom: 0; }
+.ov-badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; border: 1px solid currentColor; margin-right: 6px; }
+.ov-badge.warn { color: var(--warn); } .ov-badge.ok { color: var(--muted); } .ov-badge.wait { color: var(--accent); }
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ov-grid button { text-align: left; min-height: 44px; padding: 8px 10px; border-radius: 8px; }
+.ov-grid button small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .setting details pre { white-space: pre-wrap; font-size: 12px; margin: 6px 0 0; }
 #drawerBody { flex: 1; overflow-y: auto; padding: 8px 14px 18px; }
 #drawerFind { margin: 8px 12px 4px; width: calc(100% - 24px); box-sizing: border-box; }
@@ -6092,6 +6108,31 @@ document.addEventListener("keydown", (e) => { // Ctrl+K: the documentation (the 
 let settingsData = [];
 let settingsTab = store.get("xc-settings-tab", "This device");
 let overviewTheme = ""; // Settings > Overview: the theme of the last row drawn (a heading when it changes)
+let overviewCard = null; // its card (the rows of a theme together), the grid of the showcases of Debug
+
+// task 11: "12 settings · 1 changed · 0 behind" -> tiles (a number big, its word under it; warn when a change / a failure is told)
+function overviewTiles(text) {
+    const box = el("div", "ov-tiles");
+    for (const part of String(text || "").split(" · ")) {
+        const m = part.trim().match(/^([~$\d.,%k]+[kKM]?%?)\s+(.*)$/);
+        const warn = m && /changed|behind|failed|waiting/.test(m[2]) && !/^[~$]?0([^\d.]|$)/.test(m[1]);
+        const tile = el("div", "ov-tile" + (warn ? " warn" : ""));
+        tile.append(el("b", "", m ? m[1] : part.trim()), el("span", "", m ? m[2] : ""));
+        box.append(tile);
+    }
+    return box;
+}
+
+// the card of a theme (its heading in it): the rows of Overview / Code mode go in it
+function overviewInto(body, theme) {
+    if (theme && theme !== overviewTheme) {
+        overviewTheme = theme;
+        overviewCard = el("div", "ov-card");
+        overviewCard.append(el("div", "overview-theme", theme));
+        body.append(overviewCard);
+    }
+    return theme && overviewCard ? overviewCard : body;
+}
 const settingsChanged = new Map();
 async function openDrawer() {
     closePanels();
@@ -6259,6 +6300,7 @@ function drawDrawer() {
     $("drawerNote").textContent = settingsChanged.size ? settingsChanged.size + " change(s) not saved" : "";
     if (settingsTab === "This device") return drawDevice(body);
     overviewTheme = "";
+    overviewCard = null;
     if (settingsTab === "Services" || settingsTab === "Profiles") servicesAt = 0; // its cards read at once
     if (settingsData.some((s) => s.page === settingsTab && s.web_editable === false))
         body.append(el("div", "readonly-note", "Read only from this page: the computer allows it in its settings (Web › Settings from the page)."));
@@ -6276,17 +6318,17 @@ function drawDrawer() {
             continue;
         }
         if (s.kind === "action" && s.key.startsWith("showcase_")) {
-            // the Debug page: everything xcluster can show, shown here (this page or the app)
-            const row = el("div", "setting");
+            // the Debug page: everything xcluster can show, shown here (this page or the app) - a grid of buttons, the help under each name
+            if (!overviewCard || !overviewCard.classList.contains("ov-grid")) { overviewCard = el("div", "ov-grid"); body.append(overviewCard); }
             const go = el("button", "", "▶ " + s.label.trim());
             go.type = "button";
             go.title = s.help || "";
+            go.append(el("small", "", s.help || ""));
             go.addEventListener("click", async () => {
                 closePanels(); // the showcase seen where it happens (act tells its message)
                 await act({cmd: "showcase", what: s.key.slice(9), platform: window.ClusterApp ? "app" : "web"});
             });
-            row.append(go, el("div", "setting-help", s.help || ""));
-            body.append(row);
+            overviewCard.append(go);
             continue;
         }
         if (s.kind === "action" && (s.key.startsWith("account_") || s.key.startsWith("spent_"))) {
@@ -6297,12 +6339,28 @@ function drawDrawer() {
             body.append(row);
             continue;
         }
+        if (s.kind === "action" && (s.key === "ov_summary" || s.key === "cm_summary")) {
+            // at a glance: the key numbers as tiles, over the cards
+            const tiles = overviewTiles(s.value);
+            tiles.title = s.help || "";
+            body.append(tiles);
+            continue;
+        }
         if (s.kind === "action" && s.section === "overview") {
             // Overview: what drives the agents (a click opens the setting), the sessions told or behind, the notes given in full, Restart
             const row = el("div", "setting overview");
             const [theme, label] = s.label.includes(" · ") ? [s.label.slice(0, s.label.indexOf(" · ")), s.label.slice(s.label.indexOf(" · ") + 3)] : ["", s.label];
-            if (theme && theme !== overviewTheme) { overviewTheme = theme; body.append(el("div", "overview-theme", theme)); }
+            const into = overviewInto(body, theme);
             const value = String(s.value || "");
+            if (s.key.startsWith("ovs:")) { // a session: its state as a badge, what it waits for under it
+                const tone = value.startsWith("behind") ? "warn" : value.startsWith("a note waits") ? "wait" : "ok";
+                const state = el("div", "setting-help");
+                state.append(el("span", "ov-badge " + tone, tone === "warn" ? "behind" : tone === "wait" ? "note waiting" : value || "up to date"),
+                    document.createTextNode(tone === "ok" ? "" : value.replace(/^(behind|a note waits)\s*/, "")));
+                row.append(el("label", "", label.trim()), state, el("div", "setting-help", s.help || ""));
+                into.append(row);
+                continue;
+            }
             if (s.key === "ov_restart") {
                 const go = el("button", "", "Restart…");
                 go.type = "button";
@@ -6336,18 +6394,17 @@ function drawDrawer() {
                     row.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
                 }
             }
-            body.append(row);
+            into.append(row);
             continue;
         }
         if (s.kind === "action" && (s.section === "code_mode" || s.key.startsWith("sk_"))) {
             // Code mode: the stats (xcluster's, the skill's, by server), the profiles - the whole text unfolded
             const row = el("div", "setting overview");
             const [theme, label] = s.label.includes(" · ") ? [s.label.slice(0, s.label.indexOf(" · ")), s.label.slice(s.label.indexOf(" · ") + 3)] : ["", s.label];
-            if (theme && theme !== overviewTheme) { overviewTheme = theme; body.append(el("div", "overview-theme", theme)); }
             const more = el("details");
             more.append(el("summary", "", String(s.value || "")), el("pre", "", s.help || ""));
             row.append(el("label", "", label.trim()), more);
-            body.append(row);
+            overviewInto(body, theme).append(row);
             continue;
         }
         if (s.kind === "action" && s.key.startsWith("plugsrc_")) {
