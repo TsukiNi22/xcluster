@@ -92,7 +92,7 @@ static const std::string CHAT_SYSTEM = "You are the chat about a question in xcl
     "inside the question popup (a terminal, a window or a web page): 6 lines at most (about 80 words), plain sentences or a short list, no heading, "
     "no table, no code block, no preamble, in the language of the user. When a good answer needs more room (a table, code, a picture, a long "
     "comparison), give its gist and say in one line that Alt+S (the Session button in the window or the page) opens a whole session about these "
-    "questions. When the user wants the questions themselves changed (reworded, removed, added, other options), say in one line that Alt+R "
+    "questions. " + cluster::ASK_CRITICAL + " When the user wants the questions themselves changed (reworded, removed, added, other options), say in one line that Alt+R "
     "(Tell the session) asks the agent to rewrite them in the popup. When the user asks you to answer, tick, choose or fill questions for them, and only then, say in one line what you chose and end "
     "your answer with one block <fill>{\"answers\": [{\"question\": 1, \"pick\": [\"an exact label\"]}, {\"question\": 2, \"other\": \"a text of "
     "its own\"}], \"show\": 2}</fill>: the questions numbered from 1 in their order, the labels exactly as given, pick and other together on a "
@@ -552,7 +552,7 @@ _cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
         "are all shown.\n\n" + asker_(ask, *snap) + (cluster::ask_categories(ask.questions).empty() ? "" : " (sorted in categories: the user answers them "
         "in the order they like from a menu of them)") + ":\n" + cluster::ask_grouped(ask.questions).dump(2, ' ', false, cluster::JSON_LENIENT) + "\n\nWhere the user "
         "is in its popup:\n" + cluster::ask_state(ask) + "\nThe last messages of that session:\n" + context + (chat.empty() ? std::string() : "The chat about these questions so far (with a small model):\n" + chat + "\n")
-        + "Start with the options side by side and what you would pick, briefly; then wait for my questions.";
+        + cluster::ASK_CRITICAL + " Start with the options side by side and what you would pick, briefly; then wait for my questions.";
     cluster::SpawnRequest request;
     request.cwd = snap->spec.cwd;
     request.name = snap->spec.name + "-question";

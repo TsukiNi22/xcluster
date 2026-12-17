@@ -131,7 +131,8 @@ _cold cluster::Json cluster::mcp_tools(void)
             "session_status): answers {question text: the label chosen, several joined by \", \"} - questions sorted in categories: the same, every question "
             "of every category by its text (behavior deny: declined).",
             {{"session", session}, {"request_id", str_("request id (empty: the oldest one)")}, {"behavior", str_("allow | always | deny")},
-             {"answers", {{"type", "object"}, {"description", "AskUserQuestion: {question text: answer}"}}}}, {"session"}),
+             {"answers", {{"type", "object"}, {"description", "AskUserQuestion: {question text: answer}"}}},
+             {"notes", {{"type", "object"}, {"description", "questions the user gave you: a note on an option {question text: {label: note}}"}}}}, {"session"}),
         tool_("session_connectors", "WHEN a sub-session needs a claude.ai connector (Gmail, Canva...) it was not given: the connectors it may use from now "
             "(a new agent on the same conversation, after its running turn); [] takes them all away, [\"*\"] gives all.", {{"session", session},
             {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "connector names (\"Gmail\", \"Canva\") or \"*\""}}}}, {"session", "connectors"}),

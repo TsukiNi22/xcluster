@@ -344,6 +344,16 @@ try:
     term.pump(1.0)
     term.send(b"\x1br", 1.0)
     check("     Alt+R: the field to the session", "to asker ›" in term.text(), term.text()[-900:])
+    for _ in range(10):  # wrapped over several rows: every row inside the border, its keys never cut (l); typed, not a paste
+        term.send(("abcdefghij" * 3).encode(), 0.15)
+    term.pump(0.8)
+    lines = term.screen.display
+    head = next((line for line in lines if "to asker ›" in line), "")
+    border = head.find("│", head.find("to asker ›"))  # the right border of the popup
+    wrapped = [line for line in lines if "abcdefghij" in line]
+    check("     a long text: wrapped inside the popup, its keys whole", len(wrapped) >= 2 and border > 0 and "Enter send · Esc back" in term.text()
+          and all(line.find("│", line.rfind("abcdefghij")) == border for line in wrapped), "\n".join(wrapped + [head]))
+    term.send(b"\x7f" * 300, 1.0)
     term.send(b"reword the first", 0.4)
     term.send(b"\r", 0.2)
     told = answer(rid, 8)
@@ -368,6 +378,16 @@ try:
     state = box.ask({"cmd": "ask"}).get("data") or {}
     check("     Enter: kept, shown under its option", "✎ a darker one" in term.text() and {"question": 0, "option": 1, "text": "a darker one"} in state.get("notes", []),
           term.text()[-900:] + json.dumps(state.get("notes")))
+    term.send(b"\x1b[A", 0.6)  # on the other option: a note typed, never validated (m)
+    term.send(b"n", 0.8)
+    term.send(b"never kept", 0.4)
+    term.send(b"\x1b", 0.8)
+    state = box.ask({"cmd": "ask"}).get("data") or {}
+    check("     a note typed then Esc: dropped, never sent with the answer", "never kept" not in json.dumps(state) and "never kept" not in term.text()
+          and len(state.get("notes", [])) == 1, json.dumps(state.get("notes")) + term.text()[-600:])
+    term.send(b"n", 0.8)
+    check("     opened again: empty", "✎ note: " in term.text() and "never kept" not in term.text(), term.text()[-600:])
+    term.send(b"\x1b", 0.6)
     box.ask({"cmd": "ask", "action": "decline"})
     answer(rid, 5)
 

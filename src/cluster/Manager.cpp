@@ -1167,7 +1167,9 @@ _cold void cluster::Manager::askGlobal(const std::string& id, const std::string&
         + cluster::ask_grouped(questions).dump(-1, ' ', false, cluster::JSON_LENIENT) + "\nAnswer all of them at once" + (sorted ? " (every question of every category)" : "")
         + " with session_allow {session: \"" + id + "\", request_id: \"" + requestId + "\", answers: {<question>: <label>}} "
         "(several labels: \"a, b\"; none fits: a short text of your own): choose what the user would want from this conversation, the project and "
-        "machine.md; ask the user first (AskUserQuestion) only when it may destroy data. Then tell them in one line what you answered.", false, {}, "mcp");
+        "machine.md; ask the user first (AskUserQuestion) only when it may destroy data. " + cluster::ASK_CRITICAL + " A note on an option: notes "
+        "{<question>: {<label>: <note>}} in the same call. Your answers fill the user's popup on its review (nothing is sent: the user checks, changes "
+        "any and submits). Then tell them in one line what you answered and why.", false, {}, "mcp");
     this->notice_(id, name + ": its questions given to the global session");
 }
 

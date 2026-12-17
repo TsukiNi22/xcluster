@@ -92,6 +92,10 @@ struct Ask {
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard std::vector<std::string> ask_work(const cluster::Ask& ask); // telling / global: who is at it, its step, time and tokens, its tools (lines)
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
+// told (hidden: never shown in the popup) to an agent the user lets answer / fill / discuss the questions (the global, Alt+S, Alt+C)
+inline const std::string ASK_CRITICAL = "Be critical: do not validate everything nor take the recommended option by default; question the options and "
+    "the proposals themselves (what is missing, wrong or risky), add a note where an answer needs one, and write a better answer of your own when "
+    "none of the options fits.";
 _cold _nodiscard std::string ask_state(const cluster::Ask& ask); // where the user is and what each question holds (answered, ticked, typed, empty): told to the chat
 _cold _nodiscard std::vector<cluster::AskCategory> ask_categories(const cluster::Json& questions); // their categories, in order (none: a plain set of questions)
 _cold _nodiscard std::size_t ask_category(const std::vector<cluster::AskCategory>& categories, const std::size_t index); // the category of a question
@@ -161,6 +165,7 @@ class Asking {
         _cold _nodiscard std::string submit(const bool now); // categories: Submit from the menu (false: its confirmation; true: every answer sent now)
         _cold void adopt(const std::string& from, const std::string& to); // the same questions asked again (the earlier call dead): its popup goes on under the new one
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
+        _cold _nodiscard std::string filledBy(const std::string& requestId, const cluster::Json& answers, const cluster::Json& notes); // the ones given to the global: its answers filled, the review shown, never sent ("": not this popup)
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
         _cold void chatProgress(const std::string& requestId, const std::uint64_t turn, const std::int64_t tokens); // the answer of the chat coming: its tokens so far

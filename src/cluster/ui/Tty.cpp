@@ -9136,9 +9136,19 @@ class TtyUi {
                 if (this->_askChat && (this->_askEdit == "chat" || this->_askEdit == "tell")) {
                     // the editor of the prompt: several lines (Alt+Enter / Shift+Enter), completion, blocks, pictures, colours; its list under it
                     const bool tell = this->_askEdit == "tell";
-                    after.push_back(ftxui::hbox({ftxui::text(tell ? " to " + a.name + " › " : " chat › ") | ftxui::color(tell ? this->_theme.ok : this->_theme.accent) | ftxui::bold,
-                        this->prompt_(std::max(10, static_cast<int>(full) - 32), true) | ftxui::flex,
-                        ftxui::text(" Enter send · Esc back ") | ftxui::color(this->_theme.muted) | ftxui::dim}));
+                    // its width from what is beside it (a long name of the session: never past the border, its hint never cut to a letter); too
+                    // narrow: the hint under it
+                    const std::string head = tell ? " to " + a.name + " › " : " chat › ";
+                    const std::string keys = " Enter send · Esc back ";
+                    const int beside = static_cast<int>(full) - static_cast<int>(width_(head)) - static_cast<int>(width_(keys));
+                    const ftxui::Element said = ftxui::text(head) | ftxui::color(tell ? this->_theme.ok : this->_theme.accent) | ftxui::bold;
+                    if (beside >= 24) {
+                        after.push_back(ftxui::hbox({said, this->prompt_(beside, true) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, beside),
+                            ftxui::text(keys) | ftxui::color(this->_theme.muted) | ftxui::dim}));
+                    } else {
+                        after.push_back(ftxui::hbox({said, this->prompt_(std::max(10, static_cast<int>(full) - static_cast<int>(width_(head))), true) | ftxui::flex}));
+                        after.push_back(ftxui::text(keys) | ftxui::color(this->_theme.muted) | ftxui::dim);
+                    }
                     after.push_back(this->completion_(true));
                 }
                 // the keys of the popup: a line each, or side by side in a short form when the screen is short (the options keep their room)

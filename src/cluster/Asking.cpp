@@ -1077,6 +1077,55 @@ _cold std::string cluster::Asking::toGlobal(void)
     return "the global session answers it";
 }
 
+_cold std::string cluster::Asking::filledBy(const std::string& requestId, const cluster::Json& answers, const cluster::Json& notes)
+{
+    // the global session answers questions the user gave it: filled in the popup, the review shown, never sent (the user checks, changes any,
+    // submits); answers {question: "label" | "a, b" | its own text}, notes {question: {label: note}}
+    if (this->_manager.replica() || !answers.is_object()) return "";
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_ask || this->_ask->requestId != requestId || !this->_ask->global) return "";
+    cluster::Ask& a = *this->_ask;
+    cluster::Json fill = {{"answers", cluster::Json::array()}, {"show", a.questions.size() > 1 ? cluster::Json("review") : cluster::Json(1)}};
+    for (std::size_t i = 0; i < a.questions.size(); ++i) {
+        const cluster::Json& q = a.questions[i];
+        const std::string text = q.value("question", std::string());
+        if (!answers.contains(text) || !answers[text].is_string()) continue;
+        const std::string value = answers[text].get<std::string>();
+        cluster::Json picks = cluster::Json::array();
+        bool whole = false; // a label with a comma of its own
+        for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+            whole = whole || cluster::lower(cluster::trim(o.value("label", std::string()))) == cluster::lower(cluster::trim(value));
+        if (q.value("multiSelect", false) && !whole) {
+            for (const std::string& part: cluster::split(value, ','))
+                if (!cluster::trim(part).empty()) picks.push_back(cluster::trim(part));
+        } else {
+            picks.push_back(value);
+        }
+        fill["answers"].push_back({{"question", static_cast<int>(i) + 1}, {"pick", picks}});
+    }
+    const std::string said = fill_(a, fill, true);
+    std::size_t noted = 0;
+    if (notes.is_object())
+        for (std::size_t i = 0; i < a.questions.size(); ++i) {
+            const std::string text = a.questions[i].value("question", std::string());
+            if (!notes.contains(text) || !notes[text].is_object()) continue;
+            const cluster::Json options = a.questions[i].value("options", cluster::Json::array());
+            for (const auto &[label, note]: notes[text].items()) {
+                if (!note.is_string() || cluster::trim(note.get<std::string>()).empty()) continue;
+                for (std::size_t k = 0; k < options.size(); ++k)
+                    if (cluster::lower(options[k].value("label", std::string())) == cluster::lower(cluster::trim(label))) {
+                        a.notes[i][static_cast<int>(k)] = cluster::trim(note.get<std::string>());
+                        ++noted;
+                    }
+            }
+        }
+    a.global = false;
+    a.chat.emplace_back("xcluster", "filled by the global session (" + (said.empty() ? std::string("nothing it could match") : said) + (noted ? ", " + std::to_string(noted)
+        + " note(s)" : std::string()) + "): nothing sent - check every answer, change any (back), then Submit yourself");
+    ++this->_version;
+    return said.empty() ? std::string("nothing matched its questions") : said;
+}
+
 _cold std::string cluster::Asking::sessionAbout(std::string& id)
 {
     id.clear();

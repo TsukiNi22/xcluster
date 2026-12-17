@@ -162,6 +162,23 @@ try:
     check("     told why (its last words)", "ended its turn without answering them: waited" in chat(), chat())
     check("     nothing at work any more", popup().get("work") is None, json.dumps(popup().get("work")))
 
+    # --- the global told to be critical (hidden: never in the popup); its answer fills the popup, nothing sent, the user submits (n, p)
+    check("its prompt: told to be critical, hidden from the popup", "Be critical: do not validate everything" in open(f"{T}/fake.log", encoding="utf-8").read()
+          and "Be critical" not in term.text() and "Be critical" not in chat(), chat()[-300:])
+    act("global")
+    rid = popup().get("request_id", "")
+    told = ask({"cmd": "allow", "origin": "mcp", "session": sid, "request_id": rid, "answers": {"Which colour for the logo?": "blue"},
+                "notes": {"Which colour for the logo?": {"blue": "a darker one"}}})
+    check("the global answers: filled in the popup, not sent", (told.get("data") or {}).get("sent") is False, json.dumps(told)[:300])
+    p = popup()
+    check("     the popup still open: its answer, its note, the global no longer at it", p.get("request_id") == rid and p.get("global") is False
+          and p.get("answers", {}).get("Which colour for the logo?") == "blue" and {"question": 0, "option": 1, "text": "a darker one"} in p.get("notes", []),
+          json.dumps(p)[:500])
+    check("     the user told to check and submit", "nothing sent - check every answer" in chat(), chat()[-300:])
+    time.sleep(1.5)
+    check("     nothing sent to its agent", not any(line.startswith("PROMPT ") and "control_response" in line and "blue" in line
+                                                    for line in open(f"{T}/fake.log", encoding="utf-8")))
+
     # --- given again, answered by the user meanwhile: closed, the answer sent
     act("global")
     check("given again", popup().get("global") is True)

@@ -1782,7 +1782,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "allow") {
             if (from_global && arg_(request, "request_id").starts_with("core-"))
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: this question is the user's (the global session never answers it)");
-            if (request.contains("answers") && request["answers"].is_object()) manager.answerQuestions(session(), arg_(request, "request_id"), request["answers"]);
+            const std::string filled = from_global && request.contains("answers") ? manager.asking().filledBy(arg_(request, "request_id"), request["answers"],
+                request.value("notes", cluster::Json::object())) : std::string(); // the user gave them to it from the popup: filled there, they submit
+            if (!filled.empty()) data = {{"filled", filled}, {"sent", false}, {"note", "filled in the user's popup on its review: the user checks and submits (nothing sent yet)"}};
+            else if (request.contains("answers") && request["answers"].is_object()) manager.answerQuestions(session(), arg_(request, "request_id"), request["answers"]);
             else manager.answer(session(), arg_(request, "request_id"), arg_(request, "behavior", "allow"));
         } else if (cmd == "interrupt") {
             manager.interrupt(session());

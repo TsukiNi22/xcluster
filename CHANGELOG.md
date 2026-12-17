@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.12.0 - 2026-12-17
+### Changed
+- The global's answers fill the popup on its review: you submit.
+- The global, Alt+S and Alt+C told to be critical (hidden).
+- `session_allow` takes `notes` for the questions given to the global.
+
+### Fixed
+- Terminal popup: the field to the session no longer cut its keys.
+- A long session name no longer pushes the field past the border.
+- Tests: an unvalidated note never sent, the global's fill never sent.
+
 ## v3.11.0 - 2026-12-17
 ### Added
 - Labels guessed at the start: category from the prompt, folder as tag.
