@@ -343,6 +343,7 @@ class Manager {
         std::map<std::string, cluster::UsageReport> _limits; // per vendor: the last limits seen (5 h / 7 d windows), the account's
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)
         std::atomic<double> _scale{0.0};                // percentScale(): weighted tokens per 1 % of the 5 h window (scaleTick_), its time
+        std::atomic<double> _scale7d{0.0};              // the same for the 7 d window
         std::int64_t _scaleAt = 0;
         cluster::Json _burn;                            // burn(): the burn rate (scaleTick_, burn_compute)
         std::atomic<bool> _usageBusy{false};            // a scan of the transcripts running
@@ -753,7 +754,11 @@ class Manager {
         _nodiscard std::vector<cluster::UsageRecord> usageLedger(void) const;                               // a copy of the usage ledger
         // a subscription: the weighted tokens (counted_tokens) worth 1 % of its 5 h window, from the account's % and the transcripts of the window
         // (scaleTick_ every 60 s; read without a lock); 0: an API key, no window known yet or too little used to tell - no % shown then
-        _cold _nodiscard double percentScale(void) const;
+        _cold _nodiscard double percentScale(const std::string& window = "") const;   // "": the window of [ui] tokens_window (5h | 7d)
+        // a session's token count as every place shows it (task 10): live (its total + the turn running), [ui] tokens_format, the % of
+        // [ui] tokens_window on a subscription; its tooltip: the exact numbers and both windows
+        _cold _nodiscard std::string tokensLabel(const cluster::Metrics& metrics, const bool narrow) const;
+        _cold _nodiscard std::string tokensTooltip(const cluster::Metrics& metrics) const;
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         _cold void statsRecord(const std::string& kind, const cluster::Json& fields = cluster::Json::object()); // one event of the activity (core only)
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)

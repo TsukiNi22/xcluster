@@ -303,7 +303,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"keep_warm", cluster::keep_warm_on(this->config(), snap)},
         {"cache_left", cluster::cache_left(this->config(), snap) ? cluster::Json(*cluster::cache_left(this->config(), snap)) : cluster::Json()},
         {"tokens", {{"last", m.last.total()}, {"current", m.current.total()}, {"total", m.total.total()},
-            {"label", cluster::tokens_label(m.total, this->percentScale())}, {"label_narrow", cluster::tokens_label(m.total, this->percentScale(), true)},
+            {"label", this->tokensLabel(m, false)}, {"label_narrow", this->tokensLabel(m, true)}, {"tooltip", this->tokensTooltip(m)},
             {"detail", {{"last", usage_json_(m.last)}, {"current", usage_json_(m.current)}, {"total", usage_json_(m.total)}}}}},
         {"context", context_json_(snap)},
         {"cost_usd", m.costKnown ? cluster::Json(m.cost) : cluster::Json("local / unknown")},

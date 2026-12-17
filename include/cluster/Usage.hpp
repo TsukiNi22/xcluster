@@ -67,7 +67,10 @@ _cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);
 _cold _nodiscard double weighted_tokens(const cluster::Usage& usage);
 // every token count of a session on a subscription (A.k): "144k (52k / 3%)" = raw (weighted / its share of a 5 h window); scale = weighted
 // tokens per 1 % of the 5 h window (Manager::percentScale), <= 0: not a subscription or not known yet -> "144k"; narrow: "144k (3%)"
-_cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false);
+// format ([ui] tokens_format, task 10): both (raw + weighted), raw, weighted - the % always beside it when known
+_cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false, const std::string& format = "both");
+// the details of a count (its tooltip): exact raw and weighted, its share of the 5 h and of the 7 d window when known
+_cold _nodiscard std::string tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d);
 _cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%
 // The burn rate (A.d): what the turns of the last minutes spend per hour and when a limit runs out at that pace. A window: its used part
 // (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %, <= 0 unknown). Json: {minutes, tokens_h, usd_h, usd_day,

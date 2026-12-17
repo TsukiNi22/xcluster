@@ -180,14 +180,30 @@ _cold std::string cluster::burn_text(const cluster::Json& burn, const bool api)
     return out;
 }
 
-_cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow)
+_cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow, const std::string& format)
 {
-    const std::string raw = cluster::human_tokens(usage.total());
-    if (scale <= 0.0 || usage.total() <= 0) return raw;
-    const double weighted = cluster::weighted_tokens(usage);
+    const std::string weighted = cluster::human_tokens(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))));
+    const std::string raw = format == "weighted" ? "~" + weighted : cluster::human_tokens(usage.total());
+    if (scale <= 0.0 || usage.total() <= 0) return format == "both" || format == "raw" || usage.total() <= 0 ? cluster::human_tokens(usage.total()) : raw;
     const std::string percent = cluster::percent_label(limit_weighted_(usage) / scale);
-    if (narrow) return raw + " (" + percent + ")";
-    return raw + " (" + cluster::human_tokens(static_cast<std::int64_t>(std::llround(weighted))) + " / " + percent + ")";
+    if (narrow || format != "both") return raw + " (" + percent + ")";
+    return raw + " (" + weighted + " / " + percent + ")";
+}
+
+_cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d)
+{
+    const std::function<std::string(const std::int64_t)> exact = [](const std::int64_t n) {
+        std::string digits = std::to_string(n);
+        for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3)
+            digits.insert(static_cast<std::size_t>(at), ",");
+        return digits;
+    };
+    std::string out = exact(usage.total()) + " tokens · weighted " + exact(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))))
+        + " (cache read x0.1, written x1.25 / x2)";
+    const double limited = limit_weighted_(usage);
+    if (scale5h > 0.0) out += " · " + cluster::percent_label(limited / scale5h) + " of a 5 h window";
+    if (scale7d > 0.0) out += " · " + cluster::percent_label(limited / scale7d) + " of the week";
+    return out;
 }
 
 _cold void cluster::add_usage(cluster::UsageSum& to, const cluster::UsageSum& from)

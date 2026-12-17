@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.7.0 - 2026-12-17
+### Added
+- `[ui] tokens_format`: token counts as `both`, `raw` or `weighted`.
+- `[ui] tokens_window`: the % of the 5 h window or of the week.
+- Token tooltip: exact numbers, weighted count, share of both windows.
+- Tooltip in the window list, web header and stats page.
+
+### Changed
+- Token counts are live: the running turn is added while it streams.
+- Interfaces read both window scales from the core (`percent_scales`).
+
 ## v3.6.0 - 2026-12-17
 ### Added
 - **Vision drawn**: the window and the web page draw the common timeline as SVG.

@@ -1728,7 +1728,8 @@ function render(state) {
     $("sessionName").textContent = s.id === "g" ? "global" : s.name || s.id;
     kindBadge(s);
     $("awakeBadge").classList.toggle("hidden", !state.stay_awake); // run while asleep: in sight while on
-    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : "", turnCostText(s), burnText(state.burn)].filter(Boolean).join(" · ");
+    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : "", s.tokens && s.tokens.label ? s.tokens.label + " tok" : "", turnCostText(s), burnText(state.burn)].filter(Boolean).join(" · ");
+    $("sessionInfo").title = (s.tokens && s.tokens.tooltip) || "";
     // its prompt cache: counted down here (the time it unloads), "in use" during a turn
     cacheOf = typeof s.cache_left === "number" ? {left: s.cache_left, at: Date.now(), running: s.state === "working", warm: !!s.keep_warm} : null;
     showCache();
@@ -7210,6 +7211,7 @@ async function simpleStats() {
             meter.append(i);
             meter.style.flex = "1";
             const row = simpleRow(s.id === "g" ? sw("assistant") : s.name, sw("st_tokens", {n: (s.tokens && s.tokens.label) || fmt(used(s))}), meter);
+            if (s.tokens && s.tokens.tooltip) row.title = s.tokens.tooltip;
             body.append(row);
         }
     }

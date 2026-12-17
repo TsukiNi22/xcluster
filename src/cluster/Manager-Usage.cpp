@@ -1002,7 +1002,10 @@ _cold void cluster::Manager::scaleTick_(void)
         const double weighted = weighed(w.reset - (w.name == "5h" ? 5 * 3600 : 7 * 86400));
         w.scale = weighted > 0.0 ? weighted / (w.used * 100.0) : 0.0;
     }
-    this->_scale = !windows.empty() && windows.front().name == "5h" ? windows.front().scale : 0.0;
+    this->_scale = 0.0;
+    this->_scale7d = 0.0;
+    for (const cluster::BurnWindow& w: windows)
+        (w.name == "5h" ? this->_scale : this->_scale7d) = w.scale;
     // the burn rate: the turns of the last burn_minutes minutes (this instance's ledger: every session of it)
     const int minutes = this->config().burnMinutes;
     double weighted = 0.0;

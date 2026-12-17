@@ -6315,7 +6315,7 @@ class TtyUi {
                 todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
                     : ftxui::emptyElement(), // its task list (stale: warn)
                 ftxui::filler(),
-                ftxui::text(cluster::tokens_label(s.metrics.total, this->_manager.percentScale(), true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
+                ftxui::text(this->_manager.tokensLabel(s.metrics, true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
             };
             if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
             ftxui::Element line = ftxui::hbox(std::move(row));

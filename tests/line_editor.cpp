@@ -556,6 +556,13 @@ int main(void)
         CHECK(cluster::tokens_label(u, 1000.0) == "104k (14k / 22%)");
         CHECK(cluster::percent_label(0.01) == "<0.1%");
         CHECK(cluster::tokens_label(cluster::Usage{}, 1000.0) == "0");
+        // e (task 10): [ui] tokens_format raw | weighted, the tooltip with the exact numbers and both windows
+        CHECK(cluster::tokens_label(u, 11000.0, false, "raw") == "104k (2.0%)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted") == "~14k (2.0%)");
+        CHECK(cluster::tokens_label(u, 0.0, false, "weighted") == "~14k");
+        CHECK(cluster::tokens_tooltip(u, 11000.0, 110000.0) == "104,000 tokens · weighted 14,000 (cache read x0.1, written x1.25 / x2) · 2.0% of a 5 h window"
+            " · 0.2% of the week");
+        CHECK(cluster::tokens_tooltip(u, 0.0, 0.0).find("window") == std::string::npos);
         // A.d: 22k weighted in 30 min = 44k / h; 5 h window at 40 % with 1000 per 1 % -> 44 %/h, 60 % left -> out in ~1.36 h, before its reset
         // in 3 h; the 7 d one (10 % left: ~14 min) resets in 10 min first: holds; no data: idle; an API key: its $ / h
         const cluster::Json burn = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, 1000000 + 3 * 3600, 1000.0}, {"7d", 0.9, 1000000 + 600, 1000.0},

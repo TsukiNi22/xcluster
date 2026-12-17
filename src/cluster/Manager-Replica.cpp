@@ -199,12 +199,36 @@ _cold cluster::Json cluster::Manager::replicaState(const std::string& key) const
     return this->_replica->state.value(key, cluster::Json());
 }
 
-_cold double cluster::Manager::percentScale(void) const
+_cold double cluster::Manager::percentScale(const std::string& window) const
 {
     // the core's (scaleTick_); an interface reads it from the state of the core
-    if (!this->_replica) return this->_scale.load();
-    const cluster::Json scale = this->replicaState("percent_scale");
-    return scale.is_number() ? scale.get<double>() : 0.0;
+    const std::string which = window.empty() ? this->config().tokensWindow : window;
+    if (!this->_replica) return which == "7d" ? this->_scale7d.load() : this->_scale.load();
+    const cluster::Json scales = this->replicaState("percent_scales");
+    return scales.is_object() && scales.value(which, cluster::Json()).is_number() ? scales[which].get<double>() : 0.0;
+}
+
+_cold static cluster::Usage live_usage_(const cluster::Metrics& m)
+{
+    // its total and the turn running (added to the total at its end)
+    cluster::Usage u = m.total;
+    u.input += m.current.input;
+    u.output += m.current.output;
+    u.cacheRead += m.current.cacheRead;
+    u.cacheCreation += m.current.cacheCreation;
+    u.cacheCreation1h += m.current.cacheCreation1h;
+    u.thinking += m.current.thinking;
+    return u;
+}
+
+_cold std::string cluster::Manager::tokensLabel(const cluster::Metrics& metrics, const bool narrow) const
+{
+    return cluster::tokens_label(live_usage_(metrics), this->percentScale(), narrow, this->config().tokensFormat);
+}
+
+_cold std::string cluster::Manager::tokensTooltip(const cluster::Metrics& metrics) const
+{
+    return cluster::tokens_tooltip(live_usage_(metrics), this->percentScale("5h"), this->percentScale("7d"));
 }
 
 _cold void cluster::Manager::replicaPatchUi(const std::string& key, const std::string& value)
@@ -416,7 +440,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
         {"machine_request", this->_machineRequest.load()}, {"machine_ask", this->machineAsk()}, {"machine", machine},
         {"restore_ask", this->_restoreAsk.load() && !this->_restoreAnswered.load() && this->restorable()}, {"listening", listening},
         {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()},
-        {"percent_scale", this->percentScale()}, {"burn", this->burn()}};
+        {"percent_scales", {{"5h", this->percentScale("5h")}, {"7d", this->percentScale("7d")}}}, {"burn", this->burn()}};
 }
 
 _cold bool cluster::start_core(const std::vector<std::string>& args)
