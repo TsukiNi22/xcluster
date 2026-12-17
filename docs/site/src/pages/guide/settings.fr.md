@@ -121,3 +121,7 @@ Pour quand vous partez (3.9.0) : les sessions continuent et ce qu'elles demanden
 | `retries` | `0` (sans limite) | une session arrêtée relancée après 30 s, puis deux fois plus long à chaque fois (30 min au plus) |
 
 Tant qu'il est actif, chaque écran (terminal, fenêtre, page web, téléphone) est verrouillé sous son tableau de bord : ses options sur une ligne, les compteurs (autorisés, refusés, répondus, donnés à la globale, en attente, relances), chaque session avec son état et ses tokens, les dernières décisions. Rien derrière n'est atteint. Quitter est demandé deux fois (terminal : `q` puis `y`) ; puis le récapitulatif : ce qui a été autorisé ou refusé, les hypothèses prises, les tokens dépensés. À la fin de sa fenêtre plus rien n'est décidé mais il reste verrouillé jusqu'à ce que vous le quittiez. Chaque décision est journalisée avec sa règle ; l'état survit à un redémarrage du cœur.
+
+## Astuces {#tips}
+
+Avec [ui] `tips` (actif par défaut, Réglages > Notifications > *Tips*), xcluster vous signale une fois une `/commande` ou une action de la palette jamais utilisée ces 90 derniers jours : une astuce par heure au plus, seulement pendant que vous tapez des prompts, jamais en mode autonome. Les astuces déjà montrées sont gardées dans `<data>/tips.json`.

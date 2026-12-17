@@ -58,7 +58,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
-        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
+        {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"labels_auto", spec.labelsAuto}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
@@ -97,6 +97,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.lead = json.value("lead", std::string());
     spec.role = json.value("role", std::string());
     spec.tags = json.value("tags", std::vector<std::string>());
+    spec.labelsAuto = json.value("labels_auto", false);
     spec.formerNames = json.value("former_names", std::vector<std::string>());
     spec.modeExtern = json.value("mode_extern", std::string());
     spec.turns = json.value("turns", std::int64_t{0});
@@ -420,6 +421,13 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.role = cluster::clean_label(req.role);
     spec.connectors = req.connectors;
     if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
+    if (config.autoLabel && spec.category.empty() && spec.tags.empty() && !req.scratch && cluster::kind_of(spec) != cluster::SessionKind::Global) {
+        // no labels given: a category from the words of its prompt, its folder as tag (no model; the global session or the user change them any time)
+        spec.category = cluster::auto_category(req.prompt);
+        const char* home = std::getenv("HOME");
+        if (cwd.has_filename() && (!home || cwd != std::filesystem::path(home))) spec.tags = cluster::clean_tags({cwd.filename().string()});
+        spec.labelsAuto = !spec.category.empty() || !spec.tags.empty();
+    }
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         const cluster::KindViews::const_iterator view = this->_views.find(cluster::kind_name(cluster::kind_of(spec)));
@@ -2345,6 +2353,7 @@ _cold void cluster::Manager::tick(void)
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
     this->autonomeTick_(); // the autonomous mode: what the user away lets it decide
+    this->tipsTick_(); // a tip once for a feature never used, while the user is there
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     this->scaleTick_(); // the % of a 5 h window the token counts show (A.k)
     this->toolsTick_(); // the tool / skill states (Settings > Tools) given the claude agents, live

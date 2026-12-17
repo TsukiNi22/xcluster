@@ -30,6 +30,7 @@ notify_limits = true       # a limit close (80 / 95 %) or reached
 tokens_format = "both"     # the tokens of each session: both = raw (weighted / %), raw (%), weighted (%); the % only on a subscription
 tokens_window = "5h"       # the % beside them: of the 5 h window or of the week (7d); the tooltip gives both
 burn_rate = true           # the spending per hour and the time a limit runs out at this pace (Cost panels, usage, web)
+tips = true                # a tip once for a feature you never used (at most one an hour, only while you are there)
 burn_minutes = 30          # the sliding window of the burn rate, in minutes (5-300)
 notify_web = true          # a device asks to connect / connected (web access)
 notify_tasks = true        # the task queue done
@@ -148,6 +149,9 @@ max_leads = 3              # sub-globals alive at once at most
 
 [sessions]
 trash_days = 14            # a closed session stays restorable this many days
+auto_label = true          # a session started without labels: a category from the words of its prompt (bugfix, docs,
+                           # feature...) and its folder as tag, no model involved; changed any time (session_describe)
+label_hints = true         # the session lists / spawns of the global session point out the sessions without a label
 max_parallel = 4           # task queue: sessions working at the same time
 task_result_chars = 6000   # the answer kept in a task (its result, chained with {{tN.result}}): its first characters
 budget_usd = 0.0           # 0 = no budget; reached: the session refuses new prompts (notified)

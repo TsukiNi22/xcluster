@@ -10,6 +10,8 @@ keywords = "category tag taxonomy parent hub graph tree group_by_category label 
 
 Each session has one **category** (a word: `bugfix`, `docs`...) and any number of **tags**. They are set by the global session (`session_describe`: `category`, `tags`, `add_tags`, `remove_tags`) or by you: `/category <word>`, `/tags a b` (or `+a -b`), the palette *Category* / *Tags*, `xcluster label <s> --category c --tag a,b`, a click on them in the web page. No model is called. They are kept with the session (trash, restore, `/clear`) and shown as coloured chips under the description.
 
+A session started without labels gets a guess at once ([sessions] `auto_label`, on by default): a category from the words of its prompt (`bugfix`, `docs`, `tests`, `refactor`, `research`, `ops`, `feature`; English or French) and its folder as tag. No model is called. The guess stays marked until someone sets the labels. With [sessions] `label_hints` (on), `session_list` and `session_spawn` tell the global session which sessions have no label or guessed ones (`labels`), so it checks them with `session_describe`.
+
 `session_list` filters by `category`, `tag` (several: all required), `state` (`open`, `archived` = the trash, `all`, or a state) and `under` (a node of the taxonomy). `search` and `xcluster search` find `#tag` (labels only) or text in a label; the palette opens a session by its labels.
 
 ## The taxonomy {#taxonomy}

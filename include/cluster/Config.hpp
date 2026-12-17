@@ -406,6 +406,9 @@ class Config {
         /* sessions */
         int trashDays = 14;
         std::string describe = "model";         // the short description of a session: model (a small model) | prompt (its first one) | off
+        bool autoLabel = true;                  // [sessions] auto_label: a session started without labels gets a category (keywords of its prompt) and its folder as tag
+        bool labelHints = true;                 // [sessions] label_hints: the session lists / spawns of the global session say which sessions have no label
+        bool tips = true;                       // [ui] tips: a tip once for a feature never used (at most one an hour, while you are there)
         std::string describeModel;              // the <provider>/<model> or the model alone writing them (empty: the provider of the session, haiku for Anthropic)
         std::string chatModel;                  // the chat about a question (Alt+C): empty a small model (haiku for Anthropic), "session" its model, else <provider>/<model> or a model alone
         int maxParallel = 4;                    // the parallel sessions: sub-sessions working at the same time (the tasks wait past it)

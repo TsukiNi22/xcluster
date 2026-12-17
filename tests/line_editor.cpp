@@ -545,6 +545,15 @@ int main(void)
         CHECK(cluster::md_html("| h |\n|---|\n| \"q\" |", {}).find("<th>h</th></tr><tr><td>&quot;q&quot;</td>") != std::string::npos);
     }
     {   // A.k: every token count on a subscription "raw (weighted / % of a 5 h window)", narrow: the % only, no scale: the raw count alone
+        // the labels guessed at the start of a session (item i): the words of its prompt, English or French
+        CHECK(cluster::auto_category("fix the crash of the parser") == "bugfix");
+        CHECK(cluster::auto_category("Corrige le bug du menu") == "bugfix");
+        CHECK(cluster::auto_category("update the README and the docs") == "docs");
+        CHECK(cluster::auto_category("add a new export button") == "feature");
+        CHECK(cluster::auto_category("créé une nouvelle page") == "feature");
+        CHECK(cluster::auto_category("compare the two caches and explain why") == "research");
+        CHECK(cluster::auto_category("release 2.0 and publish the package") == "ops");
+        CHECK(cluster::auto_category("hello there").empty());
         cluster::Usage u;
         u.input = 2000;
         u.cacheRead = 100000;

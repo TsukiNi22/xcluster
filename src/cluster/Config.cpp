@@ -313,6 +313,9 @@ _cold void cluster::Config::load(void)
     /* sessions */
     this->trashDays = table["sessions"]["trash_days"].value_or(this->trashDays);
     this->describe = table["sessions"]["describe"].value_or(this->describe);
+    this->autoLabel = table["sessions"]["auto_label"].value_or(this->autoLabel);
+    this->labelHints = table["sessions"]["label_hints"].value_or(this->labelHints);
+    this->tips = table["ui"]["tips"].value_or(this->tips);
     this->describeModel = table["sessions"]["describe_model"].value_or(this->describeModel);
     this->chatModel = cluster::trim(table["sessions"]["chat_model"].value_or(this->chatModel));
     this->maxParallel = table["sessions"]["max_parallel"].value_or(this->maxParallel);

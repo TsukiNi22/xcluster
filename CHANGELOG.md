@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.11.0 - 2026-12-17
+### Added
+- Labels guessed at the start: category from the prompt, folder as tag.
+- `[sessions] auto_label` and `label_hints` (both on).
+- The global session's lists and spawns point out unlabelled sessions.
+- Tips: an unused `/command` or palette action told once (`[ui] tips`).
+- `tests/labels_auto.py`, unit checks of `auto_category`.
+
 ## v3.10.0 - 2026-12-17
 ### Added
 - Each turn tagged with the account logged in then (ledger `account`).

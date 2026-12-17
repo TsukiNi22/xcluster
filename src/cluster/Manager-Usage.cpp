@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Manager.hpp"
 #include "cluster/Usage.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Stats.hpp"
 #define _Exception
 #define _Attribute
 #include "cluster/Auth.hpp"
@@ -1084,4 +1085,32 @@ _cold cluster::Json cluster::Manager::burn(void) const
     if (this->_replica) return this->replicaState("burn");
     std::lock_guard<std::mutex> lock(this->_mutex);
     return this->_burn;
+}
+
+_cold void cluster::Manager::tipsTick_(void)
+{
+    // [ui] tips: a feature never used told once, one an hour at most, only while the user is there (a prompt in the last 15 min), never in the autonomous mode
+    static std::int64_t checked = 0;
+    const std::int64_t now = cluster::now();
+    if (!this->config().tips || now - checked < 600) return;
+    checked = now;
+    if (now - this->_userAt.load() > 900) return;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_autonome.value("on", false)) return;
+    }
+    const std::filesystem::path file = cluster::data_dir() / "tips.json";
+    cluster::Json saved = cluster::read_json(file).value_or(cluster::Json::object());
+    if (!saved.is_object()) saved = cluster::Json::object();
+    if (now - saved.value("last", std::int64_t{0}) < 3600) return;
+    const std::vector<std::string> list = saved.contains("shown") && saved["shown"].is_array() ? saved["shown"].get<std::vector<std::string>>() : std::vector<std::string>();
+    const std::set<std::string> shown(list.begin(), list.end());
+    for (const auto &[key, text]: cluster::unused_features(*this)) {
+        if (shown.contains(key)) continue;
+        saved["shown"].push_back(key);
+        saved["last"] = now;
+        cluster::write_json(file, saved);
+        this->notice_("", "tip: " + text + " (shown once; off: Settings > Notifications > Tips)");
+        return;
+    }
 }

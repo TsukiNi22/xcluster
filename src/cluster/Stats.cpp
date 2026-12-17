@@ -511,3 +511,26 @@ _cold bool cluster::stats_refresh(cluster::Manager& manager)
         }
     return false;
 }
+
+std::vector<std::pair<std::string, std::string>> cluster::unused_features(cluster::Manager& manager)
+{
+    // the /commands and the palette actions never used in the 90 days recorded, once a week of them is counted ([ui] tips)
+    const std::int64_t now = cluster::now();
+    std::int64_t counted = now;
+    std::set<std::pair<std::string, std::string>> used;
+    for (const cluster::Json& e: manager.statsEvents(now - 90 * 86400)) {
+        const std::string kind = e.value("kind", std::string());
+        if (kind != "palette" && kind != "slash") continue;
+        counted = std::min(counted, e.value("t", now));
+        used.insert({kind, e.value("name", std::string())});
+    }
+    std::vector<std::pair<std::string, std::string>> tips;
+    if (now - counted < 7 * 86400) return tips; // too soon: everything would look unused
+    for (const auto &[usage, description]: cluster::slash_commands())
+        if (const std::string name = usage.substr(0, usage.find(' ')); !used.contains({"slash", name}))
+            tips.push_back({"/" + name, "/" + usage + " - " + description});
+    for (const cluster::Action& action: cluster::actions(manager, GLOBAL_ID))
+        if (action.id.find(':') == std::string::npos && !used.contains({"palette", action.id}))
+            tips.push_back({"palette " + action.id, "the palette (Ctrl+K) has \"" + action.title + "\""});
+    return tips;
+}

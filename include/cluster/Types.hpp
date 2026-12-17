@@ -231,6 +231,7 @@ struct SessionSpec {
     std::string parent;             // its parent (a sub-global, a sub-session): a global or a sub-global; "": a global (a root) or an annex
     std::string role;               // its role in a team of providers (plan, code, review, cheap...: [policy] roles), shown as a badge; empty: none
     std::vector<std::string> tags;  // its labels (several, lower case), same
+    bool labelsAuto = false;        // its labels guessed at its start ([sessions] auto_label), until someone sets them
     std::vector<std::string> connectors; // the claude.ai connectors given to it (a sub-session: none else, [agent] sub_connectors); "*": all
     std::int64_t turns = 0;         // its turns finished
     cluster::Json pin;              // the pinned item (null: none): {kind: display | message, id, title, by, at, role, text}

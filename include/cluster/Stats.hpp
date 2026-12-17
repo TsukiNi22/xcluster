@@ -47,6 +47,7 @@ class Manager;
 // The blocks of the report (display blocks with a stable id, in the order they are shown), computed from the usage ledger and the
 // events of stats.jsonl; days: the window of the daily charts
 _cold _nodiscard std::vector<cluster::Json> stats_blocks(cluster::Manager& manager, const int days);
+_cold _nodiscard std::vector<std::pair<std::string, std::string>> unused_features(cluster::Manager& manager); // /commands, palette actions never used: <key, tip>
 
 // The Stats session: made when missing, its blocks created / updated in place; its id; focus: the interfaces show it
 _cold std::string stats_open(cluster::Manager& manager, const bool focus = false);

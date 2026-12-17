@@ -305,6 +305,7 @@ _cold void cluster::Manager::label(const std::string& id, const std::optional<st
             for (cluster::SessionSpec& spec: this->_trash)
                 if (spec.id == found) {
                     change(spec.category, spec.tags);
+                    spec.labelsAuto = false;
                     done = true;
                 }
         }

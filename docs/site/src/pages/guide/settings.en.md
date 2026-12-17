@@ -121,3 +121,7 @@ For when you leave (3.9.0): the sessions go on and what they ask is decided for 
 | `retries` | `0` (no limit) | a stopped session started again after 30 s, then twice longer each time (30 min at most) |
 
 While it is on, every screen (terminal, window, web page, phone) is locked under its dashboard: its options in a line, the counters (allowed, denied, answered, given to the global, waiting, retries), each session with its state and tokens, the last decisions. Nothing behind it is reached. Quit is asked twice (terminal: `q` then `y`); then the recap: what was allowed or denied, the hypotheses taken, the tokens spent. At the end of its window nothing more is decided but it stays locked until you quit. Every decision is logged with its rule; the state survives a restart of the core.
+
+## Tips {#tips}
+
+With [ui] `tips` (on by default, Settings > Notifications > *Tips*), xcluster tells you once about a `/command` or a palette action you never used in the last 90 days: one tip an hour at most, only while you type prompts, never in the autonomous mode. The tips already shown are kept in `<data>/tips.json`.

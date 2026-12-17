@@ -10,6 +10,8 @@ keywords = "catégorie tag taxonomie parent hub graphe arbre group_by_category �
 
 Chaque session a une **catégorie** (un mot : `bugfix`, `docs`...) et un nombre quelconque de **tags**. Ils sont posés par la session globale (`session_describe` : `category`, `tags`, `add_tags`, `remove_tags`) ou par vous : `/category <mot>`, `/tags a b` (ou `+a -b`), la palette *Category* / *Tags*, `xcluster label <s> --category c --tag a,b`, un clic dessus dans la page web. Aucun modèle n'est appelé. Ils suivent la session (corbeille, restauration, `/clear`) et s'affichent en pastilles colorées sous la description.
 
+Une session démarrée sans étiquettes reçoit tout de suite une estimation ([sessions] `auto_label`, actif par défaut) : une catégorie tirée des mots de son prompt (`bugfix`, `docs`, `tests`, `refactor`, `research`, `ops`, `feature` ; anglais ou français) et son dossier comme tag. Aucun modèle n'est appelé. L'estimation reste marquée jusqu'à ce que quelqu'un pose les étiquettes. Avec [sessions] `label_hints` (actif), `session_list` et `session_spawn` signalent à la session globale les sessions sans étiquette ou estimées (`labels`), pour qu'elle les vérifie avec `session_describe`.
+
 `session_list` filtre par `category`, `tag` (plusieurs : tous requis), `state` (`open`, `archived` = la corbeille, `all`, ou un état) et `under` (un nœud de la taxonomie). `search` et `xcluster search` trouvent `#tag` (étiquettes seulement) ou un texte dans une étiquette ; la palette ouvre une session par ses étiquettes.
 
 ## La taxonomie {#taxonomy}

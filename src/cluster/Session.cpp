@@ -2855,6 +2855,7 @@ _cold void cluster::Session::label(const std::string& category, const std::vecto
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_data.spec.category = category;
     this->_data.spec.tags = tags;
+    this->_data.spec.labelsAuto = false; // set by someone: no longer a guess
     this->touch_();
 }
 

@@ -371,6 +371,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.tokensFormat;}},
             {"ui", "tokens_window", "Token % of", SettingKind::Choice, {"5h", "7d"}, "the % beside the token counts: of the 5 h window or of the week "
                 "(the tooltip gives both)", false, [](const cluster::Config& cf) {return cf.tokensWindow;}},
+            {"ui", "tips", "Tips", SettingKind::Bool, {}, "a tip once for a feature you never used in the last month (at most one an hour, "
+                "only while you are there, in the status line)", false, [](const cluster::Config& cf) {return cf.tips ? std::string("true") : std::string("false");}},
             {"ui", "burn_rate", "Burn rate and run-out", SettingKind::Bool, {}, "the spending per hour (% of the 5 h / 7 d windows, $ on an API key) and the "
                 "time a limit runs out at this pace, in the Cost panels, usage and the web page", false,
                 [](const cluster::Config& cf) {return cf.burnRate ? std::string("true") : std::string("false");}},
@@ -566,6 +568,12 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 }},
         }},
         {"sessions", "Sessions", {
+            {"sessions", "auto_label", "Labels at the start", SettingKind::Bool, {}, "a session started without labels gets a category from the words of "
+                "its prompt (bugfix, docs, feature, refactor, tests, research, ops) and its folder as tag; no model, changed any time", false,
+                [](const cluster::Config& cf) {return cf.autoLabel ? std::string("true") : std::string("false");}},
+            {"sessions", "label_hints", "Point out unlabelled sessions", SettingKind::Bool, {}, "the session lists and spawns of the global session say "
+                "which sessions have no category / tag yet (it labels them with session_describe)", false,
+                [](const cluster::Config& cf) {return cf.labelHints ? std::string("true") : std::string("false");}},
             {"sessions", "describe", "Short descriptions", SettingKind::Choice, {"model", "prompt", "off"}, "a few words under the name of each session (the trash too), "
                 "to find it again: model: the title Claude Code made, else written by a model (Model of the descriptions; its own process, nothing kept) after its 1st, "
                 "3rd, 9th... turn; prompt: its first prompt; off: none written (the ones given kept)", false,

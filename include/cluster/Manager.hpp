@@ -431,6 +431,7 @@ class Manager {
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
         _cold void scaleTick_(void);                        // percentScale() computed again (every 60 s)
+        _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);
         _cold void autonomeSave_(void);

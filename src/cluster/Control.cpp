@@ -179,7 +179,7 @@ _cold static cluster::Json narrow_(const cluster::Json& items, const cluster::Js
     return {{"total", items.size()}, {"matched", total}, {"from", start}, {"items", shown}};
 }
 
-_cold static cluster::Json brief_(const cluster::Json& full)
+_cold static cluster::Json brief_(const cluster::Json& full, const bool hints)
 {
     // a session for a model listing them: what tells them apart and what needs it (detail: true, or session_status, for the rest)
     cluster::Json brief = cluster::Json::object();
@@ -195,6 +195,10 @@ _cold static cluster::Json brief_(const cluster::Json& full)
         if (const std::string label = full["tokens"].value("label", std::string()); label.find('%') != std::string::npos) brief["tokens_label"] = label;
     }
     if (full.contains("agents") && full["agents"].value("running", 0) > 0) brief["agents_running"] = full["agents"]["running"];
+    if (hints && full.value("category", std::string()).empty() && full.value("tags", cluster::Json::array()).empty() && full.value("kind", std::string()) != "global")
+        brief["labels"] = "none: give it a category and tags (session_describe)";
+    else if (hints && full.value("labels_auto", false))
+        brief["labels"] = "guessed from its prompt: check them (session_describe)";
     return brief;
 }
 
@@ -1422,7 +1426,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (state != "archived" && state != "trash")
                 for (const cluster::Snapshot& snap: manager.list(request.value("global", true)))
                     if (matches(snap.spec) && (state == "open" || state == "all" || state == cluster::state_name(snap.state)))
-                        data.push_back((from_global || from_sub) && !request.value("detail", false) ? brief_(manager.toJson(snap, false)) : manager.toJson(snap, false));
+                        data.push_back((from_global || from_sub) && !request.value("detail", false) ? brief_(manager.toJson(snap, false), from_global && manager.config().labelHints) : manager.toJson(snap, false));
             if (state == "archived" || state == "trash" || state == "all")
                 for (const cluster::SessionSpec& spec: manager.trash())
                     if (matches(spec)) data.push_back({{"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"state", "archived"}, {"summary", spec.summary}, {"category", spec.category}, {"tags", spec.tags}});
@@ -1474,6 +1478,12 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             made.parent = arg_(request, "parent").empty() ? asker : manager.resolve(arg_(request, "parent")); // the child of the one asking, unless told
             if (!from_global && !from_sub) cluster::new_session_folder(manager, made); // you, no folder: a scratch annex, a global in the home...
             data = {{"id", manager.spawn(made)}};
+            if (from_global && manager.config().labelHints)
+                if (const std::optional<cluster::Snapshot> spawned = manager.snapshot(data["id"].get<std::string>())) {
+                    if (spawned->spec.category.empty() && spawned->spec.tags.empty()) data["labels"] = "none: give it a category and tags (session_describe)";
+                    else if (spawned->spec.labelsAuto) data["labels"] = "guessed: category " + (spawned->spec.category.empty() ? std::string("none") : spawned->spec.category)
+                        + ", tags " + cluster::join_labels(spawned->spec.tags) + " (session_describe to change)";
+                }
             if (from_global && manager.methodSpawned()) data["work_method_due"] = "the user enabled the detection of their work method: call work_method (action sample), then propose if their habits differ from the current one";
             if (!wanted.empty() || !wantedEffort.empty()) {
                 const std::string asked = manager.modelChange(data["id"].get<std::string>(), wanted, wantedEffort, true);

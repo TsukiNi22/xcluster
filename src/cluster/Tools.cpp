@@ -638,6 +638,40 @@ std::vector<std::string> cluster::split_tags(const std::string& text)
     return cluster::clean_tags(words);
 }
 
+std::string cluster::auto_category(const std::string& prompt)
+{
+    // the words of the prompt (English, French) counted per category; a tie: the first of the list; "*": a prefix
+    static const std::vector<std::pair<std::string, std::vector<std::string>>> rules = {
+        {"bugfix", {"fix*", "bug*", "crash*", "broken", "error*", "fail*", "regression*", "corrige*", "repare*", "bogue*", "plante*"}},
+        {"docs", {"doc", "docs", "documentation", "document*", "readme*", "changelog*", "wiki*", "manpage*"}},
+        {"tests", {"test", "tests", "testing", "coverage", "ctest", "pytest", "gtest", "teste*"}},
+        {"refactor", {"refactor*", "cleanup", "simplify*", "simplifie*", "restructure*", "rename*", "renomme*", "nettoie*"}},
+        {"research", {"research*", "study*", "compare*", "investigate*", "analyse*", "analyze*", "audit*", "explain*", "explique*", "etudie*", "cherche*", "why", "pourquoi"}},
+        {"ops", {"deploy*", "install*", "release*", "ci", "package*", "docker*", "setup", "upgrade*", "publish*", "deploie*"}},
+        {"feature", {"add", "adds", "adding", "implement*", "create*", "feature*", "new", "ajoute*", "cree*", "implemente*", "nouvelle*", "nouveau*"}},
+    };
+    std::string text;
+    for (const char c: cluster::lower(prompt)) // the accents of French dropped by hand: é è ê -> e (the bytes of UTF-8 taken out, the letter kept)
+        text += std::isalnum(static_cast<unsigned char>(c)) ? c : (static_cast<unsigned char>(c) == 0xA9 || static_cast<unsigned char>(c) == 0xA8 || static_cast<unsigned char>(c) == 0xAA) ? 'e' : (static_cast<unsigned char>(c) >= 0x80 ? '\0' : ' ');
+    std::erase(text, '\0');
+    std::size_t best = 0;
+    std::string found;
+    for (const std::pair<std::string, std::vector<std::string>>& rule: rules) {
+        std::size_t hits = 0;
+        for (const std::string& word: cluster::split(text, ' '))
+            for (const std::string& key: rule.second)
+                if (key.ends_with('*') ? word.starts_with(key.substr(0, key.size() - 1)) : word == key) {
+                    ++hits;
+                    break;
+                }
+        if (hits > best) {
+            best = hits;
+            found = rule.first;
+        }
+    }
+    return found;
+}
+
 std::string cluster::content_hash(const std::string& bytes)
 {
     std::uint64_t hash = 14695981039346656037ULL;
