@@ -769,6 +769,7 @@ class Manager {
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         // the autonomous mode (the user away): its state, started (the options of the popup over the settings [autonome]), quit (the user's
         // second confirmation only: its recap back)
+        _cold _nodiscard cluster::Json usageByAccount(const std::string& vendor) const;  // h: the ledger by account (today, 7 d, lifetime)
         _cold _nodiscard cluster::Json autonome(void) const;
         _cold cluster::Json autonomeStart(const cluster::Json& options, const std::string& by);
         _cold cluster::Json autonomeStop(const bool confirmed);

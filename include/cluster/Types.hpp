@@ -114,6 +114,8 @@ struct UsageRecord {
     std::map<std::string, std::int64_t> parts;  // its context by part when it ran (system_prompt, skills, mcp_tools...: the ones used)
     std::map<std::string, std::int64_t> tools;  // the tokens its tool results brought, by tool
     std::int64_t compacted = 0;     // the context compacted in it (its tokens before)
+    std::string account{};          // the account logged in when it ran (its id; empty: an API key, another vendor, a record of before)
+    std::string accountName{};      // its name then
 };
 
 struct UsageSum {

@@ -84,6 +84,8 @@ _cold _nodiscard std::string burn_text(const cluster::Json& burn, const bool api
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);
 // the Claude account logged in here (~/.claude.json): its id and its name (both empty: not logged in, not told)
 _cold _nodiscard std::pair<std::string, std::string> account_active(void);
+// h: how Claude Code is logged in here: {logged_in, auth: "subscription" | "api key" | "none", account, name}
+_cold _nodiscard cluster::Json account_login(void);
 // the same shared by every core of this user (~/.cache/xcluster/account-usage.json): read from that copy while younger than
 // maxAge seconds, else fetched by one core only (a lock; the others read the copy); *at: when the answer was read from the account;
 // a copy of another account (a switch of login) is never given: fetched again; the answer holds xcluster_account(_id)

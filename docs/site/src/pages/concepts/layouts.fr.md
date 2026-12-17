@@ -16,6 +16,8 @@ La liste des sessions à gauche avec la conversation active et ses **panneaux** 
 
 **Réglages des tokens** (3.7.0) : `[ui] tokens_format` choisit `both` (par défaut), `raw` (`144k (3%)`) ou `weighted` (`~52k (3%)`) ; `[ui] tokens_window` prend le % de la fenêtre de 5 h (`5h`) ou de la semaine (`7d`). Le compte est en direct : le tour en cours s'ajoute pendant qu'il arrive (`~` estimé d'après son texte jusqu'au vrai nombre de l'API). Le survol d'un compte (liste de la fenêtre, en-tête web, page stats) donne les nombres exacts et les deux fenêtres : `104,000 tokens · weighted 14,000 · 2.0% of a 5 h window · 0.2% of the week`.
 
+**Usage par compte** (3.10.0) : chaque tour est marqué du compte avec lequel Claude Code est connecté à ce moment (`~/.claude.json`) ; `/usage` et l'outil `usage` séparent chaque compte (aujourd'hui, 7 jours, total, l'actif en premier), disent comment cet ordinateur est connecté (abonnement, clé d'API, non connecté), et une fenêtre utilisée au-delà de sa limite comme `0% (over by 12%)` (`overage_percent` ; `used_percent` tenu à 100). Un changement de connexion est signalé une fois et ses fenêtres sont relues.
+
 ## Grille {#grid}
 
 Chaque session est une cellule avec son état, son modèle et son dossier ; les cellules gardent une taille minimale (38 x 8) et les lignes qui ne tiennent pas défilent (`rows 1-3 of 5`). Sur un **prompt vide** les flèches passent d'une cellule à l'autre (haut / bas gardent la colonne, gauche / droite tournent dans la ligne) ; avec un prompt en cours d'écriture elles l'éditent et `Alt+flèches` déplacent toujours. `Shift+Entrée` ou `Alt+O` (`grid_open`) ouvre la session ciblée dans la disposition liste. `Ctrl+B` puis une flèche, et `Alt+PageUp` / `PageDown`, `Alt+Home` / `End` naviguent aussi.

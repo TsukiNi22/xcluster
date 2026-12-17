@@ -116,7 +116,8 @@ _cold static std::string left_text_(const double used, const std::int64_t reset,
     // what is left of a window and when it is reset
     const int left = std::clamp(static_cast<int>(100.0 - used * 100.0 + 0.5), 0, 100);
     const std::string coming = cluster::left_time(reset);
-    return std::to_string(left) + "%" + (reset > 0 ? " · " + date_(reset, format) : std::string()) + (coming.empty() ? "" : " (" + coming + ")");
+    const int over = used > 1.0 ? static_cast<int>((used - 1.0) * 100.0 + 0.5) : 0; // h: past its limit (the extra usage paid apart)
+    return std::to_string(left) + "%" + (over > 0 ? " (over by " + std::to_string(over) + "%)" : std::string()) + (reset > 0 ? " · " + date_(reset, format) : std::string()) + (coming.empty() ? "" : " (" + coming + ")");
 }
 
 _cold static cluster::UsageRecord record_of_(const cluster::Json& json)
@@ -175,6 +176,8 @@ _cold void cluster::Manager::loadUsage_(void)
                 if (tokens.is_number_integer()) (std::string(key) == "ctx" ? record.parts : record.tools)[name] = tokens.get<std::int64_t>();
         }
         record.compacted = json.value("compacted", std::int64_t{0});
+        record.account = json.value("account", std::string());
+        record.accountName = json.value("account_name", std::string());
     }
     std::stable_sort(records.begin(), records.end(), [](const cluster::UsageRecord& a, const cluster::UsageRecord& b) {return a.time < b.time;});
     std::map<std::string, cluster::UsageReport> limits;
@@ -207,6 +210,11 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         if (part.kind == "used" && part.tokens > 0) record.parts[part.id] = part.tokens;
     record.tools = snap->turnTools;
     record.compacted = snap->turnCompacted;
+    if (vendor == "anthropic") { // h: the account it ran on (a switch of login: the turns after it on the new one)
+        const std::pair<std::string, std::string> account = cluster::account_active();
+        record.account = account.first;
+        record.accountName = account.second;
+    }
     // the price of the model: learned from the cost Claude Code tells (exact for its own table)
     if (vendor == "anthropic" && m.costKnown && m.lastCost > 0.0) cluster::price_learn(record.model, m.last, m.lastCost);
 
@@ -242,7 +250,7 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         {"session", record.session}, {"tokens", record.tokens}, {"cache", record.cache}, {"cost", record.cost}, {"cost_known", record.costKnown},
         {"input", record.input}, {"cache_write", record.cacheWrite}, {"cache_write_1h", record.cacheWrite1h}, {"cache_read", record.cacheRead},
         {"output", record.output}, {"thinking", record.thinking}, {"dur_ms", record.durMs}, {"origin", record.origin}, {"ctx", record.parts}, {"tools", record.tools},
-        {"compacted", record.compacted}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        {"compacted", record.compacted}, {"account", record.account}, {"account_name", record.accountName}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
 }
 
 /* statistics */
@@ -463,6 +471,14 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::Manager::usageLi
         else if (w.used >= 0.0) lines.emplace_back(w.name + " left", left_text_(w.used, w.reset, "%a %H:%M"));
     }
     if (report.accountAt > 0) lines.emplace_back("account", (report.account.empty() ? "" : report.account + " · ") + "read " + cluster::human_age(report.accountAt));
+    if (report.vendor == "anthropic") {
+        const cluster::Json login = cluster::account_login();
+        if (!login.value("logged_in", false)) lines.emplace_back("login", login.value("auth", std::string()) == "api key" ? "an API key (no account windows)"
+            : "not logged in (claude /login)");
+        for (const cluster::Json& a: this->usageByAccount(report.vendor))
+            lines.emplace_back("· " + a.value("name", a.value("id", std::string())), "today " + cluster::human_tokens(a["today"].value("tokens", static_cast<std::int64_t>(0)))
+                + " · 7 d " + cluster::human_tokens(a["week"].value("tokens", static_cast<std::int64_t>(0))) + " (" + std::to_string(a["week"].value("turns", 0)) + " turns)");
+    }
     if (this->config().budget > 0.0 && snap.metrics.costKnown)
         lines.emplace_back("budget left", cluster::human_cost(std::max(0.0, this->config().budget - snap.metrics.cost)));
     return lines;
@@ -480,7 +496,8 @@ _cold cluster::Json cluster::Manager::usageJson(const std::string& vendor) const
         cluster::Json windows = cluster::Json::array();
         for (const cluster::UsageWindow& w: report.windows) {
             cluster::Json window = {{"name", w.name}, {"resets_at", w.reset}};
-            if (w.used >= 0.0) window["used_percent"] = static_cast<int>(w.used * 100.0 + 0.5);
+            if (w.used >= 0.0) window["used_percent"] = std::min(100, static_cast<int>(w.used * 100.0 + 0.5)); // h: held to 100, what is past it apart
+            if (w.used > 1.0) window["overage_percent"] = static_cast<int>((w.used - 1.0) * 100.0 + 0.5);
             if (w.limitDollars >= 0.0) window.update({{"used_dollars", w.usedDollars}, {"limit_dollars", w.limitDollars}});
             if (!w.locked.empty()) window["locked"] = w.locked;
             windows.push_back(window);
@@ -488,9 +505,50 @@ _cold cluster::Json cluster::Manager::usageJson(const std::string& vendor) const
         if (!windows.empty()) item["windows"] = windows;
         if (report.limit5h >= 0.0) item["five_hour"] = {{"used_percent", static_cast<int>(report.limit5h * 100.0 + 0.5)}, {"resets_at", report.reset5h}};
         if (report.limit7d >= 0.0) item["seven_day"] = {{"used_percent", static_cast<int>(report.limit7d * 100.0 + 0.5)}, {"resets_at", report.reset7d}};
+        if (name == "anthropic") {
+            item["login"] = cluster::account_login();
+            item["by_account"] = this->usageByAccount(name);
+        }
         data.push_back(item);
     }
     return data;
+}
+
+_cold cluster::Json cluster::Manager::usageByAccount(const std::string& vendor) const
+{
+    // h: the ledger by account (the turns tagged with the account logged in then): today, 7 days, lifetime - the newest account first
+    struct Sum {std::string name; std::int64_t last = 0; cluster::Json today = {{"tokens", 0}, {"cost_usd", 0.0}, {"turns", 0}}; cluster::Json week = today; cluster::Json total = today;};
+    std::map<std::string, Sum> sums;
+    const std::int64_t now = cluster::now();
+    std::time_t midnight = static_cast<std::time_t>(now);
+    std::tm local{};
+    localtime_r(&midnight, &local);
+    local.tm_hour = local.tm_min = local.tm_sec = 0;
+    midnight = std::mktime(&local);
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const cluster::UsageRecord& r: this->_usage) {
+            if (r.vendor != vendor || r.account.empty()) continue;
+            Sum& s = sums[r.account];
+            if (!r.accountName.empty()) s.name = r.accountName;
+            s.last = std::max(s.last, r.time);
+            const std::function<void(cluster::Json&)> add = [&r](cluster::Json& into) {
+                into["tokens"] = into["tokens"].get<std::int64_t>() + r.tokens + r.cache;
+                into["cost_usd"] = into["cost_usd"].get<double>() + r.cost;
+                into["turns"] = into["turns"].get<int>() + 1;
+            };
+            add(s.total);
+            if (r.time >= now - 7 * 24 * 3600) add(s.week);
+            if (r.time >= static_cast<std::int64_t>(midnight)) add(s.today);
+        }
+    }
+    std::vector<std::pair<std::string, Sum>> ordered(sums.begin(), sums.end());
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {return a.second.last > b.second.last;});
+    const std::string active = cluster::account_active().first;
+    cluster::Json out = cluster::Json::array();
+    for (const auto &[id, s]: ordered)
+        out.push_back({{"id", id}, {"name", s.name}, {"active", id == active}, {"today", s.today}, {"week", s.week}, {"lifetime", s.total}, {"last", s.last}});
+    return out;
 }
 
 _cold static cluster::Json scope_json_(const std::string& name, const cluster::UsageSum& sum)
@@ -760,6 +818,7 @@ _cold void cluster::Manager::refreshAccount_(void)
             cluster::UsageReport& limits = this->_limits["anthropic"];
             // a switch of account: the windows of the one before are not its windows (cleared until the new one is read)
             if (!active.empty() && !limits.accountId.empty() && limits.accountId != active) {
+                cluster::guarded([this]() {this->notice_("", "account switched to " + cluster::account_active().second + ": its own windows read again");}).detach();
                 limits.windows.clear();
                 limits.limit5h = -1.0;
                 limits.limit7d = -1.0;

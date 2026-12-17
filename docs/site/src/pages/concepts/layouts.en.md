@@ -16,6 +16,8 @@ The session list on the left with the active conversation and its **panels** on 
 
 **Token settings** (3.7.0): `[ui] tokens_format` picks `both` (the default), `raw` (`144k (3%)`) or `weighted` (`~52k (3%)`); `[ui] tokens_window` takes the % of the 5 h window (`5h`) or of the week (`7d`). The count is live: the turn running is added while it streams (`~` guessed from its text until the API tells the real one). Hovering a count (window list, web header, stats page) gives the exact numbers and both windows: `104,000 tokens · weighted 14,000 · 2.0% of a 5 h window · 0.2% of the week`.
 
+**Usage by account** (3.10.0): each turn is tagged with the account Claude Code is logged in with then (`~/.claude.json`); `/usage` and the `usage` tool tell each account apart (today, 7 days, lifetime, the active one first), how this computer is logged in (a subscription, an API key, not logged in), and a window used past its limit as `0% (over by 12%)` (`overage_percent`; `used_percent` held to 100). A switch of login is told once and its windows are read again.
+
 ## Grid {#grid}
 
 Every session is a cell with its state, model and folder; the cells keep a minimum size (38 x 8) and rows that do not fit scroll (`rows 1-3 of 5`). On an **empty prompt** the arrows move between cells (up / down keep the column, left / right turn inside the row); with a prompt being written they edit it and `Alt+arrows` always move. `Shift+Enter` or `Alt+O` (`grid_open`) opens the focused session in the list layout. `Ctrl+B` then an arrow, and `Alt+PageUp` / `PageDown`, `Alt+Home` / `End` also navigate.

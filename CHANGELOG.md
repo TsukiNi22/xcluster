@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.10.0 - 2026-12-17
+### Added
+- Each turn tagged with the account logged in then (ledger `account`).
+- `/usage` and the `usage` tool: usage per account, the active one first.
+- Login state: subscription, API key or not logged in.
+- A window past its limit: `over by N%` (`overage_percent`).
+- `tests/account_ledger.py`.
+
+### Changed
+- `used_percent` held to 100; a switch of login is told once.
+
 ## v3.9.0 - 2026-12-17
 ### Added
 - **Autonomous mode** for the user away: `/autonome`, Ctrl+K, the global's `autonome` tool.

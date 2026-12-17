@@ -27,6 +27,7 @@ File Description:
 #include <cstdio>
 #include <cmath>
 #include <ctime>
+#include <cstdlib>
 
 #define PRICES_FILE "prices.json"
 #define ACCOUNT_URL "https://api.anthropic.com/api/oauth/usage"
@@ -390,6 +391,14 @@ _cold std::pair<std::string, std::string> cluster::account_active(void)
     if (name.empty()) name = text("organizationName");
     if (!text("planDisplayName").empty()) name += (name.empty() ? "" : " · ") + text("planDisplayName");
     return {text("accountUuid"), name};
+}
+
+_cold cluster::Json cluster::account_login(void)
+{
+    const std::pair<std::string, std::string> active = cluster::account_active();
+    const char* key = std::getenv("ANTHROPIC_API_KEY");
+    const std::string auth = !active.first.empty() ? "subscription" : key != nullptr && *key != '\0' ? "api key" : "none";
+    return {{"logged_in", !active.first.empty()}, {"auth", auth}, {"account", active.first}, {"name", active.second}};
 }
 
 _cold static std::string text_of_(const cluster::Json& object, const char* key)
