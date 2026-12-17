@@ -8250,8 +8250,16 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                     html += "<p>" + entryAnchor(i) + span_(ink, lead + body, true) + "</p>";
                     break;
                 }
-                case cluster::EntryKind::Assistant: html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, text, st.accent, s.spec.cwd,
-                    cluster::path_folders(text, s.spec.cwd))) + "</p>"; break;
+                case cluster::EntryKind::Assistant: {
+                    // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
+                    const std::optional<std::string> translated = manager.translator().get(e.text, "answers");
+                    const std::string shown = translated ? *translated : text;
+                    html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, shown, st.accent, s.spec.cwd,
+                        cluster::path_folders(shown, s.spec.cwd))) + "</p>";
+                    if (translated)
+                        html += "<p>" + span_(st.muted, esc_(cluster::translated_tag(manager.config().languageTarget, manager.translator().engineOf(e.text)) + " · Ctrl+K > Original")) + "</p>";
+                    break;
+                }
                 case cluster::EntryKind::Thinking:
                     // like Claude Code: folded, Ctrl+O shows it
                     if (compact) break;

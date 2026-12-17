@@ -134,6 +134,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .pasted-whole { margin: 0 0 10px; max-height: 62vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
 .msg.user .origin-tag { color: var(--o); font-size: 11px; font-weight: 700; letter-spacing: .3px; margin-bottom: 2px; }
 .msg.assistant { padding: 2px 0; }
+.xlate-tag { color: var(--muted); font-size: 0.8em; cursor: pointer; margin-top: 2px; } .xlate-tag:hover { text-decoration: underline; }
 .md { white-space: normal; line-height: 1.5; min-width: 0; }
 .md p { margin: 0 0 8px; } .md > :last-child { margin-bottom: 0; }
 .md h4 { margin: 12px 0 6px; color: var(--accent); font-size: 1.02em; } .md > h4:first-child { margin-top: 0; }
@@ -3061,7 +3062,11 @@ document.addEventListener("keydown", (e) => {
     else jumpToEnd();
 });
 
+// the translated view ([language]): an answer shown in the reader's language, tagged; a click on its tag shows the original (and back)
+const originalShown = new Set();
+let transcriptArgs = null;
 function renderTranscript(messages, error, s) {
+    transcriptArgs = [messages, error, s];
     const box = $("transcript");
     sessionRefs = (s && s.session_refs) || {};
     pathRefs = (s && s.path_refs) || {};
@@ -3072,7 +3077,8 @@ function renderTranscript(messages, error, s) {
     if (spot.index !== undefined && olderSeen[current] !== undefined && olderSeen[current] !== older) spot.index = String(+spot.index + olderSeen[current] - older);
     olderSeen[current] = older;
     const displays = messages.filter((m) => m.kind === "display").reduce((n, m) => n + m.text.length, 0); // a display ticked / updated: drawn again
-    const key = messages.length + ":" + (messages.length ? messages[messages.length - 1].text.length : 0) + ":" + displays + ":" + (error || "") + ":" + above;
+    const key = messages.length + ":" + (messages.length ? messages[messages.length - 1].text.length : 0) + ":" + displays + ":" + (error || "") + ":" + above
+        + ":" + messages.filter((m) => m.translated).length + ":" + [...originalShown].join(",");
     // too short to fill its view, older entries left: asked at once (never a view almost empty until it is scrolled)
     if (above > 0 && box.clientHeight > 0 && box.scrollHeight <= box.clientHeight + 4) moreAbove(false);
     if (key === lastKey) return;
@@ -3095,7 +3101,20 @@ function renderTranscript(messages, error, s) {
         else if (m.kind === "user") renderUser(div, m);
         else if (m.kind === "tool_result" && ANSWERS.test(m.text || "")) renderAnswers(div, m);
         else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
-        else if (m.kind === "assistant") renderAnswer(div, m.text || "");
+        else if (m.kind === "assistant") {
+            const original = !m.translated || originalShown.has(m.index);
+            renderAnswer(div, original ? (m.text || "") : m.translated);
+            if (m.translated) {
+                const tag = el("div", "xlate-tag", original ? "original · show the translation" : m.tag + " · original");
+                tag.title = "a click: the original / the translation (display only: the models read the original)";
+                tag.addEventListener("click", () => {
+                    if (originalShown.has(m.index)) originalShown.delete(m.index);
+                    else originalShown.add(m.index);
+                    if (transcriptArgs) renderTranscript(...transcriptArgs);
+                });
+                div.append(tag);
+            }
+        }
         else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
         if (m.kind === "user" || m.kind === "assistant" || div.classList.contains("answers")) linkSessionRefs(div);
         if (m.kind === "assistant" || m.kind === "system" || m.kind === "error") linkPathRefs(div, pathRefs, m.index !== undefined ? `index=${m.index}` : "");

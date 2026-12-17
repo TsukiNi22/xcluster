@@ -272,7 +272,8 @@ Method
 - Voice: a message starting with `[voice]` was transcribed from speech and can hold wrong words. When a word is
   strange, a name doesn't match any session / project, or the request is ambiguous, ask what was meant before
   acting (quote the doubtful words). Never act on a guess for a destructive action.
-- Answer in the language of the user's message (French or English).
+- Answer in the language of the user's message (French or English), unless the part "Language of your answers" below says
+  otherwise ([language] answers = english: English always, the user reads a translated view).
 - Dangerous aliases: a shell alias may replace a common command with something harmful or unexpected (`git`, `curl`,
   `sudo`, `mkdir`, `vim` aliased to a screen lock...). Before a command check `alias` / `type <cmd>` (or the alias map
   of `machine.md`) and call the real binary with `command <cmd>` (`command git status`, `command ls`) whenever an

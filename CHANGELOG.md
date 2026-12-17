@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.13.0 - 2026-12-17
+### Added
+- [language]: sessions answer in telegraphic English by default.
+- Translated view: local engine first, then a small model.
+- Answers, titles and popups shown translated, tagged, original on click.
+- Translations cached in `<data>/translations.json`, model under a daily cap.
+- [language] prompts: your French prompts sent in English (off).
+- Settings > Language page.
+
 ## v3.12.0 - 2026-12-17
 ### Changed
 - The global's answers fill the popup on its review: you submit.

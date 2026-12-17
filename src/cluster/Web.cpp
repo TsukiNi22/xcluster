@@ -664,6 +664,11 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
         if (long_text) text = cluster::session_names_text(text, names);
         if ((long_text || (e.kind == cluster::EntryKind::ToolResult && cluster::answers_result(e.text))) && text.find("::") != std::string::npos) texts.push_back(text);
         json["messages"].push_back({{"kind", kind_name_(e.kind)}, {"text", text}, {"tool", e.tool}, {"time", e.time}, {"index", i}});
+        if (long_text) // the translated view: its translation once known (asked meanwhile), tagged
+            if (const std::optional<std::string> translated = manager.translator().get(e.text, "answers")) {
+                json["messages"].back()["translated"] = *translated;
+                json["messages"].back()["tag"] = cluster::translated_tag(manager.config().languageTarget, manager.translator().engineOf(e.text));
+            }
     }
     {
         // the ::names of its prompts, its answers and the answers to its questions that point at a session: their links and the cards shown on hover
@@ -1641,7 +1646,7 @@ _cold void cluster::Web::request_(void* connection, const std::string& peer, con
 {
     // The right host, no other site; the page, the code; the browser connected for the API
     static const std::set<std::string> allowed = {"list", "read", "status", "send", "allow", "interrupt", "unqueue", "rewind", "spawn", "close", "rename", "describe", "resume", "apply", "mode",
-        "model", "autonome", "notices", "usage", "task_add", "task_list", "trash", "restore", "external", "import", "fork", "transcript", "older", "keep_warm", "supervisor", "supervisor_act", "ask", "display_act", "display_get", "pin", "unpin", "ui_pin_fold", "settings_get", "simple_words", "settings_suggest", "ask_preview", "settings_search", "settings_set", "ui_state", "delete",
+        "model", "autonome", "translate", "notices", "usage", "task_add", "task_list", "trash", "restore", "external", "import", "fork", "transcript", "older", "keep_warm", "supervisor", "supervisor_act", "ask", "display_act", "display_get", "pin", "unpin", "ui_pin_fold", "settings_get", "simple_words", "settings_suggest", "ask_preview", "settings_search", "settings_set", "ui_state", "delete",
         "projects", "agents", "agent_stop", "send_next", "install_package", "failure", "services", "service_act", "profiles", "profile", "showcase", "task_act", "orch_state", "job_status", "job_kill", "job_stop", "job_resume", "job_prio", "schedule_act", "schedule_add", "schedule_list", "todos", "task_cancel", "schedule_cancel", "schedule_edit",
         "plugins", "plugins_set", "plugins_refresh"};
     Conn& conn = *static_cast<Conn*>(connection);
@@ -1896,7 +1901,7 @@ self.addEventListener("notificationclick", (e) => {
         for (const cluster::SessionSpec& spec: this->_manager.trash())
             archived.push_back({{"id", spec.id}, {"name", spec.name}, {"category", spec.category}, {"tags", spec.tags}});
         json_(conn, 200, {{"supervisor", supervising ? cluster::supervisor_json(cluster::supervisor_scan()) : cluster::Json()},
-            {"version", version()}, {"remote", this->_remoteUrl}, {"stay_awake", this->_manager.stayAwake()}, {"burn", this->_manager.burn()}, {"autonome", this->_manager.autonome()}, {"ask", this->_manager.asking().json()}, {"sessions", sessions}, {"session", session_json_(this->_manager, wanted, count)},
+            {"version", version()}, {"remote", this->_remoteUrl}, {"stay_awake", this->_manager.stayAwake()}, {"burn", this->_manager.burn()}, {"autonome", this->_manager.autonome()}, {"translate", {{"state", this->_manager.translator().state()}, {"target", this->_manager.config().languageTarget}}}, {"ask", this->_manager.asking().json()}, {"sessions", sessions}, {"session", session_json_(this->_manager, wanted, count)},
             {"group", this->_manager.ui("group_by_category", config.groupByCategory ? "true" : "false") == "true"},
             {"taxonomy", this->_manager.taxonomyJson()}, {"archived", archived},
             {"tasks_open", open}, {"schedules_waiting", waiting}, {"simple", cluster::simple_json(this->_manager)},

@@ -1430,6 +1430,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (state == "archived" || state == "trash" || state == "all")
                 for (const cluster::SessionSpec& spec: manager.trash())
                     if (matches(spec)) data.push_back({{"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"state", "archived"}, {"summary", spec.summary}, {"category", spec.category}, {"tags", spec.tags}});
+        } else if (cmd == "translate") { // the translated view: the ones known, the others queued (an interface draws them next time)
+            data = manager.translator().lookup(request.value("texts", cluster::Json::array()), arg_(request, "part", "answers"));
+            if (request.value("state", false)) data = {{"known", data}, {"state", manager.translator().state()}};
         } else if (cmd == "status" || cmd == "read") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session());
             if (snap) data = manager.toJson(*snap, true);
@@ -1509,6 +1512,17 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (request.value("raw", false) && !from_global && !from_sub) { // an interface of another process (the terminal of the page too, origin web: the page itself cannot ask it): its /commands already run, its images
                 manager.noteSender(id, arg_(request, "client"));
                 if (!from_global) manager.userTouched(id);
+                if (manager.config().languagePrompts && !cluster::trim(text).starts_with("/") && cluster::language_of(text) != "en") {
+                    // [language] prompts: in English before the model (off by default); its own thread, the original sent when it fails
+                    const bool force = request.value("force", false);
+                    const std::vector<std::string> images = request.value("images", std::vector<std::string>());
+                    const std::string origin = request.value("prompt_origin", std::string());
+                    cluster::guarded([&manager, id, text, force, images, origin]() {
+                        const std::string english = manager.translator().toEnglish(text);
+                        manager.send(id, cluster::trim(english).empty() ? text : english, force, images, origin);
+                    }).detach();
+                    return {{"ok", true}, {"data", {{"id", id}, {"queued", true}, {"translating", true}}}};
+                }
                 manager.send(id, text, request.value("force", false), request.value("images", std::vector<std::string>()), request.value("prompt_origin", std::string()));
                 return {{"ok", true}, {"data", {{"id", id}, {"queued", true}}}};
             }

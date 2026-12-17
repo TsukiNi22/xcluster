@@ -927,6 +927,33 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     return out;
                 }},
         }},
+        {"language", "Language", {
+            {"language", "answers", "Language of the answers", SettingKind::Choice, {"english", "user"}, "english = every session writes English "
+                "(telegraphic on Sonnet / Opus, plain on Haiku: the cheapest), you read the translated view; user = the language of your message", false,
+                [](const cluster::Config& cf) {return cf.languageAnswers;}},
+            {"language", "view", "Translated view", SettingKind::Choice, {"hybrid", "local", "model", "off"}, "display only (the models read the originals), "
+                "tagged (translated en→fr), Ctrl+K > Original shows them: hybrid = a local engine at once then the model on what you read (daily cap), "
+                "local = the engine only, model = the model only, off", false, [](const cluster::Config& cf) {return cf.languageView;}},
+            {"language", "target", "Your language", SettingKind::Text, {}, "the language you read (fr, de, es...; the local engines know fr <-> en)", false,
+                [](const cluster::Config& cf) {return cf.languageTarget;}},
+            {"language", "engine", "Local engine", SettingKind::Choice, {"bergamot", "opus-base", "opus-big", "argos", "nllb-600m"}, "the local translator "
+                "(installed in the folder of the engines; missing: the view uses the model only, said here)", false, [](const cluster::Config& cf) {return cf.languageEngine;}},
+            {"language", "model", "Model of the view", SettingKind::Text, {}, "haiku advised; any model (sonnet, provider/model)", false, [](const cluster::Config& cf) {return cf.languageModel;}},
+            {"language", "daily_cap_usd", "Daily cap of the model ($)", SettingKind::Float, {}, "the model's spending a day at most, then local only", false,
+                [](const cluster::Config& cf) {return number_(cf.languageCapUsd);}},
+            {"language", "mt_dir", "Folder of the engines", SettingKind::Text, {}, "models/, venv/ (CTranslate2), venv310/ (Bergamot); empty: <data>/mt",
+                false, [](const cluster::Config& cf) {return cf.languageMtDir;}},
+            {"language", "translate_answers", "Translate the answers", SettingKind::Bool, {}, "the answers of the global session and the sessions", false,
+                [](const cluster::Config& cf) {return cf.languageAnswersPart ? std::string("true") : std::string("false");}},
+            {"language", "translate_titles", "Translate the titles", SettingKind::Bool, {}, "names, descriptions, task names, statuses", false,
+                [](const cluster::Config& cf) {return cf.languageTitles ? std::string("true") : std::string("false");}},
+            {"language", "translate_popups", "Translate the popups", SettingKind::Bool, {}, "the questions and their options", false, [](const cluster::Config& cf) {return cf.languagePopups ? std::string("true") : std::string("false");}},
+            {"language", "translate_reports", "Translate the reports", SettingKind::Bool, {}, "the .md files opened in xcluster", false, [](const cluster::Config& cf) {return cf.languageReports ? std::string("true") : std::string("false");}},
+            {"language", "prompts", "Translate your prompts", SettingKind::Bool, {}, "to English before the model (off: the study measured Haiku changing "
+                "the meaning of 15 % of prompts, Bergamot 69 %, for a gain of ~$1 / 4 weeks)", false, [](const cluster::Config& cf) {return cf.languagePrompts ? std::string("true") : std::string("false");}},
+            {"language", "prompt_engine", "Engine of the prompts", SettingKind::Choice, {"local", "model"}, "local engine or the model of the view", false,
+                [](const cluster::Config& cf) {return cf.languagePromptEngine;}},
+        }},
         {"autonome", "Autonomous mode", {
             {"autonome", "permissions", "Permissions", SettingKind::Choice, {"global", "deny", "allow", "auto"}, "the tools and commands the sessions ask: global = "
                 "the global session judges (refuses what is too dangerous), deny = refused with \"user away\", allow = every one allowed (no guardrail at all), "

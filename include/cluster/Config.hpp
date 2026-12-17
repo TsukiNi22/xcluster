@@ -325,6 +325,19 @@ class Config {
         std::string autonomeGlobalQuestions = "wait";   // the global's own questions: wait | answer
         int autonomeRetries = 0;                        // a stopped session started again: 0 = no limit
         int autonomeIdleMinutes = 60;                   // on by itself after so long without the user while work runs (0: never)
+        std::string languageAnswers = "english";        // [language] answers: english (every session, the translated view for you) | user (your language)
+        std::string languageView = "hybrid";            // [language] view: off | local | model | hybrid (local at once, the model on what you read)
+        std::string languageTarget = "fr";              // [language] target: the language you read
+        std::string languageEngine = "bergamot";        // [language] engine: bergamot | opus-base | opus-big | argos | nllb-600m (local, <mt_dir>/models)
+        std::string languageModel = "haiku";            // [language] model: the model of the view (and of the prompts on model)
+        double languageCapUsd = 0.5;                    // [language] daily_cap_usd: the model's spending a day at most (then local only)
+        std::string languageMtDir;                      // [language] mt_dir: the folder of the local engines (models/, venv/, venv310/); empty: <data>/mt
+        bool languageAnswersPart = true;                // [language] translate_answers: the answers of the sessions
+        bool languageTitles = true;                     // [language] translate_titles: names, descriptions, task names, statuses
+        bool languagePopups = true;                     // [language] translate_popups: the questions and their options
+        bool languageReports = true;                    // [language] translate_reports: the .md files opened in xcluster
+        bool languagePrompts = false;                   // [language] prompts: your prompts translated to English before the model (off)
+        std::string languagePromptEngine = "local";     // [language] prompt_engine: local | model
         std::string tokensFormat = "both";      // [ui] tokens_format: the token counts of the sessions - both (raw + weighted), raw, weighted
         std::string tokensWindow = "5h";        // [ui] tokens_window: the % beside them on a subscription - of the 5 h window or the week (7d)
         bool burnRate = true;                   // [ui] burn_rate: the spending per hour and the time a limit runs out (Cost panels, usage, web)

@@ -53,6 +53,8 @@ class Core:
         body = body.replace("[global]\n", "[global]\n" + enabled_line, 1)
         if "session_policy" not in body:  # the tests made before the trees: the policy of before (the tree tests set theirs)
             body = body.replace("[sessions]\n", '[sessions]\nsession_policy = "cross-tree"\n', 1) if "[sessions]\n" in body else body + '[sessions]\nsession_policy = "cross-tree"\n'
+        if "[language]" not in body:  # the tests made before the translated view: no translation (its own test sets it)
+            body += '[language]\nview = "off"\n'
         with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as out:
             out.write(head + '[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n' + body)
         self.core = None

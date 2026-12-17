@@ -125,3 +125,20 @@ Tant qu'il est actif, chaque écran (terminal, fenêtre, page web, téléphone) 
 ## Astuces {#tips}
 
 Avec [ui] `tips` (actif par défaut, Réglages > Notifications > *Tips*), xcluster vous signale une fois une `/commande` ou une action de la palette jamais utilisée ces 90 derniers jours : une astuce par heure au plus, seulement pendant que vous tapez des prompts, jamais en mode autonome. Les astuces déjà montrées sont gardées dans `<data>/tips.json`.
+
+## Langue et vue traduite {#language}
+
+La page Réglages > *Language* ([language] dans `config.toml`) règle la langue des réponses et la vue traduite.
+
+| Réglage | Défaut | Effet |
+|---|---|---|
+| `answers` | `english` | `english` : chaque session répond en anglais télégraphique (moins de tokens) ; `user` : dans votre langue |
+| `view` | `hybrid` | `off`, `local` (un moteur local), `model` (un petit modèle), `hybrid` (le moteur tout de suite, puis le modèle sur ce que vous lisez) |
+| `target` | `fr` | la langue que vous lisez ; les moteurs locaux ne connaissent que le français |
+| `engine` | `bergamot` | `bergamot`, `opus-base`, `opus-big`, `argos`, `nllb-600m` |
+| `model`, `daily_cap_usd` | `haiku`, `0.5` | le modèle de la vue et son plafond de dépense par jour |
+| `mt_dir` | `<data>/mt` | le dossier des moteurs (`models/`, `venv/`, `venv310/`) |
+| `translate_*` | actifs | les parties traduites : réponses, titres, popups, rapports |
+| `prompts`, `prompt_engine` | off, `local` | vos prompts envoyés en anglais au modèle |
+
+Un texte traduit porte une étiquette `(translated en→fr)`. Dans la fenêtre et la page, cliquez-la pour voir l'original ; dans le terminal, Ctrl+K > *Original*. Le code, les chemins, les nombres et les tableaux ne sont jamais traduits. Les traductions sont gardées dans `<data>/translations.json`.

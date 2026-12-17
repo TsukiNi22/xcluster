@@ -6321,7 +6321,9 @@ class TtyUi {
             if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
             ftxui::Element line = ftxui::hbox(std::move(row));
             const std::string backend = s.spec.backend.substr(0, s.spec.backend.find('/'));
-            ftxui::Element sub = ftxui::text("  " + cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd) : s.spec.summary, 26))
+            const std::optional<std::string> summaryShown = s.spec.summary.empty() ? std::nullopt : this->_manager.translator().get(s.spec.summary, "titles"); // translated view
+            ftxui::Element sub = ftxui::text("  " + cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd)
+                : summaryShown ? "≈ " + *summaryShown : s.spec.summary, 26))
                 | ftxui::color(this->_theme.muted) | ftxui::dim;
             const std::string id = s.spec.id;
             this->_rowSessions[static_cast<int>(this->_clicks.size())] = id; // a right click: its menu
@@ -7211,6 +7213,13 @@ class TtyUi {
                         }
                         break;
                     case cluster::EntryKind::Assistant:
+                        // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
+                        if (const std::optional<std::string> translated = i == frame.typed ? std::nullopt : this->_manager.translator().get(e.text, "answers")) {
+                            markdown(cluster::session_names_text(*translated, this->sessionNames_()), "⏺ ", mark, s.spec.id + ":tr" + std::to_string(i));
+                            add(cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(e.text)) + " · Ctrl+K > Original",
+                                "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
+                            break;
+                        }
                         markdown(text, "⏺ ", mark, s.spec.id + ":md" + std::to_string(i));
                         break;
                     case cluster::EntryKind::Thinking:
@@ -9239,7 +9248,10 @@ class TtyUi {
                     chatRoom = cluster::ask_rooms(this->_screen.dimy() - 2 - height(lines) - tailLines, 0, 0, static_cast<int>(chat.size()), chatShown).chat;
                 } else {
                     const int questionWidth = boxWidth - 1;
-                    const ftxui::Elements questionLines = this->mdRows_(q.value("question", std::string()), questionWidth, ftxui::color(this->_theme.text), " ", " ");
+                    const std::string questionText = q.value("question", std::string()); // the translated view ([language] translate_popups): tagged
+                    const std::optional<std::string> askedShown = this->_manager.translator().get(questionText, "popups");
+                    const ftxui::Elements questionLines = this->mdRows_(askedShown ? *askedShown + "  _" + cluster::translated_tag(this->_manager.config().languageTarget,
+                        this->_manager.translator().engineOf(questionText)) + "_" : questionText, questionWidth, ftxui::color(this->_theme.text), " ", " ");
                     ftxui::Elements title = {ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text(sorted ? "  · " + within->name : "") | ftxui::color(this->_theme.accent),
                         ftxui::text(to - from > 1 ? "  (" + std::to_string(a.index - from + 1) + "/" + std::to_string(to - from) + ")" : "") | ftxui::color(this->_theme.muted),
                         [&a, from, to, this]() { // the questions (of its category): ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite

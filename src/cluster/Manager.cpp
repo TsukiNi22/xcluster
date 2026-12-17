@@ -228,8 +228,20 @@ _cold static std::string questions_text_(const cluster::Config& config)
             "them at once.\n";
 }
 
+_cold static std::string language_text_(const cluster::Config& config, const std::string& model)
+{
+    // [language] answers = english (task 13): English always, the user reads the translated view; the form by model (the study: telegraphic
+    // saves ~24 % of the output of Sonnet / Opus, dense writing makes Haiku think more). Never a line about the language of the thinking
+    if (config.languageAnswers != "english") return "";
+    const bool small = cluster::lower(model).find("haiku") != std::string::npos;
+    return std::string("## Language of your answers\nWrite every answer in English, even when the user writes in another language: xcluster shows them "
+        "a translated view. This wins over any rule asking for the language of the user's message. Form: ")
+        + (small ? "plain, clear English." : "telegraphic English - drop articles, filler and politeness; keep every fact, number, path, name, "
+        "command and step.") + " Code, paths, identifiers and quotes stay as they are.";
+}
+
 _cold static std::vector<std::string> prompt_args_(const std::string& file, const bool global, const std::string& method, const std::string& orchestration, const bool workflow,
-    const std::string& questions)
+    const std::string& questions, const std::string& language = "")
 {
     // a system prompt file added to the one of claude (CLAUDE.md kept), then how the answers are drawn (always, from
     // the binary: the files of the user are copies never refreshed); the display blocks for the global session only
@@ -243,6 +255,7 @@ _cold static std::vector<std::string> prompt_args_(const std::string& file, cons
     rendering += std::string("\n") + workflow_text_(workflow);
     rendering += std::string("\n") + questions;
     if (!method.empty()) rendering += std::string("\n") + method; // the work method of the user (short)
+    if (!language.empty()) rendering += std::string("\n") + language; // English always ([language] answers)
     const std::string text = cluster::trim(prompt.str()).empty() ? rendering : prompt.str() + "\n" + rendering;
     return {"--append-system-prompt", text};
 }
@@ -272,7 +285,7 @@ _cold std::string cluster::Manager::promptPart_(const std::string& key, const bo
 
 /* constructor */
 _cold cluster::Manager::Manager(cluster::Config& config)
-    : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
+    : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _translator(std::make_unique<cluster::Translator>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
 {
     this->loadUsage_();
     this->_codeMode.load(cluster::data_dir() / "code-mode.json");
@@ -281,6 +294,7 @@ _cold cluster::Manager::Manager(cluster::Config& config)
 _cold cluster::Manager::~Manager()
 {
     this->shutdown();
+    this->_translator.reset(); // its thread (it reads the settings, asks the core) ends before the rest
     for (int i = 0; i < 100 && (this->_accountsBusy || this->_pluginsBusy); ++i) // the readings of the providers / the plugins end first
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (this->_bgThread.joinable()) this->_bgThread.join(); // the checks of the tasks / schedules end first
@@ -338,7 +352,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         if (window != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", window});
         if (!spec.global) {
             std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow,
-                questions_text_(config));
+                questions_text_(config), language_text_(config, spec.model.empty() ? spec.backend : spec.model));
             if (!spec.lead.empty()) prompt.back() += "\n" + lead_text_(spec.lead); // a sub-global: its category, its rights
             launch.extraArgs.insert(launch.extraArgs.end(), prompt.begin(), prompt.end());
             const std::vector<std::string> mcp = this->subArgs_(spec.id, !spec.lead.empty());
@@ -1503,7 +1517,7 @@ _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const
 {
     std::vector<std::string> args = {"--mcp-config", cluster::mcp_config_path().string(), "--allowedTools", "mcp__xcluster"};
     const std::vector<std::string> prompt = prompt_args_(this->config().globalPrompt, true, cluster::method_text(this->config(), true), this->config().orchestration, this->config().workflow,
-        questions_text_(this->config()));
+        questions_text_(this->config()), language_text_(this->config(), this->config().globalModel.empty() ? this->config().globalBackend : this->config().globalModel));
     args.insert(args.end(), prompt.begin(), prompt.end());
     return args;
 }

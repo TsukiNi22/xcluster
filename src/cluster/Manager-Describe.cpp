@@ -564,6 +564,15 @@ _cold std::string cluster::Manager::sessionAbout(const cluster::Ask& ask)
     return this->spawn(request);
 }
 
+_cold std::string cluster::Manager::oneShotText(const std::string& model, const std::string& prompt)
+{
+    // the translated view, a prompt in English: one question to the model named ([language] model), nothing kept
+    const std::string backend = model_spec_(this->_auth, model, this->config().backend);
+    const std::filesystem::path answer = cluster::data_dir() / ("oneshot-" + std::to_string(cluster::now_ms()) + ".txt");
+    const OneShot command = one_shot_(this->config(), this->_auth, backend, prompt, answer, false);
+    return command.args.empty() ? std::string() : answer_(command, answer);
+}
+
 _cold std::string cluster::Manager::summarize(const std::string& asker, const std::string& text, const std::string& focus, const int words)
 {
     // a small model (its own process, no tool, nothing kept) reads the text so that the asker's context gets its gist only

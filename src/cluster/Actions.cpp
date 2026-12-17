@@ -87,6 +87,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
             : "Run while asleep: keep the computer awake while a session works (idle, sleep menu, lid), until turned off", "", "", false},
         {"keep_warm", "Keep this session warm (or not): woken up before its prompt cache expires, ♨ on it", "", "", false},
         {"autonome", "Autonomous mode: you leave, the sessions go on - what they ask decided by [autonome], the screens locked until you quit (twice)", "", "", false},
+        {"original", "Original / translated: the answers as the sessions wrote them, or the translated view ([language], display only)", "", "", false},
         {"vision", "Vision: every project at a glance - a common timeline (done, running, to come) and a card per project (%, summary, sessions) (Alt+V)", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
@@ -387,6 +388,12 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             vision["svg"] = cluster::vision_svg(vision);
             result.data = std::move(vision);
             result.ui = "vision";
+        } else if (base == "original") { // the translated view of this interface: the originals, or the translations again
+            manager.translator().showOriginals(!manager.translator().originals());
+            manager.bump();
+            result.message = manager.translator().originals() ? std::string("the originals shown (the translated view: Ctrl+K > Original again)")
+                : "the translated view: " + manager.translator().state();
+            result.ui = "message";
         } else if (base == "autonome") { // the autonomous mode with the options of [autonome] (the window, the web page: their popup first)
             const cluster::Json state = manager.autonomeStart(input.empty() ? cluster::Json::object() : autonome_options_(input), "user");
             result.message = state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));

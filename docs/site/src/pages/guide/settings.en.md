@@ -125,3 +125,20 @@ While it is on, every screen (terminal, window, web page, phone) is locked under
 ## Tips {#tips}
 
 With [ui] `tips` (on by default, Settings > Notifications > *Tips*), xcluster tells you once about a `/command` or a palette action you never used in the last 90 days: one tip an hour at most, only while you type prompts, never in the autonomous mode. The tips already shown are kept in `<data>/tips.json`.
+
+## Language and the translated view {#language}
+
+The Settings > *Language* page ([language] in `config.toml`) sets the language of the answers and the translated view.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `answers` | `english` | `english`: every session answers in telegraphic English (fewer tokens); `user`: in your language |
+| `view` | `hybrid` | `off`, `local` (a local engine), `model` (a small model), `hybrid` (the engine at once, then the model on what you read) |
+| `target` | `fr` | the language you read; the local engines know French only |
+| `engine` | `bergamot` | `bergamot`, `opus-base`, `opus-big`, `argos`, `nllb-600m` |
+| `model`, `daily_cap_usd` | `haiku`, `0.5` | the model of the view and its daily spending cap |
+| `mt_dir` | `<data>/mt` | the folder of the engines (`models/`, `venv/`, `venv310/`) |
+| `translate_*` | on | the parts translated: answers, titles, popups, reports |
+| `prompts`, `prompt_engine` | off, `local` | your prompts sent in English to the model |
+
+A translated text carries a tag `(translated en→fr)`. In the window and the page, click it to see the original; in the terminal, Ctrl+K > *Original*. Code, paths, numbers and tables are never translated. The translations are kept in `<data>/translations.json`.

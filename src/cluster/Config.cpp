@@ -217,6 +217,25 @@ _cold void cluster::Config::load(void)
     this->autonomeGlobalQuestions = pick("global_questions", "wait", {"wait", "answer"});
     this->autonomeRetries = std::clamp(static_cast<int>(table["autonome"]["retries"].value_or(this->autonomeRetries)), 0, 1000);
     this->autonomeIdleMinutes = std::clamp(static_cast<int>(table["autonome"]["idle_minutes"].value_or(this->autonomeIdleMinutes)), 0, 1440);
+    const std::function<std::string(const char*, const std::string&, const std::vector<std::string>&)> word
+        = [&table](const char* key, const std::string& fallback, const std::vector<std::string>& allowed) {
+            const std::string value = cluster::lower(cluster::trim(table["language"][key].value_or(fallback)));
+            return allowed.empty() || std::find(allowed.begin(), allowed.end(), value) != allowed.end() ? value : fallback;
+        };
+    this->languageAnswers = word("answers", "english", {"english", "user"});
+    this->languageView = word("view", "hybrid", {"off", "local", "model", "hybrid"});
+    this->languageTarget = word("target", "fr", {});
+    if (this->languageTarget.empty()) this->languageTarget = "fr";
+    this->languageEngine = word("engine", "bergamot", {"bergamot", "opus-base", "opus-big", "argos", "nllb-600m"});
+    this->languageModel = cluster::trim(table["language"]["model"].value_or(std::string("haiku")));
+    this->languageCapUsd = std::clamp(table["language"]["daily_cap_usd"].value_or(this->languageCapUsd), 0.0, 100.0);
+    this->languageMtDir = cluster::trim(table["language"]["mt_dir"].value_or(std::string()));
+    this->languageAnswersPart = table["language"]["translate_answers"].value_or(this->languageAnswersPart);
+    this->languageTitles = table["language"]["translate_titles"].value_or(this->languageTitles);
+    this->languagePopups = table["language"]["translate_popups"].value_or(this->languagePopups);
+    this->languageReports = table["language"]["translate_reports"].value_or(this->languageReports);
+    this->languagePrompts = table["language"]["prompts"].value_or(this->languagePrompts);
+    this->languagePromptEngine = word("prompt_engine", "local", {"local", "model"});
     this->tokensFormat = table["ui"]["tokens_format"].value_or(this->tokensFormat);
     if (this->tokensFormat != "raw" && this->tokensFormat != "weighted") this->tokensFormat = "both";
     this->tokensWindow = table["ui"]["tokens_window"].value_or(this->tokensWindow);

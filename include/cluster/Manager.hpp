@@ -26,6 +26,7 @@ File Description:
     #include "Session.hpp"          // cluster::Session, cluster::Event
     #include "Config.hpp"           // cluster::Config
     #include "Asking.hpp"           // cluster::Asking
+    #include "Translate.hpp"        // cluster::Translator
     #include "Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "Tree.hpp"             // cluster::Forest
     #include "ToolManager.hpp"      // cluster::ToolsView
@@ -335,6 +336,7 @@ class Manager {
         std::atomic<int> _focused{-1};                  // the interface has the focus: 1, not: 0, unknown: -1 (notified)
         std::atomic<cluster::Web*> _web{nullptr};                   // the web access of this instance (owned by the App)
         std::unique_ptr<cluster::Asking> _asking;       // the question of an agent being answered (the interfaces, the voice)
+        std::unique_ptr<cluster::Translator> _translator; // the translated view (its thread: stopped first, see the destructor)
         mutable std::mutex _statsMutex;                 // stats.jsonl
         std::int64_t _statsUp = 0;                      // the last sign of life written
         std::optional<std::string> _nameApplied;        // ui.name its command was made for (empty at first: what xcluster name made)
@@ -659,6 +661,7 @@ class Manager {
         _cold void loadContext(const std::string& id, const std::string& source, const bool summary = false, const std::string& focus = "");  // session:<id> | <agent>:<id> | a file; summary: its gist only (a small model)
         _cold _nodiscard std::string contextText(const std::string& source, std::string& label, const std::size_t kept) const; // the text of a source (its last kept bytes)
         // the gist of a text by a small model (haiku for Anthropic, the provider of the session asker else): at most words words, focus: what matters
+        _cold _nodiscard std::string oneShotText(const std::string& model, const std::string& prompt); // one question to a model (its own process, nothing kept; "" failed)
         _cold _nodiscard std::string summarize(const std::string& asker, const std::string& text, const std::string& focus, const int words);
         _cold _nodiscard cluster::Json conversationMessages(const std::string& id) const;
         _cold _nodiscard std::string editConversation(const std::string& id, const cluster::Json& edits);
@@ -805,6 +808,8 @@ class Manager {
         _nodiscard inline bool remote(void) const                                                               {return this->ui("remote", "false") == "true";}; // Remote Control of the global session
         inline void setWeb(cluster::Web* web)                                                                   {this->_web = web;};
         _nodiscard inline cluster::Asking& asking(void)                                                         {return *this->_asking;};
+        _nodiscard inline cluster::Translator& translator(void)                                                 {return *this->_translator;}; // the translated view ([language])
+        inline void bump(void)                                                                                  {++this->_version;}; // the interfaces draw again (a translation known)
         _nodiscard inline cluster::Web* web(void) const                                                         {return this->_web.load();};
         _nodiscard inline std::uint64_t pushSeq(void) const                                                     {return this->_pushSeq.load();};   // the last notification published to the app
 
