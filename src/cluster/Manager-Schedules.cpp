@@ -391,11 +391,9 @@ _cold std::int64_t cluster::Manager::resetAt_(const std::string& window) const
     const auto limits = this->_limits.find("anthropic");
     if (limits == this->_limits.end()) return 0;
     const cluster::UsageReport& report = limits->second;
-    const std::string name = window == "5h" ? "5 h" : "7 d";
     for (const cluster::UsageWindow& u: report.windows)
-        if (u.name == name && u.reset > cluster::now()) return u.reset;
-    const std::int64_t reset = window == "5h" ? report.reset5h : report.reset7d;
-    return reset > cluster::now() ? reset : 0;
+        if (u.name == window && u.reset > cluster::now()) return u.reset;
+    return 0;
 }
 
 _cold bool cluster::Manager::conditionMet_(cluster::ScheduleIf& cond, std::string& why)
@@ -431,7 +429,7 @@ _cold bool cluster::Manager::conditionMet_(cluster::ScheduleIf& cond, std::strin
         const cluster::UsageReport report = this->usage("anthropic");
         double used = match[1] == "5h" ? report.limit5h : report.limit7d;
         for (const cluster::UsageWindow& u: report.windows)
-            if (u.name == (match[1] == "5h" ? "5 h" : "7 d") && u.used >= 0.0) used = u.used;
+            if (u.name == match[1].str() && u.used >= 0.0) used = u.used;
         const double percent = used * 100.0;
         if (used < 0.0) {
             why = "the " + match[1].str() + " limit is not known";

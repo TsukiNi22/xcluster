@@ -5592,7 +5592,7 @@ class Window: public QMainWindow {
             for (const cluster::Snapshot& s: sessions)
                 if (s.state != cluster::State::Stopped)
                     html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_name(s.state)) + (s.spec.summary.empty() ? ""
-                        : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, esc_(this->manager.tokensLabel(s.metrics, true))) + "</td></tr>";
+                        : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, esc_(this->manager.tokensLabel(s, true))) + "</td></tr>";
             html += "</table>";
             const cluster::Json log = a.value("log", cluster::Json::array());
             for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
@@ -5744,14 +5744,14 @@ class Window: public QMainWindow {
                         + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
                         + (todo.total > 0 ? "&nbsp;" + span_(todo.stale ? st.warn : st.muted, "☐&nbsp;" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
                         + (s.permissions.empty() ? QString() : "&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
-                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(this->manager.tokensLabel(s.metrics, false))
+                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(this->manager.tokensLabel(s, false))
                         + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()
                         + "</span>") + chips);
                     if (!header.isEmpty()) row->setText(header + row->text());
                     QListWidgetItem* item = new QListWidgetItem(this->list);
                     item->setToolTip(q_((s.spec.summary.empty() ? std::string() : s.spec.summary + "\n") + cluster::short_path(s.spec.cwd)
                         + (s.spec.category.empty() && s.spec.tags.empty() ? std::string() : "\n" + cluster::label_text(s.spec))
-                        + "\n" + this->manager.tokensTooltip(s.metrics)));
+                        + "\n" + this->manager.tokensTooltip(s)));
                     item->setSizeHint(QSize(0, row->heightForWidth(this->listWidth) + 4));
                     this->list->setItemWidget(item, row);
                     if (s.spec.id == this->active) this->list->setCurrentRow(this->list->count() - 1);
@@ -8936,10 +8936,16 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             const std::string left = cluster::left_time(reset);
             return std::string(name) + (left.empty() ? "" : " (" + left + ")");
         };
-        if (m.limit5h >= 0) p += line(limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%");
+        // the limits of its vendor (one value a window, the account's or a turn's: not this session's own old one)
+        const std::function<void(const char*, const char*)> window = [&](const char* label, const char* name) {
+            const std::optional<cluster::UsageWindow> w = manager.limitWindow(manager.vendorOf(s.spec.backend), name);
+            if (w) p += line(limit(label, w->reset), cluster::percent_label(w->used * 100.0)
+                + (w->at > 0 && cluster::now() - w->at >= 900 ? " (" + cluster::human_age(w->at) + " old)" : std::string()));
+        };
+        window("5h limit", "5h");
         for (const auto &[key, value]: cluster::burn_rows(manager.burn(), false)) // A.d: pace, run-out
             p += line(key, value);
-        if (m.limit7d >= 0) p += line(limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%");
+        window("7d limit", "7d");
         p += "</table>";
     }
     if (s.spec.panels.contains("usage")) {

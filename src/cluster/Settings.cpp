@@ -33,6 +33,7 @@ File Description:
 #include "cluster/ToolManager.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Types.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Auth.hpp"
 #include "cluster/Mcp.hpp"
 #include <toml++/toml.hpp>
@@ -371,7 +372,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "raw (%), weighted (%) - weighted: cache read x0.1, written x1.25 / x2; the % only on a subscription", false,
                 [](const cluster::Config& cf) {return cf.tokensFormat;}},
             {"ui", "tokens_window", "Token % of", SettingKind::Choice, {"5h", "7d"}, "the % beside the token counts: of the 5 h window or of the week "
-                "(the tooltip gives both)", false, [](const cluster::Config& cf) {return cf.tokensWindow;}},
+                "(the tooltip gives both); a window the account does not report now: another live one, told beside the %", false,
+                [](const cluster::Config& cf) {return cf.tokensWindow;}, {}, {}, [](const cluster::Config&) {return cluster::percent_note();}},
             {"ui", "tips", "Tips", SettingKind::Bool, {}, "a tip once for a feature you never used in the last month (at most one an hour, "
                 "only while you are there, in the status line)", false, [](const cluster::Config& cf) {return cf.tips ? std::string("true") : std::string("false");}},
             {"ui", "burn_rate", "Burn rate and run-out", SettingKind::Bool, {}, "the spending per hour (% of the 5 h / 7 d windows, $ on an API key) and the "

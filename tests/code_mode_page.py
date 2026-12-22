@@ -15,7 +15,7 @@ args = sys.argv[1:]
 with open(__file__ + ".log", "a") as log:
     log.write(" ".join(args) + "\\n")
 period = args[args.index("--period") + 1]
-row = {"runs": 4, "calls": 30, "single": 2, "direct": 5, "all_calls": 37, "saved": 12000, "share": 0.6, "usd": 0.0}
+row = {"runs": 4, "calls": 30, "single": 2, "direct": 5, "all_calls": 37, "saved": 12000, "context": 8000, "share": 1087.2, "usd": 0.0}
 print(json.dumps({"period": period, "scope": "the last " + period, "total": row,
                   "by": {"server": [dict(row, name="files")], "profile": [dict(row, name="blender")]}}))
 """
@@ -80,6 +80,8 @@ try:
     check("      the stats of the skill read (7d)", c.wait(lambda: "37 calls" in row("code_mode", "cm_external").get("value", ""), 10), json.dumps(row("code_mode", "cm_external")))
     check("      at a glance first: the key numbers as tiles", keys[0] == "cm_summary"
           and c.wait(lambda: "37 calls · " in row("code_mode", "cm_summary").get("value", "") and " failed" in row("code_mode", "cm_summary").get("value", ""), 5),
+          json.dumps(row("code_mode", "cm_summary")))
+    check("      the share saved: saved of saved + kept in context, 0..100 (never the skill's own %)", "60% saved" in row("code_mode", "cm_summary").get("value", ""),
           json.dumps(row("code_mode", "cm_summary")))
     check("      by server", c.wait(lambda: "37 calls" in row("code_mode", "cm_srv:files").get("value", ""), 5), str(keys))
     check("      a profile: its header and its stats", "mode direct" in row("code_mode", "cm_prof:blender").get("value", "")

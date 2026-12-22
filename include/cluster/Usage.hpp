@@ -83,14 +83,35 @@ _cold _nodiscard double weighted_tokens(const cluster::Usage& usage);
 // every token count of a session on a subscription (A.k): "144k (52k / 3%)" = raw (weighted / its share of a 5 h window); scale = weighted
 // tokens per 1 % of the 5 h window (Manager::percentScale), <= 0: not a subscription or not known yet -> "144k"; narrow: "144k (3%)"
 // format ([ui] tokens_format, task 10): both (raw + weighted), raw, weighted - the % always beside it when known
-_cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false, const std::string& format = "both");
-// the details of a count (its tooltip): exact raw and weighted, its share of the 5 h and of the 7 d window when known
-_cold _nodiscard std::string tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d);
-_cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%
+// spent: the weighted tokens of it inside the window the % is of (< 0: the whole usage); window: its name, told beside the % (empty:
+// the window of the setting); split false: its kinds unknown (a total restored from an older state), no weighted count
+_cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false, const std::string& format = "both",
+    const double spent = -1.0, const std::string& window = "", const bool split = true);
+// the details of a count (its tooltip): exact raw and weighted, its share of the 5 h and of the 7 d window when known (spent5h /
+// spent7d >= 0: what was spent inside that window, else the whole count against it)
+_cold _nodiscard std::string tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h = -1.0,
+    const double spent7d = -1.0);
+_cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%, 0% ("?": not a number)
+_cold _nodiscard double limit_tokens(const cluster::Usage& usage);  // counted_tokens of a usage: the measure of the scales
+_cold _nodiscard double saved_percent(const std::int64_t saved, const std::int64_t used);  // saved of what it would have been: 0..100
 // The burn rate (A.d): what the turns of the last minutes spend per hour and when a limit runs out at that pace. A window: its used part
 // (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %, <= 0 unknown). Json: {minutes, tokens_h, usd_h, usd_day,
 // windows: [{name, used, per_h, out, reset, holds}]} (out: the run-out time, 0: never at this pace; holds: the reset comes first)
 struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0;};
+
+// The windows of a vendor, one value each, whoever read it (the account, a turn of a session): the newest read wins
+_cold void window_seen(std::vector<cluster::UsageWindow>& windows, const cluster::UsageWindow& seen);
+// the account's answer (read at `at`): its windows, a newer value of a turn kept, a live window of a turn it does not report too
+_cold _nodiscard std::vector<cluster::UsageWindow> windows_merge(std::vector<cluster::UsageWindow> account, const std::int64_t at,
+    const std::vector<cluster::UsageWindow>& before, const std::int64_t now);
+_cold void windows_expire(std::vector<cluster::UsageWindow>& windows, const std::int64_t now);  // past its reset: 0 used, no reset (never live)
+_cold _nodiscard std::int64_t window_length(const std::string& name);     // seconds: 5h, 7d, 7d <model>; else 0
+_cold _nodiscard bool window_counts(const std::string& window, const std::string& model);  // "7d opus": the opus models only
+// the window the % are of: the wanted one when it is live and has a scale, else 5h, 7d, 7d opus, 7d sonnet; -1: none
+_cold _nodiscard int window_pick(const std::vector<cluster::BurnWindow>& windows, const std::string& wanted, const std::int64_t now);
+// what the settings row of [ui] tokens_window says when the window asked for is not the one used ("": it is)
+_cold void percent_note_set(const std::string& note);
+_cold _nodiscard std::string percent_note(void);
 _cold _nodiscard cluster::Json burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
     const std::int64_t now);
 // now: what "today" is (0: the clock); a time of another day told with its day ("Thu 17:50", 6 days and more away: "24 Dec 17:50")

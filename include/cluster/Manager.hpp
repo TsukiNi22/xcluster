@@ -350,8 +350,13 @@ class Manager {
         cluster::CodeMode _codeMode;                    // the profile of the MCP calls of the global session (code-mode.json)
         std::map<std::string, cluster::UsageReport> _limits; // per vendor: the last limits seen (5 h / 7 d windows), the account's
         cluster::Transcripts _transcripts;              // the transcripts of Claude Code (every session of this computer)
-        std::atomic<double> _scale{0.0};                // percentScale(): weighted tokens per 1 % of the 5 h window (scaleTick_), its time
-        std::atomic<double> _scale7d{0.0};              // the same for the 7 d window
+        mutable std::mutex _percentMutex;               // _percent only (a leaf lock: the labels are drawn from anywhere)
+        struct Percent {                                // what the % of the token counts are made of (scaleTick_, _percentMutex)
+            std::vector<cluster::BurnWindow> windows;   // the live windows of the subscription, their scale (tokens per 1 %)
+            std::map<std::string, std::map<std::string, double>> spent; // session -> window -> the counted tokens of its turns inside it
+        };
+        Percent _percent;
+        std::map<std::string, double> _scaleKept;       // the last scale measured of each window (limits.json): one too fresh to tell
         cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
         std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
@@ -439,6 +444,9 @@ class Manager {
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
         _cold void scaleTick_(void);                        // percentScale() computed again (every 60 s)
+        _cold _nodiscard Percent percent_(void) const;      // _percent (an interface: from the state of the core)
+        _cold _nodiscard cluster::Json percentState_(void) const;   // it as the state of the core tells the interfaces
+        _cold void saveLimits_(void) const;                 // limits.json: the windows, the scales kept (_mutex held)
         _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);
@@ -779,12 +787,18 @@ class Manager {
         _cold _nodiscard std::optional<cluster::Queued> unqueue(const std::string& id); // last queued prompt, removed
         _nodiscard std::vector<cluster::UsageRecord> usageLedger(void) const;                               // a copy of the usage ledger
         // a subscription: the weighted tokens (counted_tokens) worth 1 % of its 5 h window, from the account's % and the transcripts of the window
-        // (scaleTick_ every 60 s; read without a lock); 0: an API key, no window known yet or too little used to tell - no % shown then
-        _cold _nodiscard double percentScale(const std::string& window = "") const;   // "": the window of [ui] tokens_window (5h | 7d)
-        // a session's token count as every place shows it (task 10): live (its total + the turn running), [ui] tokens_format, the % of
-        // [ui] tokens_window on a subscription; its tooltip: the exact numbers and both windows
-        _cold _nodiscard std::string tokensLabel(const cluster::Metrics& metrics, const bool narrow) const;
-        _cold _nodiscard std::string tokensTooltip(const cluster::Metrics& metrics) const;
+        // (scaleTick_ every 60 s); 0: an API key, no window known yet or too little used to tell - no % shown then
+        _cold _nodiscard double percentScale(const std::string& window = "") const;   // "": the window percentWindow() picked
+        // the window the % are of: [ui] tokens_window when it is live, else another live one (5h, 7d, 7d of a model); "": none
+        _cold _nodiscard std::string percentWindow(void) const;
+        // a session's token count as every place shows it (task 10): live (its total + the turn running), [ui] tokens_format, the share
+        // of that window it spent inside it (its own turns since the window opened), on an anthropic subscription only; its tooltip:
+        // the exact numbers and both windows
+        _cold _nodiscard std::string tokensLabel(const cluster::Snapshot& session, const bool narrow) const;
+        _cold _nodiscard std::string tokensTooltip(const cluster::Snapshot& session) const;
+        _cold _nodiscard std::string costLabel(const cluster::Usage& usage) const;   // a call of its own (helper, description)
+        // one window of a vendor, as the account or its last turn told it (over: 0 used, no reset; nullopt: not told)
+        _cold _nodiscard std::optional<cluster::UsageWindow> limitWindow(const std::string& vendor, const std::string& name) const;
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         // the autonomous mode (the user away): its state, started (the options of the popup over the settings [autonome]), quit (the user's
         // second confirmation only: its recap back)

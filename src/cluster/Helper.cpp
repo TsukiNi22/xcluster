@@ -184,8 +184,7 @@ _cold void cluster::Helper::answer(const std::uint64_t turn, const std::string& 
         if (turn != this->_turn || !this->_busy) return; // cleared since: dropped
         std::string cost;
         if (usage.total() > 0) {
-            const cluster::Config& c = this->_manager.config();
-            cost = cluster::tokens_label(usage, this->_manager.percentScale(), false, c.tokensFormat);
+            cost = this->_manager.costLabel(usage);
             if (usd > 0.0) cost += " · " + cluster::human_cost(usd);
         }
         this->_messages.push_back({"helper", text, cost, cluster::now_ms()});

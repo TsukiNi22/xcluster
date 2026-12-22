@@ -17,6 +17,7 @@ File Description:
 #include "cluster/Settings.hpp"
 #include "cluster/Config.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Mcp.hpp"
 #include <algorithm>
 #include <iomanip>
@@ -51,13 +52,21 @@ _cold std::string join_(const std::vector<std::string>& list)
 
 _cold std::int64_t n_(const cluster::Json& from, const char* key) {return from.contains(key) && from[key].is_number() ? from[key].get<std::int64_t>() : 0;}
 
+// the share of code mode in a row of the skill's stats: saved of what the calls would have been without it (saved + what stayed in
+// context), 0..100; its own "share" is already a percentage, over another base (-1: nothing told)
+_cold double share_(const cluster::Json& row)
+{
+    if (row.contains("context") && row["context"].is_number()) return cluster::saved_percent(n_(row, "saved"), n_(row, "context"));
+    return row.contains("share") && row["share"].is_number() ? std::clamp(row["share"].get<double>(), 0.0, 100.0) : -1.0;
+}
+
 _cold std::string figures_(const cluster::Json& row)
 {
     // one line of codemode stats: what went through code, what stayed direct, what it saved
     std::ostringstream out;
     out << n_(row, "all_calls") << " calls: " << n_(row, "calls") << " in " << n_(row, "runs") << " scripts, " << n_(row, "single") << " single, " << n_(row, "direct")
         << " direct · saved ~" << tokens_(n_(row, "saved")) << " tok";
-    if (row.contains("share") && row["share"].is_number() && row["share"].get<double>() > 0) out << " (" << std::fixed << std::setprecision(0) << row["share"].get<double>() * 100 << "%)";
+    if (share_(row) > 0.0) out << " (" << std::fixed << std::setprecision(0) << share_(row) << "%)";
     if (row.contains("usd") && row["usd"].is_number() && row["usd"].get<double>() > 0) out << " · ~$" << std::fixed << std::setprecision(2) << row["usd"].get<double>();
     if (n_(row, "failed") + n_(row, "errors") > 0) out << " · " << n_(row, "failed") + n_(row, "errors") << " failed";
     return out.str();
@@ -117,7 +126,7 @@ _cold cluster::SettingsPage cluster::code_mode_settings_page(const cluster::Conf
             const cluster::Json total = now.value("total", cluster::Json::object());
             std::ostringstream out;
             out << n_(total, "all_calls") << " calls · " << n_(total, "runs") << " scripts · ~" << tokens_(n_(total, "saved")) << " saved";
-            if (total.contains("share") && total["share"].is_number()) out << " · " << std::fixed << std::setprecision(0) << total["share"].get<double>() * 100 << "% saved";
+            if (share_(total) >= 0.0) out << " · " << std::fixed << std::setprecision(0) << share_(total) << "% saved";
             if (total.contains("usd") && total["usd"].is_number() && total["usd"].get<double>() > 0) out << " · ~$" << std::fixed << std::setprecision(2) << total["usd"].get<double>() << " saved";
             out << " · " << n_(total, "failed") + n_(total, "errors") << " failed";
             return out.str();

@@ -1001,9 +1001,11 @@ _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
     }
     if ((step == "requesting" || step == "reading") && stepMs >= 15000)
         why += (why.empty() ? "" : "; ") + std::string("slow: the API is busy, or a long context read again in full (its cache expires after some idle minutes)");
-    if (const double limit = std::max(s.metrics.limit5h, s.metrics.limit7d); limit >= 0.9 && (step == "requesting" || step == "reading" || step == "retry"))
+    const double limit5h = s.metrics.reset5h > 0 && s.metrics.reset5h <= cluster::now() ? -1.0 : s.metrics.limit5h; // a window over: nothing
+    const double limit7d = s.metrics.reset7d > 0 && s.metrics.reset7d <= cluster::now() ? -1.0 : s.metrics.limit7d;
+    if (const double limit = std::max(limit5h, limit7d); limit >= 0.9 && (step == "requesting" || step == "reading" || step == "retry"))
         why += (why.empty() ? "" : "; ") + std::string("your limits at ") + std::to_string(static_cast<int>(limit * 100)) + " % ("
-            + (s.metrics.limit7d >= s.metrics.limit5h ? "7 days" : "5 hours") + ")";
+            + (limit7d >= limit5h ? "7 days" : "5 hours") + ")";
     cluster::Json steps = cluster::Json::array();
     for (const auto &[name, duration]: s.steps)
         steps.push_back({{"name", word(name)}, {"ms", duration}});

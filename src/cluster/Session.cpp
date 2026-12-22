@@ -26,6 +26,7 @@ File Description:
 #include "cluster/Wire.hpp"
 #include <sys/epoll.h>
 #include <filesystem>
+#include <chrono>
 #include <functional>
 #include <algorithm>
 #include <unistd.h>
@@ -390,8 +391,10 @@ _cold cluster::Session::Session(cluster::Launch launch)
     if (total.total() == this->_launch.spec.tokens && total.total() > 0) {
         this->_data.metrics.total = total;
         this->_data.metrics.turns = static_cast<int>(kept("turns"));
+        this->_data.metrics.unsplit = kept("unsplit") != 0;
     } else {
         this->_data.metrics.total.input = this->_launch.spec.tokens;
+        this->_data.metrics.unsplit = this->_launch.spec.tokens > 0; // kept with it: a split that adds up would not say it
     }
     // Claude Code and opencode tell a cost; Codex and Qwen Code none (not available, never $0)
     this->_data.metrics.costKnown = !this->_launch.backend.provider.local && this->_launch.backend.provider.driver == "claude";
@@ -1195,6 +1198,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             }
             return 0;
         };
+        if (windows.contains("five_hour") || windows.contains("seven_day")) metrics.limitAt = cluster::now();
         if (windows.contains("five_hour")) {
             metrics.limit5h = windows["five_hour"].value("utilization", -1.0);
             if (const std::int64_t at = reset(windows["five_hour"]); at > 0) metrics.reset5h = at;
@@ -1386,6 +1390,11 @@ _cold void cluster::Session::codexRollout_(void)
         metrics.limit7d = report->limit7d;
         metrics.reset7d = report->reset7d;
     }
+    if (report->limit5h < 0.0 && report->limit7d < 0.0) return;
+    // as old as the rollout that tells them
+    std::error_code error;
+    const std::filesystem::file_time_type written = std::filesystem::last_write_time(this->_codexRollout, error);
+    if (!error) metrics.limitAt = cluster::now() - std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count();
 }
 
 _cold void cluster::Session::picture_(const std::string& id, const cluster::Json& block, const bool error)
@@ -3131,7 +3140,7 @@ cluster::SessionSpec cluster::Session::spec(void) const
     spec.tokens = this->_data.metrics.total.total();
     const cluster::Usage& total = this->_data.metrics.total;
     spec.usage = {{"input", total.input}, {"output", total.output}, {"cache_read", total.cacheRead}, {"cache_write", total.cacheCreation},
-        {"cache_write_1h", total.cacheCreation1h}, {"thinking", total.thinking}, {"turns", this->_data.metrics.turns}};
+        {"cache_write_1h", total.cacheCreation1h}, {"thinking", total.thinking}, {"turns", this->_data.metrics.turns}, {"unsplit", this->_data.metrics.unsplit ? 1 : 0}};
     return spec;
 }
 

@@ -573,6 +573,37 @@ int main(void)
         CHECK(cluster::tokens_tooltip(u, 11000.0, 110000.0) == "104,000 tokens · weighted 14,000 (cache read x0.1, written x1.25 / x2) · 2.0% of a 5 h window"
             " · 0.2% of the week");
         CHECK(cluster::tokens_tooltip(u, 0.0, 0.0).find("window") == std::string::npos);
+        // the % of what was spent inside the window, the window named when it stands in for the one asked; a total without its kinds
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "7d") == "104k (14k / 1.0% 7d)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 0.0) == "104k (14k / 0%)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "", false) == "104k (1.0%)");   // unsplit: no weighted count
+        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted", -1.0, "", false) == "104k");       // unsplit, nothing told: no guess
+        CHECK(cluster::percent_label(std::nan("")) == "?" && cluster::percent_label(-3.0) == "0%" && cluster::percent_label(100.0) == "100%");
+        CHECK(cluster::saved_percent(12000, 8000) == 60.0 && cluster::saved_percent(5, 0) == 100.0 && cluster::saved_percent(-4, 10) == 0.0
+            && cluster::saved_percent(0, 0) == 0.0);
+        const std::int64_t at = 1000000;
+        const std::vector<cluster::BurnWindow> live = {{"5h", 0.2, at + 100, 0.0}, {"7d", 0.1, at + 200, 50.0}, {"7d opus", 0.1, at + 200, 70.0}};
+        CHECK(cluster::window_pick(live, "5h", at) == 1);     // the 5h one without a scale: the week
+        CHECK(cluster::window_pick(live, "7d", at) == 1);
+        CHECK(cluster::window_pick(live, "5h", at + 200) == -1); // every one past its reset
+        CHECK(cluster::window_pick({}, "5h", at) == -1);
+        CHECK(cluster::window_length("5h") == 18000 && cluster::window_length("7d sonnet") == 604800 && cluster::window_length("extra usage") == 0);
+        CHECK(cluster::window_counts("7d", "claude-opus-5-5") && cluster::window_counts("7d opus", "claude-opus-5-5")
+            && !cluster::window_counts("7d opus", "claude-sonnet-5-5") && !cluster::window_counts("7d", "gpt-6"));
+        std::vector<cluster::UsageWindow> windows;
+        cluster::window_seen(windows, {"7d", 0.06, 0.03, at + 500, -1.0, -1.0, "", at - 80});
+        cluster::window_seen(windows, {"7d", 0.12, -1.0, at + 500, -1.0, -1.0, "", at});       // a newer turn: its value, the share of Claude Code follows
+        CHECK(windows.size() == 1 && windows[0].used == 0.12 && std::abs(windows[0].code - 0.06) < 1e-9 && windows[0].at == at);
+        cluster::window_seen(windows, {"7d", 0.01, -1.0, at + 500, -1.0, -1.0, "", at - 10});  // older: ignored
+        CHECK(windows[0].used == 0.12);
+        cluster::window_seen(windows, {"7d", 0.9, -1.0, at + 100, -1.0, -1.0, "", at + 5});    // a window before this one: ignored
+        CHECK(windows[0].used == 0.12);
+        const std::vector<cluster::UsageWindow> merged = cluster::windows_merge({{"7d", 0.06, -1.0, at + 500, -1.0, -1.0, "", 0}}, at - 60,
+            {{"7d", 0.12, -1.0, at + 500, -1.0, -1.0, "", at}, {"5h", 0.3, -1.0, at + 900, -1.0, -1.0, "", at}, {"old", 0.5, -1.0, at - 1, -1.0, -1.0, "", at}}, at);
+        CHECK(merged.size() == 2 && merged[0].used == 0.12 && merged[1].name == "5h");
+        std::vector<cluster::UsageWindow> over = {{"5h", 0.4, 0.2, at - 1, -1.0, -1.0, "", at - 100}};
+        cluster::windows_expire(over, at);
+        CHECK(over[0].used == 0.0 && over[0].code == 0.0 && over[0].reset == 0);
         // A.d: 22k weighted in 30 min = 44k / h; 5 h window at 40 % with 1000 per 1 % -> 44 %/h, 60 % left -> out in ~1.36 h, before its reset
         // in 3 h; the 7 d one (10 % left: ~14 min) resets in 10 min first: holds; no data: idle; an API key: its $ / h
         const cluster::Json burn = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, 1000000 + 3 * 3600, 1000.0}, {"7d", 0.9, 1000000 + 600, 1000.0},

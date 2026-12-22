@@ -2187,7 +2187,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("mode", spec.mode + " in its folder · extern " + (spec.modeExtern.empty() ? manager.config().externMode + " (setting)" : spec.modeExtern) + " (/mode-extern)");
     put("folder", cluster::short_path(spec.cwd));
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
-    put("tokens", manager.tokensLabel(m, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
+    put("tokens", manager.tokensLabel(*snap, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
         + ", thinking " + cluster::human_tokens(m.total.thinking) + ")");
     put("context", cluster::human_tokens(m.contextUsed) + " / " + (m.contextWindow > 0 ? cluster::human_tokens(m.contextWindow) : std::string("window not available"))
         + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
@@ -2328,7 +2328,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session");
             const cluster::Metrics& m = snap->metrics;
             result.message = "cost " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
-                + " · tokens " + manager.tokensLabel(m, false) + " in " + std::to_string(m.turns) + " turn(s)";
+                + " · tokens " + manager.tokensLabel(*snap, false) + " in " + std::to_string(m.turns) + " turn(s)";
         } else if (name == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
         } else if (name == "tokens") {
@@ -3191,7 +3191,7 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
                 fullest = &s;
             }
             table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), window > 0 ? gauge_(ratio, 10) : std::string("-"),
-                guess + cluster::human_tokens(used) + " / " + (window > 0 ? cluster::human_tokens(window) : std::string("n/a")), guess + manager.tokensLabel(s.metrics, true),
+                guess + cluster::human_tokens(used) + " / " + (window > 0 ? cluster::human_tokens(window) : std::string("n/a")), guess + manager.tokensLabel(s, true),
                 s.metrics.costKnown ? cluster::human_cost(s.metrics.cost) : std::string("-"), std::to_string(s.metrics.turns)});
         }
         table += "\n" + row_({"all (" + std::to_string(all.size()) + ")", "", "", cluster::human_tokens(inContext), cluster::human_tokens(tokens), cluster::human_cost(cost), std::to_string(turns)});

@@ -6679,7 +6679,7 @@ class TtyUi {
                 todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
                     : ftxui::emptyElement(), // its task list (stale: warn)
                 ftxui::filler(),
-                ftxui::text(this->_manager.tokensLabel(s.metrics, true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
+                ftxui::text(this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
             };
             if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
             ftxui::Element line = ftxui::hbox(std::move(row));
@@ -8134,10 +8134,16 @@ class TtyUi {
                     const std::string left = cluster::left_time(reset);
                     return std::string(name) + (left.empty() ? "" : " (" + left + ")");
                 };
-                if (m.limit5h >= 0) put(body, limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%");
+                // the limits of its vendor (one value a window, the account's or a turn's: not this session's own old one)
+                const std::function<void(const char*, const char*)> window = [&](const char* label, const char* name) {
+                    const std::optional<cluster::UsageWindow> w = this->_manager.limitWindow(this->_manager.vendorOf(s.spec.backend), name);
+                    if (w) put(body, limit(label, w->reset), cluster::percent_label(w->used * 100.0)
+                        + (w->at > 0 && cluster::now() - w->at >= 900 ? " (" + cluster::human_age(w->at) + " old)" : std::string()));
+                };
+                window("5h limit", "5h");
                 for (const auto &[key, value]: cluster::burn_rows(this->_manager.burn(), false)) // A.d: pace, run-out
                     put(body, key, value);
-                if (m.limit7d >= 0) put(body, limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%");
+                window("7d limit", "7d");
                 section("Cost", std::move(body));
             }
             if (s.spec.panels.contains("usage")) {
@@ -11819,7 +11825,7 @@ class TtyUi {
                             if (s.state != cluster::State::Stopped)
                                 rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_name(s.state))
                                     + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,
-                                    ftxui::text(this->_manager.tokensLabel(s.metrics, true) + " ") | ftxui::color(this->_theme.muted)}));
+                                    ftxui::text(this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted)}));
                         const cluster::Json log = a.value("log", cluster::Json::array());
                         rows.push_back(ftxui::separator());
                         for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)

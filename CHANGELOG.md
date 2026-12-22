@@ -20,6 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.3 - 2026-12-23
+### Changed
+- The % beside tokens: spent inside the current window, not since the session began.
+### Fixed
+- No live 5 h window: another one stands in, named; past resets never live.
+- One value a window (account or turn, newest wins), with its age when old.
+- A total restored without its kinds shows no weighted count.
+- Code mode "% saved" from 0 to 100 (no more 108720 %).
+- Schedules on `if.usage` found no account window; `xcluster list` context without window.
+- Codex and API key sessions no longer show the subscription's %.
+
 ## v3.21.2 - 2026-12-23
 ### Changed
 - `/clear` in the `Alt+R` line empties the popup's chat only, nothing sent.

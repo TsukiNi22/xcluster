@@ -91,6 +91,8 @@ struct Metrics {
     std::int64_t reset5h = 0;       // unix seconds of the reset of the 5 hour window (0 unknown)
     std::int64_t reset7d = 0;
     int turns = 0;
+    std::int64_t limitAt = 0;       // unix seconds those limits were read (0: never)
+    bool unsplit = false;           // total restored from a state without its kinds: all of it counted as input, the weighted count unknown
 };
 
 // A finished turn in the usage ledger (usage.jsonl): what a vendor was used for, over every session and run
@@ -141,6 +143,7 @@ struct UsageWindow {
     double usedDollars = -1.0;      // the extra usage: credits used / its limit (-1: none)
     double limitDollars = -1.0;
     std::string locked;             // why it is locked (empty: not)
+    std::int64_t at = 0;            // unix seconds of the read of used (the account or a turn: the newest wins)
 };
 
 // The usage of a vendor: today (since midnight), the last 7 days, its whole life; its limits when it tells them

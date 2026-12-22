@@ -28,7 +28,7 @@ notify_question = true     # a question of an agent (its options as buttons)
 notify_error = true        # an error, a crash, the safety check
 notify_limits = true       # a limit close (80 / 95 %) or reached
 tokens_format = "both"     # the tokens of each session: both = raw (weighted / %), raw (%), weighted (%); the % only on a subscription
-tokens_window = "5h"       # the % beside them: of the 5 h window or of the week (7d); the tooltip gives both
+tokens_window = "5h"       # the % beside them: of the 5 h window or of the week (7d), another live one when not reported; the tooltip gives both
 burn_rate = true           # the spending per hour and the time a limit runs out at this pace (Cost panels, usage, web)
 tips = true                # a tip once for a feature you never used (at most one an hour, only while you are there)
 burn_minutes = 30          # the sliding window of the burn rate, in minutes (5-300)

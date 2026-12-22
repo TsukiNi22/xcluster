@@ -1086,8 +1086,8 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
             const cluster::Json& context = s.contains("context") ? s.at("context") : none;
             const cluster::Json& tokens = s.contains("tokens") ? s.at("tokens") : none;
             const std::size_t permissions = s.contains("permissions") ? s.at("permissions").size() : 0;
-            const std::int64_t window = std::max<std::int64_t>(1, context.value("window", std::int64_t{1}));
-            const std::int64_t ctx = 100 * context.value("used", std::int64_t{0}) / window;
+            const std::int64_t window = context.value("window", std::int64_t{0}); // another agent: not told, never a % of 1 token
+            const std::string ctx = window > 0 ? std::to_string(100 * context.value("used", std::int64_t{0}) / window) : std::string("-");
             const std::string cost = s.contains("cost_usd") && s.at("cost_usd").is_number() ? cluster::human_cost(s.at("cost_usd").get<double>()) : "local";
             const std::string tok = cluster::human_tokens(tokens.value("total", std::int64_t{0}));
             if (rtk) {
@@ -1097,7 +1097,7 @@ _cold void cluster::Core::print_(const std::string& cmd, const cluster::Json& da
             } else {
                 std::cout << std::left << std::setw(4) << s.value("id", "") << std::setw(18) << cluster::one_line(s.value("name", ""), 17)
                     << std::setw(11) << s.value("state", "") << std::setw(22) << cluster::one_line(s.value("backend", ""), 21)
-                    << std::setw(8) << tok << std::setw(6) << (std::to_string(ctx) + "%") << std::setw(9) << cost
+                    << std::setw(8) << tok << std::setw(6) << (window > 0 ? ctx + "%" : ctx) << std::setw(9) << cost
                     << (permissions == 0 ? "" : "[" + std::to_string(permissions) + " perm] ") << cluster::short_path(s.value("cwd", ""))
                     << (s.value("summary", std::string()).empty() ? "" : "  " + s.value("summary", std::string()))
                     << (s.value("category", std::string()).empty() ? "" : "  [" + s.value("category", std::string()) + "]")

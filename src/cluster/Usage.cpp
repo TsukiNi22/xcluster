@@ -123,9 +123,19 @@ _cold static double limit_weighted_(const cluster::Usage& usage)
     return cluster::counted_tokens(sum);
 }
 
+_cold double cluster::limit_tokens(const cluster::Usage& usage) {return limit_weighted_(usage);}
+
+_cold double cluster::saved_percent(const std::int64_t saved, const std::int64_t used)
+{
+    if (saved <= 0) return 0.0;
+    return 100.0 * static_cast<double>(saved) / static_cast<double>(saved + std::max<std::int64_t>(0, used));
+}
+
 _cold std::string cluster::percent_label(const double percent)
 {
     char text[32];
+    if (!std::isfinite(percent)) return "?";
+    if (percent <= 0.0) return "0%";
     if (percent < 0.1) return "<0.1%";
     if (percent < 10.0) std::snprintf(text, sizeof(text), "%.1f%%", percent);
     else std::snprintf(text, sizeof(text), "%.0f%%", percent);
@@ -220,17 +230,98 @@ _cold std::string cluster::burn_text(const cluster::Json& burn, const bool api, 
     return out;
 }
 
-_cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow, const std::string& format)
+_cold void cluster::window_seen(std::vector<cluster::UsageWindow>& windows, const cluster::UsageWindow& seen)
+{
+    for (cluster::UsageWindow& w: windows) {
+        if (w.name != seen.name) continue;
+        if (seen.at < w.at || (seen.reset > 0 && seen.reset < w.reset)) return; // an older read, or of a window already over
+        // the part of Claude Code in it follows the new value (the same period), unknown for a new one
+        if (w.code >= 0.0 && w.used > 0.0 && (seen.reset == 0 || seen.reset == w.reset)) w.code = std::min(seen.used, w.code / w.used * seen.used);
+        else w.code = seen.code;
+        w.used = seen.used;
+        if (seen.reset > 0) w.reset = seen.reset;
+        w.at = seen.at;
+        return;
+    }
+    windows.push_back(seen);
+}
+
+_cold std::vector<cluster::UsageWindow> cluster::windows_merge(std::vector<cluster::UsageWindow> account, const std::int64_t at,
+    const std::vector<cluster::UsageWindow>& before, const std::int64_t now)
+{
+    for (cluster::UsageWindow& w: account)
+        w.at = at;
+    for (const cluster::UsageWindow& old: before) {
+        const bool told = std::ranges::any_of(account, [&old](const cluster::UsageWindow& w) {return w.name == old.name;});
+        if (old.at > at && (told || old.reset > now)) cluster::window_seen(account, old);
+    }
+    return account;
+}
+
+_cold void cluster::windows_expire(std::vector<cluster::UsageWindow>& windows, const std::int64_t now)
+{
+    for (cluster::UsageWindow& w: windows) {
+        if (w.reset <= 0 || w.reset > now) continue;
+        if (w.used > 0.0) w.used = 0.0;
+        if (w.code > 0.0) w.code = 0.0;
+        w.reset = 0;
+    }
+}
+
+_cold std::int64_t cluster::window_length(const std::string& name)
+{
+    if (name == "5h") return 5 * 3600;
+    return name == "7d" || name.starts_with("7d ") ? 7 * 86400 : 0;
+}
+
+_cold bool cluster::window_counts(const std::string& window, const std::string& model)
+{
+    if (cluster::vendor_of_model(model) != "anthropic") return false;
+    return !window.starts_with("7d ") || model.find(window.substr(3)) != std::string::npos;
+}
+
+_cold int cluster::window_pick(const std::vector<cluster::BurnWindow>& windows, const std::string& wanted, const std::int64_t now)
+{
+    for (const std::string& name: {wanted, std::string("5h"), std::string("7d"), std::string("7d opus"), std::string("7d sonnet")})
+        for (std::size_t i = 0; i < windows.size(); ++i)
+            if (windows[i].name == name && windows[i].scale > 0.0 && windows[i].reset > now) return static_cast<int>(i);
+    return -1;
+}
+
+namespace {
+
+std::mutex note_mutex_;
+std::string note_;
+
+} // namespace
+
+_cold void cluster::percent_note_set(const std::string& note)
+{
+    const std::lock_guard<std::mutex> lock(note_mutex_);
+    note_ = note;
+}
+
+_cold std::string cluster::percent_note(void)
+{
+    const std::lock_guard<std::mutex> lock(note_mutex_);
+    return note_;
+}
+
+_cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow, const std::string& format, const double spent,
+    const std::string& window, const bool split)
 {
     const std::string weighted = cluster::human_tokens(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))));
-    const std::string raw = format == "weighted" ? "~" + weighted : cluster::human_tokens(usage.total());
-    if (scale <= 0.0 || usage.total() <= 0) return format == "both" || format == "raw" || usage.total() <= 0 ? cluster::human_tokens(usage.total()) : raw;
-    const std::string percent = cluster::percent_label(limit_weighted_(usage) / scale);
-    if (narrow || format != "both") return raw + " (" + percent + ")";
+    const std::string raw = format == "weighted" && split ? "~" + weighted : cluster::human_tokens(usage.total());
+    if (usage.total() <= 0) return cluster::human_tokens(usage.total());
+    if (scale <= 0.0) return format == "both" ? cluster::human_tokens(usage.total()) : raw;
+    // unsplit and nothing told of what the window saw: the share of a total counted all as input would be a guess
+    if (!split && spent < 0.0) return raw;
+    const std::string percent = cluster::percent_label((spent >= 0.0 ? spent : limit_weighted_(usage)) / scale) + (window.empty() ? "" : " " + window);
+    if (narrow || format != "both" || !split) return raw + " (" + percent + ")";
     return raw + " (" + weighted + " / " + percent + ")";
 }
 
-_cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d)
+_cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h, const double spent7d)
 {
     const std::function<std::string(const std::int64_t)> exact = [](const std::int64_t n) {
         std::string digits = std::to_string(n);
@@ -241,8 +332,10 @@ _cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const dou
     std::string out = exact(usage.total()) + " tokens · weighted " + exact(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))))
         + " (cache read x0.1, written x1.25 / x2)";
     const double limited = limit_weighted_(usage);
-    if (scale5h > 0.0) out += " · " + cluster::percent_label(limited / scale5h) + " of a 5 h window";
-    if (scale7d > 0.0) out += " · " + cluster::percent_label(limited / scale7d) + " of the week";
+    if (scale5h > 0.0) out += " · " + cluster::percent_label((spent5h >= 0.0 ? spent5h : limited) / scale5h)
+        + (spent5h >= 0.0 ? " of the 5 h window spent in it" : " of a 5 h window");
+    if (scale7d > 0.0) out += " · " + cluster::percent_label((spent7d >= 0.0 ? spent7d : limited) / scale7d)
+        + (spent7d >= 0.0 ? " of the weekly window spent in it" : " of the week");
     return out;
 }
 

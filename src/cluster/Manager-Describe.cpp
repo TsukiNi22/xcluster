@@ -718,7 +718,7 @@ _cold void cluster::Manager::improveRun(const std::string& id, const cluster::Ma
             usage.output = u.value("output_tokens", std::int64_t{0});
             usage.cacheRead = u.value("cache_read_input_tokens", std::int64_t{0});
             usage.cacheCreation = u.value("cache_creation_input_tokens", std::int64_t{0});
-            if (usage.total() > 0) cost = cluster::tokens_label(usage, this->percentScale(), false, this->config().tokensFormat);
+            if (usage.total() > 0) cost = this->costLabel(usage);
             if (const double usd = ended.value("total_cost_usd", 0.0); usd > 0.0) cost += (cost.empty() ? "" : " · ") + cluster::human_cost(usd);
         }
         std::lock_guard<std::mutex> hold(describer->mutex);
