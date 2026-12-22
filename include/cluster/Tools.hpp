@@ -74,6 +74,16 @@ _nodiscard std::string one_line(const std::string& text, const std::size_t max);
 // a label / value in a column of width cells, never past it: one row when both fit with a space between, else the label then the value
 // on its own row(s) (cut at its spaces, a word too long ended by an ellipsis)
 _cold _nodiscard std::vector<std::pair<std::string, std::string>> fit_rows(const std::string& key, const std::string& value, const std::size_t width);
+// The first line of a row of a session list in width cells: lead (its mark and icon), its name, its task count, its token label,
+// its badge (0 cells: no badge column), 2 blanks between them. Not enough room, in this order: the percentage of the label narrower,
+// the tasks to the second line, the name cut with an ellipsis, the percentage gone; a number is never cut
+struct RowFit {
+    std::string name;
+    std::string tokens;
+    bool below = false;     // its tasks on the second line
+};
+_nodiscard cluster::RowFit row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,
+    const std::string& tokens, const std::size_t badge);
 _nodiscard std::string slash_tag(const std::string& id);    // an id written in invisible tag characters (U+E0020-E007E, U+E007F at its end)
 _nodiscard std::string slash_untag(const std::string& text, std::string* first = nullptr); // without them; first: the id after the first /word
 _nodiscard std::string paste_keep(const std::string& text);    // every hidden id dropped but the marks of the pastes

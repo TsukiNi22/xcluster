@@ -23,6 +23,7 @@ File Description:
 #include "cluster/Usage.hpp"
 #include "cluster/Improve.hpp"
 #include <ftxui/screen/screen.hpp>
+#include <ftxui/screen/string.hpp>
 #include <cmath>
 #include <functional>
 #include <iostream>
@@ -644,6 +645,21 @@ int main(void)
         CHECK(cluster::burn_rows(cluster::Json(), false, now).empty());
         // a label / value never past the width, never glued
         CHECK(cluster::fit_rows("turns", "2", 36).size() == 1);
+        // a row of the session list: what gives way, in order, as it narrows; 2 blanks between its groups, a number never cut
+        for (const std::size_t width: {24UL, 28UL, 34UL, 40UL, 60UL})
+            for (const std::string name: {"xcluster", "a-very-long-name", "会話の名前です長い"})
+                for (const std::string tasks: {"", "✓0/0", "✓9/15", "✓120/250"})
+                    for (const std::string tokens: {"95k (<0.1%)", "73.0M (11% 7d)", "1.25G (100%)"})
+                        for (const std::size_t badge: {0UL, 3UL, 4UL}) {
+                            const cluster::RowFit fit = cluster::row_fit(width - 1, 4, cluster::one_line(name, 14), tasks, tokens, badge);
+                            const std::size_t used = 4 + static_cast<std::size_t>(ftxui::string_width(fit.name)) + (tasks.empty() || fit.below ? 0 : 2 + static_cast<std::size_t>(ftxui::string_width(tasks)))
+                                + 2 + static_cast<std::size_t>(ftxui::string_width(fit.tokens)) + (badge > 0 ? 2 + badge : 0);
+                            CHECK(used <= width - 1);
+                            CHECK(tokens.starts_with(fit.tokens.substr(0, fit.tokens.find(' '))) && !fit.tokens.empty()); // the count whole
+                        }
+        CHECK(cluster::row_fit(60, 4, "xcluster", "✓9/15", "73.0M (2.8%)", 3).tokens == "73.0M (2.8%)");
+        CHECK(cluster::row_fit(31, 4, "xcluster", "✓9/15", "73.0M (2.8% 7d)", 0).tokens == "73.0M 2.8%");
+        CHECK(cluster::row_fit(27, 4, "xcluster", "✓9/15", "73.0M (2.8%)", 0).below);
         for (const std::size_t width: {12, 36, 80})
             for (const auto &[left, right]: cluster::fit_rows("burn", "7d ~2.2%/h, out ~Thu 17:50 (reset Tue 15:00) averylongwordwithoutanyspaceatallinit", width)) {
                 CHECK(left.size() <= width + 2 && right.size() <= width + 2);       // an ellipsis: 3 bytes, 1 cell

@@ -5592,7 +5592,7 @@ class Window: public QMainWindow {
             for (const cluster::Snapshot& s: sessions)
                 if (s.state != cluster::State::Stopped)
                     html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_name(s.state)) + (s.spec.summary.empty() ? ""
-                        : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, esc_(this->manager.tokensLabel(s, true))) + "</td></tr>";
+                        : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, "&nbsp;&nbsp;" + q_(this->manager.tokensLabel(s, true)).toHtmlEscaped().replace(" ", "&nbsp;")) + "</td></tr>";
             html += "</table>";
             const cluster::Json log = a.value("log", cluster::Json::array());
             for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
@@ -5734,7 +5734,10 @@ class Window: public QMainWindow {
                     row->setAttribute(Qt::WA_TransparentForMouseEvents);
                     row->setContentsMargins(10, 7, 10, 7);
                     row->setWordWrap(true);
-                    const QString name = boldMetrics.elidedText(q_(s.spec.name), Qt::ElideRight, std::max(40, room - 72));
+                    // the name gives way to what follows it on its line (its face, task list, badge, tokens): a number never wrapped nor cut
+                    const QString counted = q_(this->manager.tokensLabel(s, false));
+                    const int beside = static_cast<int>(smallMetrics.horizontalAdvance(counted)) + (todo.total > 0 ? 48 : 0) + (s.permissions.empty() ? 0 : 20);
+                    const QString name = boldMetrics.elidedText(q_(s.spec.name), Qt::ElideRight, std::max(40, room - 72 - beside));
                     const QString what = smallMetrics.elidedText(q_(s.spec.summary.empty() ? s.spec.backend.substr(0, s.spec.backend.find('/')) + " · " + cluster::short_path(s.spec.cwd)
                         : cluster::one_line(s.spec.summary, 400)), Qt::ElideRight, room);
                     const cluster::Json kind = cluster::kind_style_json(s.spec); // its kind: an icon before its name
@@ -5742,9 +5745,9 @@ class Window: public QMainWindow {
                         + span_(kind.value("color", st.muted), q_(kind.value("icon", std::string()))) + "&nbsp;<b>" + name.toHtmlEscaped() + "</b>&nbsp; "
                         + pill_(face, dot, mix_(st.surface, dot, 0.22))
                         + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
-                        + (todo.total > 0 ? "&nbsp;" + span_(todo.stale ? st.warn : st.muted, "☐&nbsp;" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
-                        + (s.permissions.empty() ? QString() : "&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
-                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(this->manager.tokensLabel(s, false))
+                        + (todo.total > 0 ? "&nbsp;&nbsp;" + span_(todo.stale ? st.warn : st.accent, "✓" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
+                        + (s.permissions.empty() ? QString() : "&nbsp;&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
+                        + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">&nbsp;&nbsp;" + counted.toHtmlEscaped().replace(" ", "&nbsp;")
                         + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()
                         + "</span>") + chips);
                     if (!header.isEmpty()) row->setText(header + row->text());

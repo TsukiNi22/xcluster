@@ -67,6 +67,8 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .session:hover { background: var(--surface); }
 .session.active { background: var(--surface); border-color: var(--line); }
 .session .name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.session .name .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session .name .todo-badge, .session .name .badge, .session .name .warm { flex: none; }
 .session .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .session .chips { margin-top: 3px; }
@@ -1799,7 +1801,7 @@ function render(state) {
         name.className = "name";
         const dot = document.createElement("span");
         dot.className = "dot " + stateClass(s.state, s);
-        name.append(dot, kindIcon(s), document.createTextNode(s.id === "g" ? "global" : s.name || s.id));
+        name.append(dot, kindIcon(s), el("span", "title", s.id === "g" ? "global" : s.name || s.id)); // a long name gives way: never a count
         if (s.keep_warm) { // kept warm: woken up before its prompt cache expires
             const warm = document.createElement("span");
             warm.className = "warm";
@@ -5635,7 +5637,7 @@ function el(tag, cls, text) {
 function todoBadge(s) {
     // its task list: done / total, stale (untouched for 10 tool calls with an item open) in the warning colour
     if (!s.todo || !s.todo.total) return null;
-    const badge = el("span", "todo-badge" + (s.todo.stale ? " stale" : ""), "☐ " + s.todo.done + "/" + s.todo.total);
+    const badge = el("span", "todo-badge" + (s.todo.stale ? " stale" : ""), "✓" + s.todo.done + "/" + s.todo.total);
     badge.title = s.todo.done + " of " + s.todo.total + " tasks done" + (s.todo.stale ? " - not updated for 10 tool calls" : "");
     return badge;
 }

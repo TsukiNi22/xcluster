@@ -20,6 +20,8 @@ The session list on the left with the active conversation and its **panels** on 
 
 **What each number counts** (3.21.4): "tokens" are input, cache written and output; what is read again from the cache is told apart (`cache_read`, `all_tokens`). The totals read from the transcripts of Claude Code count **answers** of the model (several in one turn); xcluster's own ledger counts **turns**. "last 7 days" is rolling; the 7 d window is the week of the subscription. Costs are API prices (each model has its cache read price), not billed by a subscription; the cost of a resumed agent counts its conversation once. A value not known (older state) shows `-`.
 
+**Rows of the list** (3.21.5): name, task list (`✓9/15`), tokens and the waiting badge `[1]` never touch. Too narrow: the percentage is shortened, then the tasks move to the second line, then the name ends with `…`; a number is never cut.
+
 **Usage by account** (3.10.0): each turn is tagged with the account Claude Code is logged in with then (`~/.claude.json`); `/usage` and the `usage` tool tell each account apart (today, 7 days, lifetime, the active one first), how this computer is logged in (a subscription, an API key, not logged in), and a window used past its limit as `0% (over by 12%)` (`overage_percent`; `used_percent` held to 100). A switch of login is told once and its windows are read again.
 
 ## Grid {#grid}

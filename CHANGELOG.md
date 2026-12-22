@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.5 - 2026-12-23
+### Changed
+- Task counts marked "✓9/15" in the lists, apart from tokens.
+### Fixed
+- Session list: name, tasks, tokens and badge no longer touch.
+- Too narrow: percent shortened, tasks moved down, then name cut.
+- Tokens of every row end in one column; no number cut.
+
 ## v3.21.4 - 2026-12-23
 ### Changed
 - "Tokens" everywhere without cache reads; transcript counts named "answers".

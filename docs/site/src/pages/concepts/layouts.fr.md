@@ -20,6 +20,8 @@ La liste des sessions à gauche avec la conversation active et ses **panneaux** 
 
 **Ce que compte chaque nombre** (3.21.4) : les « tokens » sont l'entrée, le cache écrit et la sortie ; ce qui est relu du cache est donné à part (`cache_read`, `all_tokens`). Les totaux lus dans les transcripts de Claude Code comptent les **réponses** du modèle (plusieurs par tour) ; le registre de xcluster compte les **tours**. « last 7 days » est glissant ; la fenêtre 7 j est la semaine de l'abonnement. Les coûts sont aux prix de l'API (chaque modèle a son prix de lecture du cache), non facturés par un abonnement ; le coût d'un agent repris compte sa conversation une fois. Une valeur inconnue (ancien état) s'affiche `-`.
 
+**Lignes de la liste** (3.21.5) : le nom, la liste de tâches (`✓9/15`), les tokens et le badge d'attente `[1]` ne se touchent jamais. Trop étroit : le pourcentage est raccourci, puis les tâches passent à la seconde ligne, puis le nom finit par `…` ; un nombre n'est jamais coupé.
+
 **Usage par compte** (3.10.0) : chaque tour est marqué du compte avec lequel Claude Code est connecté à ce moment (`~/.claude.json`) ; `/usage` et l'outil `usage` séparent chaque compte (aujourd'hui, 7 jours, total, l'actif en premier), disent comment cet ordinateur est connecté (abonnement, clé d'API, non connecté), et une fenêtre utilisée au-delà de sa limite comme `0% (over by 12%)` (`overage_percent` ; `used_percent` tenu à 100). Un changement de connexion est signalé une fois et ses fenêtres sont relues.
 
 ## Grille {#grid}

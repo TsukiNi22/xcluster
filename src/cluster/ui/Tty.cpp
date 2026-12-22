@@ -436,6 +436,7 @@ class FrameOut: public std::streambuf {
 
 static constexpr int GRID_MIN_WIDTH = 38;   // a cell of the grid: its smallest size, the rows that do not fit scroll
 static constexpr int GRID_MIN_HEIGHT = 8;
+static constexpr int LIST_WIDTH = 30;       // the list of the sessions at the left
 static constexpr std::int64_t PASTE_GAP_MS = 30; // keys closer than this after an Enter: a paste, not typing
 static constexpr std::size_t PASTE_MAX = 64 * 1024 * 1024;  // a pasted text past this: cut (far more than any model reads, and never the memory of the computer)
 static constexpr std::size_t PASTE_TOLD = 64 * 1024;        // its popup told its size at each of these
@@ -6664,7 +6665,7 @@ class TtyUi {
             return ftxui::vbox(std::move(out)) | ftxui::yframe | ftxui::size(ftxui::HEIGHT, ftxui::LESS_THAN, height) | ftxui::flex;
         }
 
-        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip)
+        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip, const std::size_t badge)
         {
             const bool busy = cluster::background_busy(s); // its turn over, what it runs in the background not yet: purple until it all ends
             const cluster::TodoCount todo = cluster::todo_count(s);
@@ -6674,21 +6675,31 @@ class TtyUi {
             ftxui::Elements row = {
                 ftxui::text((busy ? std::string("~") : state_mark_(s.state)) + " ") | ftxui::color(mark),
                 ftxui::text(kind.icon + " ") | ftxui::color(ftxui::Color::RGB(static_cast<std::uint8_t>(kind.r), static_cast<std::uint8_t>(kind.g), static_cast<std::uint8_t>(kind.b))),
-                ftxui::text(cluster::one_line(s.spec.name, 14)) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text),
-                cluster::keep_warm_on(this->_manager.config(), s) ? ftxui::text(" ♨") | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // kept warm
-                todo.total > 0 ? ftxui::text(" " + std::to_string(todo.done) + "/" + std::to_string(todo.total)) | ftxui::color(todo.stale ? this->_theme.warn : this->_theme.muted)
-                    : ftxui::emptyElement(), // its task list (stale: warn)
-                ftxui::filler(),
-                ftxui::text(this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted), // A.k: (% of a 5 h window)
             };
-            if (!s.permissions.empty()) row.push_back(ftxui::text("[" + std::to_string(s.permissions.size()) + "]") | ftxui::color(this->_theme.warn) | ftxui::bold);
+            // its name, task list, tokens and badge never glued nor cut in a number: what gives way when the list is too narrow (row_fit)
+            const bool warm = cluster::keep_warm_on(this->_manager.config(), s);
+            const std::string tasks = todo.total > 0 ? "✓" + std::to_string(todo.done) + "/" + std::to_string(todo.total) : std::string();
+            const ftxui::Color tasksColor = todo.stale ? this->_theme.warn : this->_theme.accent;
+            const std::string waits = s.permissions.empty() ? std::string() : "[" + std::to_string(s.permissions.size()) + "]";
+            const cluster::RowFit fit = cluster::row_fit(LIST_WIDTH - 1, 4 + (warm ? 2 : 0), cluster::one_line(s.spec.name, 14), tasks,
+                this->_manager.tokensLabel(s, true), badge);
+            row.push_back(ftxui::text(fit.name) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text));
+            if (warm) row.push_back(ftxui::text(" ♨") | ftxui::color(this->_theme.warn)); // kept warm
+            if (!tasks.empty() && !fit.below) row.push_back(ftxui::text("  " + tasks) | ftxui::color(tasksColor)); // its task list (stale: warn)
+            row.push_back(ftxui::filler());
+            row.push_back(ftxui::text("  " + fit.tokens) | ftxui::color(this->_theme.muted)); // A.k: (% of a window)
+            if (badge > 0) // a column of its own: the tokens of every row end at the same place
+                row.push_back(ftxui::text("  " + waits + std::string(badge - std::min(badge, waits.size()), ' ')) | ftxui::color(this->_theme.warn) | ftxui::bold);
+            row.push_back(ftxui::text(" "));
             ftxui::Element line = ftxui::hbox(std::move(row));
             const std::string backend = s.spec.backend.substr(0, s.spec.backend.find('/'));
             const std::optional<std::string> summaryShown = s.spec.summary.empty() || !this->_manager.config().languageTerminal ? std::nullopt
                 : this->_manager.translator().get(s.spec.summary, "titles"); // translated view
+            const std::size_t taken = fit.below ? width_(tasks) + 2 : 0;
             ftxui::Element sub = ftxui::text("  " + cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd)
-                : summaryShown ? "≈ " + *summaryShown : s.spec.summary, 26))
+                : summaryShown ? "≈ " + *summaryShown : s.spec.summary, 26 - std::min<std::size_t>(taken, 16)))
                 | ftxui::color(this->_theme.muted) | ftxui::dim;
+            if (fit.below) sub = ftxui::hbox({ftxui::text("  " + tasks) | ftxui::color(tasksColor), std::move(sub)});
             const std::string id = s.spec.id;
             this->_rowSessions[static_cast<int>(this->_clicks.size())] = id; // a right click: its menu
             ftxui::Elements lines = {line, sub};
@@ -8103,12 +8114,12 @@ class TtyUi {
                         const std::string mark = part.kind == "buffer" ? "▒ " : aside ? "· " : "■ ";
                         body.push_back(ftxui::hbox({ftxui::text(mark) | ftxui::color(part.kind == "buffer" ? this->_theme.warn : aside ? this->_theme.muted
                             : context_color_(part.id, this->_theme)), ftxui::text(cluster::one_line(part.name, 24)) | ftxui::color(aside ? this->_theme.muted : this->_theme.text),
-                            ftxui::filler(), ftxui::text((tokens != part.tokens ? "~" : "") + cluster::human_tokens(tokens)) | ftxui::color(this->_theme.muted)})
+                            ftxui::filler(), ftxui::text((tokens != part.tokens ? " ~" : " ") + cluster::human_tokens(tokens)) | ftxui::color(this->_theme.muted)})
                             | (aside ? ftxui::dim : ftxui::nothing));
                     }
                     if (since > 0) // no messages told yet: theirs alone
                         body.push_back(ftxui::hbox({ftxui::text("■ ") | ftxui::color(context_color_("messages", this->_theme)), ftxui::text("Messages") | ftxui::color(this->_theme.text),
-                            ftxui::filler(), ftxui::text("~" + cluster::human_tokens(since)) | ftxui::color(this->_theme.muted)}));
+                            ftxui::filler(), ftxui::text(" ~" + cluster::human_tokens(since)) | ftxui::color(this->_theme.muted)}));
                     put(body, "free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)));
                 }
                 section("Context", std::move(body));
@@ -8524,7 +8535,7 @@ class TtyUi {
                     this->_manager.stayAwake() ? ftxui::text("☾ ") | ftxui::bold | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // run while asleep
                     ftxui::text(busy ? std::string("~_~ background") : state_mark_(s.state) + " " + cluster::state_name(s.state)) | ftxui::color(mark),
                     running_agents_(s) > 0 ? ftxui::text(" ⧉" + std::to_string(running_agents_(s))) | ftxui::color(this->_theme.accent) : ftxui::emptyElement(),
-                    ftxui::filler(), ftxui::text(s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
+                    ftxui::filler(), ftxui::text("  " + s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
             }
             // every field whole: a line too narrow drops, in this order, the (default) marks, the long mode name, the path (its folder
             // name only), the computer and the process, the provider, then the folder - never a word cut in the middle
@@ -8912,6 +8923,9 @@ class TtyUi {
             this->_listFirst = list.size() <= room ? 0 : std::min(this->_listFirst, list.size() - room);
             const std::size_t first = this->_listFirst;
             if (first > 0) rows.push_back(ftxui::text(" ↑ " + std::to_string(first) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            std::size_t badge = 0; // the widest "[n]" of the list: its column
+            for (const cluster::Snapshot& s: list)
+                if (!s.permissions.empty()) badge = std::max(badge, std::to_string(s.permissions.size()).size() + 2);
             const cluster::Taxonomy taxonomy = this->_manager.taxonomy();
             for (std::size_t i = first; i < list.size() && i < first + room; ++i) {
                 const std::string head = i < heads.size() ? heads[i] : std::string();
@@ -8930,13 +8944,13 @@ class TtyUi {
                                 | ftxui::color(node.empty() ? this->_theme.muted : this->chip_color_(node)));
                         }
                 }
-                rows.push_back(this->sessionRow_(list[i], list[i].spec.id == this->_active, clip));
+                rows.push_back(this->sessionRow_(list[i], list[i].spec.id == this->_active, clip, badge));
             }
             if (first + room < list.size()) rows.push_back(ftxui::text(" ↓ " + std::to_string(list.size() - first - room) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
             return ftxui::hbox({
-                ftxui::vbox(std::move(rows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 30) | ftxui::yframe | this->clipBox_(clip) | ftxui::reflect(this->_listBox),
+                ftxui::vbox(std::move(rows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, LIST_WIDTH) | ftxui::yframe | this->clipBox_(clip) | ftxui::reflect(this->_listBox),
                 ftxui::separatorLight() | ftxui::color(this->_theme.border),
-                (tasksShown ? this->tasksView_(width - 31, height) : this->session_(*it, width - 31, height, false)) | ftxui::flex,
+                (tasksShown ? this->tasksView_(width - LIST_WIDTH - 1, height) : this->session_(*it, width - LIST_WIDTH - 1, height, false)) | ftxui::flex,
             });
         }
 
@@ -11826,7 +11840,7 @@ class TtyUi {
                             if (s.state != cluster::State::Stopped)
                                 rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_name(s.state))
                                     + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,
-                                    ftxui::text(this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted)}));
+                                    ftxui::text("  " + this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted)}));
                         const cluster::Json log = a.value("log", cluster::Json::array());
                         rows.push_back(ftxui::separator());
                         for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)

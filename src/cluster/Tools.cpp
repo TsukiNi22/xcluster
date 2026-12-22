@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #include <utils/utils.hpp>
 #include "cluster/Tools.hpp"
+#include <ftxui/screen/string.hpp>
 #include <sys/utsname.h>
 #include <sys/socket.h>
 #include <sys/epoll.h>
@@ -754,6 +755,48 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::fit_rows(const s
     }
     if (!row.empty()) rows.emplace_back("", cut(row));
     return rows;
+}
+
+cluster::RowFit cluster::row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,
+    const std::string& tokens, const std::size_t badge)
+{
+    const std::function<std::size_t(const std::string&)> cells = [](const std::string& text) {return static_cast<std::size_t>(std::max(0, ftxui::string_width(text)));};
+    // the label narrower: "73.0M (2.8% 7d)" -> "73.0M 2.8% 7d" -> "73.0M 2.8%" -> "73.0M"
+    std::vector<std::string> labels = {tokens};
+    std::string bare = tokens;
+    if (const std::size_t open = tokens.rfind(" ("); open != std::string::npos && tokens.ends_with(')')) {
+        const std::string inside = tokens.substr(open + 2, tokens.size() - open - 3);
+        const std::size_t slash = inside.rfind("/ ");
+        const std::string detail = slash == std::string::npos ? inside : inside.substr(slash + 2); // "14k / 1.0%": the share alone
+        bare = tokens.substr(0, open);
+        labels.push_back(bare + " " + detail);
+        if (const std::size_t window = detail.find(' '); window != std::string::npos) labels.push_back(bare + " " + detail.substr(0, window));
+    }
+    const std::size_t rest = lead + (badge > 0 ? badge + 2 : 0);
+    const std::function<bool(const std::string&, const std::string&, const bool)> fits = [&](const std::string& shown, const std::string& label, const bool up) {
+        return rest + cells(shown) + (up && !tasks.empty() ? cells(tasks) + 2 : 0) + 2 + cells(label) <= width;
+    };
+    for (const std::string& label: labels)
+        if (fits(name, label, true)) return {name, label, false};
+    for (const std::string& label: labels)
+        if (fits(name, label, false)) return {name, label, !tasks.empty()};
+    // the name cut: at least 3 of its cells and the ellipsis
+    const std::function<std::string(const std::size_t)> cut = [&](const std::size_t room) {
+        if (cells(name) <= room) return name;
+        std::string out;
+        std::size_t used = 0;
+        for (const std::string& glyph: ftxui::Utf8ToGlyphs(name)) {
+            if (used + cells(glyph) + 1 > room) break;
+            out += glyph;
+            used += cells(glyph);
+        }
+        return out + "…";
+    };
+    for (const std::string& label: {labels.back(), bare}) {
+        const std::size_t taken = rest + 2 + cells(label);
+        if (width >= taken + std::min<std::size_t>(cells(name), 4)) return {cut(width - taken), label, !tasks.empty()};
+    }
+    return {cut(4), bare, !tasks.empty()};
 }
 
 _cold std::int64_t cluster::next_clock(const std::string& hhmm)
