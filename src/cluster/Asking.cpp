@@ -1055,7 +1055,13 @@ _cold std::string cluster::Asking::toGlobal(void)
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (!this->_ask) return "no question";
-        if (this->_ask->session == GLOBAL_ID) return "it is a question of the global session itself: answer it";
+        if (this->_ask->session == GLOBAL_ID) { // its own questions: its call gets "your choice", it picks and says which
+            for (const cluster::Json& q: this->_ask->questions)
+                if (q.is_object() && q.contains("question") && q["question"].is_string() && !this->_ask->answers.contains(q["question"].get<std::string>()))
+                    this->_ask->answers[q["question"].get<std::string>()] = "Your choice: take the option you think best, say which and why in one line, then go on.";
+            const std::string why = this->send_();
+            return why.empty() ? std::string("the global session chooses itself") : why;
+        }
         if (this->_ask->global) return "the global session already answers them";
         this->_ask->global = true;
         this->_ask->globalSince = cluster::now_ms();

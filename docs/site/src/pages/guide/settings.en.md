@@ -114,7 +114,7 @@ Below it, a **soundboard**: each sound of the notifications (*a turn done*, *a j
 
 ## Autonomous mode {#autonome}
 
-For when you leave (3.9.0): the sessions go on and what they ask is decided for you. Start it with `/autonome` (options as `key=value`, a window with `for=8h` or `until=07:30`), *Autonomous mode* in Ctrl+K, or ask the global session ("I'm leaving": it asks you the options first, then calls its `autonome` tool). With `[autonome] idle_minutes` (60) it turns itself on after so long without a prompt of yours while sessions still work. It covers every session: the global, the sub-globals, the sub-sessions and the annex ones.
+For when you leave (3.9.0): the sessions go on and what they ask is decided for you. Start it with `/autonome` or *Autonomous mode* in Ctrl+K: a popup asks how long and each option below, the settings first (declined: not started). `/autonome now` starts with the settings, `/autonome key=value` with those (a window with `for=8h` or `until=07:30`). `/autonome every=23:00-08:00 nights=5` (or the popup's *every night*) makes a [schedule](page:tasks-schedules) each night. You can also ask the global session ("I'm leaving": it asks you the options first, then calls its `autonome` tool). With `[autonome] idle_minutes` (60) it turns itself on after so long without a prompt of yours while sessions still work. It covers every session: the global, the sub-globals, the sub-sessions and the annex ones.
 
 | Option | Choices (default first) | What it does |
 |---|---|---|
@@ -125,6 +125,8 @@ For when you leave (3.9.0): the sessions go on and what they ask is decided for 
 | `retries` | `0` (no limit) | a stopped session started again after 30 s, then twice longer each time (30 min at most) |
 
 While it is on, every screen (terminal, window, web page, phone) is locked under its dashboard: its options in a line, the counters (allowed, denied, answered, given to the global, waiting, retries), each session with its state and tokens, the last decisions. Nothing behind it is reached. Quit is asked twice (terminal: `q` then `y`); then the recap: what was allowed or denied, the hypotheses taken, the tokens spent. At the end of its window nothing more is decided but it stays locked until you quit. Every decision is logged with its rule; the state survives a restart of the core.
+
+**While it is on** only a real block notifies you (window over, all the work done, a question waiting for you) and your own reminders: on the phone when one reads the notices, else on the desktop. With `questions = mixed` the global session leaves a product choice, or one that cannot be undone, to you: it waits in its popup and is listed in the recap. Outside the mode, *Global answers* (`Ctrl+G`) on a popup of the global session's own questions lets it choose itself and say which. The popups of xcluster itself (this one, a costly model) are yours: no session answers them.
 
 ## Tips {#tips}
 

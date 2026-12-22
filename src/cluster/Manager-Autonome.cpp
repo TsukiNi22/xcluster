@@ -19,6 +19,8 @@ File Description:
 #include <functional>
 #include <algorithm>
 #include <chrono>
+#include <regex>
+#include <map>
 
 // ====================================================================================================
 // The autonomous mode (the user away): what the sessions ask decided by its options, a stopped session started again, the
@@ -117,6 +119,25 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
     // on: the options chosen in its popup over the settings [autonome]; minutes / until: the end of its window (then still locked)
     if (this->_replica) return this->call({{"cmd", "autonome"}, {"action", "start"}, {"options", options}, {"by", by}});
     {
+        // still on, its window over, a scheduled one now (every night): decisions again until the end of this one
+        const std::int64_t minutes = options.is_object() ? options.value("minutes", static_cast<std::int64_t>(0)) : 0;
+        const std::int64_t until = minutes > 0 ? cluster::now() + minutes * 60 : options.is_object() ? options.value("until", static_cast<std::int64_t>(0)) : 0;
+        bool renewed = false;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            if (by.starts_with("schedule ") && this->_autonome.value("on", false) && this->_autonome.value("over", false) && until > cluster::now()) {
+                this->_autonome["over"] = false;
+                this->_autonome["until"] = until;
+                renewed = true;
+            }
+        }
+        if (renewed) {
+            this->_autoSeen.clear();
+            this->_autoRetry.clear();
+            this->autonomeLog_("", "a new window, until " + cluster::clock_time(until), "on", "by " + by);
+            this->autonomeSave_();
+            return this->autonome();
+        }
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_autonome.value("on", false)) { // already on: said first, its options left as they are (a wrong one too)
             cluster::Json same = this->_autonome;
@@ -210,6 +231,11 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
                 recap += "\n- " + h.value("name", std::string()) + ": " + cluster::one_line(question, 120) + " -> " + (answer.is_string() ? answer.get<std::string>() : answer.dump());
         }
     }
+    if (const cluster::Json aside = state.value("aside", cluster::Json::array()); !aside.empty()) {
+        recap += "\nSet aside for you:";
+        for (const cluster::Json& a: aside)
+            recap += "\n- " + a.value("name", std::string()) + ": " + a.value("what", std::string()) + (a.value("why", std::string()).empty() ? "" : " (" + a.value("why", std::string()) + ")");
+    }
     if (counts.value("waiting", 0) > 0) recap += "\nThe questions left for you still wait in their popups.";
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -224,6 +250,126 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
     this->autonomeSave_();
     this->notice_("", "autonomous mode off");
     return {{"message", "autonomous mode off"}, {"recap", recap}, {"hypotheses", hypotheses}, {"log", state.value("log", cluster::Json::array())}};
+}
+
+_cold std::string cluster::Manager::autonomeAsk(const std::string& session)
+{
+    // the activation popup (every interface draws it): each question its setting first, a label is its value
+    if (this->_replica) return this->call({{"cmd", "autonome"}, {"action", "ask"}, {"session", session}}).value("message", std::string());
+    if (this->autonome().value("on", false)) return "the autonomous mode is already on";
+    std::string target = this->snapshot(session) ? session : std::string();
+    if (target.empty())
+        for (const cluster::Snapshot& s: this->listLight(true))
+            if (target.empty() || s.spec.id == GLOBAL_ID) target = s.spec.id;
+    if (target.empty()) return this->autonomeStart(cluster::Json::object(), "user").value("message", std::string("autonomous mode on"));
+    const cluster::Config& config = this->config();
+    using Choices = std::vector<std::pair<std::string, std::string>>;
+    const std::function<cluster::Json(const std::string&, const std::string&, const std::string&, Choices)> asked =
+        [](const std::string& header, const std::string& question, const std::string& chosen, Choices choices) {
+        std::stable_partition(choices.begin(), choices.end(), [&chosen](const std::pair<std::string, std::string>& c) {return c.first == chosen;});
+        cluster::Json options = cluster::Json::array();
+        for (const auto &[label, description]: choices)
+            options.push_back({{"label", label}, {"description", description}});
+        return cluster::Json{{"header", header}, {"question", question}, {"multiSelect", false}, {"options", options}};
+    };
+    const std::string retries = config.autonomeRetries <= 0 ? std::string("no limit") : std::to_string(config.autonomeRetries);
+    Choices tries = {{"no limit", "started again until it works"}, {"3", "three tries"}, {"10", "ten tries"}};
+    if (std::none_of(tries.begin(), tries.end(), [&retries](const std::pair<std::string, std::string>& c) {return c.first == retries;}))
+        tries.push_back({retries, "[autonome] retries"});
+    const cluster::Json questions = cluster::Json::array({
+        asked("Window", "Autonomous mode: how long?", "until I quit", {{"until I quit", "no end: it decides until you quit it"}, {"2h", "decides for 2 hours, then stays locked"},
+            {"8h", "decides for 8 hours, then stays locked"}, {"every night 23:00-08:00", "a schedule: each night from 23:00 to 08:00 (Other: 22:00-07:00, 7h30, 90m, until 07:30, 5 nights 23:00-08:00)"}}),
+        asked("Permissions", "The permissions the sessions ask (tools, commands)?", config.autonomePermissions, {{"global", "the global session judges: refuses what is dangerous or implies too much"},
+            {"deny", "all refused: they do something else or keep it for the end"}, {"allow", "all allowed: NO guardrail at all"}, {"auto", "the auto mode of Claude Code (its classifier)"}}),
+        asked("Models", "A costlier model or effort asked?", config.autonomeModels, {{"deny", "refused"}, {"allow", "allowed"}, {"global", "the global session judges"}}),
+        asked("Questions", "The questions of the sub-sessions?", config.autonomeQuestions, {{"later", "the recommended option as a hypothesis, listed at your return"},
+            {"recommended", "the recommended option, 0 token"}, {"global", "the global session answers everything"}, {"mixed", "the global answers what it can, product / irreversible choices set aside for you"}}),
+        asked("Global asks", "The questions of the global session itself?", config.autonomeGlobalQuestions, {{"wait", "left for you, it goes on with the rest"}, {"answer", "its recommended option taken"}}),
+        asked("Retries", "A stopped session (error, cut, limit) started again?", retries, tries)});
+    this->askForm(target, "autonomous mode: choose its options", questions, [this](const cluster::Json& answers) {
+        if (!answers.is_object() || answers.empty()) return this->notice_("", "autonomous mode not started");
+        try {
+            this->autonomeAnswered_(answers);
+        } catch (const std::exception& e) {
+            this->notice_("", std::string("autonomous mode not started: ") + e.what());
+        }
+    });
+    return "choose its options in the popup";
+}
+
+_cold void cluster::Manager::autonomeAnswered_(const cluster::Json& answers)
+{
+    // the answers of its popup: by their question, in its words
+    static const std::map<std::string, std::string> keys = {{"The permissions", "permissions"}, {"A costlier", "models"}, {"The questions of the sub", "questions"},
+        {"The questions of the global", "global_questions"}, {"A stopped session", "retries"}, {"Autonomous mode:", "window"}};
+    cluster::Json options = cluster::Json::object();
+    std::string window;
+    for (const auto &[question, answer]: answers.items()) {
+        const std::string value = answer.is_string() ? cluster::trim(answer.get<std::string>()) : std::string();
+        for (const auto &[start, key]: keys) {
+            if (!question.starts_with(start)) continue;
+            if (key == "window") window = value;
+            else if (key == "retries") options[key] = value == "no limit" ? 0 : std::atoi(value.c_str());
+            else options[key] = value;
+        }
+    }
+    static const std::regex nightly("^(?:every night|(\\d+) nights?)? *(\\d{1,2}:\\d{2}) *- *(\\d{1,2}:\\d{2})$");
+    static const std::regex span("^(?:for *)?(?:(\\d+) *h)? *(?:(\\d+) *m?)?$");
+    std::smatch found;
+    if (std::regex_match(window, found, nightly)) {
+        this->autonomeNightly(found[2].str(), found[3].str(), found[1].matched ? std::atoi(found[1].str().c_str()) : 0, options, "user");
+        return;
+    }
+    if (window.starts_with("until ") && window != "until I quit") {
+        const std::int64_t until = cluster::next_clock(cluster::trim(window.substr(6)));
+        if (until == 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, window + ": until HH:MM");
+        options["until"] = until;
+    } else if (window != "until I quit" && !window.empty()) {
+        if (!std::regex_match(window, found, span) || (!found[1].matched && !found[2].matched))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, window + ": not a window (8h, 90m, until 07:30, 23:00-08:00)");
+        options["minutes"] = std::atoll(found[1].str().c_str()) * 60 + std::atoll(found[2].str().c_str());
+    }
+    (void)this->autonomeStart(options, "user");
+}
+
+_cold std::string cluster::Manager::autonomeNightly(const std::string& from, const std::string& to, const int nights, const cluster::Json& options, const std::string& by)
+{
+    // every night (or the next N ones): a schedule of action autonome, edited and cancelled like the others
+    const std::int64_t start = cluster::next_clock(from);
+    const std::int64_t end = cluster::next_clock(to);
+    if (start == 0 || end == 0 || from == to) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, from + "-" + to + ": HH:MM-HH:MM");
+    const std::size_t colon = from.find(':');
+    cluster::Json schedule = options.is_object() ? options : cluster::Json::object();
+    schedule["action"] = "autonome";
+    schedule["cron"] = std::to_string(std::atoi(from.substr(colon + 1).c_str())) + " " + std::to_string(std::atoi(from.substr(0, colon).c_str())) + " * * *";
+    schedule["end"] = to;
+    schedule["text"] = "autonomous mode " + from + "-" + to;
+    if (nights > 0) schedule["max_runs"] = nights;
+    const cluster::Json made = this->addScheduleJson(schedule, by);
+    const std::string said = "autonomous mode each night " + from + "-" + to + (nights > 0 ? " (" + std::to_string(nights) + " nights)" : "") + ": schedule "
+        + made.value("id", std::string("?")) + " (Schedules to change or cancel it)";
+    this->notice_("", said);
+    return said;
+}
+
+_cold std::string cluster::Manager::autonomeAside(const std::string& session, const std::string& requestId, const std::string& why)
+{
+    // mixed: a question the global session leaves to the user: it waits in its popup, listed at the return
+    const std::optional<cluster::Snapshot> snap = this->snapshot(this->resolve(session));
+    if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session '" + session + "'");
+    const auto it = std::find_if(snap->permissions.begin(), snap->permissions.end(), [&requestId](const cluster::Permission& p) {return p.requestId == requestId;});
+    if (it == snap->permissions.end()) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no question '" + requestId + "' waiting there");
+    const std::string what = cluster::one_line(it->description, 200);
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_autonome.value("on", false)) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the autonomous mode is not on");
+        this->_autonome["aside"].push_back({{"session", snap->spec.id}, {"name", snap->spec.name}, {"what", what}, {"why", cluster::one_line(why, 200)}});
+        this->_autonome["counts"]["waiting"] = this->_autonome["counts"].value("waiting", 0) + 1;
+    }
+    this->autonomeLog_(snap->spec.id, what, "set aside for you" + (why.empty() ? std::string() : ": " + cluster::one_line(why, 200)), "questions mixed");
+    this->autonomeSave_();
+    (void)this->notify({"autonome", "Autonomous mode: " + snap->spec.name + " waits for you", what, cluster::Face::Attentive, true, "message-new-instant"}, "autonome");
+    return "set aside: it waits for the user";
 }
 
 _cold void cluster::Manager::autonomeTick_(void)
@@ -273,7 +419,7 @@ _cold void cluster::Manager::autonomeTick_(void)
         this->autonomeLog_("", "its window is over", "decisions stopped", "until " + cluster::clock_time(until));
         this->autonomeSave_();
         (void)this->notify({"autonome", "Autonomous mode: window over", "nothing more is decided for you; the screens stay locked until you quit it", cluster::Face::Attentive, false,
-            "message-new-instant"}, "question");
+            "message-new-instant"}, "autonome");
         return;
     }
     const cluster::Json options = state.value("options", cluster::Json::object());
@@ -296,7 +442,7 @@ _cold void cluster::Manager::autonomeTick_(void)
             bool told = false;
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
-                coreAsk = this->_coreAsks.contains(p.requestId);
+                coreAsk = this->_coreAsks.contains(p.requestId) || this->_coreForms.contains(p.requestId);
                 told = this->_permToGlobal.contains(id + "/" + p.requestId);
             }
             try {
@@ -323,7 +469,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                             tally("waiting");
                             this->autonomeLog_(id, p.description, "left for the user", "global_questions wait");
                             (void)this->notify({GLOBAL_ID, "Autonomous mode: the global session asks", cluster::one_line(p.description, 200) + " (it waits for you, the rest goes on)",
-                                cluster::Face::Attentive, true, "message-new-instant"}, "question");
+                                cluster::Face::Attentive, true, "message-new-instant"}, "autonome");
                         }
                         continue;
                     }
@@ -333,8 +479,8 @@ _cold void cluster::Manager::autonomeTick_(void)
                         } else {
                             this->send(GLOBAL_ID, "[autonomous mode: questions from " + snap.spec.name + " (" + id + ")] " + questions.dump(-1, ' ', false, cluster::JSON_LENIENT)
                                 + "\nThe user is away. Answer them with session_allow {session: \"" + id + "\", request_id: \"" + p.requestId + "\", answers: {<question>: <label>}}: "
-                                "what you can decide from the project; a product choice or one that cannot be undone: its recommended (first) option, and say in one "
-                                "line it is a hypothesis to check at the return. Never ask the user now.", false, {}, "mcp");
+                                "what you can decide from the project. A set with a product choice or one that cannot be undone: don't answer it, set it aside for the user with "
+                                "autonome {action: \"aside\", session: \"" + id + "\", request_id: \"" + p.requestId + "\", why: <one line>}. Never ask the user now.", false, {}, "mcp");
                         }
                         tally("global");
                         this->autonomeLog_(id, p.description, "given to the global session", "questions " + questionsRule);
@@ -408,7 +554,7 @@ _cold void cluster::Manager::autonomeTick_(void)
         changed = true;
         if (finished)
             (void)this->notify({"autonome", "Autonomous mode: all the work is done", "every session is idle; the screens stay locked until you quit the mode", cluster::Face::Happy, false,
-                "complete"}, "question");
+                "complete"}, "autonome");
     }
     if (!changed) return;
     {

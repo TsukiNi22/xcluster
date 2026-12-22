@@ -149,6 +149,7 @@ _nodiscard std::string human_cost(const double usd);              // $0.0123
 _nodiscard std::string human_age(const std::int64_t time);        // 3m, 2h, 5d
 _nodiscard std::string left_time(const std::int64_t at);          // what is left until then, its two biggest units: 3d5h, 4h40m, 40m12s, 12s; "" past or not known
 _nodiscard std::string clock_time(const std::int64_t time);       // 14:03
+_cold _nodiscard std::int64_t next_clock(const std::string& hhmm); // the next time it is HH:MM here (seconds), 0: not one
 
 /* processes */
 _cold _nodiscard bool has_command(const std::string& name);

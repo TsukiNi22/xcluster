@@ -2692,6 +2692,12 @@ bool cluster::Manager::notify(const cluster::Notification& given, const std::str
     n.title = cluster::display_named(n.title);
     n.body = cluster::display_named(n.body);
     if (n.face == cluster::Face::Grin || n.face == cluster::Face::Happy) this->_moment = {n.face, cluster::now()};
+    bool away = false; // the autonomous mode: the user told of a real block only
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        away = this->_autonome.is_object() && this->_autonome.value("on", false);
+    }
+    if (away && kind != "autonome" && kind != "reminder" && kind != "showcase") return false;
     this->pushNotice_(n, kind);
     const bool demo = kind == "showcase"; // the Debug page: shown whatever the settings (what a notification looks like)
     const cluster::Config& c = this->config();
@@ -2700,9 +2706,10 @@ bool cluster::Manager::notify(const cluster::Notification& given, const std::str
         {"error", c.notifyError}, {"limit", c.notifyLimits}, {"web", c.notifyWeb}, {"task", c.notifyTasks}, {"reminder", c.notifyReminders},
         {"ready", c.notifyReady}};
     if (kinds.contains(kind) && !kinds.at(kind)) return false;
+    if (away && kind == "autonome" && c.notifyApp && cluster::now() - this->_phoneAt.load() < 180) return true; // a phone there (it asks every 40 s at least): it has it
     // the last prompt of this session came from a web device: its page (or its app) notifies, not the desktop here
     if (kind != "web" && kind != "ready" && !n.session.empty() && this->origin(n.session).starts_with("web:")) return false;
-    if (c.notifyWhen != "always" && this->_focused == 1 && !demo) return false; // in front of the user: its popups there
+    if (c.notifyWhen != "always" && this->_focused == 1 && !demo && !away) return false; // in front of the user: its popups there
     const std::string key = n.session.empty() ? "-" : n.session;
     if (c.notifySound && !n.sound.empty()) (void)play_sound_(n.sound);
     static const bool dbus = cluster::has_command("gdbus");

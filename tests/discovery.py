@@ -76,6 +76,11 @@ try:
         digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.read())).hexdigest().upper()
     mine = ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
     check("the fingerprint of its authority (what the app pinned)", answer.get("authority") == mine, f"{answer.get('authority')} != {mine}")
+    # F5 of the audit: a new authority only signs the names of this computer, and its certificate stays inside them
+    text = subprocess.run(["openssl", "x509", "-noout", "-text", "-in", f"{T}/on/cfg/web/ca.pem"], capture_output=True, text=True, check=False).stdout
+    check("its authority limited to names", "Name Constraints" in text and "DNS:localhost" in text, text[-800:])
+    signed = subprocess.run(["openssl", "verify", "-CAfile", f"{T}/on/cfg/web/ca.pem", f"{T}/on/cfg/web/cert.pem"], capture_output=True, text=True, check=False)
+    check("the certificate served inside its limits", signed.returncode == 0, signed.stdout + signed.stderr)
     check("nothing secret in it (its code)", set(answer) <= {"app", "name", "port", "https", "authority", "version"}, json.dumps(answer))
     check("asked again at once: one answer per address every 0.5 s", ask("xcluster?", 0.3) is None)
     time.sleep(0.6)

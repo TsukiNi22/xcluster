@@ -2,12 +2,13 @@
 # The autonomous mode (the user away): a question of a session answered with its recommended option (a hypothesis in the recap), a permission
 # denied with "user away" (permissions deny) or allowed (allow), quitting refused without its second confirmation, the recap at the return,
 # its state kept by the core; without a global session the questions / permissions meant for it fall back (recommended / denied).
+# Its activation popup (6 questions, the user's only), a schedule each night, a sub-session never scheduling it.
 # Usage: tests/autonome.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The autonomous mode."""
 import fake_harness
 from fake_harness import Core, check
 
-c = Core("autonome", '[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude_ask.py")
+c = Core("autonome", '[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[agent]\nsub_schedules = true\n[commands]\nclaude = "{AGENT}"\n', "fake_claude_ask.py")
 
 def state() -> dict:
     """The state of the mode as the interfaces read it."""
@@ -44,6 +45,44 @@ try:
     c.ask({"cmd": "send", "session": perm, "text": "perm me"})
     check("permissions allow: allowed", c.wait(lambda: any('"allow"' in l and "perm-1" in l for l in c.log().splitlines()[-6:]) and state().get("counts", {}).get("allowed") == 1, 20), c.log()[-600:])
     c.ask({"cmd": "autonome", "action": "stop", "confirm": "quit"})
+
+    def popup() -> dict:
+        data = c.ask({"cmd": "status", "session": perm}).get("data") or {}
+        return next((p for p in data.get("permissions", []) if p.get("request_id", "").startswith("core-q")), {})
+
+    def activate() -> dict:
+        c.wait(lambda: c.listed(perm).get("state") == "idle", 20)
+        c.ask({"cmd": "slash", "session": perm, "text": "/autonome"})
+        c.wait(lambda: bool(popup()), 10)
+        return popup()
+
+    def answer(rid: str, chosen: dict, **more: str) -> dict:
+        questions = (popup().get("input") or {}).get("questions", [])
+        answers = {q["question"]: chosen.get(q["header"], q["options"][0]["label"]) for q in questions}
+        return c.ask({"cmd": "allow", "session": perm, "request_id": rid, "answers": answers, **more})
+
+    asked = activate()
+    questions = (asked.get("input") or {}).get("questions", [])
+    check("/autonome: its activation popup, not on yet", [q.get("header") for q in questions] == ["Window", "Permissions", "Models", "Questions", "Global asks",
+          "Retries"] and state().get("on") is False, str(asked)[:600])
+    check("     each question: its setting first", questions[1]["options"][0]["label"] == "global" and questions[3]["options"][0]["label"] == "later",
+          str(questions)[:600])
+    refused = answer(asked["request_id"], {}, origin="mcp")
+    check("     never answered by a tool of the global session", refused.get("ok") is False and state().get("on") is False, str(refused)[:300])
+    c.ask({"cmd": "allow", "session": perm, "request_id": asked["request_id"], "behavior": "deny"})
+    check("     declined: not started", not c.wait(lambda: state().get("on") is True, 2), str(state())[:300])
+    answer(activate()["request_id"], {"Window": "90m", "Permissions": "deny", "Retries": "3"})
+    check("     answered: on with what was chosen", c.wait(lambda: state().get("on") is True, 10) and state().get("options", {}).get("permissions") == "deny"
+          and state().get("options", {}).get("retries") == 3 and 5000 < state().get("until", 0) - state().get("since", 0) <= 5400, str(state())[:600])
+    c.ask({"cmd": "autonome", "action": "stop", "confirm": "quit"})
+
+    said = c.ask({"cmd": "slash", "session": perm, "text": "/autonome every=23:00-08:00 nights=3 permissions=deny"})
+    made = c.ask({"cmd": "schedule_list"}).get("data") or []
+    night = next((w for w in made if w.get("action") == "autonome"), {})
+    check("every night: a schedule of 3 runs, not on now", night.get("cron") == "0 23 * * *" and night.get("max_runs") == 3 and state().get("on") is False,
+          str(said)[:300] + str(made)[:600])
+    refused = c.ask({"cmd": "schedule_add", "origin": "sub", "owner": perm, "action": "autonome", "when": "+1h", "permissions": "allow"})
+    check("     never scheduled by a sub-session", refused.get("ok") is False, str(refused)[:300])
     check("the core alive", c.core is not None and c.core.poll() is None)
 finally:
     c.clean()

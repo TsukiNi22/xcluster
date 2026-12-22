@@ -114,7 +114,7 @@ En dessous, un **soundboard** : chaque son des notifications (*a turn done*, *a 
 
 ## Mode autonome {#autonome}
 
-Pour quand vous partez (3.9.0) : les sessions continuent et ce qu'elles demandent est décidé pour vous. Lancez-le avec `/autonome` (options en `clé=valeur`, une fenêtre avec `for=8h` ou `until=07:30`), *Autonomous mode* dans Ctrl+K, ou demandez-le à la session globale (« je pars » : elle vous demande d'abord les options, puis appelle son outil `autonome`). Avec `[autonome] idle_minutes` (60) il s'active seul après ce temps sans prompt de votre part tant que des sessions travaillent. Il couvre toutes les sessions : la globale, les sous-globales, les sous-sessions et les annexes.
+Pour quand vous partez (3.9.0) : les sessions continuent et ce qu'elles demandent est décidé pour vous. Lancez-le avec `/autonome` ou *Autonomous mode* dans Ctrl+K : une popup demande pour combien de temps et chaque option ci-dessous, vos réglages en premier (refusée : il ne démarre pas). `/autonome now` démarre avec les réglages, `/autonome clé=valeur` avec celles-ci (une fenêtre avec `for=8h` ou `until=07:30`). `/autonome every=23:00-08:00 nights=5` (ou *every night* dans la popup) crée une [programmation](page:tasks-schedules) chaque nuit. Vous pouvez aussi le demander à la session globale (« je pars » : elle vous demande d'abord les options, puis appelle son outil `autonome`). Avec `[autonome] idle_minutes` (60) il s'active seul après ce temps sans prompt de votre part tant que des sessions travaillent. Il couvre toutes les sessions : la globale, les sous-globales, les sous-sessions et les annexes.
 
 | Option | Choix (défaut en premier) | Effet |
 |---|---|---|
@@ -125,6 +125,8 @@ Pour quand vous partez (3.9.0) : les sessions continuent et ce qu'elles demanden
 | `retries` | `0` (sans limite) | une session arrêtée relancée après 30 s, puis deux fois plus long à chaque fois (30 min au plus) |
 
 Tant qu'il est actif, chaque écran (terminal, fenêtre, page web, téléphone) est verrouillé sous son tableau de bord : ses options sur une ligne, les compteurs (autorisés, refusés, répondus, donnés à la globale, en attente, relances), chaque session avec son état et ses tokens, les dernières décisions. Rien derrière n'est atteint. Quitter est demandé deux fois (terminal : `q` puis `y`) ; puis le récapitulatif : ce qui a été autorisé ou refusé, les hypothèses prises, les tokens dépensés. À la fin de sa fenêtre plus rien n'est décidé mais il reste verrouillé jusqu'à ce que vous le quittiez. Chaque décision est journalisée avec sa règle ; l'état survit à un redémarrage du cœur.
+
+**Tant qu'il est actif**, seul un vrai blocage vous notifie (fin de la fenêtre, tout le travail fini, une question qui vous attend), ainsi que vos propres rappels : sur le téléphone quand l'un d'eux lit les notifications, sinon sur le bureau. Avec `questions = mixed`, la session globale vous laisse un choix de produit, ou irréversible : il attend dans sa popup et figure dans le récapitulatif. Hors du mode, *Global answers* (`Ctrl+G`) sur une popup des questions de la session globale la laisse choisir elle-même et dire quoi. Les popups de xcluster (celle-ci, un modèle coûteux) sont les vôtres : aucune session n'y répond.
 
 ## Astuces {#tips}
 

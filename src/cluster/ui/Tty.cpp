@@ -9334,11 +9334,12 @@ class TtyUi {
                 helps.push_back({"the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, " + this->firstKey_("new_session")
                     + " a new session, " + this->firstKey_("next_session") + " the next one, " + this->firstKey_("graph") + " the graph, " + this->firstKey_("palette")
                     + " the palette, a click outside...)", "", quiet, nullptr});
-                if (a.session != GLOBAL_ID && !a.global) // given: the popup stays, the global session's turn shown live above
-                    helps.push_back({this->_manager.config().keys.at("global") + ": the global session answers them all for you (shown live here)",
+                if (!a.global && !a.requestId.starts_with("core-q")) // given: the popup stays, the global session's turn shown live above
+                    helps.push_back({this->_manager.config().keys.at("global") + (a.session == GLOBAL_ID ? ": the global session chooses itself"
+                        : ": the global session answers them all for you (shown live here)"),
                         this->_manager.config().keys.at("global") + " the global answers", link, [this]() {
                             const std::string done = this->_manager.asking().toGlobal();
-                            this->status_(done, done != "the global session answers it");
+                            this->status_(done, done != "the global session answers it" && done != "the global session chooses itself");
                         }});
                 if (this->_manager.config().voice.enabled)
                     helps.push_back({"voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule", "", quiet, nullptr});
@@ -11112,9 +11113,9 @@ class TtyUi {
                         asking.decline();
                         this->status_("question declined");
                         this->_mode = Mode::Normal;
-                    } else if (key == this->_manager.config().keys.at("global") && ask->session != GLOBAL_ID) {
+                    } else if (key == this->_manager.config().keys.at("global") && !ask->requestId.starts_with("core-q")) {
                         const std::string done = asking.toGlobal(); // the whole set: the global session answers it, the popup showing its turn live
-                        this->status_(done, done != "the global session answers it");
+                        this->status_(done, done != "the global session answers it" && done != "the global session chooses itself");
                     } else if (event == ftxui::Event::ArrowUp) {
                         asking.move(-1);
                     } else if (event == ftxui::Event::ArrowDown) {

@@ -233,7 +233,10 @@ _cold cluster::Json cluster::Manager::toolFlags_(const cluster::SessionSpec& spe
     }
     // xcluster's own tools always allowed (A.j): never a permission prompt for them, whatever the mode; told in the settings file and in
     // every live push (a push replaces the flag layer: --allowedTools alone was lost there)
-    return {{"permissions", {{"allow", cluster::Json::array({"mcp__xcluster"})}, {"deny", deny}}}, {"skillOverrides", overrides}};
+    cluster::Json permissions = {{"allow", cluster::Json::array({"mcp__xcluster"})}, {"deny", deny}};
+    // but the two that run a shell command outside the agent's own gate (orchestrator.sub_add): asked, an ask rule wins over the allow
+    if (!spec.global) permissions["ask"] = cluster::Json::array({"mcp__xcluster__heavy_run", "mcp__xcluster__jobs_add"});
+    return {{"permissions", permissions}, {"skillOverrides", overrides}};
 }
 
 _cold void cluster::Manager::toolsTick_(void)

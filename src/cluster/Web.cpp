@@ -1190,18 +1190,49 @@ _cold std::string cluster::Web::tls_(void)
         // a CN is 64 characters at most (openssl refuses more): a long host name (a reverse DNS name given by the network) cut, the
         // short name (before its first dot) in the authority; the full names stay in the subjectAltName
         const std::function<std::string(const std::string&)> cn = [](const std::string& text) {return text.substr(0, 64);};
-        // the authority of this computer: made once (trusted once per device, it stays)
-        if (!std::filesystem::exists(ca) || !std::filesystem::exists(caKey)) {
+        // the authority of this computer: made once (trusted once per device, it stays), limited to the DNS names of this computer
+        // (ca-names.txt; one made before has no limit and is kept). Made again when it ends, or a name set for the outside is out of
+        // its limits; the addresses are not limited (they change with the network)
+        const std::filesystem::path caNames = dir / "ca-names.txt";
+        const std::function<bool(const std::string&)> isName = [](const std::string& text) {
+            in_addr four{};
+            in6_addr six{};
+            return !text.empty() && ::inet_pton(AF_INET, text.c_str(), &four) != 1 && ::inet_pton(AF_INET6, text.c_str(), &six) != 1;
+        };
+        std::vector<std::string> allowed;
+        std::ifstream limits(caNames);
+        for (std::string line; std::getline(limits, line);)
+            if (!line.empty()) allowed.push_back(line);
+        const std::function<bool(const std::string&)> covered = [&allowed](const std::string& name) {
+            const std::string low = cluster::lower(name);
+            return allowed.empty() || std::any_of(allowed.begin(), allowed.end(), [&low](const std::string& a) {return low == a || low.ends_with("." + a);});
+        };
+        const bool outOfLimits = std::any_of(this->_remoteNames.begin(), this->_remoteNames.end(), [&isName, &covered](const std::string& name) {
+            return isName(name) && !covered(name);
+        });
+        const bool over = std::filesystem::exists(ca) && cluster::capture({"openssl", "x509", "-checkend", std::to_string(30 * 86400), "-noout", "-in", ca.string()}, "", 10).code == 1;
+        if (!std::filesystem::exists(ca) || !std::filesystem::exists(caKey) || outOfLimits || over) {
             std::array<char, 256> own{};
             (void)::gethostname(own.data(), own.size() - 1);
             const std::string host = own[0] != '\0' ? std::string(own.data()).substr(0, std::string(own.data()).find('.')) : "this computer";
+            allowed = {"localhost", "local", "ts.net"};
+            if (own[0] != '\0') allowed.push_back(cluster::lower(own.data()));
+            for (const std::string& name: this->_remoteNames)
+                if (isName(name) && !covered(name)) allowed.push_back(cluster::lower(name));
+            std::string constraints = "nameConstraints=critical";
+            for (const std::string& name: allowed)
+                constraints += ",permitted;DNS:" + name;
+            std::filesystem::remove(caNames, error);
             const cluster::Captured made = cluster::capture({"openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
-                "-days", "7300", "-subj", "/O=xcluster/CN=" + cn("xcluster on " + host),
-                "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", caKey.string(),
-                "-out", ca.string()}, "", 30);
+                "-days", "1825", "-subj", "/O=xcluster/CN=" + cn("xcluster on " + host),
+                "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", constraints,
+                "-keyout", caKey.string(), "-out", ca.string()}, "", 30);
             ::chmod(caKey.c_str(), S_IRUSR | S_IWUSR);
             if (made.code != 0) return "openssl could not make its authority: " + cluster::one_line(made.out, 160);
-            std::filesystem::remove(cert, error); // the old self-signed one: signed by the authority now
+            std::ofstream out(caNames);
+            for (const std::string& name: allowed)
+                out << name << "\n";
+            std::filesystem::remove(cert, error); // the one of the former authority: signed by this one now
         }
         // the certificate of the server: every address of this computer, signed by the authority; made again when they
         // change or 30 days before its end (397 days: what the browsers accept)
@@ -1210,7 +1241,9 @@ _cold std::string cluster::Web::tls_(void)
         std::string wanted = "IP:127.0.0.1,DNS:localhost";
         for (const std::string& address: lan_addresses_())
             wanted += ",IP:" + address;
-        if (own[0] != '\0') wanted += ",DNS:" + std::string(own.data()) + ",DNS:" + std::string(own.data()) + ".local";
+        // a host name given by another network, out of the limits of the authority: left out (the whole certificate refused else)
+        if (own[0] != '\0' && covered(own.data())) wanted += ",DNS:" + std::string(own.data());
+        if (own[0] != '\0' && covered(std::string(own.data()) + ".local")) wanted += ",DNS:" + std::string(own.data()) + ".local";
         for (const std::string& name: this->_remoteNames) { // reached from outside: by these names too
             in_addr address{};
             const std::string entry = (::inet_pton(AF_INET, name.c_str(), &address) == 1 ? "IP:" : "DNS:") + name;

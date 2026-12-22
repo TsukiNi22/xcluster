@@ -43,6 +43,7 @@ File Description:
 #include <set>
 
 _cold static cluster::Json autonome_options_(const std::string& arg); // /autonome key=value...: its options
+_cold static std::string autonome_run_(cluster::Manager& manager, const std::string& session, const std::string& arg); // /autonome [...]
 
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);
@@ -397,9 +398,8 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             result.message = manager.translator().originals() ? std::string("the originals shown (the translated view: Ctrl+K > Original again)")
                 : "the translated view: " + manager.translator().state();
             result.ui = "message";
-        } else if (base == "autonome") { // the autonomous mode with the options of [autonome] (the window, the web page: their popup first)
-            const cluster::Json state = manager.autonomeStart(input.empty() ? cluster::Json::object() : autonome_options_(input), "user");
-            result.message = state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));
+        } else if (base == "autonome") { // the autonomous mode: its activation popup (options given: at once)
+            result.message = autonome_run_(manager, session, input);
             result.ui = "message";
         } else if (base == "awake") { // run while asleep: toggled by the user (its popup says it)
             result.message = manager.setStayAwake("toggle");
@@ -909,7 +909,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
         {"vision", "every project at a glance: a common timeline and a card per project (local, 0 token)"},
         {"helper", "[question] the helper chat (also ? at the start of a prompt): a read only model beside the sessions, its conversation kept until /clear"},
-        {"autonome", "[permissions=global|deny|allow|auto] [questions=later|recommended|global|mixed] [models=deny|allow|global] [global_questions=wait|answer] "
+        {"autonome", "[now] [every=23:00-08:00 [nights=5]] [permissions=global|deny|allow|auto] [questions=later|recommended|global|mixed] [models=deny|allow|global] [global_questions=wait|answer] "
             "[retries=N] [for=8h|90m] [until=07:30] | state: the autonomous mode for the user away (local, 0 token); quit from its dashboard"},
         {"awake", "[on|off]: run while asleep - the computer never sleeps (idle, sleep menu, lid) while a session works, until turned off; local, 0 token"},
         {"keepwarm", "[on|off]: this session kept warm - woken up a little before its prompt cache expires (its context never unloaded); ♨ on it"},
@@ -2527,8 +2527,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 result.message = state.value("on", false) ? "autonomous mode on since " + cluster::clock_time(state.value("since", cluster::now())) + ": "
                     + state.value("counts", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) : std::string("autonomous mode off");
             } else {
-                const cluster::Json state = manager.autonomeStart(autonome_options_(arg), "user");
-                result.message = state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));
+                result.message = autonome_run_(manager, session, arg);
             }
             result.ui = "message";
         } else if (name == "awake") { // /awake [on|off]: run while asleep (a popup says it), never sent to the agent
@@ -2581,6 +2580,24 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
         result.error = true;
     }
     return result;
+}
+
+_cold static std::string autonome_run_(cluster::Manager& manager, const std::string& session, const std::string& arg)
+{
+    // nothing: its popup; "now": the settings [autonome]; key=value: those; every=23:00-08:00 [nights=N]: a schedule each night
+    const std::string text = cluster::trim(arg);
+    if (text.empty()) return manager.autonomeAsk(session);
+    cluster::Json options = autonome_options_(text);
+    if (options.contains("every")) {
+        const std::string every = options.value("every", std::string());
+        const int nights = options.contains("nights") ? std::atoi(options.value("nights", std::string()).c_str()) : 0;
+        options.erase("every");
+        options.erase("nights");
+        const std::size_t dash = every.find('-');
+        return manager.autonomeNightly(every.substr(0, dash), dash == std::string::npos ? std::string() : every.substr(dash + 1), nights, options, "user");
+    }
+    const cluster::Json state = manager.autonomeStart(options, "user");
+    return state.value("message", std::string("autonomous mode on: quit it from its dashboard (two confirmations)"));
 }
 
 _cold static cluster::Json autonome_options_(const std::string& arg)

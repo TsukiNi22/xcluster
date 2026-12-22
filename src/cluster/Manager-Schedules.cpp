@@ -91,7 +91,8 @@ _cold std::int64_t next_after_(const cluster::Schedule& w, const std::int64_t ba
 const std::vector<std::string>& option_keys_(void)
 {
     static const std::vector<std::string> keys = {"cwd", "name", "backend", "mode", "effort", "profile", "one_shot", "target", "after", "after_sessions", "on_event", "priority",
-        "timeout_minutes", "retry", "retry_delay_minutes", "max_concurrency", "lane", "max_cost", "max_tokens", "expect", "notify", "reply", "command", "output", "timeout_seconds"};
+        "timeout_minutes", "retry", "retry_delay_minutes", "max_concurrency", "lane", "max_cost", "max_tokens", "expect", "notify", "reply", "command", "output", "timeout_seconds",
+        "minutes", "end", "permissions", "models", "questions", "global_questions", "retries"}; // the last ones: action autonome
     return keys;
 }
 
@@ -151,8 +152,8 @@ _cold void cluster::Manager::applySchedule_(cluster::Schedule& w, const cluster:
     if (o.contains("action")) {
         w.action = cluster::lower(opt::text(o, "action"));
         if (w.action.empty()) w.action = "prompt";
-        static const std::set<std::string> actions = {"prompt", "notify", "spawn", "task", "command"};
-        if (!actions.contains(w.action)) bad("action: prompt | notify | spawn | task | command");
+        static const std::set<std::string> actions = {"prompt", "notify", "spawn", "task", "command", "autonome"};
+        if (!actions.contains(w.action)) bad("action: prompt | notify | spawn | task | command | autonome");
     }
     if (o.contains("text")) w.text = opt::text(o, "text");
     if (o.contains("session") || creating) {
@@ -220,6 +221,7 @@ _cold void cluster::Manager::applySchedule_(cluster::Schedule& w, const cluster:
         if (opt::text(w.options, "cwd").empty()) bad("action spawn: the project folder (cwd)");
         (void)cluster::resolve_folder(opt::text(w.options, "cwd"));
     }
+    if (w.action == "autonome" && cluster::trim(w.text).empty()) w.text = "autonomous mode";
     if (w.action != "command" && cluster::trim(w.text).empty()) bad("schedule: the text is empty");
 
     if (!timing) return;
@@ -462,6 +464,14 @@ _cold std::string cluster::Manager::execute_(const cluster::Schedule& w)
                 {"mode", opt::text(w.options, "mode")}, {"effort", opt::text(w.options, "effort")}, {"profile", opt::text(w.options, "profile")}, {"one_shot", opt::flag(w.options, "one_shot", true)}};
         }
         return "task " + this->addTaskJson(task, w.by) + " queued";
+    }
+    if (w.action == "autonome") { // the autonomous mode on, for its window (a recurring one: the next one after the last is over)
+        cluster::Json options = w.options.is_object() ? w.options : cluster::Json::object();
+        if (const std::string end = opt::text(options, "end"); !end.empty()) options["until"] = cluster::next_clock(end);
+        if (options.contains("minutes")) options["minutes"] = opt::number(options, "minutes", 0);
+        if (options.contains("retries")) options["retries"] = static_cast<int>(opt::number(options, "retries", 0));
+        const cluster::Json state = this->autonomeStart(options, "schedule " + w.id);
+        return state.value("message", std::string("autonomous mode on"));
     }
     if (w.action == "command") {
         // a program of the user, no model: only its output is sent, when there is one

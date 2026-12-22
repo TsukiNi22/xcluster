@@ -6257,12 +6257,13 @@ class Window: public QMainWindow {
             QShortcut* sessionKey = new QShortcut(QKeySequence("Alt+S"), &dialog);
             QObject::connect(sessionKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(5);});
             QPushButton* globalButton = nullptr;
-            if (ask.session != GLOBAL_ID) { // the whole set answered by the global session: the dialog stays, its turn shown live, closed once it answered
+            if (!ask.requestId.starts_with("core-q")) { // the whole set answered by the global session: the dialog stays, its turn shown live, closed once it answered
                 globalButton = buttons->addButton("Global answers", QDialogButtonBox::ActionRole);
-                globalButton->setToolTip("The global session answers them all for you (its work shown here live; you may still answer them)");
+                globalButton->setToolTip(ask.session == GLOBAL_ID ? "The global session chooses itself and says which"
+                    : "The global session answers them all for you (its work shown here live; you may still answer them)");
                 QObject::connect(globalButton, &QPushButton::clicked, &dialog, [this]() {
                     const std::string done = this->manager.asking().toGlobal();
-                    this->message(done, done != "the global session answers it");
+                    this->message(done, done != "the global session answers it" && done != "the global session chooses itself");
                 });
             }
             QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

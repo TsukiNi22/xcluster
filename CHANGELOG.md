@@ -20,6 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.18.0 - 2026-12-22
+
+### Added
+- Autonomous mode asks its start in a popup: window, permissions, models, questions, retries.
+- `/autonome every=23:00-08:00 [nights=5]`: nightly windows by schedule; `schedule_add` action `autonome`.
+- While it runs: only its notifications, on the phone alone when the app answers.
+- Mixed questions: product or irreversible ones set aside for you, listed in the recap.
+- "Global answers" on the global session's own popups.
+
+### Changed
+- `heavy_run` / `jobs_add` ask their permission outside the global session (`sub_add`).
+- New web certificate authorities last 5 years and sign only this computer's names.
+
+### Fixed
+- The global session could not answer the questions of the `ask` tool.
+- A runtime folder that is a link is refused.
+
 ## v3.17.0 - 2026-12-22
 ### Added
 - Helper chat: a prompt starting with `?` asks it, never the session.

@@ -43,6 +43,7 @@ cluster::Json cluster::Manager::pushSince(const std::int64_t since) const
 {
     // no number (-1) or one from before a restart of the core (over the last): nothing replayed, the app starts from now
     cluster::Json events = cluster::Json::array();
+    this->_phoneAt = cluster::now();
     std::lock_guard<std::mutex> lock(this->_mutex);
     const std::uint64_t seq = this->_pushSeq.load();
     if (since >= 0 && static_cast<std::uint64_t>(since) <= seq)

@@ -327,11 +327,14 @@ _cold void cluster::Control::start(void)
 {
     std::error_code error;
     std::filesystem::create_directories(this->_path.parent_path(), error);
-    ::chmod(this->_path.parent_path().c_str(), S_IRWXU);
-    // its folder: this user's (/tmp/xcluster-<uid>, without a runtime folder: made before by someone else, a socket there would be theirs to read)
+    // its folder: this user's (/tmp/xcluster-<uid>, without a runtime folder: made before by someone else, a socket there would be theirs to
+    // read); the runtime folder of xcluster never a link (one left in /tmp would choose where the socket and the settings go)
+    const std::filesystem::path dir = this->_path.parent_path();
     struct stat folder{};
-    if (::stat(this->_path.parent_path().c_str(), &folder) != 0 || !S_ISDIR(folder.st_mode) || folder.st_uid != ::getuid())
-        throw utils::exception::ErrorException(utils::exception::InternalCode::SocketInit, "the folder of the socket is not yours: " + this->_path.parent_path().string());
+    const int found = dir == cluster::runtime_dir() ? ::lstat(dir.c_str(), &folder) : ::stat(dir.c_str(), &folder);
+    if (found != 0 || !S_ISDIR(folder.st_mode) || folder.st_uid != ::getuid())
+        throw utils::exception::ErrorException(utils::exception::InternalCode::SocketInit, "the folder of the socket is not yours: " + dir.string());
+    ::chmod(dir.c_str(), S_IRWXU);
     if (cluster::Control::alive())
         throw utils::exception::ErrorException(utils::exception::InternalCode::AlreadyRunning,
             "xcluster is already running (" + this->_path.string() + "): use the headless commands (xcluster list...)");
@@ -1116,6 +1119,7 @@ _cold static void subGate_(cluster::Manager& manager, const std::string& owner, 
         if (!arg_(request, "session").empty() && !mine(arg_(request, "session"))) refuse(lead.empty() ? "not allowed: a schedule of a sub-session wakes that sub-session only"
             : "not allowed: a schedule of a sub-global wakes the sessions of " + lead + " only");
         if (carries_command_(request)) refuse("not allowed: a schedule that runs a local command is the user's");
+        if (cluster::lower(arg_(request, "action")) == "autonome") refuse("not allowed: the autonomous mode is the user's");
         if ((cluster::lower(arg_(request, "action")) == "spawn" || spawns_(request) || spawns_(options)) && !spawn) refuse("not allowed: a schedule that starts sessions is off for the sub-sessions ([agent] sub_spawn)");
         for (const cluster::Json* where: {&request, &options})
             if (!arg_(*where, "target").empty() && !mine(arg_(*where, "target"))) refuse("not allowed: a sub-session queues tasks for itself");
@@ -1332,7 +1336,11 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // user's second confirmation in it
             const std::string action = request.value("action", std::string("state"));
             if (from_sub && action != "state") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the autonomous mode is the user's");
-            if (action == "start") {
+            if (action == "ask") { // its activation popup: the options chosen, confirmed by the user
+                data = {{"message", manager.autonomeAsk(arg_(request, "session"))}};
+            } else if (action == "aside") { // mixed: a question the global session leaves to the user, listed at the return
+                data = {{"done", manager.autonomeAside(arg_(request, "session"), arg_(request, "request_id"), arg_(request, "why"))}};
+            } else if (action == "start") {
                 data = manager.autonomeStart(request.value("options", cluster::Json::object()), from_global ? "the global session" : request.value("by", std::string("user")));
             } else if (action == "stop") {
                 if (from_global || from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "only the user quits the autonomous mode "
@@ -1806,8 +1814,18 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.requestMachineSync();
             data = {{"asked", "the question is shown in the interface: the user answers it (the scan then runs, its progress shown)"}};
         } else if (cmd == "allow") {
-            if (from_global && arg_(request, "request_id").starts_with("core-"))
-                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: this question is the user's (the global session never answers it)");
+            if (from_global || from_sub) { // the core's own questions are the user's; so are the global session's own ones
+                std::string rid = arg_(request, "request_id");
+                if (rid.empty() && request.contains("answers")) // none given: the one answerQuestions would take
+                    if (const std::optional<cluster::Snapshot> snap = manager.snapshot(session()))
+                        for (const cluster::Permission& p: snap->permissions)
+                            if (p.tool == "AskUserQuestion") {
+                                rid = p.requestId;
+                                break;
+                            }
+                if (rid.starts_with("core-q") || (rid.starts_with("core-ask-") && manager.resolve(session()) == GLOBAL_ID))
+                    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: this question is the user's (no session answers it)");
+            }
             const std::string filled = from_global && request.contains("answers") ? manager.asking().filledBy(arg_(request, "request_id"), request["answers"],
                 request.value("notes", cluster::Json::object())) : std::string(); // the user gave them to it from the popup: filled there, they submit
             if (!filled.empty()) data = {{"filled", filled}, {"sent", false}, {"note", "filled in the user's popup on its review: the user checks and submits (nothing sent yet)"}};

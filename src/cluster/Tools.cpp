@@ -730,6 +730,29 @@ std::string cluster::clock_time(const std::int64_t time)
     return out.str();
 }
 
+_cold std::int64_t cluster::next_clock(const std::string& hhmm)
+{
+    int hour = 0;
+    int minute = 0;
+    char colon = 0;
+    std::istringstream in(hhmm);
+    if (!(in >> hour >> colon >> minute) || colon != ':' || hour < 0 || hour > 23 || minute < 0 || minute > 59) return 0;
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    local.tm_hour = hour;
+    local.tm_min = minute;
+    local.tm_sec = 0;
+    local.tm_isdst = -1;
+    std::time_t at = std::mktime(&local);
+    if (at <= now) {
+        ++local.tm_mday;
+        local.tm_isdst = -1;
+        at = std::mktime(&local);
+    }
+    return static_cast<std::int64_t>(at);
+}
+
 /* processes */
 _cold bool cluster::has_command(const std::string& name)
 {

@@ -59,6 +59,35 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
     }).detach();
 }
 
+_cold void cluster::Manager::askForm(const std::string& session, const std::string& notice, const cluster::Json& questions,
+    const std::function<void(const cluster::Json&)>& onAnswers)
+{
+    // like askUser, several questions in one popup: every answer to the callback, never to an agent
+    cluster::Permission permission;
+    permission.requestId = "core-q" + std::to_string(++this->_coreAskN);
+    permission.tool = "AskUserQuestion";
+    permission.description = notice;
+    permission.time = cluster::now();
+    permission.input = {{"questions", questions}};
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_coreForms[permission.requestId] = onAnswers;
+    }
+    this->get_(session)->showcasePermission(permission);
+    ++this->_version;
+    this->notice_(session, notice);
+}
+
+_cold std::function<void(const cluster::Json&)> cluster::Manager::takeCoreForm_(const std::string& requestId)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const auto it = this->_coreForms.find(requestId);
+    if (it == this->_coreForms.end()) return {};
+    std::function<void(const cluster::Json&)> callback = std::move(it->second);
+    this->_coreForms.erase(it);
+    return callback;
+}
+
 _cold std::string cluster::Manager::askToolTell(const std::string& requestId, const std::string& text, const cluster::Json& answers)
 {
     // Alt+R: what the user writes to the session asking about its questions, in its own conversation (no fork): its call of ask returns it, the

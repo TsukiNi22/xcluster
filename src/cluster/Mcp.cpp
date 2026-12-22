@@ -245,13 +245,13 @@ _cold cluster::Json cluster::mcp_tools(void)
             "(\"09:00-18:00\"), quiet (\"22:00-07:00\"), tz (Europe/Paris), until, max_runs. Condition if: {session_idle, command (exits 0), file_changed, usage: \"5h>80\" | \"7d<30\"}; "
             "not met: that run is skipped. ack: asked again every nag minutes until schedule_act ack. dry_run: only shows when it would fire.",
             {{"when", str_("+30m, +2h, +1d, HH:MM (today, else tomorrow), YYYY-MM-DD HH:MM (in tz)")}, {"text", str_("the prompt / the notification / the task")},
-             {"action", str_("prompt (default) | notify | spawn | task | command")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
+             {"action", str_("prompt (default) | notify | spawn | task | command | autonome (the autonomous mode: cron, end HH:MM or minutes, its options; after the user's yes)")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
              {"every", int_("minutes between two (0 / missing: once)")}, {"cron", str_("min hour day-of-month month weekday: */15 9-17 * * mon-fri")},
              {"days", str_("only these days: mon-fri, mon,wed, weekdays, weekend")}, {"window", str_("only inside: HH:MM-HH:MM[,HH:MM-HH:MM]")}, {"quiet", str_("never inside: HH:MM-HH:MM")},
              {"tz", str_("timezone of the above (default: this computer's)")}, {"until", str_("ended after this time (when's formats)")}, {"max_runs", int_("ended after this many runs")},
              {"reset", str_("5h | 7d")}, {"ack", bool_("asked again until acknowledged")}, {"nag", int_("minutes between asks (default 10)")},
              {"if", obj_("{session_idle, command (+ code, stdout / contains / regex: what it must return; fail_after: failures in a row before the schedule is cancelled), file_changed, usage}")},
-             {"options", obj_("spawn: {cwd, name, backend, mode, effort, profile, one_shot}; task: the options of task_add (target, priority, retry...); command: {command, output: prompt | notify, cwd, timeout_seconds}")},
+             {"options", obj_("spawn: {cwd, name, backend, mode, effort, profile, one_shot}; task: the options of task_add (target, priority, retry...); command: {command, output: prompt | notify, cwd, timeout_seconds}; autonome: {minutes or end HH:MM, permissions, models, questions, global_questions, retries}")},
              {"dry_run", bool_("nothing made: the next times it would fire")}}, {"text"}),
         tool_("schedule_list", "The schedules: id, status, next time and the next ones, rules, conditions, runs, skipped, last runs (history), note.",
             {{"archived", bool_("also the archived")}, {"id", str_("one schedule")}}, {}),
@@ -347,8 +347,10 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("autonome", "The autonomous mode (the user away: the sessions go on, what they ask decided by its options, the screens locked under its "
             "dashboard): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
             "ask them its options first). Options: permissions global|deny|allow|auto, models deny|allow|global, questions later|recommended|global|mixed, "
-            "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Only the user quits it.",
-            {{"action", {{"type", "string"}, {"enum", {"state", "start"}}}}, {"options", {{"type", "object"}}}}, {"action"}),
+            "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Every night: schedule_add action autonome. "
+            "aside (questions mixed): leave a question you were given to the user (session, request_id, why). Only the user quits it.",
+            {{"action", {{"type", "string"}, {"enum", {"state", "start", "aside"}}}}, {"options", {{"type", "object"}}}, {"session", session},
+             {"request_id", str_("aside: of the question")}, {"why", str_("aside: in one line")}}, {"action"}),
         tool_("session_pin_get", "What is pinned on a session: {kind, id, title, by}, or nothing.", {{"session", session}}, {"session"}),
         tool_("docs", "The documentation of xcluster itself (its sessions, tools, settings, keys, interfaces, security), online (its index read once a day): action search (default) "
             "finds the pages, settings, tools and keys that answer a question (typos are tolerated); page gives the page of a screen of the app or a page name; open shows it to the user "

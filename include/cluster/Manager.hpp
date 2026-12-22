@@ -250,6 +250,8 @@ class Manager {
         std::int64_t _accountsAt = 0;
         std::atomic<bool> _accountsBusy{false};
         std::map<std::string, std::function<void(const std::string&)>> _coreAsks;   // the questions of the core waiting for their answer
+        std::map<std::string, std::function<void(const cluster::Json&)>> _coreForms;   // askForm: by request id (_mutex)
+        mutable std::atomic<std::int64_t> _phoneAt{0};   // the last time a device read the notices (a phone there)
         std::atomic<int> _coreAskN{0};
         struct ToolAsk {                           // a question of an agent through the MCP tool ask (no limit of 4): waited for by its call
             std::string session;
@@ -439,6 +441,8 @@ class Manager {
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);
         _cold void autonomeSave_(void);
+        _cold void autonomeAnswered_(const cluster::Json& answers);    // the answers of its activation popup: started, or scheduled
+        _cold _nodiscard std::function<void(const cluster::Json&)> takeCoreForm_(const std::string& requestId); // the callback of askForm, once
         _cold void toolsTick_(void);                        // the tool states given the claude agents when they changed (every 5 s)
         _cold void toolsLift_(const std::shared_ptr<cluster::Session>& session, const std::string& text); // a prompt naming hidden tools: given for its turn
         _cold void reviewAuto_(const std::string& id);
@@ -525,6 +529,8 @@ class Manager {
         _cold void askUser(const std::string& session, const std::string& header, const std::string& question, const std::vector<std::pair<std::string, std::string>>& options,
             const std::function<void(const std::string&)>& onAnswer, const std::vector<std::string>& previews = {}); // the core asks the user (a popup on every
                                                                                 // interface): the label chosen, or "deny"; previews: beside each option (a diff...)
+        _cold void askForm(const std::string& session, const std::string& notice, const cluster::Json& questions,
+            const std::function<void(const cluster::Json&)>& onAnswers);     // several questions of the core at once: their answers (null: declined)
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string reviewRequest(const std::string& id, const std::string& focus, const std::string& backend); // a cross review: its task id
         _cold _nodiscard std::size_t imagesToday(void) const;                  // the images made today ([images] max_per_day)
@@ -781,6 +787,9 @@ class Manager {
         _cold _nodiscard cluster::Json autonome(void) const;
         _cold cluster::Json autonomeStart(const cluster::Json& options, const std::string& by);
         _cold cluster::Json autonomeStop(const bool confirmed);
+        _cold std::string autonomeAsk(const std::string& session);      // its activation popup (the options of [autonome] first), on that session
+        _cold std::string autonomeAside(const std::string& session, const std::string& requestId, const std::string& why); // mixed: left to the user
+        _cold std::string autonomeNightly(const std::string& from, const std::string& to, const int nights, const cluster::Json& options, const std::string& by); // a schedule each night
         _cold void statsRecord(const std::string& kind, const cluster::Json& fields = cluster::Json::object()); // one event of the activity (core only)
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)
 
