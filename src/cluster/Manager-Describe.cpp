@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Showcase.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Manager.hpp"
+#include "cluster/Mcp.hpp"
 #include "cluster/Tools.hpp"
 #include <functional>
 #include <algorithm>
@@ -159,7 +160,7 @@ _cold static std::string answer_(const OneShot& command, const std::filesystem::
     return cluster::trim(std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), ""));
 }
 
-_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told)
+_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120)
 {
     // its answer from the events of claude (stream-json): its tokens told as they come (its text and thinking so far, about 4 characters a
     // token, exact once counted; told 4 times a second at most), the text of its result; another output (a driver of its own): all of it
@@ -169,7 +170,7 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
     std::size_t chars = 0;
     std::int64_t tokens = 0;
     std::int64_t last = 0;
-    const int code = cluster::stream_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), 120, [&](const std::string& line) {
+    const int code = cluster::stream_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), seconds, [&](const std::string& line) {
         const cluster::Json event = cluster::json_parse(line, nullptr, false);
         if (event.is_discarded() || !event.is_object()) {
             plain += line + "\n";
@@ -188,6 +189,7 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
         } else if (type == "result") {
             done = true;
             result = event.value("is_error", false) ? std::string() : event.value("result", std::string());
+            if (ended != nullptr) *ended = event;
             if (event.contains("usage") && event["usage"].is_object()) tokens = event["usage"].value("output_tokens", tokens);
         }
         if (done || cluster::now_ms() - last >= 250) {
@@ -588,4 +590,89 @@ _cold std::string cluster::Manager::summarize(const std::string& asker, const st
     const std::string answer = answer_(command, file);
     if (answer.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the small model gave no summary (try again, or read less: query, count)");
     return answer;
+}
+
+/* helper chat */
+static const std::string HELPER_SYSTEM = "You are the helper of xcluster, a program that runs many agent sessions (Claude Code and others) for one "
+    "user. The user talks to you beside those sessions: no session ever sees this chat. Help them with their question or idea: be critical, "
+    "question their choices, point out mistakes, risks and better options, say when you would do otherwise; never agree just to agree. You are "
+    "READ ONLY: you cannot send, spawn, close or edit anything, run a command, change a setting or use git, and you have no tool to ask a "
+    "question (ask it in your answer). The state of xcluster below is a summary: read what the question needs with your tools (mcp__xcluster__*: "
+    "sessions, transcripts, search, settings, tasks, schedules, usage, models policy, skills, docs; Read, Grep, Glob: files), nothing more. "
+    "Answer in the language of the question, short, in Markdown.";
+
+_cold static std::string helper_state_(const cluster::Manager& manager, const std::string& focus)
+{
+    // the cluster in a few lines per session: the details are read by its tools
+    const cluster::Config& config = manager.config();
+    std::string out = "xcluster " CLUSTER_VERSION "; work method: " + config.workMethod + "; orchestration: " + config.orchestration + "\nSessions:\n";
+    for (const cluster::Snapshot& s: manager.listLight(true)) {
+        std::string line = "- " + s.spec.id + " " + s.spec.name + (s.spec.global ? " (global)" : s.spec.kind.empty() ? "" : " (" + s.spec.kind + ")")
+            + " | " + cluster::state_name(s.state) + " | " + s.spec.backend + (s.spec.effort.empty() ? "" : " " + s.spec.effort) + " | " + s.spec.mode
+            + " | " + cluster::short_path(s.spec.cwd);
+        if (!s.spec.category.empty()) line += " | category " + s.spec.category;
+        if (!s.spec.tags.empty()) line += " | tags " + cluster::join_labels(s.spec.tags);
+        if (!s.spec.summary.empty()) line += " | " + cluster::one_line(s.spec.summary, 200);
+        if (s.spec.id == focus) line += "  <- the one the user looks at";
+        out += line + "\n";
+    }
+    std::string servers;
+    for (const auto &[name, spec]: cluster::mcp_servers(config.mcpServers).items())
+        servers += (servers.empty() ? "" : ", ") + name;
+    if (!servers.empty()) out += "MCP servers of the global session: xcluster, " + servers + "\n";
+    out += "Files: settings " + (cluster::config_dir() / "config.toml").string() + ", data " + cluster::data_dir().string() + "\n";
+    return out;
+}
+
+_cold void cluster::Manager::helperRun(const std::uint64_t turn, const std::vector<cluster::HelperMessage>& told, const std::string& chosen,
+    const std::string& focus)
+{
+    // one process a question, like the chat about a question (Alt+C), with read tools: claude's Read / Grep / Glob and the MCP of xcluster
+    // started as the helper (read tools only, checked by the core too); another driver: the summary only
+    std::string chat;
+    std::size_t kept = 0;
+    for (auto it = told.rbegin(); it != told.rend() && kept < cluster::HELPER_TOLD; ++it) {
+        if (it->role == "xcluster") continue;
+        chat = (it->role == "user" ? "user: " : "you: ") + (kept == 0 ? cluster::head_utf8(it->text, 20000) : cluster::head_utf8(it->text, 4000)) + "\n" + chat;
+        ++kept;
+    }
+    const std::string prompt = "The state of xcluster now:\n" + helper_state_(*this, focus) + "\nThe conversation (answer the last message of the user):\n" + chat;
+    const std::optional<cluster::Snapshot> snap = this->snapshot(focus);
+    const std::string session = snap ? snap->spec.backend : this->config().backend;
+    const std::string setting = !chosen.empty() ? chosen : !this->config().helperModel.empty() ? this->config().helperModel : this->config().chatModel;
+    const std::filesystem::path file = cluster::data_dir() / "helper-answer.txt";
+    OneShot command = one_shot_(this->config(), this->_auth, model_spec_(this->_auth, setting, session), prompt, file, setting.empty(), HELPER_SYSTEM);
+    if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't chat here");
+    const auto system = std::find(command.args.begin(), command.args.end(), "--system-prompt");
+    const bool streamed = system != command.args.end();
+    if (streamed) {
+        const std::filesystem::path mcp = cluster::data_dir() / "helper-mcp.json";
+        cluster::write_json(mcp, {{"mcpServers", {{"xcluster", {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+            {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_HELPER", "1"}, {"XCLUSTER_SESSION", ""}}}}}}}});
+        const auto tools = std::find(command.args.begin(), command.args.end(), "--tools");
+        if (tools != command.args.end() && tools + 1 != command.args.end()) *(tools + 1) = "Read,Grep,Glob";
+        command.args.insert(command.args.end(), {"--mcp-config", mcp.string(), "--allowedTools", "Read,Grep,Glob,mcp__xcluster",
+            "--disallowedTools", "Read(//**/credentials.json)", "--output-format", "stream-json", "--verbose", "--include-partial-messages"});
+    }
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, turn]() {
+        cluster::Json ended;
+        const std::string text = streamed ? streamed_(command, [this, describer, turn](const std::int64_t tokens) {
+            std::lock_guard<std::mutex> hold(describer->mutex);
+            if (describer->alive) this->helper().progress(turn, tokens);
+        }, &ended, 600) : answer_(command, file);
+        cluster::Usage usage;
+        double usd = 0.0;
+        if (ended.is_object()) {
+            const cluster::Json u = ended.value("usage", cluster::Json::object());
+            usage.input = u.value("input_tokens", std::int64_t{0});
+            usage.output = u.value("output_tokens", std::int64_t{0});
+            usage.cacheRead = u.value("cache_read_input_tokens", std::int64_t{0});
+            usage.cacheCreation = u.value("cache_creation_input_tokens", std::int64_t{0});
+            usd = ended.value("total_cost_usd", 0.0);
+        }
+        std::lock_guard<std::mutex> hold(describer->mutex);
+        if (!describer->alive) return; // xcluster quits
+        this->helper().answer(turn, text.empty() ? "(no answer: the model failed, try again)" : text, usage, usd);
+        ++this->_version;
+    }).detach();
 }

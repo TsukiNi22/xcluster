@@ -80,7 +80,7 @@ namespace {
 /* TYPES */
 
 enum class Mode {Normal, Palette, Prompt, Message, Restore, Settings, History, Search, Machine, Profile, Question, WebApprove, WebDevices, QuitAsk, Form, Plugins, Graph, Rewind, Stash,
-    Tree, Agents, Simple, Job};
+    Tree, Agents, Simple, Job, Helper};
 
 // A row of the settings of the simple mode: a choice (←→), a switch (Space), a line to read, or one opening the full settings (Enter)
 struct SimpleRow {
@@ -1053,6 +1053,9 @@ class TtyUi {
         std::map<std::string, int> _rowAt;          // the button chosen, by popup
         cluster::RewindChooser _rewind;             // Mode::Rewind: the chooser of the point of the conversation to go back to (Esc)
         cluster::StashPopup _stash;                 // Mode::Stash: the list of the stashed prompts (Ctrl+L)
+        std::string _helperText;                    // Mode::Helper: the helper chat (?), its field
+        int _helperScroll = 0;                      // its lines below the ones shown (0: the newest)
+        std::size_t _helperSeen = 0;                // its messages when drawn last (a new one: back to the bottom)
         std::int64_t _lastInterrupt = 0;            // Ctrl+C Ctrl+C on an empty prompt, nothing running: quit
         std::uint64_t _machineSeen = 0;             // the map of this computer asked by the global session (its question shown)
         std::atomic<bool> _sendPending{false};      // Enter waits a few ms: a key right after it is a pasted line break
@@ -1893,6 +1896,119 @@ class TtyUi {
             this->_mode = Mode::Message;
         }
 
+        void openHelper_(const std::string& question)
+        {
+            this->_mode = Mode::Helper;
+            this->_helperScroll = 0;
+            if (!question.empty()) this->askHelper_(question);
+        }
+
+        void askHelper_(const std::string& text)
+        {
+            // asked in the worker (a replica: the core): the panel stays, the answer comes with the state
+            const std::string session = this->_active;
+            this->_worker.push([this, text, session]() {
+                const std::string why = this->_manager.helper().say(text, session);
+                if (why.empty()) return;
+                this->_screen.Post([this, why, text]() {
+                    this->status_("helper: " + why, true);
+                    if (this->_helperText.empty()) this->_helperText = text;
+                });
+            });
+        }
+
+        bool helperKey_(const ftxui::Event& event)
+        {
+            const std::string key = key_name_(event);
+            if (event == ftxui::Event::Escape || cluster::key_action(this->_manager.config(), key) == "helper") {
+                this->_mode = Mode::Normal; // closed: the conversation kept, an answer coming goes on
+                return true;
+            }
+            if (event == ftxui::Event::Return) {
+                const std::string text = cluster::trim(this->_helperText);
+                if (text.empty()) return true;
+                this->_helperText.clear();
+                this->_helperScroll = 0;
+                this->askHelper_(text);
+                return true;
+            }
+            if (event == ftxui::Event::Tab) { // the /command typed completed
+                for (const auto &[command, what]: cluster::HELPER_COMMANDS)
+                    if (this->_helperText.size() > 1 && ("/" + command).starts_with(this->_helperText)) {
+                        this->_helperText = "/" + command + (command == "model" ? " " : "");
+                        break;
+                    }
+                return true;
+            }
+            if (event == ftxui::Event::PageUp || event == ftxui::Event::ArrowUp) {
+                this->_helperScroll += event == ftxui::Event::PageUp ? 10 : 1;
+                return true;
+            }
+            if (event == ftxui::Event::PageDown || event == ftxui::Event::ArrowDown) {
+                this->_helperScroll = std::max(0, this->_helperScroll - (event == ftxui::Event::PageDown ? 10 : 1));
+                return true;
+            }
+            (void)this->fieldKey_(this->_helperText, event);
+            return true;
+        }
+
+        _nodiscard ftxui::Element helperView_(const int width, const int height)
+        {
+            const cluster::Json state = this->_manager.helper().json();
+            const cluster::Json messages = state.value("messages", cluster::Json::array());
+            if (messages.size() != this->_helperSeen) {
+                this->_helperSeen = messages.size();
+                this->_helperScroll = 0;
+            }
+            ftxui::Elements lines;
+            for (const cluster::Json& m: messages) {
+                const std::string role = m.value("role", std::string());
+                const bool user = role == "user";
+                const bool local = role == "xcluster"; // a command of the chat (/model, /help)
+                const ftxui::Color ink = local ? this->_theme.muted : user ? this->_theme.text : this->_theme.accent;
+                if (!lines.empty()) lines.push_back(ftxui::text(""));
+                const std::string head = user ? " you › " : local ? " · " : " ✻ ";
+                for (ftxui::Element& line: this->mdRows_(m.value("text", std::string()), width - 4, ftxui::color(ink), head, std::string(width_(head), ' ')))
+                    lines.push_back(std::move(line));
+                if (const std::string cost = m.value("cost", std::string()); !cost.empty())
+                    lines.push_back(ftxui::text("   " + cost) | ftxui::color(this->_theme.muted) | ftxui::dim);
+            }
+            if (state.value("busy", false)) {
+                const std::int64_t seconds = std::max<std::int64_t>(0, (now_ms_() - state.value("since", std::int64_t{0})) / 1000);
+                const std::int64_t tokens = state.value("tokens", std::int64_t{0});
+                lines.push_back(ftxui::text(""));
+                lines.push_back(ftxui::text(" ✻ thinking… " + std::to_string(seconds) + "s" + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : ""))
+                    | ftxui::color(this->_theme.accent));
+                this->_spinning = true;
+            }
+            if (lines.empty())
+                lines.push_back(ftxui::text(" Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing.") | ftxui::color(this->_theme.muted));
+            const int room = std::max(3, height - 10);
+            const int total = static_cast<int>(lines.size());
+            this->_helperScroll = std::clamp(this->_helperScroll, 0, std::max(0, total - room));
+            const int last = total - this->_helperScroll;
+            const int first = std::max(0, last - room);
+            ftxui::Elements area;
+            if (first > 0) area.push_back(ftxui::text(" ▲ " + std::to_string(first) + " line(s) above (PgUp, the wheel)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            for (int k = first; k < last; ++k)
+                area.push_back(lines[static_cast<std::size_t>(k)]);
+            if (this->_helperScroll > 0) area.push_back(ftxui::text(" ▼ " + std::to_string(this->_helperScroll) + " newer line(s) (PgDn)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+            const std::string model = state.value("model", std::string());
+            const std::string sum = state.value("total", std::string());
+            ftxui::Elements all = {ftxui::hbox({ftxui::text(" ? Helper") | ftxui::bold | ftxui::color(this->_theme.accent),
+                ftxui::text((model.empty() ? std::string() : " · " + model) + " · read only") | ftxui::color(this->_theme.muted), ftxui::filler(),
+                ftxui::text(sum.empty() ? std::string() : sum + " ") | ftxui::color(this->_theme.muted)}), ftxui::separatorLight() | ftxui::color(this->_theme.border),
+                ftxui::vbox(std::move(area)), ftxui::separatorLight() | ftxui::color(this->_theme.border),
+                ftxui::hbox({ftxui::text(" › ") | ftxui::color(this->_theme.accent) | ftxui::bold, this->fieldView_(this->_helperText, width - 6)})};
+            if (this->_helperText.starts_with("/") && this->_helperText.find(' ') == std::string::npos)
+                for (const auto &[command, what]: cluster::HELPER_COMMANDS)
+                    if (("/" + command).starts_with(this->_helperText))
+                        all.push_back(ftxui::text("   /" + command + "  " + what) | ftxui::color(this->_theme.muted));
+            all.push_back(ftxui::text(" Enter send · Tab completes · PgUp / PgDn scroll · Esc closes (kept) · /clear /model /help")
+                | ftxui::color(this->_theme.muted) | ftxui::dim);
+            return ftxui::vbox(std::move(all));
+        }
+
         void textOpen_(const std::string& title, const std::string& text)
         {
             // a text in a popup as it is (what was pasted in a prompt sent), wrapped, never read as markdown
@@ -2283,7 +2399,17 @@ class TtyUi {
                 this->status_("sending… (waiting for the attachment) · Esc: cancel");
                 return;
             }
-            const std::string text = cluster::trim(this->_editor.plain());
+            std::string text = cluster::trim(this->_editor.plain());
+            if (const std::optional<std::string> question = cluster::helper_prefix(text)) { // ?question: the helper chat, never the session
+                const cluster::Draft asked = this->_editor.draft();
+                const std::string session = this->_active;
+                this->_editor.clear();
+                this->historyReset_();
+                this->_worker.push([this, asked, session]() {this->_manager.addHistory(asked, session);});
+                this->openHelper_(*question);
+                return;
+            }
+            text = cluster::helper_unescape(text); // \?...: a prompt of the session starting with ?
             if (text.empty()) { // an empty prompt: the voice prompt waiting sent now
                 const std::vector<cluster::Pending> voiced = this->_app.voice->pending();
                 if (std::any_of(voiced.begin(), voiced.end(), [](const cluster::Pending& p) {return !p.target.empty();})) {
@@ -2341,6 +2467,7 @@ class TtyUi {
                     else if (local->ui == "plugins") this->openPlugins_();
                     else if (local->ui == "agents") this->openAgents_();
                     else if (local->ui == "graph") this->openGraph_(false);
+                    else if (local->ui == "helper") this->openHelper_(local->message);
                     else if (local->ui == "vision") {
                         this->textOpen_("Vision", local->message);
                         return;
@@ -3143,7 +3270,8 @@ class TtyUi {
                 this->_mode = Mode::Normal;
                 return this->clickAt_(mouse);
             }
-            if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash) this->event_(ftxui::Event::Escape); // outside: closed
+            if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper)
+                this->event_(ftxui::Event::Escape); // outside: closed
             return true;
         }
 
@@ -3446,6 +3574,7 @@ class TtyUi {
                         if (over && this->_note == running) this->_note.clear();
                         if (over && result.ui != "message") this->settingsBack_();
                         if (!result.focus.empty()) this->_active = result.focus;
+                        if (result.ui == "helper") this->openHelper_(result.message);
                         if (result.ui == "vision") { // every project at a glance: its text as it is
                             this->textOpen_("Vision", result.message);
                         } else if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
@@ -4165,6 +4294,8 @@ class TtyUi {
                 this->openGraph_(false);
             } else if (action == "vision") {
                 this->run_({"vision", "", "", "", false}, "");
+            } else if (action == "helper") {
+                this->openHelper_("");
             } else if (action == "stats") {
                 this->run_({"stats", "", "", "", false}, "");
             } else if (action == "push_to_talk") {
@@ -8675,6 +8806,10 @@ class TtyUi {
                 const ftxui::Dimensions screen = ftxui::Terminal::Size();
                 return box(this->agentsView_(), this->_agentBig ? std::max(60, screen.dimx - 6) : std::min(112, std::max(60, screen.dimx - 6)));
             }
+            if (this->_mode == Mode::Helper) {
+                const int width = std::min(120, std::max(40, screen.dimx - 4));
+                return box(this->helperView_(width - 2, screen.dimy), width);
+            }
             if (this->_mode == Mode::Rewind || this->_mode == Mode::Stash) {
                 const cluster::PopupColors colors{this->_theme.text, this->_theme.muted, this->_theme.accent, this->_theme.bg, this->_theme.warn, this->_theme.error};
                 const bool rewind = this->_mode == Mode::Rewind;
@@ -10666,7 +10801,7 @@ class TtyUi {
                 const bool behind = this->behindAsk_(mouse); // outside the question popup: the screen behind, as without it
                 const bool plain = this->_mode == Mode::Normal || behind;
                 const bool list = this->_mode == Mode::Settings || this->_mode == Mode::Palette || this->_mode == Mode::History || (this->_mode == Mode::Question && !behind)
-                    || this->_mode == Mode::Rewind || this->_mode == Mode::Stash;
+                    || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper;
                 const bool onPanels = plain && this->_panelBox.Contain(mouse.x, mouse.y);
                 for (cluster::LineEditor* drawn: this->_fieldsDrawn) // a text field of a popup: its cursor placed, a drag selects, a double click takes a word
                     if (drawn->mouse(mouse)) return true;
@@ -11178,6 +11313,8 @@ class TtyUi {
                     return this->rewindKey_(event);
                 case Mode::Stash:
                     return this->stashKey_(event);
+                case Mode::Helper:
+                    return this->helperKey_(event);
                 case Mode::Agents:
                     return this->agentsKey_(event);
                 case Mode::Simple:

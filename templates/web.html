@@ -210,6 +210,13 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .picker-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px; }
 .picker { background: var(--surface, var(--bg)); border: 1px solid var(--border, #444); border-radius: 12px; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
 .picker-title { padding: 12px 16px; font-weight: 600; border-bottom: 1px solid var(--border, #444); }
+.helper { width: min(900px, 100%); height: min(80vh, 100%); }
+.helper-log { flex: 1; overflow: auto; padding: 4px 16px; overscroll-behavior: contain; min-height: 0; }
+.helper-said { margin: 10px 0; }
+.helper-said.user { border-left: 3px solid var(--border, #444); padding-left: 8px; }
+.helper-said.local { color: var(--muted); white-space: pre-wrap; }
+.helper-cost { color: var(--muted); font-size: 12px; }
+.helper textarea { margin: 8px 16px 12px; resize: none; min-height: 52px; }
 .info-text { margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .picker > button { margin: 8px 16px 14px; align-self: flex-end; }
 .picker-list { overflow-y: auto; padding: 6px; }
@@ -3740,6 +3747,7 @@ async function act(request) {
         if (data && data.message && data.ui === "message") infoBox(data.message); // a popup (/info...): never in the conversation
         else if (data && data.message && data.ui === "vision") visionBox(data); // every project at a glance: the drawn timeline and the cards
         else if (data && data.ui === "plugins") pluginsWindow();
+        else if (data && data.ui === "helper") helperOpen(data.message || "");
         else if (data && data.message) toast(data.message);
         shownAsk = "";
         refresh();
@@ -4372,8 +4380,91 @@ function waitAttachments(text) {
 }
 $("prompt").addEventListener("keydown", (e) => { if (e.key === "Escape" && sendWaiting) { e.preventDefault(); e.stopPropagation(); sendWaiting(); } });
 
+// the helper chat (a prompt starting with ?, Alt+C): a panel over the page, its conversation the core's (one for every interface)
+let helperVeil = null;
+let helperTimer = 0;
+function helperClose() {
+    if (!helperVeil) return;
+    helperVeil.classList.add("hidden");
+    clearInterval(helperTimer);
+    $("prompt").focus();
+}
+async function helperDraw() {
+    const state = await cmd({cmd: "helper", action: "state"}).catch(() => null);
+    if (!state || !helperVeil) return;
+    const seen = JSON.stringify([state.messages, state.busy, state.tokens, state.model, state.total]);
+    helperVeil.meta.textContent = "? Helper · read only" + (state.model ? " · " + state.model : "") + (state.total ? " · " + state.total : "");
+    helperVeil.busy.textContent = state.busy ? "✻ thinking… " + Math.max(0, Math.round((Date.now() - state.since) / 1000)) + "s" : "";
+    if (helperVeil.seen === seen) return;
+    helperVeil.seen = seen;
+    helperVeil.log.replaceChildren();
+    for (const m of state.messages || []) {
+        const said = el("div", "helper-said" + (m.role === "user" ? " user" : m.role === "xcluster" ? " local" : ""));
+        if (m.role === "helper") said.innerHTML = markdown(m.text || ""); // markdown() escapes what it is given
+        else said.textContent = m.text || "";
+        if (m.cost) said.append(el("div", "helper-cost", m.cost));
+        helperVeil.log.append(said);
+    }
+    if (!(state.messages || []).length) helperVeil.log.append(el("div", "helper-said local", "Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing."));
+    helperVeil.log.scrollTop = helperVeil.log.scrollHeight;
+}
+async function helperSay(text) {
+    try {
+        const data = await cmd({cmd: "helper", action: "say", text, session: current});
+        if (data && data.done) toast("helper: " + data.done);
+    } catch (error) { toast(error.message); }
+    helperDraw();
+}
+function helperOpen(question) {
+    if (!helperVeil) {
+        helperVeil = el("div", "picker-veil hidden");
+        const card = el("div", "picker helper");
+        helperVeil.meta = el("div", "picker-title", "? Helper");
+        helperVeil.log = el("div", "helper-log");
+        helperVeil.busy = el("div", "helper-cost");
+        const field = el("textarea");
+        field.placeholder = "Ask… (/clear /model /help) · Enter sends · Esc closes";
+        field.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                const text = field.value.trim();
+                if (!text) return;
+                field.value = "";
+                helperSay(text);
+            } else if (e.key === "Tab" && /^\/[a-z]+$/.test(field.value)) {
+                const found = ["/clear", "/model ", "/help"].find((c) => c.startsWith(field.value));
+                if (found) { e.preventDefault(); field.value = found; }
+            }
+        });
+        helperVeil.field = field;
+        const close = el("button", "", "Close");
+        close.type = "button";
+        close.addEventListener("click", helperClose);
+        helperVeil.addEventListener("click", (e) => { if (e.target === helperVeil) helperClose(); });
+        helperVeil.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); helperClose(); } });
+        card.append(helperVeil.meta, helperVeil.log, helperVeil.busy, field, close);
+        helperVeil.append(card);
+        document.body.append(helperVeil);
+    }
+    helperVeil.classList.remove("hidden");
+    helperVeil.seen = "";
+    clearInterval(helperTimer);
+    helperTimer = setInterval(helperDraw, 1000);
+    helperVeil.field.focus();
+    if (question) helperSay(question);
+    else helperDraw();
+}
+document.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== "KeyC" || !$("ask").classList.contains("hidden")) return; // in a question popup: its own chat
+    e.preventDefault();
+    if (helperVeil && !helperVeil.classList.contains("hidden")) helperClose();
+    else helperOpen("");
+});
+
 async function send(text, picked) {
     text = text.trim();
+    if (text.startsWith("?")) { helperOpen(text.slice(1).trim()); return; } // the helper chat, never the session
+    if (text.startsWith("\\?")) text = text.slice(1); // \?...: a prompt of the session starting with ?
     if (!await waitAttachments(text)) return;
     const files = takeAttachments();
     if (!text && !files.length) return;

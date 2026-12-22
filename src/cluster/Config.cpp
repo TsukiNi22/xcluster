@@ -92,7 +92,7 @@ _cold void cluster::Config::defaults_(void)
         {"new_session", "Ctrl+T"}, {"close_session", "Ctrl+W"}, {"allow", "Alt+Y"}, {"always", "Alt+A"}, {"deny", "Alt+D"},
         {"undo", "Ctrl+Z"}, {"redo", "Ctrl+Y"}, {"select_all", "Ctrl+A"}, {"stash", "Ctrl+S"}, {"unstash", "Ctrl+P"}, {"stashes", "Ctrl+L"}, {"take_back", "Escape"},
         {"history", "Ctrl+R"}, {"paste", "Ctrl+V"}, {"cut", "Ctrl+X"},
-        {"interrupt", "Ctrl+C"}, {"resume", "F4"}, {"send_next", "F8"}, {"push_to_talk", "F5"}, {"mute", "F6"}, {"layout", "F2"}, {"settings", "F9"}, {"stats", "F10"}, {"agents", "F7|Alt+B"}, {"graph", "Alt+G"}, {"vision", "Alt+V"}, {"question", "Alt+Q"}, {"quit", "Ctrl+Q"},
+        {"interrupt", "Ctrl+C"}, {"resume", "F4"}, {"send_next", "F8"}, {"push_to_talk", "F5"}, {"mute", "F6"}, {"layout", "F2"}, {"settings", "F9"}, {"stats", "F10"}, {"agents", "F7|Alt+B"}, {"graph", "Alt+G"}, {"vision", "Alt+V"}, {"helper", "Alt+C"}, {"question", "Alt+Q"}, {"quit", "Ctrl+Q"},
         {"graph_up", "Z|Up"}, {"graph_left", "Q|Left"}, {"graph_down", "S|Down"}, {"graph_right", "D|Right"}, {"graph_zoom_in", "E|+|="}, {"graph_zoom_out", "A|-"},
         {"graph_fit", "0|Home"}, {"graph_focus", "F"}, {"graph_next", "Tab"}, {"graph_prev", "Shift+Tab"}, {"graph_open", "Enter"}, {"graph_legend", "L"}, {"graph_map", "M"},
         {"graph_close", "Escape"},
@@ -340,6 +340,7 @@ _cold void cluster::Config::load(void)
     this->tips = table["ui"]["tips"].value_or(this->tips);
     this->describeModel = table["sessions"]["describe_model"].value_or(this->describeModel);
     this->chatModel = cluster::trim(table["sessions"]["chat_model"].value_or(this->chatModel));
+    this->helperModel = cluster::trim(table["helper"]["model"].value_or(this->helperModel));
     this->maxParallel = table["sessions"]["max_parallel"].value_or(this->maxParallel);
     this->taskQueue = table["sessions"]["task_queue"].value_or(this->taskQueue);
     this->taskResultChars = std::clamp(table["sessions"]["task_result_chars"].value_or(this->taskResultChars), 200, 100000);

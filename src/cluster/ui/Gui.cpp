@@ -624,6 +624,7 @@ class FieldEdit: public PromptEdit {
     public:
         std::function<void(void)> onEnter;  // Enter (Shift / Alt+Enter: a new line); none: to its popup (its default button)
         std::function<void(void)> onEdit;   // a change typed (never one put by setPlain)
+        bool helping = false;               // the field of the helper chat: its own commands
 
         FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder);
         void setPlain(const QString& text); // put here: no completion, no onEdit
@@ -1695,6 +1696,8 @@ class Window: public QMainWindow {
         std::map<std::string, SessionView*> views;
         QListWidget* list = nullptr;
         QDialog* autonomeCover = nullptr;   // the autonomous mode: its dashboard, modal over the whole application (nothing behind it reached)
+        QDialog* helperDialog = nullptr;    // the helper chat (?): hidden by Esc / Close, its conversation kept
+        FieldEdit* helperField = nullptr;
         QLabel* autonomeText = nullptr;
         QPushButton* autonomeQuit = nullptr;
         QPushButton* autonomeStay = nullptr;
@@ -2909,6 +2912,81 @@ class Window: public QMainWindow {
             this->info(html + "</table>");
         }
 
+        void openHelper(const std::string& question)
+        {
+            // the helper chat (?, Alt+C): one window beside the sessions, not modal; hidden, its conversation kept
+            if (this->helperDialog == nullptr) {
+                QDialog* dialog = new QDialog(this);
+                this->helperDialog = dialog;
+                dialog->setWindowTitle("? Helper");
+                QVBoxLayout* layout = new QVBoxLayout(dialog);
+                QLabel* meta = new QLabel(dialog);
+                QTextBrowser* view = new QTextBrowser(dialog);
+                view->setOpenExternalLinks(true);
+                FieldEdit* field = new FieldEdit(this, dialog, "", true, "Ask about your sessions, xcluster or an idea (/clear /model /help) · Enter sends · Esc closes");
+                field->helping = true;
+                this->helperField = field;
+                field->setMaximumHeight(96);
+                layout->addWidget(meta);
+                layout->addWidget(view, 1);
+                layout->addWidget(field);
+                field->onEnter = [this, field]() {
+                    const std::string text = cluster::trim(field->plain());
+                    if (text.empty()) return;
+                    field->setPlain("");
+                    this->askHelper(text);
+                };
+                const std::shared_ptr<std::string> drawn = std::make_shared<std::string>();
+                const std::function<void(void)> draw = [this, dialog, view, meta, drawn]() {
+                    if (!dialog->isVisible()) return;
+                    const cluster::Json state = this->manager.helper().json();
+                    std::string text;
+                    for (const cluster::Json& m: state.value("messages", cluster::Json::array())) {
+                        const std::string role = m.value("role", std::string());
+                        const std::string said = m.value("text", std::string());
+                        text += role == "user" ? "**you ›** " + said : role == "xcluster" ? "```text\n" + said + "\n```" : "**✻** " + said;
+                        if (const std::string cost = m.value("cost", std::string()); !cost.empty()) text += "\n\n*" + cost + "*";
+                        text += "\n\n---\n\n";
+                    }
+                    if (state.value("busy", false)) {
+                        const std::int64_t tokens = state.value("tokens", std::int64_t{0});
+                        text += "*✻ thinking… " + std::to_string(std::max<std::int64_t>(0, (cluster::now_ms() - state.value("since", std::int64_t{0})) / 1000)) + "s"
+                            + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : std::string()) + "*";
+                    }
+                    const std::string model = state.value("model", std::string());
+                    const std::string total = state.value("total", std::string());
+                    meta->setText(q_("read only" + (model.empty() ? std::string() : " · " + model) + (total.empty() ? std::string() : " · " + total)));
+                    if (text == *drawn) return;
+                    *drawn = text;
+                    view->setMarkdown(q_(text.empty() ? "Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing." : text));
+                    view->verticalScrollBar()->setValue(view->verticalScrollBar()->maximum());
+                };
+                QTimer* timer = new QTimer(dialog);
+                QObject::connect(timer, &QTimer::timeout, dialog, draw);
+                timer->start(300);
+                const std::string& keys = this->manager.config().keys.at("helper"); // its key closes it too
+                QShortcut* toggle = new QShortcut(QKeySequence(q_(keys.substr(0, keys.find('|')))), dialog);
+                QObject::connect(toggle, &QShortcut::activated, dialog, &QDialog::reject);
+                const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
+                dialog->resize(std::min(900, room.width() * 7 / 10), std::min(700, room.height() * 8 / 10));
+            }
+            this->helperDialog->show();
+            this->helperDialog->raise();
+            this->helperDialog->activateWindow();
+            this->helperField->setFocus();
+            if (!question.empty()) this->askHelper(question);
+        }
+
+        void askHelper(const std::string& text)
+        {
+            const std::string session = this->active;
+            this->worker.push([this, text, session]() {
+                const std::string why = this->manager.helper().say(text, session);
+                if (why.empty()) return;
+                QMetaObject::invokeMethod(this, [this, why]() {this->message("helper: " + why, true);});
+            });
+        }
+
         void info(const std::string& text)
         {
             // an information in a popup (/info, /usage, /jobs, /tokens...): its titles, tables (bordered, the numbers to the right), notes and keys
@@ -3047,6 +3125,7 @@ class Window: public QMainWindow {
                 QMetaObject::invokeMethod(this, [this, result]() {
                     if (!result.focus.empty()) this->active = result.focus;
                     if (!result.message.empty() && result.ui != "vision") this->message(result.message, result.error);
+                    if (result.ui == "helper") this->openHelper(result.message);
                     if (result.ui == "vision") {
                         this->vision(result); // every project at a glance: the drawn timeline and the cards
                     } else if (result.ui.starts_with("term:")) {
@@ -3954,6 +4033,7 @@ class Window: public QMainWindow {
             else if (action == "allow" || action == "deny" || action == "mute") this->run({action, "", "", "", false}, "");
             else if (action == "stats") this->run({"stats", "", "", "", false}, "");
             else if (action == "vision") this->run({"vision", "", "", "", false}, "");
+            else if (action == "helper") this->openHelper("");
             else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
             else if (action == "resume") this->run({"resume", "", "", "", false}, "");
             else if (action == "send_next") this->run({"send_next", "", "", "", false}, "");
@@ -4200,7 +4280,17 @@ class Window: public QMainWindow {
                 this->message("sending… (waiting for the attachment) · Esc: cancel", false);
                 return;
             }
-            const std::string text = cluster::trim(this->input->plain());
+            std::string text = cluster::trim(this->input->plain());
+            if (const std::optional<std::string> question = cluster::helper_prefix(text)) { // ?question: the helper chat, never the session
+                const cluster::Draft asked = this->input->draft();
+                const std::string session = this->active;
+                this->input->reset();
+                this->historyReset();
+                this->worker.push([this, asked, session]() {this->manager.addHistory(asked, session);});
+                this->openHelper(*question);
+                return;
+            }
+            text = cluster::helper_unescape(text); // \?...: a prompt of the session starting with ?
             if (text.empty() || this->active == TASKS_ID) return; // the Tasks session: no prompt
             const cluster::Draft draft = this->input->draft();
             std::vector<std::string> images;
@@ -4239,6 +4329,7 @@ class Window: public QMainWindow {
                         if (local->ui.starts_with("term:")) this->openProgram(local->ui.substr(5));
                         else if (local->ui == "message") this->info(local->message);
                         else if (local->ui == "vision") this->vision(*local);
+                        else if (local->ui == "helper") this->openHelper(local->message);
                         else if (local->ui == "settings") this->settings();
                         else if (local->ui == "plugins") QTimer::singleShot(0, this, [this]() {this->pluginsDialog();});
                         else if (local->ui == "restore_menu") this->openRestore();
@@ -6864,12 +6955,12 @@ FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, 
     this->asker = asking;
     this->setPlaceholderText(placeholder);
     // a /word: the skills and the commands of the agent (never the local ones: never run from here); the chat first its own (/clear, /model, /help)
-    this->completion.setProvider([chat, prompt = cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;})](
+    this->completion.setProvider([this, chat, prompt = cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;})](
         const cluster::CompletionKind kind, const std::string& query) {
         if (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill) return prompt(kind, query);
         if (!chat || kind != cluster::CompletionKind::Command) return prompt(cluster::CompletionKind::Skill, query);
         std::vector<cluster::Candidate> items;
-        for (const auto &[name, what]: cluster::CHAT_COMMANDS)
+        for (const auto &[name, what]: this->helping ? cluster::HELPER_COMMANDS : cluster::CHAT_COMMANDS)
             if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
         return items;
     });

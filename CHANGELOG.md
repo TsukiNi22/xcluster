@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.17.0 - 2026-12-22
+### Added
+- Helper chat: a prompt starting with `?` asks it, never the session.
+- Panel in terminal, window and web page; `Alt+C`, `Ctrl+K`, `/helper`.
+- Read only: sessions, transcripts, search, settings, usage, docs, files.
+- One conversation kept until `/clear`; its own `/clear`, `/model`, `/help`.
+- `[helper] model` setting; tokens and cost shown under each answer.
+- Test `helper`.
+
 ## v3.16.1 - 2026-12-17
 ### Fixed
 - Autonomous mode: quitting it crashed the core (a loop over a temporary).

@@ -25,6 +25,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
 | <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0) |
+| <kbd>Alt+C</kbd> | the [helper chat](page:prompt-editing#helper); in a question popup: a chat about that question |
 | <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | push-to-talk / stop speaking |
 

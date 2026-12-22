@@ -80,6 +80,14 @@ A paste of more than `[ui] paste_lines` (3) lines or `paste_chars` (800) charact
 
 **Unsent prompt**: what you typed and did not send is kept (a moment after each change and when you quit) and comes back at the next start, even after a crash; sending or clearing the prompt removes it. The terminal and the window save it in `drafts.json`, the web page and the app in their browser. The stash is saved too (`stash.json`) and tied to its session like the history: the prompts of the session first in its list, the newest of the session taken back first. A prompt taller than its box keeps one line visible above and below the cursor.
 
+## The helper chat: `?` {#helper}
+
+A line starting with `?` is **not sent to the session**: it opens the helper, a chat of its own beside the sessions, and `?why is s4 waiting` asks it at once. `?` alone, `Alt+C` (`[keys] helper`), `Ctrl+K` *Helper chat* and `/helper [question]` open it too, in the terminal, the window and the web page. Type `\?` to send a prompt of the session starting with `?`.
+
+It helps you with your question or idea, critically: it questions your choices and does not agree just to agree. It **only reads**: the state of the sessions, their transcripts, the search, settings, tasks, schedules, usage, skills, docs and files; it cannot send, spawn, close, change a setting or run anything, and the core refuses such a command from it. No session ever sees this chat. Its `Read` is denied on `credentials.json`; with a provider other than Claude it has only the summary of the sessions, no tool.
+
+`Esc` closes the panel (an answer on its way goes on), the conversation is kept, also across a restart, one for every interface, until `/clear`. Its `/` commands are its own: `/clear`, `/model` (shown, or set for this chat: `/model sonnet`), `/help`. The model is `[helper] model`, empty: the one of the chat about a question (`[sessions] chat_model`, else a small one). Each answer shows its tokens and cost; a question is one process of its own, so it costs like a short turn.
+
 ## Prompt modes {#modes}
 
 A first character changes what the prompt does: `!<command>` runs your shell in the folder of the session (the output goes in the conversation and is given to the agent with your next prompt if you agreed: *this time / always / not this time / never*; a command over 8 s goes to the background as a shell `b1`, listed by `/shells` with the agents and shells of the session, `/jobs` listing what runs in every session; `F7` / `Alt+B` opens the agents and shells, foreground or background, to read or stop one); `:s/old/new/` rewrites your last prompt; `:r <file>` / `:r !<command>` reads a file or output into the prompt; `:w`, `:e`, `:q`, `:qa`; `:set key=value`; `:g/text/` searches. `@` completes files, `/` commands and skills, `::` sessions. From the web page and the app `!` is refused unless `[web] shell = true`.

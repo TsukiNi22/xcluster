@@ -587,6 +587,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "small model (haiku for Anthropic, else the model of the session); session: the model of the session; else <provider>/<model>, any provider "
                 "(a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-5: Anthropic; another: the provider of the session)", false,
                 [](const cluster::Config& cf) {return cf.chatModel;}},
+            {"helper", "model", "Model of the helper chat (?)", SettingKind::Text, {}, "the helper chat (a prompt starting with ?, Alt+C): a read only model "
+                "beside the sessions that reads anything of xcluster and answers critically; empty: the model of the chat about a question "
+                "(chat_model above); else <provider>/<model> or a model alone (sonnet)", false,
+                [](const cluster::Config& cf) {return cf.helperModel;}},
             {"sessions", "trash_days", "Trash kept (days)", SettingKind::Int, {}, "a closed session stays restorable this long", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.trashDays);}},
             {"sessions", "max_parallel", "Parallel sessions", SettingKind::Int, {}, "sub-sessions working at the same time: past it, the tasks (task_add, the "

@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Tools.hpp"
 #include "cluster/CodeMode.hpp"
 #include "cluster/Asking.hpp"
+#include "cluster/Helper.hpp"
 #include "cluster/Config.hpp"
 #include <unistd.h>
 #include <iterator>
@@ -663,7 +664,7 @@ _cold static std::string fit_(cluster::Json data, const std::size_t budget, std:
 
 _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Json& arguments, const std::atomic<bool>* cancelled)
 {
-    if (name == "ask") return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
+    if (name == "ask" && std::getenv("XCLUSTER_HELPER") == nullptr) return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
         {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_connectors", "connectors"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
@@ -686,11 +687,16 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     request["cmd"] = orchestrator.empty() ? it->second : orchestrator;
     request["origin"] = "mcp"; // the global session: the limits the user set for it
     request["tool"] = name;    // off in the settings (MCP page): refused
+    if (const char* helper = std::getenv("XCLUSTER_HELPER"); helper != nullptr && *helper != '\0') {
+        if (!cluster::helper_tool(name)) return {{"content", {{{"type", "text"}, {"text", "the helper only reads: " + name + " refused"}}}}, {"isError", true}};
+        request["origin"] = "helper"; // read only: the core checks it too
+        request.erase("tool");
+    }
     if (const char* sub = std::getenv("XCLUSTER_SESSION"); sub != nullptr && *sub != '\0') {
         request["origin"] = "sub"; // the MCP of a sub-session: its own tasks / schedules only (the core checks it)
         request["owner"] = sub;
     }
-    if (name == "session_list") request["global"] = false; // the global session lists the others
+    if (name == "session_list") request["global"] = request.value("origin", std::string()) == "helper"; // the global session lists the others
     if (name == "session_send" && !request.contains("text")) { // the model names it like the prompt of session_spawn: never sent empty
         for (const char* alias: {"prompt", "message", "content"})
             if (request.contains(alias)) {
@@ -963,7 +969,9 @@ _cold int cluster::mcp_serve(void)
     // the global session: its tool list follows the code mode, the client told at once (list_changed) and the model by the next answer
     // (a switch never needs a restart; a tool of the other mode still answers); a sub-session has its own few tools
     const char* owner = std::getenv("XCLUSTER_SESSION");
-    const bool global = owner == nullptr || *owner == '\0';
+    const char* helping = std::getenv("XCLUSTER_HELPER"); // the helper chat: its read only tools, no code mode, nothing watched
+    const bool helper = helping != nullptr && *helping != '\0';
+    const bool global = !helper && (owner == nullptr || *owner == '\0');
     cluster::Json servers = cluster::Json::object(); // the custom servers reached by execute only
     if (const char* code = std::getenv("XCLUSTER_CODE_SERVERS"); global && code != nullptr && *code != '\0') {
         try {
@@ -1062,7 +1070,7 @@ _cold int cluster::mcp_serve(void)
                 {"serverInfo", {{"name", "xcluster"}, {"version", CLUSTER_VERSION}}},
                 {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
             };
-            if (!global && !std::exchange(watching, true)) {
+            if (!global && !helper && !std::exchange(watching, true)) {
                 // a sub-session: its tools follow its place in the trees and the session policy (session_promote, the settings): asked every 5 s, the
                 // client told to list them again (list_changed) - no new agent
                 std::thread([&write, owner]() {
@@ -1102,6 +1110,10 @@ _cold int cluster::mcp_serve(void)
                     }
                 }).detach();
             }
+        } else if (method == "tools/list" && helper) {
+            cluster::Json tools = cluster::mcp_tools();
+            tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return !cluster::helper_tool(tool.value("name", std::string()));}), tools.end());
+            response["result"] = {{"tools", tools}};
         } else if (method == "tools/list" && std::getenv("XCLUSTER_SESSION") != nullptr && *std::getenv("XCLUSTER_SESSION") != '\0') {
             response["result"] = {{"tools", ask_sized_(cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION")))}};
         } else if (method == "tools/list") {
