@@ -39,7 +39,7 @@ The config and data folders are `0700`. Besides them an installed binary writes 
 | `taxonomy.json` | the forest of categories and tags: node to parent |
 | `usage.jsonl` | the ledger of tokens and cost per turn, with the breakdown (input, cache written 5 min / 1 h, cache read, output, thinking), and since 2.1 its `origin` (user, mcp, task, schedule, wake, warm, compact, agent), its context by part (`ctx`), the tokens its tool results brought (`tools`) and the context it compacted (`compacted`) |
 | `stats.jsonl` | activity events (start, a sign of life each minute, stop, tool, permission decision, limit, error) |
-| `prices.json`, `limits.json` | prices learned from Claude Code; limit state |
+| `prices.json`, `limits.json` | prices learned from Claude Code (models not in the built-in list); limit state |
 | `orchestrator.json`, `hardware.json` | the job history (last `history`); the hardware scan with `scan_version` |
 | `method.json` | work method detection: counter, the proposal waiting |
 | `core.log`, `debug.log` | the core log; the debug trace (only with `[debug] enabled`) |

@@ -7626,7 +7626,7 @@ async function simpleStats() {
         const today = v.today || {};
         const k = el("div", "s-kpi");
         k.append(el("span", "", sw("st_today") + " · " + v.vendor), el("b", "", fmt(today.tokens || 0)),
-            el("span", "", (typeof today.cost_usd === "number" ? "$" + today.cost_usd.toFixed(2) + " · " : "") + (today.turns || 0) + " turns"));
+            el("span", "", (typeof today.cost_usd === "number" ? "$" + today.cost_usd.toFixed(2) + " · " : "") + ("answers" in today ? today.answers + " answers" : (today.turns || 0) + " turns")));
         kpis.append(k);
         const week = v.last_7_days || {};
         const w = el("div", "s-kpi");

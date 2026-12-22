@@ -103,13 +103,15 @@ _cold static std::string sum_text_(const cluster::UsageSum& sum)
     return tokens + (sum.cost > 0.0 ? " · " + cluster::human_cost(sum.cost) + " +?" : " · cost ?");
 }
 
-_cold static cluster::Json sum_json_(const cluster::UsageSum& sum)
+_cold static cluster::Json sum_json_(const cluster::UsageSum& sum, const bool answers)
 {
+    // h: the transcripts know the answers of the model (several in one turn), only the ledger knows turns: each under its own name
+    const char* count = answers ? "answers" : "turns";
     if (sum.input + sum.cacheWrite + sum.cacheRead + sum.output > 0)
         return {{"tokens", sum.tokens}, {"cache_read", sum.cache}, {"cost_usd", sum.costKnown || sum.cost > 0.0 ? cluster::Json(sum.cost) : cluster::Json("unknown")},
-            {"cost_partial", !sum.costKnown}, {"turns", sum.turns}, {"input", sum.input}, {"cache_write", sum.cacheWrite}, {"cache_write_1h", sum.cacheWrite1h},
+            {"cost_partial", !sum.costKnown}, {count, sum.turns}, {"input", sum.input}, {"cache_write", sum.cacheWrite}, {"cache_write_1h", sum.cacheWrite1h},
             {"output", sum.output}, {"thinking", sum.thinking}};
-    return {{"tokens", sum.tokens}, {"cache_read", sum.cache}, {"cost_usd", sum.cost}, {"cost_complete", sum.costKnown}, {"turns", sum.turns}};
+    return {{"tokens", sum.tokens}, {"cache_read", sum.cache}, {"cost_usd", sum.cost}, {"cost_complete", sum.costKnown}, {count, sum.turns}};
 }
 
 _cold static std::string left_text_(const double used, const std::int64_t reset, const char* format)
@@ -124,10 +126,18 @@ _cold static std::string left_text_(const double used, const std::int64_t reset,
 _cold static cluster::UsageRecord record_of_(const cluster::Json& json)
 {
     // a line of a ledger (usage.jsonl), its parts and tools apart
-    return {json.value("time", std::int64_t{0}), json.value("vendor", std::string()), json.value("model", std::string()), json.value("session", std::string()),
+    cluster::UsageRecord record = {json.value("time", std::int64_t{0}), json.value("vendor", std::string()), json.value("model", std::string()), json.value("session", std::string()),
         json.value("tokens", std::int64_t{0}), json.value("cache", std::int64_t{0}), json.value("cost", 0.0), json.value("cost_known", true),
         json.value("input", std::int64_t{0}), json.value("cache_write", std::int64_t{0}), json.value("cache_write_1h", std::int64_t{0}), json.value("cache_read", std::int64_t{0}),
         json.value("output", std::int64_t{0}), json.value("thinking", std::int64_t{0}), json.value("dur_ms", std::int64_t{0}), json.value("origin", std::string()), {}, {}, 0};
+    // before 3.21.4 the first turn of a resumed agent counted its whole conversation again: a cost far above what its tokens can
+    // cost is read as their price (the file is left as it is)
+    if (record.vendor == "anthropic" && record.costKnown && record.cost > 2.0 && record.input + record.output + record.cacheRead + record.cacheWrite > 0) {
+        static const cluster::Config prices; // the public list, not [usage.prices]
+        const cluster::Usage used{record.input, record.output, record.cacheRead, record.cacheWrite, record.cacheWrite1h, record.thinking};
+        if (const std::optional<double> estimate = cluster::cost_of(prices, record.model, used); estimate && record.cost > 5.0 * *estimate + 2.0) record.cost = *estimate;
+    }
+    return record;
 }
 
 _cold static std::vector<cluster::UsageRecord> ledger_of_(const std::filesystem::path& data)
@@ -343,7 +353,7 @@ _cold static cluster::UsageSum sum_from_(const cluster::Json& json)
     if (!json.is_object()) return sum;
     sum.tokens = json.value("tokens", std::int64_t{0});
     sum.cache = json.value("cache_read", std::int64_t{0});
-    sum.turns = json.value("turns", 0);
+    sum.turns = json.value("answers", json.value("turns", 0));
     sum.costKnown = json.contains("cost_usd") && json["cost_usd"].is_number();
     sum.cost = sum.costKnown ? json["cost_usd"].get<double>() : 0.0;
     sum.input = json.value("input", std::int64_t{0});
@@ -507,10 +517,10 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::Manager::usageLi
         lines.emplace_back(" ", two.second);
     };
     detail(report.today);
-    lines.emplace_back("7 days", sum_text_(report.week));
+    lines.emplace_back("last 7 days", sum_text_(report.week)); // rolling: not the week of the subscription (7d left below)
     lines.emplace_back("lifetime", sum_text_(report.total));
+    if (report.since > 0) lines.emplace_back("  since", date_(report.since, "%d/%m/%Y")); // the oldest record read
     detail(report.total);
-    if (report.since > 0) lines.emplace_back("since", date_(report.since, "%d/%m/%Y"));
     const std::function<std::string(const char*)> age = [&report](const char* name) -> std::string { // an old value says so
         for (const cluster::UsageWindow& w: report.windows)
             if (w.name == name && w.at > 0 && cluster::now() - w.at >= 900) return " · read " + cluster::human_age(w.at) + " ago";
@@ -528,9 +538,11 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::Manager::usageLi
         const cluster::Json login = cluster::account_login();
         if (!login.value("logged_in", false)) lines.emplace_back("login", login.value("auth", std::string()) == "api key" ? "an API key (no account windows)"
             : "not logged in (claude /login)");
+        if (login.value("auth", std::string()) == "subscription") lines.emplace_back("cost", "at API prices: not billed by the plan");
         for (const cluster::Json& a: this->usageByAccount(report.vendor))
             lines.emplace_back("· " + a.value("name", a.value("id", std::string())), "today " + cluster::human_tokens(a["today"].value("tokens", static_cast<std::int64_t>(0)))
-                + " · 7 d " + cluster::human_tokens(a["week"].value("tokens", static_cast<std::int64_t>(0))) + " (" + std::to_string(a["week"].value("turns", 0)) + " turns)");
+                + " · 7 d " + cluster::human_tokens(a["week"].value("tokens", static_cast<std::int64_t>(0)))
+                + (a["week"].contains("turns") ? " (" + std::to_string(a["week"].value("turns", 0)) + " turns)" : std::string()));
     }
     if (this->config().budget > 0.0 && snap.metrics.costKnown)
         lines.emplace_back("budget left", cluster::human_cost(std::max(0.0, this->config().budget - snap.metrics.cost)));
@@ -542,7 +554,9 @@ _cold cluster::Json cluster::Manager::usageJson(const std::string& vendor) const
     cluster::Json data = cluster::Json::array();
     for (const std::string& name: vendor.empty() ? this->usageVendors() : std::vector<std::string>{vendor}) {
         const cluster::UsageReport report = this->usage(name);
-        cluster::Json item = {{"vendor", name}, {"today", sum_json_(report.today)}, {"last_7_days", sum_json_(report.week)}, {"lifetime", sum_json_(report.total)},
+        const bool answers = report.source.starts_with("the transcripts");
+        cluster::Json item = {{"vendor", name}, {"today", sum_json_(report.today, answers)}, {"last_7_days", sum_json_(report.week, answers)},
+            {"lifetime", sum_json_(report.total, answers)},
             {"since", report.since > 0 ? date_(report.since, "%Y-%m-%d") : std::string()}, {"source", report.source}};
         if (report.accountAt > 0) item["account_read_at"] = report.accountAt;
         if (!report.account.empty()) item["account"] = report.account;
@@ -587,7 +601,8 @@ _cold cluster::Json cluster::Manager::usageByAccount(const std::string& vendor) 
             if (!r.accountName.empty()) s.name = r.accountName;
             s.last = std::max(s.last, r.time);
             const std::function<void(cluster::Json&)> add = [&r](cluster::Json& into) {
-                into["tokens"] = into["tokens"].get<std::int64_t>() + r.tokens + r.cache;
+                into["tokens"] = into["tokens"].get<std::int64_t>() + r.tokens;
+                into["cache_read"] = into.value("cache_read", std::int64_t{0}) + r.cache;
                 into["cost_usd"] = into["cost_usd"].get<double>() + r.cost;
                 into["turns"] = into["turns"].get<int>() + 1;
             };
@@ -604,12 +619,28 @@ _cold cluster::Json cluster::Manager::usageByAccount(const std::string& vendor) 
     cluster::Json out = cluster::Json::array();
     for (const auto &[id, s]: ordered)
         out.push_back({{"id", id}, {"name", s.name}, {"active", id == active}, {"today", s.today}, {"week", s.week}, {"lifetime", s.total}, {"last", s.last}});
+    // what the sums of the vendor hold and no account: turns made outside xcluster or before the accounts were kept - shown, not hidden
+    const cluster::UsageReport report = this->usage(vendor);
+    cluster::Json rest = {{"id", ""}, {"name", "not attributed"}, {"active", false}, {"last", 0}};
+    bool any = false;
+    for (const auto &[key, sum]: {std::pair<const char*, const cluster::UsageSum&>{"today", report.today}, {"week", report.week}, {"lifetime", report.total}}) {
+        std::int64_t tokens = sum.tokens;
+        double cost = sum.cost;
+        for (const cluster::Json& a: out) {
+            tokens -= a[key].value("tokens", std::int64_t{0});
+            cost -= a[key].value("cost_usd", 0.0);
+        }
+        rest[key] = {{"tokens", std::max<std::int64_t>(0, tokens)}, {"cost_usd", std::max(0.0, cost)}};
+        any = any || tokens > 0;
+    }
+    if (any) out.push_back(rest);
     return out;
 }
 
 _cold static cluster::Json scope_json_(const std::string& name, const cluster::UsageSum& sum)
 {
-    return {{"scope", name}, {"tokens", sum.tokens + sum.cache}, {"new_tokens", sum.tokens}, {"cache_read", sum.cache}, {"output", sum.output}, {"thinking", sum.thinking},
+    // "tokens" the same everywhere: input + cache write + output, the cache read apart (all_tokens: with it)
+    return {{"scope", name}, {"tokens", sum.tokens}, {"all_tokens", sum.tokens + sum.cache}, {"cache_read", sum.cache}, {"output", sum.output}, {"thinking", sum.thinking},
         {"counted", static_cast<std::int64_t>(cluster::counted_tokens(sum))}, {"cost_usd", sum.costKnown || sum.cost > 0.0 ? cluster::Json(sum.cost) : cluster::Json()},
         {"turns", sum.turns}};
 }
@@ -794,8 +825,8 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(at), every);
     cluster::Json byInstance = cluster::Json::array();
     for (const Instance& it: instances) {
-        cluster::Json line = {{"instance", it.name}, {"this", it.self}, {"today", it.today.tokens + it.today.cache}, {"week", it.week.tokens + it.week.cache},
-            {"tokens", it.total.tokens + it.total.cache}, {"counted", static_cast<std::int64_t>(cluster::counted_tokens(it.total))},
+        cluster::Json line = {{"instance", it.name}, {"this", it.self}, {"today", it.today.tokens}, {"week", it.week.tokens},
+            {"tokens", it.total.tokens}, {"cache_read", it.total.cache}, {"counted", static_cast<std::int64_t>(cluster::counted_tokens(it.total))},
             {"cost_usd", it.total.costKnown || it.total.cost > 0.0 ? cluster::Json(it.total.cost) : cluster::Json()}, {"turns", it.total.turns}};
         line["window_percent"] = part(it.in);
         byInstance.push_back(line);
@@ -819,7 +850,8 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     return {{"rows", rows}, {"windows", names}, {"instances", byInstance}, {"source", report.source},
         {"note", "the scopes are inside each other: this session (only the one asking) is part of this run of xcluster (every session of this instance since its "
             "core started), part of this instance (every session, every run: its ● line below), part of every instance; the tokens of the windows, today, 7 days "
-            "and lifetime are read from " + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: everything read and written (the cache read included); "
+            "and lifetime are read from " + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: input, cache written and output (what is "
+            "read again from the cache apart: cache_read, all_tokens with it); answers: those of the model, several in one turn; "
             "counted: what the limits weigh, priced as input tokens (cache read x0.1, cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate "
             "on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
 }

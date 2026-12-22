@@ -28,8 +28,10 @@ File Description:
 #include <cmath>
 #include <ctime>
 #include <cstdlib>
+#include <chrono>
 
 #define PRICES_FILE "prices.json"
+#define SEEN_DAYS 30     // the ids of the messages kept: a resumed or forked conversation copies its old ones into a new file
 #define ACCOUNT_URL "https://api.anthropic.com/api/oauth/usage"
 
 /* tools */
@@ -44,10 +46,35 @@ _cold static std::mutex& prices_mutex_(void)
     return mutex;
 }
 
-_cold static cluster::Price priced_(const double input, const double output, const std::string& source)
+_cold static cluster::Price priced_(const double input, const double output, const std::string& source, const double read = -1.0)
 {
-    // Anthropic: the cache written 1.25x (5 min) / 2x (1 h), read 0.1x
-    return {input, output, input * 1.25, input * 2.0, input * 0.1, source};
+    // Anthropic: the cache written 1.25x (5 min) / 2x (1 h), read 0.1x unless the model has its own price
+    return {input, output, input * 1.25, input * 2.0, read >= 0.0 ? read : input * 0.1, source};
+}
+
+// The public prices by model name (a prefix, the longest first): USD by million tokens, the cache read has its own price by model
+struct ListPrice {
+    const char* prefix;
+    double input;
+    double output;
+    double read;
+};
+
+_cold static const ListPrice* list_price_(const std::string& model)
+{
+    static const std::vector<ListPrice> table = {
+        {"claude-fable-5-2", 8.0, 40.0, 0.2}, {"claude-mythos-5-2", 8.0, 40.0, 0.2}, {"claude-fable-5-1", 10.0, 50.0, 0.25},
+        {"claude-mythos-5-1", 10.0, 50.0, 0.25}, {"claude-fable-5", 10.0, 50.0, 1.0}, {"claude-mythos-5", 10.0, 50.0, 1.0},
+        {"claude-opus-5-6", 4.0, 20.0, 0.2}, {"claude-opus-5-5", 4.0, 20.0, 0.2}, {"claude-opus-5", 5.0, 25.0, 0.5},
+        {"claude-opus-4-8", 5.0, 25.0, 0.5}, {"claude-opus-4-7", 5.0, 25.0, 0.5}, {"claude-opus-4-6", 5.0, 25.0, 0.5},
+        {"claude-opus-4-5", 5.0, 25.0, 0.5}, {"claude-opus-4", 15.0, 75.0, 1.5}, {"claude-sonnet-5-6", 2.0, 10.0, 0.1},
+        {"claude-sonnet-5-5", 2.0, 10.0, 0.1}, {"claude-sonnet-5", 2.0, 10.0, 0.2}, {"claude-sonnet-4", 3.0, 15.0, 0.3},
+        {"claude-haiku-5", 0.1, 0.5, 0.01}, {"claude-haiku-4", 1.0, 5.0, 0.1}, {"claude-3-7-sonnet", 3.0, 15.0, 0.3},
+        {"claude-3-5-sonnet", 3.0, 15.0, 0.3}, {"claude-3-5-haiku", 0.8, 4.0, 0.08}, {"claude-3-opus", 15.0, 75.0, 1.5},
+        {"claude-3-haiku", 0.25, 1.25, 0.03}};
+    for (const ListPrice& price: table)
+        if (model.starts_with(price.prefix)) return &price;
+    return nullptr;
 }
 
 _cold static std::int64_t iso_time_(const std::string& text)
@@ -371,22 +398,17 @@ _cold static cluster::UsageSum sum_of_(const cluster::Json& json)
 /* prices */
 _cold std::optional<cluster::Price> cluster::price_of(const cluster::Config& config, const std::string& model)
 {
-    // the config first ([usage.prices] model = input, or [input, output])
+    // the config first ([usage.prices] model = input, or [input, output]), then the public list, last the one learned from the
+    // cost Claude Code told (a model the list does not name)
+    const ListPrice* listed = list_price_(model);
     for (const auto &[name, price]: config.usage.prices)
-        if (model == name || model.starts_with(name)) return priced_(price.first, price.second > 0.0 ? price.second : price.first * 5.0, "config");
-    // then the one learned from the cost Claude Code told
-    {
-        std::lock_guard<std::mutex> lock(prices_mutex_());
-        if (const std::optional<cluster::Json> learned = cluster::read_json(prices_file_()); learned && learned->is_object() && learned->contains(model)
-            && (*learned)[model].is_object() && (*learned)[model].value("input", 0.0) > 0.0)
-            return priced_((*learned)[model].value("input", 0.0), (*learned)[model].value("input", 0.0) * 5.0, "learned");
-    }
-    // the public table (the model names of the API, their families)
-    static const std::vector<std::pair<std::string, std::pair<double, double>>> table = {
-        {"claude-opus-4", {15.0, 75.0}}, {"claude-sonnet-4", {3.0, 15.0}}, {"claude-haiku-4", {1.0, 5.0}}, {"claude-3-7-sonnet", {3.0, 15.0}},
-        {"claude-3-5-sonnet", {3.0, 15.0}}, {"claude-3-5-haiku", {0.8, 4.0}}, {"claude-3-opus", {15.0, 75.0}}, {"claude-3-haiku", {0.25, 1.25}}};
-    for (const auto &[prefix, price]: table)
-        if (model.starts_with(prefix)) return priced_(price.first, price.second, "table");
+        if (model == name || model.starts_with(name))
+            return priced_(price.first, price.second > 0.0 ? price.second : price.first * 5.0, "config", listed ? price.first * listed->read / listed->input : -1.0);
+    if (listed) return priced_(listed->input, listed->output, "table", listed->read);
+    std::lock_guard<std::mutex> lock(prices_mutex_());
+    if (const std::optional<cluster::Json> learned = cluster::read_json(prices_file_()); learned && learned->is_object() && learned->contains(model)
+        && (*learned)[model].is_object() && (*learned)[model].value("input", 0.0) > 0.0)
+        return priced_((*learned)[model].value("input", 0.0), (*learned)[model].value("input", 0.0) * 5.0, "learned");
     return std::nullopt;
 }
 
@@ -416,7 +438,7 @@ _cold std::vector<std::pair<std::string, double>> cluster::cost_parts(const clus
 _cold void cluster::price_learn(const std::string& model, const cluster::Usage& usage, const double cost)
 {
     // the input price implied by the cost (output 5x, the cache 1.25x / 2x / 0.1x): kept as a weighted mean over the turns
-    if (model.empty() || cost <= 0.0) return;
+    if (model.empty() || cost <= 0.0 || list_price_(model)) return; // a listed model: its price is known
     const double write5m = static_cast<double>(std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h));
     const double units = static_cast<double>(usage.input) + write5m * 1.25 + static_cast<double>(usage.cacheCreation1h) * 2.0 + static_cast<double>(usage.cacheRead) * 0.1
         + static_cast<double>(usage.output) * 5.0;
@@ -431,6 +453,16 @@ _cold void cluster::price_learn(const std::string& model, const cluster::Usage& 
     const double total = weight + units;
     learned[model] = {{"input", (known * weight + input * units) / total}, {"weight", std::min(total, 1e9)}, {"at", cluster::now()}};
     cluster::write_json(prices_file_(), learned);
+}
+
+_cold double cluster::resumed_baseline(const double told, const double kept, const double estimate)
+{
+    const bool again = kept > 0.0 && told >= kept; // the total of before may be in this one
+    if (estimate < 0.0) return again ? kept : 0.0;
+    if (again && std::abs(told - kept - estimate) < std::abs(told - estimate)) return kept;
+    // not known what was told before: far above what the turn can have cost, it holds the conversation too
+    if (told > 10.0 * estimate + 2.0) return told - estimate;
+    return 0.0;
 }
 
 _cold std::string cluster::vendor_of_model(const std::string& model)
@@ -550,6 +582,14 @@ _cold std::optional<cluster::Json> cluster::account_usage(void)
         if (c < 0x21 || c > 0x7e) return std::nullopt; // a header: printable ASCII only
     const std::string target = url.starts_with("http://127.0.0.1:") ? url : ACCOUNT_URL; // a test endpoint on this computer only, else the real one
     static std::atomic<int> counter{0};
+    // the header file a read cut short left behind (it holds the token): removed once no read can still use it
+    std::error_code walk;
+    for (std::filesystem::directory_iterator it(cluster::data_dir(), walk), end; !walk && it != end; it.increment(walk)) {
+        std::error_code error;
+        if (it->path().filename().string().starts_with("account-auth-")
+            && std::filesystem::last_write_time(it->path(), error) < std::filesystem::file_time_type::clock::now() - std::chrono::minutes(2) && !error)
+            std::filesystem::remove(it->path(), error);
+    }
     const std::filesystem::path headers = cluster::data_dir() / ("account-auth-" + std::to_string(::getpid()) + "-" + std::to_string(++counter) + ".txt");
     {
         // made readable by this user only from its first byte (never the umask of the moment)
@@ -689,7 +729,8 @@ _cold void cluster::Transcripts::load_(void)
 {
     this->_loaded = true;
     const std::optional<cluster::Json> saved = cluster::read_json(this->_cache);
-    if (!saved || !saved->is_object() || !saved->contains("hours")) return; // a cache of before the hours: everything read again (once)
+    // a cache of before the hours, or that kept its ids too short (old messages copied counted twice): everything read again (once)
+    if (!saved || !saved->is_object() || !saved->contains("hours") || saved->value("seen_days", 0) < SEEN_DAYS) return;
     const std::int64_t oldest = cluster::now() - 8 * 86400;
     // the objects iterated held by name (items() on a temporary: a reference to nothing)
     const cluster::Json files = saved->value("files", cluster::Json::object());
@@ -731,7 +772,7 @@ _cold void cluster::Transcripts::save_(void) const
                     sum_json_(hours[std::to_string(hour)][model], sum);
         files[path] = {{"size", file.size}, {"offset", file.offset}, {"days", days}, {"hours", hours}};
     }
-    cluster::write_json(this->_cache, {{"files", files}, {"recent", this->_recent}, {"scanned", this->_scanned}, {"hours", true}});
+    cluster::write_json(this->_cache, {{"files", files}, {"recent", this->_recent}, {"scanned", this->_scanned}, {"hours", true}, {"seen_days", SEEN_DAYS}});
 }
 
 _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& file, std::map<std::string, std::string>& recent)
@@ -830,7 +871,7 @@ _cold void cluster::Transcripts::scan(const std::atomic<bool>& stop)
             changed = true;
         }
     }
-    const std::string old = cluster::day_of(cluster::now() - 2 * 24 * 3600); // the keys of the last 2 days are enough (a message is written within seconds)
+    const std::string old = cluster::day_of(cluster::now() - SEEN_DAYS * std::int64_t{24 * 3600});
     for (auto it = recent.begin(); it != recent.end();) {
         if (it->second < old) {
             it = recent.erase(it);

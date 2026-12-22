@@ -61,8 +61,8 @@ _cold _nodiscard std::filesystem::path codex_rollout(const std::filesystem::path
 // its last lines (the end of the file): the last token_count told, nullopt: none
 _cold _nodiscard std::optional<cluster::CodexReport> codex_report(const std::string& lines);
 
-// The price of a model: the config ([usage.prices]), else the one learned from the cost Claude Code tells for its turns
-// (prices.json), else the public table of the known models; none: unknown (its cost is not shown)
+// The price of a model: the config ([usage.prices]), else the public list of the known models (the cache read priced by
+// model), else the one learned from the cost Claude Code tells for its turns (prices.json); none: unknown (its cost is not shown)
 _cold _nodiscard std::optional<cluster::Price> price_of(const cluster::Config& config, const std::string& model);
 // A cost by part (input, output, cache write, cache read; USD, the parts at 0 left out), unknown price: none
 _cold _nodiscard std::vector<std::pair<std::string, double>> cost_parts(const cluster::Config& config, const std::string& model, const cluster::Usage& usage);
@@ -70,6 +70,10 @@ _cold _nodiscard std::optional<double> cost_of(const cluster::Config& config, co
 // a turn with its cost told by Claude Code (total_cost_usd): the input price of its model kept (the output 5x, the cache
 // 1.25x / 2x / 0.1x as Anthropic prices them)
 _cold void price_learn(const std::string& model, const cluster::Usage& usage, const double cost);
+// The part of the first total_cost_usd of a resumed process that was spent before it (claude may bring back the cost of the
+// conversation it resumes): kept = the last total told for this conversation (0: unknown), estimate = the price of the turn
+// (< 0: model without a price), 0: nothing to take off
+_cold _nodiscard double resumed_baseline(const double told, const double kept, const double estimate);
 _cold _nodiscard std::string vendor_of_model(const std::string& model);   // anthropic (claude-*), other (another model run by Claude Code), empty: nothing (<synthetic>)
 _cold _nodiscard std::string usage_detail(const cluster::Usage& usage);    // "in 2 · cache w 15.1k (1h) · cache r 29.9k · out 529 · think 245"
 _cold _nodiscard std::pair<std::string, std::string> usage_detail2(const cluster::Usage& usage);   // the same on two lines (a narrow panel)

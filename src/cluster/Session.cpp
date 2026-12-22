@@ -381,6 +381,10 @@ _cold cluster::Session::Session(cluster::Launch launch)
     this->_data.spec = this->_launch.spec;
     this->_data.state = cluster::State::Idle;
     this->_data.metrics.cost = this->_launch.spec.cost;
+    if (const cluster::Json& last = this->_launch.spec.usage; last.is_object() && last.contains("told") && last["told"].is_number() && last.contains("told_of") && last["told_of"].is_string()) {
+        this->_told = last["told"].get<double>();
+        this->_toldOf = last["told_of"].get<std::string>();
+    }
     // the total restored by kind; a state of before (or a total zeroed: a new conversation) has no split that adds up: all as input
     const cluster::Json& split = this->_launch.spec.usage;
     const std::function<std::int64_t(const char*)> kept = [&split](const char* name) {
@@ -390,12 +394,12 @@ _cold cluster::Session::Session(cluster::Launch launch)
     cluster::Usage total{kept("input"), kept("output"), kept("cache_read"), kept("cache_write"), kept("cache_write_1h"), kept("thinking")};
     if (total.total() == this->_launch.spec.tokens && total.total() > 0) {
         this->_data.metrics.total = total;
-        this->_data.metrics.turns = static_cast<int>(kept("turns"));
         this->_data.metrics.unsplit = kept("unsplit") != 0;
     } else {
         this->_data.metrics.total.input = this->_launch.spec.tokens;
         this->_data.metrics.unsplit = this->_launch.spec.tokens > 0; // kept with it: a split that adds up would not say it
     }
+    if (this->_launch.spec.tokens > 0) this->_data.metrics.turns = static_cast<int>(kept("turns")); // counted apart: kept with or without a split
     // Claude Code and opencode tell a cost; Codex and Qwen Code none (not available, never $0)
     this->_data.metrics.costKnown = !this->_launch.backend.provider.local && this->_launch.backend.provider.driver == "claude";
     if (this->_launch.backend.provider.driver == "claude" && this->_launch.backend.provider.name != "anthropic"
@@ -551,6 +555,9 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     this->_stderr.clear();
     this->_costBase = this->_data.metrics.cost;
     this->_processCost = 0.0;
+    // a resumed conversation: its first total may hold what was already counted (found at the first result)
+    this->_baseline = this->_launch.backend.provider.driver == "claude" && !this->_data.spec.claudeId.empty() ? -1.0 : 0.0;
+    this->_toldBefore = this->_toldOf == this->_data.spec.claudeId ? this->_told : 0.0;
 }
 
 _cold void cluster::Session::read_(void)
@@ -1231,9 +1238,16 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         // total_cost_usd is cumulative over the life of the process (a restart begins again at 0)
         const double told = event.value("total_cost_usd", 0.0);
         const double cost = std::isfinite(told) ? told : this->_processCost;
+        if (this->_baseline < 0.0) {
+            const std::string& model = this->_data.modelUsed.empty() ? this->_launch.backend.model : this->_data.modelUsed;
+            this->_baseline = cluster::resumed_baseline(cost, this->_toldBefore, cluster::cost_of(cluster::Config{}, model, metrics.last).value_or(-1.0));
+            this->_processCost = this->_baseline;
+        }
         metrics.lastCost = std::max(0.0, cost - this->_processCost);
         this->_processCost = cost;
-        if (std::isfinite(this->_costBase + cost)) metrics.cost = this->_costBase + cost; // never infinite: written as null, state.json no longer read
+        this->_told = cost;
+        this->_toldOf = this->_data.spec.claudeId;
+        if (std::isfinite(this->_costBase + cost - this->_baseline)) metrics.cost = this->_costBase + std::max(0.0, cost - this->_baseline); // never infinite: written as null, state.json no longer read
         if (event.contains("modelUsage") && event["modelUsage"].is_object())
             for (const auto &[model, data]: event["modelUsage"].items()) // the window of the model, unless claude told the one it uses (its settings)
                 metrics.contextWindow = this->_data.context.window > 0 ? this->_data.context.window : std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
@@ -3141,6 +3155,7 @@ cluster::SessionSpec cluster::Session::spec(void) const
     const cluster::Usage& total = this->_data.metrics.total;
     spec.usage = {{"input", total.input}, {"output", total.output}, {"cache_read", total.cacheRead}, {"cache_write", total.cacheCreation},
         {"cache_write_1h", total.cacheCreation1h}, {"thinking", total.thinking}, {"turns", this->_data.metrics.turns}, {"unsplit", this->_data.metrics.unsplit ? 1 : 0}};
+    if (this->_told > 0.0 && std::isfinite(this->_told)) spec.usage.update({{"told", this->_told}, {"told_of", this->_toldOf}});
     return spec;
 }
 

@@ -4260,7 +4260,7 @@ class TtyUi {
                     const cluster::Json today = v.value("today", cluster::Json::object());
                     const cluster::Json week = v.value("last_7_days", cluster::Json::object());
                     lines.push_back(ftxui::hbox({ftxui::text(" " + this->sw_("st_today") + " · " + vendor + "  ") | ftxui::color(this->_theme.muted),
-                        ftxui::text(fmt(today.value("tokens", std::int64_t{0}))) | ftxui::bold, ftxui::text("  " + std::to_string(today.value("turns", 0)) + " turns") | ftxui::color(this->_theme.muted)}));
+                        ftxui::text(fmt(today.value("tokens", std::int64_t{0}))) | ftxui::bold, ftxui::text("  " + std::to_string(today.value("answers", today.value("turns", 0))) + (today.contains("answers") ? " answers" : " turns")) | ftxui::color(this->_theme.muted)}));
                     lines.push_back(ftxui::hbox({ftxui::text(" " + this->sw_("st_7days") + " · " + vendor + "  ") | ftxui::color(this->_theme.muted),
                         ftxui::text(fmt(week.value("tokens", std::int64_t{0}))) | ftxui::bold}));
                     lines.push_back(ftxui::text(""));
@@ -8032,7 +8032,7 @@ class TtyUi {
                     return cluster::human_tokens(u.input + u.cacheCreation + u.output) + (u.cacheRead > 0 ? " +" + cluster::human_tokens(u.cacheRead) + " cache" : "");
                 };
                 ftxui::Elements tokens;
-                put(tokens, "last turn", split(m.last));
+                put(tokens, "last turn", m.last.total() > 0 ? split(m.last) : "-"); // none since it was restored: not known, never 0
                 const std::function<void(const cluster::Usage&)> detail = [&](const cluster::Usage& u) {
                     const std::pair<std::string, std::string> two = cluster::usage_detail2(u);
                     tokens.push_back(ftxui::text(" " + two.first) | ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -8041,8 +8041,9 @@ class TtyUi {
                 if (m.last.total() > 0) detail(m.last);
                 put(tokens, "current", (m.estimated ? "~" : "") + split(m.current)); // ~: guessed while it streams, the real ones once the API tells them
                 put(tokens, "total", split(m.total));
-                if (m.total.total() > 0) detail(m.total);
-                put(tokens, "turns", std::to_string(m.turns));
+                if (m.unsplit) tokens.push_back(ftxui::text(" its kinds: not known (older state)") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                else if (m.total.total() > 0) detail(m.total);
+                put(tokens, "turns", m.turns > 0 || m.total.total() == 0 ? std::to_string(m.turns) : "-");
                 section("Tokens", std::move(tokens));
             }
             if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
@@ -8126,7 +8127,7 @@ class TtyUi {
                     for (const auto &[name, cost]: cluster::cost_parts(this->_manager.config(), model, m.current))
                         put(body, "  · " + name, "~" + cluster::human_cost(cost));
                 }
-                put(body, "last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-");
+                put(body, "last turn", m.costKnown && (m.lastCost > 0.0 || m.last.total() > 0) ? cluster::human_cost(m.lastCost) : "-");
                 put(body, cluster::keep_warm_on(this->_manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(this->_manager.config(), s)); // before it unloads
                 if (this->_manager.config().budget > 0) put(body, "budget", cluster::human_cost(this->_manager.config().budget));
                 // its reset: how long before it (redrawn every second)

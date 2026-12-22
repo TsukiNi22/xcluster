@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.4 - 2026-12-23
+### Changed
+- "Tokens" everywhere without cache reads; transcript counts named "answers".
+- "last 7 days" named apart from the subscription's 7 d window.
+- By account: usage held by no account shown as "not attributed".
+### Fixed
+- Resumed agents no longer count their whole conversation cost again.
+- Ledger records counted twice before are read at their tokens' price.
+- Cache read priced by model: estimates were about twice too high.
+- Copied transcript messages (resume, fork) counted once for 30 days.
+- Restored sessions keep their turns; unknown values show "-".
+- Leftover account request files holding a token are removed.
+
 ## v3.21.3 - 2026-12-23
 ### Changed
 - The % beside tokens: spent inside the current window, not since the session began.

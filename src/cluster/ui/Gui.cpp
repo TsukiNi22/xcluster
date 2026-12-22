@@ -5013,7 +5013,7 @@ class Window: public QMainWindow {
                 const cluster::Json today = v.value("today", cluster::Json::object());
                 const cluster::Json week = v.value("last_7_days", cluster::Json::object());
                 html += span_(st.muted, esc_(cluster::simple_word("st_today", lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">"
-                    + q_(fmt(today.value("tokens", std::int64_t{0}))) + "</span> " + span_(st.muted, QString::number(today.value("turns", 0)) + " turns") + "<br><br>";
+                    + q_(fmt(today.value("tokens", std::int64_t{0}))) + "</span> " + span_(st.muted, QString::number(today.value("answers", today.value("turns", 0))) + (today.contains("answers") ? " answers" : " turns")) + "<br><br>";
                 html += span_(st.muted, esc_(cluster::simple_word("st_7days", lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">"
                     + q_(fmt(week.value("tokens", std::int64_t{0}))) + "</span><br><br>";
             }
@@ -8856,11 +8856,12 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         const std::function<std::string(const cluster::Usage&)> split = [](const cluster::Usage& u) {
             return cluster::human_tokens(u.input + u.cacheCreation + u.output) + (u.cacheRead > 0 ? " +" + cluster::human_tokens(u.cacheRead) + " cache" : "");
         };
-        p += title("Tokens") + "<table width=\"100%\">" + line("last turn", split(m.last))
+        p += title("Tokens") + "<table width=\"100%\">" + line("last turn", m.last.total() > 0 ? split(m.last) : "-")
             + (m.last.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.last).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.last).second)) + "</td></tr>" : QString())
             + line("current", (m.estimated ? "~" : "") + split(m.current)) + line("total", split(m.total)) // ~: guessed while it streams
-            + (m.total.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.total).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.total).second)) + "</td></tr>" : QString())
-            + line("turns", std::to_string(m.turns)) + "</table>";
+            + (m.unsplit ? "<tr><td colspan=\"2\">" + span_(st.muted, "its kinds: not known (older state)") + "</td></tr>"
+                : m.total.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.total).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.total).second)) + "</td></tr>" : QString())
+            + line("turns", m.turns > 0 || m.total.total() == 0 ? std::to_string(m.turns) : "-") + "</table>";
     }
     if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
         // another agent than Claude Code: its window not told (never a gauge against a guess)
@@ -8928,7 +8929,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown")
             + (turn ? line("this turn", "~" + cluster::human_cost(*turn)) : QString())
             + (turn ? turnParts() : QString())   // its cost by part, live with its tokens
-            + line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-")
+            + line("last turn", m.costKnown && (m.lastCost > 0.0 || m.last.total() > 0) ? cluster::human_cost(m.lastCost) : "-")
             + line(cluster::keep_warm_on(manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(manager.config(), s)); // before it unloads
         if (manager.config().budget > 0) p += line("budget", cluster::human_cost(manager.config().budget));
         // its reset: how long before it

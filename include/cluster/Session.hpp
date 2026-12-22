@@ -173,6 +173,10 @@ class Session {
         double _costBase = 0.0;             // cost before the current process (claude resets its total)
         std::filesystem::path _codexRollout; // the rollout file of its Codex thread, once found
         double _processCost = 0.0;          // last total_cost_usd of the current process
+        double _baseline = 0.0;             // its part spent before the process (a resume may bring it back), < 0: not yet known
+        double _told = 0.0;                 // last total_cost_usd told for the conversation _toldOf (kept with the session)
+        std::string _toldOf;
+        double _toldBefore = 0.0;           // the one of the conversation the current process resumes
         std::ofstream _log;
 
         // ---------- Pre-Function -------- //

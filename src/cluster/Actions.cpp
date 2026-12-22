@@ -2367,8 +2367,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             const std::string vendor = snap->spec.backend.substr(0, snap->spec.backend.find('/'));
             {
                 const cluster::UsageReport u = manager.usage(vendor == "claude" ? "anthropic" : vendor);
-                const std::function<std::string(const cluster::UsageSum&)> sum = [](const cluster::UsageSum& s) {
-                    return cluster::human_tokens(s.tokens) + " tokens, " + std::to_string(s.turns) + " turn(s)" + (s.costKnown || s.cost > 0 ? ", " + cluster::human_cost(s.cost) : "");
+                const std::string count = u.source.starts_with("the transcripts") ? " answer(s)" : " turn(s)";
+                const std::function<std::string(const cluster::UsageSum&)> sum = [&count](const cluster::UsageSum& s) {
+                    return cluster::human_tokens(s.tokens) + " tokens, " + std::to_string(s.turns) + count + (s.costKnown || s.cost > 0 ? ", " + cluster::human_cost(s.cost) : "");
                 };
                 // a title, each window of the account with its gauge, then a table of the scopes (each interface boxes it)
                 const std::function<std::string(const double)> gauge = [](const double used) {return gauge_(used, 20);};
@@ -2391,7 +2392,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         + std::to_string(m.turns) + " turn(s)" + (m.costKnown ? ", " + cluster::human_cost(m.cost) : "");
                 } else {
                     const cluster::Json windows = scopes.value("windows", cluster::Json::array());
-                    std::vector<std::string> head = {"scope", "tokens", "counted", "cost"};
+                    std::vector<std::string> head = {"scope", "tokens (no cache read)", "counted", "cost"};
                     for (const cluster::Json& w: windows)
                         head.push_back(w.get<std::string>());
                     std::string rule = "|"; // under the header: |---|---|... (one per column)

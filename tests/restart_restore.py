@@ -52,7 +52,7 @@ try:
     # ---- its token figures over a restart: the split by kind kept (the cache read never counted as input)
     c.synced = False
     c.stop()
-    split = {"input": 10, "output": 5, "cache_read": 80, "cache_write": 5, "cache_write_1h": 0, "thinking": 0, "turns": 7}
+    split = {"input": 10, "output": 5, "cache_read": 80, "cache_write": 5, "cache_write_1h": 0, "thinking": 0, "turns": 7, "unsplit": 0}
     state = saved()
     for spec in state["sessions"]:
         if spec.get("id") == sid:

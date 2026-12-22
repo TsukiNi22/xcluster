@@ -581,6 +581,18 @@ int main(void)
         CHECK(cluster::percent_label(std::nan("")) == "?" && cluster::percent_label(-3.0) == "0%" && cluster::percent_label(100.0) == "100%");
         CHECK(cluster::saved_percent(12000, 8000) == 60.0 && cluster::saved_percent(5, 0) == 100.0 && cluster::saved_percent(-4, 10) == 0.0
             && cluster::saved_percent(0, 0) == 0.0);
+        // the list prices: the cache read has its own price by model; a resumed process: what was told before is not counted again
+        const cluster::Config prices;
+        const cluster::Usage mega{1000000, 1000000, 1000000, 0, 0, 0};
+        CHECK(std::abs(cluster::cost_of(prices, "claude-opus-5-6", mega).value_or(0.0) - 24.2) < 1e-9);
+        CHECK(std::abs(cluster::cost_of(prices, "claude-sonnet-5-5", mega).value_or(0.0) - 12.1) < 1e-9);
+        CHECK(std::abs(cluster::cost_of(prices, "claude-mythos-5-1", mega).value_or(0.0) - 60.25) < 1e-9);
+        CHECK(cluster::resumed_baseline(10.5, 10.0, 0.5) == 10.0);    // the total of before brought back
+        CHECK(cluster::resumed_baseline(0.5, 10.0, 0.5) == 0.0);      // counted from 0 again
+        CHECK(cluster::resumed_baseline(0.5, 0.4, 0.5) == 0.0);       // a turn about as big as the one before
+        CHECK(cluster::resumed_baseline(39.0, 0.0, 1.0) == 38.0);     // unknown before, far above the turn
+        CHECK(cluster::resumed_baseline(3.0, 0.0, 1.0) == 0.0);       // unknown before, plausible (subagents)
+        CHECK(cluster::resumed_baseline(12.0, 10.0, -1.0) == 10.0 && cluster::resumed_baseline(5.0, 10.0, -1.0) == 0.0);
         const std::int64_t at = 1000000;
         const std::vector<cluster::BurnWindow> live = {{"5h", 0.2, at + 100, 0.0}, {"7d", 0.1, at + 200, 50.0}, {"7d opus", 0.1, at + 200, 70.0}};
         CHECK(cluster::window_pick(live, "5h", at) == 1);     // the 5h one without a scale: the week

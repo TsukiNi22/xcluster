@@ -41,7 +41,7 @@ try:
     mine = by.get("this session", {})
     run = by.get("this run of xcluster", {})
     check("every scope", all(name in by for name in ("this session", "this run of xcluster", "5h window", "7d window", "today", "7 days", "lifetime")), str(list(by)))
-    check("the tokens of the session (the cache read included)", mine.get("tokens") == 11200 and mine.get("new_tokens") == 1200, json.dumps(mine)[:300])
+    check("the tokens of the session (the cache read apart)", mine.get("tokens") == 1200 and mine.get("all_tokens") == 11200, json.dumps(mine)[:300])
     check("     the ones the limits count", mine.get("counted") == 3000, json.dumps(mine)[:300])
     check("     its cost", abs((mine.get("cost_usd") or 0) - 0.5) < 1e-9, json.dumps(mine)[:300])
     check("the window: every use of this computer (outside xcluster too)", by.get("5h window", {}).get("counted") == 12000, json.dumps(by.get("5h window"))[:300])
