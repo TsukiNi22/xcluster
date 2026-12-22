@@ -27,6 +27,7 @@ File Description:
     #include "Config.hpp"           // cluster::Config
     #include "Asking.hpp"           // cluster::Asking
     #include "Helper.hpp"           // cluster::Helper
+    #include "Improve.hpp"          // cluster::Improver
     #include "Translate.hpp"        // cluster::Translator
     #include "Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "Tree.hpp"             // cluster::Forest
@@ -340,6 +341,7 @@ class Manager {
         std::atomic<cluster::Web*> _web{nullptr};                   // the web access of this instance (owned by the App)
         std::unique_ptr<cluster::Asking> _asking;       // the question of an agent being answered (the interfaces, the voice)
         std::unique_ptr<cluster::Helper> _helper;       // the helper chat (a prompt starting with ?)
+        std::unique_ptr<cluster::Improver> _improver;   // the prompt being written rewritten by a small model
         std::unique_ptr<cluster::Translator> _translator; // the translated view (its thread: stopped first, see the destructor)
         mutable std::mutex _statsMutex;                 // stats.jsonl
         std::int64_t _statsUp = 0;                      // the last sign of life written
@@ -602,6 +604,9 @@ class Manager {
         _cold void chatAbout(const cluster::Ask& ask);
         // the helper chat: its model asked for the last message of told (the ones before as its context); focus: the session looked at
         _cold void helperRun(const std::uint64_t turn, const std::vector<cluster::HelperMessage>& told, const std::string& chosen, const std::string& focus);
+        // one rewrite of a prompt (Improver): its model asked, its doubt asked to the user once (mayAsk), its answer checked
+        _cold void improveRun(const std::string& id, const cluster::Masked& masked, const std::string& session, const bool translate,
+            const cluster::Json& answers = cluster::Json(), const bool mayAsk = true);
         _cold _nodiscard std::string sessionAbout(const cluster::Ask& ask); // a whole session about the questions (Alt+S): its id
         _cold _nodiscard std::string resume(const std::string& id);   // retry now / continue (what it did)
         _cold _nodiscard cluster::Json shell(const std::string& id, const std::string& command);  // !command in its folder: {code, lines, output, share}; {interactive}; {background}
@@ -822,6 +827,7 @@ class Manager {
         inline void setWeb(cluster::Web* web)                                                                   {this->_web = web;};
         _nodiscard inline cluster::Asking& asking(void)                                                         {return *this->_asking;};
         _nodiscard inline cluster::Helper& helper(void)                                                         {return *this->_helper;};
+        _nodiscard inline cluster::Improver& improver(void)                                                     {return *this->_improver;};
         _nodiscard inline cluster::Translator& translator(void)                                                 {return *this->_translator;}; // the translated view ([language])
         inline void bump(void)                                                                                  {++this->_version;}; // the interfaces draw again (a translation known)
         _nodiscard inline cluster::Web* web(void) const                                                         {return this->_web.load();};

@@ -286,7 +286,7 @@ _cold std::string cluster::Manager::promptPart_(const std::string& key, const bo
 
 /* constructor */
 _cold cluster::Manager::Manager(cluster::Config& config)
-    : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _helper(std::make_unique<cluster::Helper>(*this)), _translator(std::make_unique<cluster::Translator>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
+    : _config(config), _auth(config), _asking(std::make_unique<cluster::Asking>(*this)), _helper(std::make_unique<cluster::Helper>(*this)), _improver(std::make_unique<cluster::Improver>(*this)), _translator(std::make_unique<cluster::Translator>(*this)), _transcripts(config.usage.transcripts, cluster::data_dir() / "usage-scan.json")
 {
     this->loadUsage_();
     this->_codeMode.load(cluster::data_dir() / "code-mode.json");

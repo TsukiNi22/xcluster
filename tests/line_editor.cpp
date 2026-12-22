@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Actions.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Usage.hpp"
+#include "cluster/Improve.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <cmath>
 #include <functional>
@@ -605,6 +606,28 @@ int main(void)
                 CHECK(left.size() <= width + 2 && right.size() <= width + 2);       // an ellipsis: 3 bytes, 1 cell
                 CHECK(left.empty() || right.empty() || left.size() + 1 + right.size() <= width);
             }
+    }
+    { // improve the prompt: what must stay put aside and back as it was
+        const std::string text = "/review fix teh bug of `foo()` in src/main.cpp:12 like ::worker said #core\n```py\nx  =  1\n```";
+        const cluster::Masked masked = cluster::improve_mask(text);
+        CHECK(masked.head == "/review " && masked.parts.size() == 5);
+        CHECK(masked.text.find("foo()") == std::string::npos && masked.text.find("main.cpp") == std::string::npos && masked.text.find("x  =  1") == std::string::npos);
+        const std::optional<std::string> back = cluster::improve_unmask(masked.text, masked);
+        CHECK(back && *back == text);
+        CHECK(cluster::improve_unmask("<<<PROMPT\n" + masked.text + "\nPROMPT>>>", masked) == back);
+        CHECK(!cluster::improve_unmask("no mark kept", masked));
+        CHECK(!cluster::improve_unmask(masked.text + " ⟦1⟧", masked));      // doubled
+        CHECK(!cluster::improve_unmask(masked.text + " ⟦9⟧", masked));      // made up
+        CHECK(!cluster::improve_unmask("", cluster::improve_mask("plain")));
+        const cluster::Masked own = cluster::improve_mask("the mark ⟦1⟧ written by me");
+        CHECK(own.parts.size() == 1 && cluster::improve_unmask(own.text, own) == std::optional<std::string>("the mark ⟦1⟧ written by me"));
+        CHECK(cluster::improve_mask("/home/me/file.txt is wrong").head.empty());
+        CHECK(!cluster::improve_refusal("  ").empty() && !cluster::improve_refusal("!ls").empty() && !cluster::improve_refusal(":q").empty());
+        CHECK(!cluster::improve_refusal(std::string(cluster::IMPROVE_MAX + 1, 'a')).empty() && cluster::improve_refusal("fix it").empty());
+        const std::optional<cluster::Json> asked = cluster::improve_questions(
+            "<ask>{\"questions\": [{\"question\": \"Which?\", \"options\": [{\"label\": \"A\"}, \"B\"]}, {\"question\": \"Alone?\", \"options\": [\"A\"]}]}</ask>");
+        CHECK(asked && asked->size() == 1 && (*asked)[0]["options"].size() == 2);
+        CHECK(!cluster::improve_questions("a plain rewrite") && !cluster::improve_questions("<ask>not json</ask>"));
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

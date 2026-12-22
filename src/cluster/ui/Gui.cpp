@@ -1698,6 +1698,14 @@ class Window: public QMainWindow {
         QDialog* autonomeCover = nullptr;   // the autonomous mode: its dashboard, modal over the whole application (nothing behind it reached)
         QDialog* helperDialog = nullptr;    // the helper chat (?): hidden by Esc / Close, its conversation kept
         FieldEdit* helperField = nullptr;
+        QDialog* improveDialog = nullptr;   // improve the prompt: before / after, nothing sent
+        QString improveSent;                // the text given to the helper model, its labels as atoms
+        std::string improveId;              // its job ("": not started yet)
+        std::string improveError;
+        std::string improveOriginal;        // what revert gives back, of the session improveSession
+        std::string improveSession;
+        bool improveTranslate = false;
+        bool improveWaiting = false;        // stepped aside: its doubt asked in a question popup
         QLabel* autonomeText = nullptr;
         QPushButton* autonomeQuit = nullptr;
         QPushButton* autonomeStay = nullptr;
@@ -2987,6 +2995,198 @@ class Window: public QMainWindow {
             });
         }
 
+        // the prompt replaced, one step of undo (Ctrl+Z: the former back); its blocks and pictures kept (their atoms)
+        void improveSet(const std::string& raw)
+        {
+            QTextCursor cursor(this->input->document());
+            cursor.select(QTextCursor::Document);
+            cursor.insertText(q_(this->input->completion.shown(raw)));
+            this->input->setTextCursor(cursor);
+            if (this->input->popup) this->input->popup->setVisible(false);
+        }
+
+        // the button, Alt+I, the palette, /improve: of the text given, else of the field
+        void improveStart(const std::string& given)
+        {
+            std::string text = cluster::trim(given);
+            if (text == "revert") {
+                this->improveRevert();
+                return;
+            }
+            if (text == "show" && !this->improveSent.isEmpty()) {
+                this->improveShow();
+                return;
+            }
+            bool translate = false;
+            if (text == "en" || text.starts_with("en ")) {
+                translate = true;
+                text = cluster::trim(text.substr(2));
+            }
+            if (text.empty()) text = this->input->raw();
+            else this->improveSet(text);
+            if (cluster::trim(text).empty()) {
+                this->message("nothing to improve: the field is empty", true);
+                return;
+            }
+            this->improveOriginal = text;
+            this->improveSession = this->active;
+            this->improveAsk(text, translate);
+        }
+
+        void improveRevert(void)
+        {
+            if (this->improveOriginal.empty() || this->improveSession != this->active) {
+                this->message("no rewritten prompt to give back here", true);
+                return;
+            }
+            this->improveSet(this->improveOriginal);
+            this->improveOriginal.clear();
+            if (this->improveDialog) this->improveDialog->hide();
+            this->input->setFocus();
+            this->message("your prompt is back", false);
+        }
+
+        // /improve [en] [text] | revert | show typed in the field: handled here, never sent
+        _nodiscard bool improveTyped(void)
+        {
+            const std::string typed = cluster::trim(cluster::paste_keep(this->input->raw()));
+            if (typed != "/improve" && !typed.starts_with("/improve ")) return false;
+            const std::string rest = cluster::trim(typed.substr(8));
+            const bool order = rest == "revert" || rest == "show" || rest == "en" || rest.starts_with("en ");
+            this->improveSet(order ? std::string() : rest);
+            this->historyReset();
+            this->improveStart(order ? rest : std::string());
+            return true;
+        }
+
+        void improveAsk(const std::string& text, const bool translate)
+        {
+            const std::string session = this->active;
+            this->improveSent = q_(text);
+            this->improveId.clear();
+            this->improveError.clear();
+            this->improveTranslate = translate;
+            this->improveWaiting = false;
+            this->improveShow();
+            this->worker.push([this, text, session, translate]() {
+                std::string id;
+                std::string why;
+                try {
+                    id = this->manager.improver().start(text, session, translate);
+                } catch (const utils::exception::IException& e) {
+                    why = e.info();
+                }
+                QMetaObject::invokeMethod(this, [this, id, why, text]() {
+                    if (q_(text) != this->improveSent) return; // another one asked since
+                    this->improveId = id;
+                    this->improveError = why;
+                });
+            });
+        }
+
+        void improveShow(void)
+        {
+            if (this->improveDialog == nullptr) {
+                QDialog* dialog = new QDialog(this);
+                this->improveDialog = dialog;
+                dialog->setWindowTitle("✨ Improve the prompt");
+                QVBoxLayout* layout = new QVBoxLayout(dialog);
+                QLabel* meta = new QLabel(dialog);
+                QPlainTextEdit* yours = new QPlainTextEdit(dialog);
+                QPlainTextEdit* after = new QPlainTextEdit(dialog);
+                yours->setReadOnly(true);
+                after->setReadOnly(true);
+                QDialogButtonBox* buttons = new QDialogButtonBox(dialog);
+                QPushButton* use = buttons->addButton("Use it", QDialogButtonBox::ActionRole);
+                QPushButton* further = buttons->addButton("Use it, improve further", QDialogButtonBox::ActionRole);
+                QPushButton* language = buttons->addButton("In English", QDialogButtonBox::ActionRole);
+                QPushButton* again = buttons->addButton("Again", QDialogButtonBox::ActionRole);
+                QPushButton* revert = buttons->addButton("Revert", QDialogButtonBox::ActionRole);
+                QPushButton* keep = buttons->addButton("Keep yours", QDialogButtonBox::RejectRole);
+                QGridLayout* sides = new QGridLayout(); // before / after side by side
+                sides->addWidget(new QLabel("Yours", dialog), 0, 0);
+                sides->addWidget(new QLabel("Rewritten", dialog), 0, 1);
+                sides->addWidget(yours, 1, 0);
+                sides->addWidget(after, 1, 1);
+                layout->addWidget(meta);
+                layout->addLayout(sides, 1);
+                layout->addWidget(buttons);
+                const std::function<cluster::Json(void)> job = [this]() {
+                    return this->improveId.empty() ? cluster::Json() : this->manager.improver().json(this->improveId);
+                };
+                const std::function<void(const bool)> take = [this, dialog, job](const bool more) {
+                    const cluster::Json j = job();
+                    if (!j.is_object() || j.value("state", std::string()) != "done") return;
+                    if (this->improveSession != this->active) {
+                        this->message("this rewrite is of another session's prompt: go back to it", true);
+                        return;
+                    }
+                    const std::string text = j.value("after", std::string());
+                    this->improveSet(text);
+                    if (more) {
+                        this->improveAsk(text, this->improveTranslate); // further, from this version
+                        return;
+                    }
+                    dialog->hide();
+                    this->input->setFocus();
+                    this->message("prompt replaced, not sent · Ctrl+Z or /improve revert: yours back", false);
+                };
+                QObject::connect(use, &QPushButton::clicked, [take]() {take(false);});
+                QObject::connect(further, &QPushButton::clicked, [take]() {take(true);});
+                QObject::connect(language, &QPushButton::clicked, [this]() {this->improveAsk(this->improveSent.toStdString(), !this->improveTranslate);});
+                QObject::connect(again, &QPushButton::clicked, [this]() {this->improveAsk(this->improveSent.toStdString(), this->improveTranslate);});
+                QObject::connect(revert, &QPushButton::clicked, [this]() {this->improveRevert();});
+                QObject::connect(keep, &QPushButton::clicked, dialog, &QDialog::reject);
+                const std::shared_ptr<std::string> drawn = std::make_shared<std::string>();
+                const std::function<void(void)> draw = [this, dialog, meta, yours, after, use, further, language, again, revert, job, drawn]() {
+                    const cluster::Json j = job();
+                    const std::string state = j.is_object() ? j.value("state", std::string()) : this->improveError.empty() ? "working" : "failed";
+                    // its doubt asked in a question popup: the window steps aside, and comes back with the rewrite
+                    if (state == "asking" && dialog->isVisible()) {
+                        this->improveWaiting = true;
+                        dialog->hide();
+                        this->message("a doubt about your prompt: answer the question (the rewrite comes after)", false);
+                        return;
+                    }
+                    if (this->improveWaiting && (state == "done" || state == "failed")) {
+                        this->improveWaiting = false;
+                        dialog->show();
+                    }
+                    if (!dialog->isVisible()) return;
+                    const std::string seen = this->improveSent.toStdString() + '\n' + this->improveId + '\n' + state + '\n' + this->improveError;
+                    revert->setEnabled(!this->improveOriginal.empty() && this->input->raw() != this->improveOriginal);
+                    if (seen == *drawn) return;
+                    *drawn = seen;
+                    const std::function<QString(const std::string&)> shown = [this](const std::string& text) {
+                        return q_(this->input->completion.shown(cluster::paste_reveal(text)));
+                    };
+                    const std::string cost = j.is_object() ? j.value("cost", std::string()) : std::string();
+                    yours->setPlainText(shown(this->improveSent.toStdString()));
+                    if (state == "done") after->setPlainText(shown(j.value("after", std::string())));
+                    else if (state == "failed") after->setPlainText(q_(j.is_object() ? j.value("note", std::string()) : this->improveError));
+                    else after->setPlainText("✻ rewriting… (nothing is sent)");
+                    meta->setText(q_(std::string("Nothing is sent from here") + (this->improveTranslate ? " · in English" : "") + (cost.empty() ? std::string() : " · " + cost)));
+                    language->setText(this->improveTranslate ? "Keep the language" : "In English");
+                    use->setEnabled(state == "done");
+                    further->setEnabled(state == "done");
+                    language->setEnabled(state == "done" || state == "failed");
+                    again->setEnabled(state == "done" || state == "failed");
+                    if (state == "done") use->setDefault(true);
+                };
+                QTimer* timer = new QTimer(dialog);
+                QObject::connect(timer, &QTimer::timeout, dialog, draw);
+                timer->start(300);
+                const std::string& keys = this->manager.config().keys.at("improve"); // its key closes it too
+                QShortcut* toggle = new QShortcut(QKeySequence(q_(keys.substr(0, keys.find('|')))), dialog);
+                QObject::connect(toggle, &QShortcut::activated, dialog, &QDialog::reject);
+                const QRect room = this->screen() != nullptr ? this->screen()->availableGeometry() : QRect(0, 0, 1280, 800);
+                dialog->resize(std::min(1100, room.width() * 8 / 10), std::min(640, room.height() * 8 / 10));
+            }
+            this->improveDialog->show();
+            this->improveDialog->raise();
+            this->improveDialog->activateWindow();
+        }
+
         void info(const std::string& text)
         {
             // an information in a popup (/info, /usage, /jobs, /tokens...): its titles, tables (bordered, the numbers to the right), notes and keys
@@ -3124,8 +3324,9 @@ class Window: public QMainWindow {
                 const cluster::ActionResult result = cluster::run_action(this->manager, *this->app.voice, id, session, value);
                 QMetaObject::invokeMethod(this, [this, result]() {
                     if (!result.focus.empty()) this->active = result.focus;
-                    if (!result.message.empty() && result.ui != "vision") this->message(result.message, result.error);
+                    if (!result.message.empty() && result.ui != "vision" && result.ui != "improve") this->message(result.message, result.error);
                     if (result.ui == "helper") this->openHelper(result.message);
+                    if (result.ui == "improve") this->improveStart(result.message);
                     if (result.ui == "vision") {
                         this->vision(result); // every project at a glance: the drawn timeline and the cards
                     } else if (result.ui.starts_with("term:")) {
@@ -4034,6 +4235,9 @@ class Window: public QMainWindow {
             else if (action == "stats") this->run({"stats", "", "", "", false}, "");
             else if (action == "vision") this->run({"vision", "", "", "", false}, "");
             else if (action == "helper") this->openHelper("");
+            else if (action == "improve") {
+                if (!this->improveTyped()) this->improveStart("");
+            }
             else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
             else if (action == "resume") this->run({"resume", "", "", "", false}, "");
             else if (action == "send_next") this->run({"send_next", "", "", "", false}, "");
@@ -4280,6 +4484,7 @@ class Window: public QMainWindow {
                 this->message("sending… (waiting for the attachment) · Esc: cancel", false);
                 return;
             }
+            if (this->improveTyped()) return; // /improve: the prompt rewritten, never sent
             std::string text = cluster::trim(this->input->plain());
             if (const std::optional<std::string> question = cluster::helper_prefix(text)) { // ?question: the helper chat, never the session
                 const cluster::Draft asked = this->input->draft();
@@ -4330,13 +4535,14 @@ class Window: public QMainWindow {
                         else if (local->ui == "message") this->info(local->message);
                         else if (local->ui == "vision") this->vision(*local);
                         else if (local->ui == "helper") this->openHelper(local->message);
+                        else if (local->ui == "improve") this->improveStart(local->message);
                         else if (local->ui == "settings") this->settings();
                         else if (local->ui == "plugins") QTimer::singleShot(0, this, [this]() {this->pluginsDialog();});
                         else if (local->ui == "restore_menu") this->openRestore();
                         else if (local->ui == "rewind") this->rewind();
                         else if (local->ui.starts_with("pick:delete:")) this->confirmDelete(local->ui.substr(12)); // asked here
                         else if (local->ui.starts_with("pick:")) this->palette(q_(local->ui.substr(5))); // its choices to pick from
-                        if (!local->message.empty()) this->message(local->message, local->error);
+                        if (!local->message.empty() && local->ui != "improve") this->message(local->message, local->error);
                     }
                     this->refresh(true);
                 }, Qt::QueuedConnection);
@@ -5286,6 +5492,15 @@ class Window: public QMainWindow {
             bar->addWidget(this->input, 1);
             bar->addWidget(this->input->vimLabel);
             bar->addWidget(this->target);
+            QToolButton* better = new QToolButton(central);
+            better->setText("✨");
+            better->setToolTip("Improve the prompt: the helper model rewrites it, never sends it");
+            better->setCursor(Qt::PointingHandCursor);
+            better->setAutoRaise(true);
+            QObject::connect(better, &QToolButton::clicked, [this]() {
+                if (!this->improveTyped()) this->improveStart("");
+            });
+            bar->addWidget(better);
             bar->addSpacing(6);
             bar->addWidget(sendButton);
             root->addWidget(composer);

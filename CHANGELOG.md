@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.19.0 - 2026-12-22
+
+### Added
+- Improve the prompt: Alt+I, /improve, Ctrl+K, ✨ button; never sent.
+- Before / after: use, improve further, again, in English, revert.
+- Code, mentions, files, pasted blocks and a leading command kept identical.
+- A real doubt asked in a question popup before rewriting.
+
 ## v3.18.1 - 2026-12-22
 
 ### Fixed

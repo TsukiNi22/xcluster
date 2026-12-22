@@ -79,7 +79,7 @@ namespace {
 //----------------------------------------------------------------//
 /* TYPES */
 
-enum class Mode {Normal, Palette, Prompt, Message, Restore, Settings, History, Search, Machine, Profile, Question, WebApprove, WebDevices, QuitAsk, Form, Plugins, Graph, Rewind, Stash,
+enum class Mode {Normal, Improve, Palette, Prompt, Message, Restore, Settings, History, Search, Machine, Profile, Question, WebApprove, WebDevices, QuitAsk, Form, Plugins, Graph, Rewind, Stash,
     Tree, Agents, Simple, Job, Helper};
 
 // A row of the settings of the simple mode: a choice (←→), a switch (Space), a line to read, or one opening the full settings (Enter)
@@ -1056,6 +1056,14 @@ class TtyUi {
         std::string _helperText;                    // Mode::Helper: the helper chat (?), its field
         int _helperScroll = 0;                      // its lines below the ones shown (0: the newest)
         std::size_t _helperSeen = 0;                // its messages when drawn last (a new one: back to the bottom)
+        std::string _improveId;                     // Mode::Improve: the rewrite of the prompt asked ("": not started yet)
+        std::string _improveSent;                   // the text it rewrites
+        std::string _improveOriginal;               // the field as it was before the first rewrite: revert gives it back
+        std::string _improveSession;                // whose prompt it is
+        std::string _improveError;                  // why it could not start
+        bool _improveTranslate = false;
+        bool _improveWaiting = false;               // its doubt asked in a question popup: the panel back once it is done
+        int _improveScroll = 0;
         std::int64_t _lastInterrupt = 0;            // Ctrl+C Ctrl+C on an empty prompt, nothing running: quit
         std::uint64_t _machineSeen = 0;             // the map of this computer asked by the global session (its question shown)
         std::atomic<bool> _sendPending{false};      // Enter waits a few ms: a key right after it is a pasted line break
@@ -1903,6 +1911,192 @@ class TtyUi {
             if (!question.empty()) this->askHelper_(question);
         }
 
+        // ---------- improve the prompt: rewritten by the helper model, never sent ----------
+        void openImprove_(const std::string& text, const bool translate)
+        {
+            // asked in the worker (a replica: the core); the field untouched until "use it"
+            if (cluster::trim(text).empty()) {
+                this->status_("nothing to improve: the field is empty", true);
+                return;
+            }
+            const std::string session = this->_active;
+            this->_improveSent = text;
+            this->_improveId.clear();
+            this->_improveError.clear();
+            this->_improveTranslate = translate;
+            this->_improveWaiting = false;
+            this->_improveScroll = 0;
+            this->_mode = Mode::Improve;
+            this->_worker.push([this, text, session, translate]() {
+                std::string id;
+                std::string why;
+                try {
+                    id = this->_manager.improver().start(text, session, translate);
+                } catch (const utils::exception::IException& e) {
+                    why = e.info();
+                }
+                this->_screen.Post([this, id, why, text]() {
+                    if (text != this->_improveSent) return; // another one asked since
+                    this->_improveId = id;
+                    this->_improveError = why;
+                    this->_screen.PostEvent(ftxui::Event::Custom);
+                });
+            });
+        }
+
+        // the shortcut, the palette, /improve: of the text given, else of the field
+        void improveStart_(const std::string& given)
+        {
+            std::string text = cluster::trim(given);
+            if (text == "revert") {
+                this->improveRevert_();
+                return;
+            }
+            if (text == "show" && !this->_improveSent.empty()) {
+                this->_mode = Mode::Improve;
+                return;
+            }
+            bool translate = false;
+            if (text == "en" || text.starts_with("en ")) {
+                translate = true;
+                text = cluster::trim(text.substr(2));
+            }
+            if (text.empty()) text = this->_editor.text();
+            else this->_editor.setText(text);
+            this->_improveOriginal = text;
+            this->_improveSession = this->_active;
+            this->openImprove_(text, translate);
+        }
+
+        void improveRevert_(void)
+        {
+            if (this->_improveOriginal.empty() || this->_improveSession != this->_active) {
+                this->status_("no rewritten prompt to give back here", true);
+                return;
+            }
+            this->_editor.setText(this->_improveOriginal);
+            this->_improveOriginal.clear();
+            this->_mode = Mode::Normal;
+            this->status_("your prompt is back");
+        }
+
+        // its doubt asked in a question popup: the panel steps aside for it, and comes back with the rewrite
+        void improveTick_(void)
+        {
+            if (this->_improveId.empty() || (this->_mode != Mode::Improve && !this->_improveWaiting)) return;
+            const std::string state = this->_manager.improver().json(this->_improveId).value("state", std::string());
+            if (state == "asking" && this->_mode == Mode::Improve) {
+                this->_improveWaiting = true;
+                this->_mode = Mode::Normal;
+                this->status_("a doubt about your prompt: answer the question (the rewrite comes after)");
+            } else if (this->_improveWaiting && (state == "done" || state == "failed") && this->_mode == Mode::Normal) {
+                this->_improveWaiting = false;
+                this->_mode = Mode::Improve;
+            }
+        }
+
+        bool improveKey_(const ftxui::Event& event)
+        {
+            const std::string key = key_name_(event);
+            const cluster::Json job = this->_improveId.empty() ? cluster::Json() : this->_manager.improver().json(this->_improveId);
+            const std::string state = job.is_object() ? job.value("state", std::string()) : this->_improveError.empty() ? "working" : "failed";
+            if (event == ftxui::Event::Escape) { // the field as it is: nothing replaced
+                this->_mode = Mode::Normal;
+                return true;
+            }
+            if (event == ftxui::Event::ArrowUp || event == ftxui::Event::PageUp) {
+                this->_improveScroll = std::max(0, this->_improveScroll - (event == ftxui::Event::PageUp ? 10 : 1));
+                return true;
+            }
+            if (event == ftxui::Event::ArrowDown || event == ftxui::Event::PageDown) {
+                this->_improveScroll += event == ftxui::Event::PageDown ? 10 : 1;
+                return true;
+            }
+            if (state != "done" && state != "failed") return true;
+            const std::string after = job.is_object() ? job.value("after", std::string()) : std::string();
+            if (state == "done" && (event == ftxui::Event::Return || key == "m" || key == "M")) {
+                if (this->_improveSession != this->_active) {
+                    this->status_("this rewrite is of another session's prompt: go back to it", true);
+                    return true;
+                }
+                this->_editor.setText(after); // one step of undo: Ctrl+Z gives the former back
+                if (key == "m" || key == "M") {
+                    this->openImprove_(after, this->_improveTranslate); // further, from this version
+                } else {
+                    this->_mode = Mode::Normal;
+                    this->status_("prompt replaced, not sent · Ctrl+Z or /improve revert: yours back");
+                }
+                return true;
+            }
+            if (key == "r" || key == "R") this->openImprove_(this->_improveSent, this->_improveTranslate);
+            else if (key == "t" || key == "T") this->openImprove_(this->_improveSent, !this->_improveTranslate);
+            return true;
+        }
+
+        _nodiscard ftxui::Element improveView_(const int width, const int height)
+        {
+            const cluster::Json job = this->_improveId.empty() ? cluster::Json() : this->_manager.improver().json(this->_improveId);
+            const std::string state = job.is_object() ? job.value("state", std::string()) : this->_improveError.empty() ? "working" : "failed";
+            // before / after side by side when the panel is wide enough, else one above the other
+            const bool sides = width >= 80;
+            const int column = sides ? (width - 5) / 2 : std::max(10, width - 4);
+            const std::function<std::vector<std::string>(const std::string&)> wrapped = [&](const std::string& text) {
+                std::vector<std::string> out;
+                std::istringstream lines(this->_editor.shown(cluster::paste_reveal(text)));
+                for (std::string line; std::getline(lines, line);)
+                    for (std::string& part: wrap_(line, static_cast<std::size_t>(column)))
+                        out.push_back(std::move(part));
+                return out;
+            };
+            std::string title = "rewritten";
+            std::vector<std::string> rewritten;
+            ftxui::Color ink = this->_theme.text;
+            std::string keys = " Esc: keep yours";
+            if (state == "done") {
+                title += job.value("translate", false) ? " (in English)" : "";
+                rewritten = wrapped(job.value("after", std::string()));
+                keys = " Enter: use it · M: use it and improve further · R: again · T: " + std::string(this->_improveTranslate ? "keep the language" : "in English") + " · Esc: keep yours";
+            } else if (state == "failed") {
+                title = "not rewritten";
+                ink = this->_theme.error;
+                rewritten = wrapped(job.is_object() ? job.value("note", std::string()) : this->_improveError);
+                keys = " R: again · Esc: keep yours";
+            } else {
+                ink = this->_theme.accent;
+                rewritten = wrapped("rewriting… (nothing is sent)");
+            }
+            const std::vector<std::string> yours = wrapped(this->_improveSent);
+            ftxui::Elements rows;
+            if (sides) {
+                const std::function<ftxui::Element(ftxui::Element, ftxui::Element)> pair = [&](ftxui::Element left, ftxui::Element right) {
+                    return ftxui::hbox({ftxui::text(" "), std::move(left) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, column),
+                        ftxui::text(" │ ") | ftxui::color(this->_theme.border), std::move(right) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, column)});
+                };
+                rows.push_back(pair(ftxui::text("yours") | ftxui::bold | ftxui::color(this->_theme.muted), ftxui::text(title) | ftxui::bold | ftxui::color(this->_theme.accent)));
+                for (std::size_t i = 0; i < std::max(yours.size(), rewritten.size()); ++i)
+                    rows.push_back(pair(ftxui::text(i < yours.size() ? yours[i] : std::string()) | ftxui::color(this->_theme.muted),
+                        ftxui::text(i < rewritten.size() ? rewritten[i] : std::string()) | ftxui::color(ink)));
+            } else {
+                rows.push_back(ftxui::text(" yours") | ftxui::bold | ftxui::color(this->_theme.muted));
+                for (const std::string& line: yours)
+                    rows.push_back(ftxui::text("  " + line) | ftxui::color(this->_theme.muted));
+                rows.push_back(ftxui::text(""));
+                rows.push_back(ftxui::text(" " + title) | ftxui::bold | ftxui::color(this->_theme.accent));
+                for (const std::string& line: rewritten)
+                    rows.push_back(ftxui::text("  " + line) | ftxui::color(ink));
+            }
+            const int room = std::max(3, height - 10);
+            const int total = static_cast<int>(rows.size());
+            this->_improveScroll = std::clamp(this->_improveScroll, 0, std::max(0, total - room));
+            ftxui::Elements area;
+            for (int i = this->_improveScroll; i < total && i < this->_improveScroll + room; ++i)
+                area.push_back(std::move(rows[static_cast<std::size_t>(i)]));
+            const std::string cost = job.is_object() ? job.value("cost", std::string()) : std::string();
+            return ftxui::vbox({ftxui::hbox({ftxui::text(" ✨ Improve the prompt") | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::filler(),
+                ftxui::text(cost.empty() ? std::string() : cost + " ") | ftxui::color(this->_theme.muted)}), ftxui::separatorLight() | ftxui::color(this->_theme.border),
+                ftxui::vbox(std::move(area)), ftxui::separatorLight() | ftxui::color(this->_theme.border), ftxui::paragraph(keys) | ftxui::color(this->_theme.muted)});
+        }
+
         void askHelper_(const std::string& text)
         {
             // asked in the worker (a replica: the core): the panel stays, the answer comes with the state
@@ -2409,6 +2603,13 @@ class TtyUi {
                 this->openHelper_(*question);
                 return;
             }
+            if (const std::string typed = cluster::trim(cluster::paste_keep(this->_editor.text())); typed == "/improve" || typed.starts_with("/improve ")) {
+                const std::string rest = cluster::trim(typed.substr(8)); // handled here: its pictures and pasted blocks kept
+                this->_editor.setText(rest == "revert" || rest == "show" || rest == "en" || rest.starts_with("en ") ? std::string() : rest);
+                this->historyReset_();
+                this->improveStart_(rest == "revert" || rest == "show" || rest == "en" || rest.starts_with("en ") ? rest : std::string());
+                return;
+            }
             text = cluster::helper_unescape(text); // \?...: a prompt of the session starting with ?
             if (text.empty()) { // an empty prompt: the voice prompt waiting sent now
                 const std::vector<cluster::Pending> voiced = this->_app.voice->pending();
@@ -2468,6 +2669,7 @@ class TtyUi {
                     else if (local->ui == "agents") this->openAgents_();
                     else if (local->ui == "graph") this->openGraph_(false);
                     else if (local->ui == "helper") this->openHelper_(local->message);
+                    else if (local->ui == "improve") this->improveStart_(local->message);
                     else if (local->ui == "vision") {
                         this->textOpen_("Vision", local->message);
                         return;
@@ -2484,7 +2686,7 @@ class TtyUi {
                     } else if (local->ui == "restore_menu") this->openRestore_();
                     else if (local->ui == "rewind") this->openRewind_();
                     else if (local->ui.starts_with("pick:")) this->pick_(local->ui.substr(5));
-                    if (!local->message.empty()) this->status_(local->message, local->error);
+                    if (!local->message.empty() && local->ui != "improve") this->status_(local->message, local->error);
                     else if (local->ui.empty()) this->status_("done");
                 });
                 this->_screen.PostEvent(ftxui::Event::Custom);
@@ -3270,7 +3472,8 @@ class TtyUi {
                 this->_mode = Mode::Normal;
                 return this->clickAt_(mouse);
             }
-            if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper)
+            if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper
+                || this->_mode == Mode::Improve)
                 this->event_(ftxui::Event::Escape); // outside: closed
             return true;
         }
@@ -3575,11 +3778,12 @@ class TtyUi {
                         if (over && result.ui != "message") this->settingsBack_();
                         if (!result.focus.empty()) this->_active = result.focus;
                         if (result.ui == "helper") this->openHelper_(result.message);
+                        if (result.ui == "improve") this->improveStart_(result.message);
                         if (result.ui == "vision") { // every project at a glance: its text as it is
                             this->textOpen_("Vision", result.message);
                         } else if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
                             this->messageOpen_(result.message, result.error);
-                        } else if (!result.message.empty()) {
+                        } else if (!result.message.empty() && result.ui != "improve") {
                             this->status_(result.message, result.error);
                             if (over && this->_note.empty() && result.message.find('\n') == std::string::npos) this->_note = result.message;
                         }
@@ -4296,6 +4500,8 @@ class TtyUi {
                 this->run_({"vision", "", "", "", false}, "");
             } else if (action == "helper") {
                 this->openHelper_("");
+            } else if (action == "improve") {
+                this->improveStart_("");
             } else if (action == "stats") {
                 this->run_({"stats", "", "", "", false}, "");
             } else if (action == "push_to_talk") {
@@ -8815,6 +9021,10 @@ class TtyUi {
                 const int width = std::min(120, std::max(40, screen.dimx - 4));
                 return box(this->helperView_(width - 2, screen.dimy), width);
             }
+            if (this->_mode == Mode::Improve) {
+                const int width = std::min(120, std::max(40, screen.dimx - 4));
+                return box(this->improveView_(width - 2, screen.dimy), width);
+            }
             if (this->_mode == Mode::Rewind || this->_mode == Mode::Stash) {
                 const cluster::PopupColors colors{this->_theme.text, this->_theme.muted, this->_theme.accent, this->_theme.bg, this->_theme.warn, this->_theme.error};
                 const bool rewind = this->_mode == Mode::Rewind;
@@ -10253,6 +10463,7 @@ class TtyUi {
                 this->_mode = Mode::Restore;
             }
             this->askCheck_();
+            this->improveTick_();
             this->askFieldSync_(); // the answer on Other / the chat of the question shown: in the editor of the prompt, drawn in its popup
             this->_clicks.clear();  // made again by this drawing
             this->_rowSessions.clear();
@@ -10807,7 +11018,7 @@ class TtyUi {
                 const bool behind = this->behindAsk_(mouse); // outside the question popup: the screen behind, as without it
                 const bool plain = this->_mode == Mode::Normal || behind;
                 const bool list = this->_mode == Mode::Settings || this->_mode == Mode::Palette || this->_mode == Mode::History || (this->_mode == Mode::Question && !behind)
-                    || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper;
+                    || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper || this->_mode == Mode::Improve;
                 const bool onPanels = plain && this->_panelBox.Contain(mouse.x, mouse.y);
                 for (cluster::LineEditor* drawn: this->_fieldsDrawn) // a text field of a popup: its cursor placed, a drag selects, a double click takes a word
                     if (drawn->mouse(mouse)) return true;
@@ -11321,6 +11532,8 @@ class TtyUi {
                     return this->stashKey_(event);
                 case Mode::Helper:
                     return this->helperKey_(event);
+                case Mode::Improve:
+                    return this->improveKey_(event);
                 case Mode::Agents:
                     return this->agentsKey_(event);
                 case Mode::Simple:

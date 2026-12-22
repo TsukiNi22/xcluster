@@ -180,7 +180,7 @@ global_edit = false        # the global session may rewrite the conversation of 
 prompt = "~/.config/xcluster/sessions.md" # system prompt of every sub-session (claude driver, added to the global
                            # CLAUDE.md; an empty file: none), taken at the next start of each session
 
-[helper]                   # the helper chat: a prompt starting with ? (Alt+C): read only, beside the sessions
+[helper]                   # the helper chat (? or Alt+C: read only, beside the sessions) and improve the prompt (Alt+I)
 model = ""                 # "" follows [sessions] chat_model (the Alt+C chat); else "<provider>/<model>" or a model alone ("sonnet")
 
 [voice]
@@ -444,6 +444,7 @@ session_last = "Alt+End"
 push_to_talk = "F5"
 mute = "F6"
 helper = "Alt+C"           # the helper chat (also a prompt starting with ?); in a question popup: its own chat
+improve = "Alt+I"          # the prompt being written rewritten by the helper model (/improve): never sent
 layout = "F2"
 settings = "F9"
 stats = "F10"

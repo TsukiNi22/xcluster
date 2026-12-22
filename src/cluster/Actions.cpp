@@ -91,6 +91,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"original", "Original / translated: the answers as the sessions wrote them, or the translated view ([language], display only)", "", "", false},
         {"vision", "Vision: every project at a glance - a common timeline (done, running, to come) and a card per project (%, summary, sessions) (Alt+V)", "", "", false},
         {"helper", "Helper chat (? in the prompt, Alt+C): a read only model beside the sessions - ask it anything about them and xcluster", "", "", false},
+        {"improve", "Improve the prompt being written (Alt+I): the helper model rewrites it, before / after - never sends it", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
         {"info", "Session info: model, thinking, api / login, cost, limits, everything about the one in focus", "", "", false},
@@ -392,6 +393,8 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             result.ui = "vision";
         } else if (base == "helper") { // the helper chat: its panel in the interface
             result.ui = "helper";
+        } else if (base == "improve") { // the prompt being written rewritten: the panel of the interface
+            result.ui = "improve";
         } else if (base == "original") { // the translated view of this interface: the originals, or the translations again
             manager.translator().showOriginals(!manager.translator().originals());
             manager.bump();
@@ -909,6 +912,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
         {"vision", "every project at a glance: a common timeline and a card per project (local, 0 token)"},
         {"helper", "[question] the helper chat (also ? at the start of a prompt): a read only model beside the sessions, its conversation kept until /clear"},
+        {"improve", "[en] [text] | revert: the prompt rewritten by the helper model (also Alt+I), never sent"},
         {"autonome", "[now] [every=23:00-08:00 [nights=5]] [permissions=global|deny|allow|auto] [questions=later|recommended|global|mixed] [models=deny|allow|global] [global_questions=wait|answer] "
             "[retries=N] [for=8h|90m] [until=07:30] | state: the autonomous mode for the user away (local, 0 token); quit from its dashboard"},
         {"awake", "[on|off]: run while asleep - the computer never sleeps (idle, sleep menu, lid) while a session works, until turned off; local, 0 token"},
@@ -2521,6 +2525,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
         } else if (name == "helper") { // /helper [question]: the helper chat
             result.message = cluster::trim(arg);
             result.ui = "helper";
+        } else if (name == "improve") { // /improve [en] [text] | revert: the prompt rewritten, never sent
+            result.message = cluster::trim(arg);
+            result.ui = "improve";
         } else if (name == "autonome") { // /autonome [key=value...] [for=8h] [until=07:30] | state: the autonomous mode, local, 0 token
             if (cluster::trim(arg) == "state") {
                 const cluster::Json state = manager.autonome();
@@ -2664,7 +2671,7 @@ _cold std::string cluster::next_mode(const std::string& mode)
 _cold std::string cluster::help_text(const cluster::Config& config)
 {
     static const std::vector<std::pair<std::string, std::string>> actions = {
-        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"vision", "vision view: every project at a glance (timeline + cards)"}, {"helper", "helper chat (also ? in the prompt)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
+        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"vision", "vision view: every project at a glance (timeline + cards)"}, {"helper", "helper chat (also ? in the prompt)"}, {"improve", "improve the prompt being written (never sends it)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
         {"next_session", "next session"}, {"prev_session", "previous session"}, {"prefix", "then an arrow: session on the left / right / above / below"},
         {"global", "the global session"}, {"new_session", "new session"}, {"close_session", "close the session (trash)"},
         {"restore", "reopen a closed session"}, {"allow", "allow the permission"}, {"always", "always allow (rule)"}, {"deny", "deny the permission"},

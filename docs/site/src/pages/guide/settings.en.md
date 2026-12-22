@@ -63,7 +63,7 @@ The **Plugins** page (`/plugins`, the palette *Plugins*, in every interface) lis
 
 ## Helper chat {#helper}
 
-`[helper] model` is the model of the [helper chat](page:prompt-editing#helper) (a prompt starting with `?`): empty, the one of the chat about a question (`[sessions] chat_model`), else a small one (haiku for Anthropic, else the model of the session looked at); `/model` in the chat sets another one for it. `[keys] helper` (`Alt+C`) opens it.
+`[helper] model` is the model of the [helper chat](page:prompt-editing#helper) (a prompt starting with `?`): empty, the one of the chat about a question (`[sessions] chat_model`), else a small one (haiku for Anthropic, else the model of the session looked at); `/model` in the chat sets another one for it. `[keys] helper` (`Alt+C`) opens it. The same model rewrites a prompt asked to be [improved](page:prompt-editing#improve) (`[keys] improve`, `Alt+I`).
 
 ## Overview and the changes told to the sessions {#overview}
 

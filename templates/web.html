@@ -217,6 +217,10 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .helper-said.local { color: var(--muted); white-space: pre-wrap; }
 .helper-cost { color: var(--muted); font-size: 12px; }
 .helper textarea { margin: 8px 16px 12px; resize: none; min-height: 52px; }
+.picker.improve { width: min(1100px, 100%); }
+.improve-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 18px; }
+.improve-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 14px; }
+.improve-buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 12px; }
 .info-text { margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .picker > button { margin: 8px 16px 14px; align-self: flex-end; }
 .picker-list { overflow-y: auto; padding: 6px; }
@@ -939,6 +943,7 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
             <input id="attachPhotos" type="file" multiple accept="image/*,video/*" class="hidden">
             <input id="attachCamera" type="file" accept="image/*,video/*" capture="environment" class="hidden">
             <button id="mic" type="button" title="Microphone">🎤</button>
+            <button id="improve" type="button" title="Improve the prompt (Alt+I): the helper model rewrites it, never sends it">✨</button>
             <span id="modeBadge" class="mode-badge hidden"></span>
             <div id="promptBox"><div id="promptHl" aria-hidden="true"></div><textarea id="prompt" rows="1" placeholder="Message (Enter sends, Shift+Enter: new line, @ file, / command)" spellcheck="false"></textarea></div>
             <button id="send" class="primary" type="submit">Send</button>
@@ -3748,6 +3753,7 @@ async function act(request) {
         else if (data && data.message && data.ui === "vision") visionBox(data); // every project at a glance: the drawn timeline and the cards
         else if (data && data.ui === "plugins") pluginsWindow();
         else if (data && data.ui === "helper") helperOpen(data.message || "");
+        else if (data && data.ui === "improve") improveStart(data.message || "");
         else if (data && data.message) toast(data.message);
         shownAsk = "";
         refresh();
@@ -4461,6 +4467,141 @@ document.addEventListener("keydown", (e) => {
     else helperOpen("");
 });
 
+// improve the prompt being written (✨, Alt+I, /improve): the helper model rewrites it, before / after; nothing is ever sent here
+let improveVeil = null;
+let improveTimer = 0;
+let improveJob = null;      // {id, sent, session, translate, error}
+let improveOriginal = null; // {text, session}: what revert gives back
+function improveSet(text) {
+    $("prompt").value = text;
+    store.set("xc-draft", text);
+    autosize();
+}
+function improveClose() {
+    if (improveVeil) improveVeil.classList.add("hidden");
+    clearInterval(improveTimer);
+    $("prompt").focus();
+}
+function improveRevert() {
+    if (!improveOriginal || improveOriginal.session !== current) { toast("no rewritten prompt to give back here"); return; }
+    improveSet(improveOriginal.text);
+    improveOriginal = null;
+    improveClose();
+    toast("your prompt is back");
+}
+function improveShow() {
+    if (!improveVeil) {
+        improveVeil = el("div", "picker-veil hidden");
+        const card = el("div", "picker helper improve");
+        improveVeil.meta = el("div", "picker-title", "✨ Improve the prompt");
+        improveVeil.log = el("div", "helper-log");
+        improveVeil.buttons = el("div", "improve-buttons");
+        improveVeil.addEventListener("click", (e) => { if (e.target === improveVeil) improveClose(); });
+        improveVeil.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); improveClose(); } });
+        card.append(improveVeil.meta, improveVeil.log, improveVeil.buttons);
+        improveVeil.append(card);
+        document.body.append(improveVeil);
+    }
+    improveVeil.classList.remove("hidden");
+    improveVeil.seen = "";
+    clearInterval(improveTimer);
+    improveTimer = setInterval(improveDraw, 800);
+    improveDraw();
+}
+async function improveAsk(text, translate) {
+    if (!text.trim()) { toast("nothing to improve: the field is empty"); return; }
+    const job = {id: "", sent: text, session: current, translate, error: ""};
+    improveJob = job;
+    improveShow();
+    try {
+        const data = await cmd({cmd: "improve", action: "start", text, session: current, translate});
+        job.id = (data && data.id) || "";
+    } catch (error) { job.error = error.message; }
+    improveDraw();
+}
+// the button, Alt+I, the palette, /improve: of the text given, else of the field
+function improveStart(given) {
+    let text = (given || "").trim();
+    if (text === "revert") { improveRevert(); return; }
+    if (text === "show" && improveJob) { improveShow(); return; }
+    let translate = false;
+    if (text === "en" || text.startsWith("en ")) { translate = true; text = text.slice(2).trim(); }
+    if (!text) text = $("prompt").value;
+    else improveSet(text);
+    if (!text.trim()) { toast("nothing to improve: the field is empty"); return; }
+    improveOriginal = {text, session: current};
+    improveAsk(text, translate);
+}
+async function improveDraw() {
+    const job = improveJob;
+    if (!job || !improveVeil) return;
+    const data = job.id ? await cmd({cmd: "improve", action: "state", id: job.id}).catch(() => null) : null;
+    if (job !== improveJob || (job.id && !data)) return;
+    const state = data ? data.state : job.error ? "failed" : "working";
+    // its doubt asked in a question popup: the panel steps aside, and comes back with the rewrite
+    if (state === "asking") {
+        if (!improveVeil.classList.contains("hidden")) { job.waiting = true; improveVeil.classList.add("hidden"); toast("a doubt about your prompt: answer the question"); }
+        return;
+    }
+    if (job.waiting && (state === "done" || state === "failed")) { job.waiting = false; improveVeil.classList.remove("hidden"); }
+    const seen = JSON.stringify([job.id, state, job.error]);
+    if (improveVeil.seen === seen) return;
+    improveVeil.seen = seen;
+    const block = (title, text) => {
+        const side = el("div", "");
+        side.append(el("b", "", title), el("div", "improve-text", text));
+        return side;
+    };
+    const button = (label, kind, run) => {
+        const b = el("button", kind, label);
+        b.type = "button";
+        b.addEventListener("click", run);
+        return b;
+    };
+    const use = (further) => {
+        if (job.session !== current) { toast("this rewrite is of another session's prompt: go back to it"); return; }
+        improveSet(data.after);
+        if (further) improveAsk(data.after, job.translate);
+        else { improveClose(); toast("prompt replaced, not sent · /improve revert: yours back"); }
+    };
+    improveVeil.meta.textContent = "✨ Improve the prompt" + (data && data.cost ? " · " + data.cost : "");
+    const sides = el("div", "improve-sides"); // before / after side by side (one above the other on a narrow screen)
+    sides.append(block("Yours", job.sent));
+    improveVeil.log.replaceChildren(sides);
+    const buttons = [];
+    if (state === "done") {
+        sides.append(block("Rewritten" + (data.translate ? " (in English)" : ""), data.after));
+        buttons.push(button("Use it", "primary", () => use(false)), button("Use it, improve further", "", () => use(true)),
+            button(job.translate ? "Keep the language" : "In English", "", () => improveAsk(job.sent, !job.translate)));
+    } else if (state === "failed") {
+        improveVeil.log.append(el("div", "helper-said local", (data && data.note) || job.error || "failed"));
+    } else {
+        improveVeil.log.append(el("div", "helper-cost", "✻ rewriting… (nothing is sent)"));
+    }
+    if (state === "done" || state === "failed") buttons.push(button("Again", "", () => improveAsk(job.sent, job.translate)));
+    if (improveOriginal && $("prompt").value !== improveOriginal.text) buttons.push(button("Revert", "", improveRevert));
+    buttons.push(button("Keep yours", "", improveClose));
+    improveVeil.buttons.replaceChildren(...buttons);
+    buttons[0].focus();
+}
+// /improve [en] [text] | revert | show typed in the field: handled here, never sent
+function improveTyped() {
+    const asked = /^\/improve(?:\s+([\s\S]*))?$/.exec($("prompt").value.trim());
+    if (!asked) return false;
+    const rest = (asked[1] || "").trim();
+    closeComplete();
+    if (rest === "revert" || rest === "show" || rest === "en" || rest.startsWith("en ")) { improveSet(""); improveStart(rest); }
+    else { improveSet(rest); improveStart(""); }
+    return true;
+}
+$("improve").addEventListener("click", () => { if (!improveTyped()) improveStart(""); });
+document.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.code !== "KeyI" || !$("ask").classList.contains("hidden")) return;
+    e.preventDefault();
+    if (improveVeil && !improveVeil.classList.contains("hidden")) improveClose();
+    else if (!improveTyped()) improveStart("");
+});
+
 async function send(text, picked) {
     text = text.trim();
     if (text.startsWith("?")) { helperOpen(text.slice(1).trim()); return; } // the helper chat, never the session
@@ -4487,6 +4628,7 @@ async function send(text, picked) {
 $("composer").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (sendWaiting) { if (e.submitter === $("send")) sendWaiting(); return; } // its Cancel button (Enter again: still waiting)
+    if (improveTyped()) return;
     const text = $("prompt").value;
     $("prompt").value = "";
     store.set("xc-draft", "");

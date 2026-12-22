@@ -189,7 +189,7 @@ _cold cluster::Json cluster::Manager::call(cluster::Json request) const
 _cold std::uint64_t cluster::Manager::syncVersion(void)
 {
     // what the interfaces wait for: the sessions, the questions, the voice (its live text, its countdown)
-    return this->version() + this->asking().version() * 1000003 + this->helper().version() * 15485863 + (this->_voice ? this->_voice.load()->version() * 7919 : 0);
+    return this->version() + this->asking().version() * 1000003 + this->helper().version() * 15485863 + this->improver().version() * 32452843 + (this->_voice ? this->_voice.load()->version() * 7919 : 0);
 }
 
 _cold cluster::Json cluster::Manager::replicaState(const std::string& key) const
@@ -440,7 +440,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
         {"machine_request", this->_machineRequest.load()}, {"machine_ask", this->machineAsk()}, {"machine", machine},
         {"restore_ask", this->_restoreAsk.load() && !this->_restoreAnswered.load() && this->restorable()}, {"listening", listening},
         {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()}, {"autonome", this->autonome()},
-        {"percent_scales", {{"5h", this->percentScale("5h")}, {"7d", this->percentScale("7d")}}}, {"burn", this->burn()}, {"helper", this->helper().json()}};
+        {"percent_scales", {{"5h", this->percentScale("5h")}, {"7d", this->percentScale("7d")}}}, {"burn", this->burn()}, {"helper", this->helper().json()}, {"improve", this->improver().all()}};
 }
 
 _cold bool cluster::start_core(const std::vector<std::string>& args)

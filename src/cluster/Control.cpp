@@ -241,7 +241,7 @@ _cold static std::string web_action_refused_(const cluster::Config& config, cons
     // a key of the terminal page (the palette, a click): what the API of the page lets a device do (Web.cpp), under the same gates, and the moves of its interface.
     // Never the web access itself, the voice, the keys of the providers, the desktop of this computer, an update, the trash emptied. Why, "" allowed
     static const std::set<std::string> open = {"new_session", "new", "profile", "send", "close_session", "delete_ask", "delete_session", "restore", "rename", "describe", "category", "tags", "cd", "fork",
-        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper",
+        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper", "improve",
         "task_add", "task_act", "task_menu", "sched_new", "sched_pick", "sched_when", "sched_text", "sched_make", "sched_act", "sched_edit", "sched_menu", "job_act",
         "display_tick", "display_click", "display_form", "display_play", "pin_display", "pin_entry", "pin_last", "unpin", "import", "importer", "importer_agent",
         "focus", "tasks_view", "cancel", "trash_view", "trash_item", "panel", "stats", "jobs", "shells", "info", "group", "vim"};
@@ -1331,6 +1331,12 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (action == "say") data = {{"done", manager.helper().say(arg_(request, "text"), arg_(request, "session"))}};
             else if (action == "state") data = manager.helper().json();
             else throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "helper: action say | state");
+        } else if (cmd == "improve") { // the prompt being written rewritten by a small model, never sent: the interfaces and the page only
+            if (from_global || from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "improving a prompt is the user's");
+            const std::string action = arg_(request, "action", "state");
+            if (action == "start") data = {{"id", manager.improver().start(arg_(request, "text"), arg_(request, "session"), request.value("translate", false))}};
+            else if (action == "state") data = manager.improver().json(arg_(request, "id"));
+            else throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "improve: action start | state");
         } else if (cmd == "autonome") {
             // the autonomous mode: its state; on (an interface, the global session once the user said yes); quit: an interface only, the
             // user's second confirmation in it

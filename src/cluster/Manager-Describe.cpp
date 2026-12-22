@@ -676,3 +676,71 @@ _cold void cluster::Manager::helperRun(const std::uint64_t turn, const std::vect
         ++this->_version;
     }).detach();
 }
+
+/* improve the prompt */
+static const std::string IMPROVE_SYSTEM = "You rewrite a prompt a user is about to send to a coding agent; you never answer it nor do what it asks. "
+    "Same meaning, mistakes fixed, in the language of the prompt; the goal, the details already given and the expected result made explicit, "
+    "as short as that allows. Never invent a requirement, a fact or a choice. A mark like ⟦1⟧ stands for a part you cannot see nor change (code, "
+    "a file, a picture, a pasted text, a mention): every mark kept exactly once, where it fits. Answer with the rewritten prompt only: no "
+    "preamble, no quotes, no remark.";
+static const std::string IMPROVE_ASK = " Only when a real doubt changes what is asked, answer instead with one block <ask>{\"questions\": "
+    "[{\"question\": \"...\", \"header\": \"short\", \"options\": [{\"label\": \"...\"}, {\"label\": \"...\"}]}]}</ask>: 3 questions at most, "
+    "2 to 4 options each, in the language of the prompt.";
+
+_cold void cluster::Manager::improveRun(const std::string& id, const cluster::Masked& masked, const std::string& session, const bool translate,
+    const cluster::Json& answers, const bool mayAsk)
+{
+    // like the helper chat: one process, its model ([helper] model), no tool; it reads the prompt and the end of the conversation only
+    const std::optional<cluster::Snapshot> snap = this->snapshot(session);
+    const std::string target = snap ? session : this->snapshot(GLOBAL_ID) ? std::string(GLOBAL_ID) : std::string();
+    const bool ask = mayAsk && !target.empty();
+    std::string prompt;
+    if (snap)
+        if (const std::string context = source_(session).text; !context.empty()) prompt += "End of the conversation (context only, never rewritten):\n" + context + "\n\n";
+    if (translate) prompt += "Write the rewritten prompt in English.\n";
+    if (answers.is_object() && !answers.empty()) prompt += "The user answered your questions: " + answers.dump() + "\n";
+    prompt += "The prompt to rewrite, between the lines:\n<<<PROMPT\n" + masked.text + "\nPROMPT>>>";
+    const std::string setting = !this->config().helperModel.empty() ? this->config().helperModel : this->config().chatModel;
+    const std::filesystem::path file = cluster::data_dir() / ("improve-" + id + ".txt");
+    OneShot command = one_shot_(this->config(), this->_auth, model_spec_(this->_auth, setting, snap ? snap->spec.backend : this->config().backend), prompt, file,
+        setting.empty(), ask ? IMPROVE_SYSTEM + IMPROVE_ASK : IMPROVE_SYSTEM);
+    if (command.args.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "its provider can't answer here");
+    const bool streamed = std::find(command.args.begin(), command.args.end(), "--system-prompt") != command.args.end();
+    if (streamed) command.args.insert(command.args.end(), {"--output-format", "stream-json", "--verbose"});
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, id, masked, session, translate, target, ask]() {
+        cluster::Json ended;
+        const std::string text = streamed ? streamed_(command, [](const std::int64_t) {}, &ended, 180) : answer_(command, file);
+        std::string cost;
+        if (ended.is_object()) {
+            const cluster::Json u = ended.value("usage", cluster::Json::object());
+            cluster::Usage usage;
+            usage.input = u.value("input_tokens", std::int64_t{0});
+            usage.output = u.value("output_tokens", std::int64_t{0});
+            usage.cacheRead = u.value("cache_read_input_tokens", std::int64_t{0});
+            usage.cacheCreation = u.value("cache_creation_input_tokens", std::int64_t{0});
+            if (usage.total() > 0) cost = cluster::tokens_label(usage, this->percentScale(), false, this->config().tokensFormat);
+            if (const double usd = ended.value("total_cost_usd", 0.0); usd > 0.0) cost += (cost.empty() ? "" : " · ") + cluster::human_cost(usd);
+        }
+        std::lock_guard<std::mutex> hold(describer->mutex);
+        if (!describer->alive) return; // xcluster quits
+        const std::optional<cluster::Json> questions = ask ? cluster::improve_questions(text) : std::nullopt;
+        if (text.empty()) {
+            this->improver().fail(id, "no answer: the model failed, try again");
+        } else if (questions) {
+            this->improver().asking(id);
+            this->askForm(target, "Improve the prompt: a doubt", *questions, [this, id, masked, session, translate](const cluster::Json& given) {
+                this->improver().working(id);
+                try {
+                    this->improveRun(id, masked, session, translate, given.is_null() ? cluster::Json::object() : given, false);
+                } catch (const utils::exception::IException& e) {
+                    this->improver().fail(id, e.info());
+                }
+            });
+        } else if (const std::optional<std::string> rewrite = cluster::improve_unmask(text, masked)) {
+            this->improver().done(id, *rewrite, cost);
+        } else {
+            this->improver().fail(id, "the model changed a part kept as it is (code, a mention, a file): nothing replaced, try again");
+        }
+        ++this->_version;
+    }).detach();
+}

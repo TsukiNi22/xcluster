@@ -88,6 +88,14 @@ It helps you with your question or idea, critically: it questions your choices a
 
 `Esc` closes the panel (an answer on its way goes on), the conversation is kept, also across a restart, one for every interface, until `/clear`. Its `/` commands are its own: `/clear`, `/model` (shown, or set for this chat: `/model sonnet`), `/help`. The model is `[helper] model`, empty: the one of the chat about a question (`[sessions] chat_model`, else a small one). Each answer shows its tokens and cost; a question is one process of its own, so it costs like a short turn.
 
+## Improve the prompt {#improve}
+
+Before sending, `Alt+I` (`[keys] improve`), `/improve`, `Ctrl+K` *Improve the prompt* or the **✨** button next to the field (window, web page, phone) has the helper model rewrite what you wrote: same meaning, mistakes fixed, the goal, the details and the expected result made explicit; it invents no requirement. It reads the prompt and the end of the conversation, nothing else. **It never sends anything**: sending stays your own key.
+
+The panel shows yours and the rewrite side by side: **use it** (`Enter`; `Ctrl+Z` gives yours back), **use it and improve further** (`M`), **again** (`R`), **in English** (`T`, off by default; `/improve en [text]` asks it at once) or **keep yours** (`Esc`). `/improve revert` gives your original back, even after accepting; `/improve show` reopens the last result. A real doubt may come as a question popup first; the rewrite follows your answers.
+
+Kept exactly as written, never given to the model: code blocks and inline code, `@files`, paths and links, `::sessions`, `#labels`, `$words`, images and pasted blocks, a leading `/command` or `?`. A rewrite that loses or changes one of them replaces nothing. A `!` or `:` line, an empty field or more than 40 000 characters is never rewritten. The model is the one of the helper chat (`[helper] model`); its cost is shown in the panel.
+
 ## Prompt modes {#modes}
 
 A first character changes what the prompt does: `!<command>` runs your shell in the folder of the session (the output goes in the conversation and is given to the agent with your next prompt if you agreed: *this time / always / not this time / never*; a command over 8 s goes to the background as a shell `b1`, listed by `/shells` with the agents and shells of the session, `/jobs` listing what runs in every session; `F7` / `Alt+B` opens the agents and shells, foreground or background, to read or stop one); `:s/old/new/` rewrites your last prompt; `:r <file>` / `:r !<command>` reads a file or output into the prompt; `:w`, `:e`, `:q`, `:qa`; `:set key=value`; `:g/text/` searches. `@` completes files, `/` commands and skills, `::` sessions. From the web page and the app `!` is refused unless `[web] shell = true`.

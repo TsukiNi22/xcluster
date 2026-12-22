@@ -18,6 +18,15 @@ if "-o" in args:  # voice-say -o <file>: its sound
 elif "--output-last-message" in args:  # codex: its answer in that file
     with open(args[args.index("--output-last-message") + 1], "w", encoding="utf-8") as answer:
         answer.write("the answer in its file\n")
+elif any(a.startswith("You rewrite a prompt") for a in args):  # improve the prompt: a rewrite, a doubt (DOUBT), a part lost (BREAK)
+    masked = text.split("<<<PROMPT\n", 1)[1].rsplit("\nPROMPT>>>", 1)[0]
+    if "DOUBT" in masked and "The user answered your questions" not in text:
+        result = '<ask>{"questions": [{"question": "Which one?", "header": "Which", "options": [{"label": "First"}, {"label": "Second"}]}]}</ask>'
+    elif "BREAK" in masked:
+        result = "Better: " + masked.replace("\u27e61\u27e7", "")
+    else:
+        result = "Better: " + masked
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": result, "usage": {"output_tokens": 12}}), flush=True)
 elif "stream-json" in args:  # claude streamed (the chat about a question): its answer in events, a little at a time, then its result
     import time
     for piece in ("the answer ", "of the ", "model, streamed in pieces"):
