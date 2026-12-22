@@ -428,7 +428,8 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
             spec.backend = provider + "/haiku";
             spec.model = "haiku";
         }
-        const std::vector<std::string>& levels = cluster::effort_levels(this->_auth.resolve(spec.backend).provider.driver);
+        const cluster::Backend backend = this->_auth.resolve(spec.backend);
+        const std::vector<std::string> levels = cluster::effort_levels_of(backend.provider, backend.model);
         if (!levels.empty()) spec.effort = levels.front();
     }
     spec.profile = req.profile;
@@ -807,9 +808,11 @@ _cold void cluster::Manager::setEffort(const std::string& id, const std::string&
 {
     // thinking / reasoning effort (default: the one of the agent): the same conversation started again
     cluster::SessionSpec spec = this->get_(id)->spec();
-    const std::string driver = this->_auth.resolve(spec.backend).provider.driver;
-    const std::vector<std::string>& levels = cluster::effort_levels(driver);
-    if (levels.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "no effort level for the " + driver + " driver");
+    const cluster::Backend backend = this->_auth.resolve(spec.backend);
+    const std::string model = !spec.model.empty() ? spec.model : backend.model;
+    const std::vector<std::string> levels = cluster::effort_levels_of(backend.provider, model);
+    if (levels.empty() && effort != "default") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
+        "no thinking level for " + (model.empty() ? "the " + backend.provider.name + " provider" : model));
     if (effort != "default" && std::find(levels.begin(), levels.end(), effort) == levels.end()) {
         std::string list = "default";
         for (const std::string& level: levels)
@@ -1624,7 +1627,7 @@ _cold void cluster::Manager::startGlobal(void)
         if (!config.globalEffort.empty()) spec.effort = config.globalEffort; // else its own (/effort), first: [agent]
         else if (spec.effort.empty()) spec.effort = config.effort;
         if (this->_auth.resolve(spec.backend).provider.driver != "claude") {
-            this->notice_(GLOBAL_ID, "[agent] provider must use the claude driver (MCP control): '" + spec.backend + "' replaced by claude", true);
+            this->notice_(GLOBAL_ID, "the global session needs Claude Code (MCP control, permissions, resume): it stays on claude, not on '" + spec.backend + "' (the sub-sessions use it)", true);
             spec.backend = "claude";
             spec.claudeId.clear();
         }

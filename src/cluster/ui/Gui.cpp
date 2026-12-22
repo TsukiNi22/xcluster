@@ -8808,7 +8808,11 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             + (m.total.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.total).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.total).second)) + "</td></tr>" : QString())
             + line("turns", std::to_string(m.turns)) + "</table>";
     }
-    if (s.spec.panels.contains("context")) {
+    if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
+        // another agent than Claude Code: its window not told (never a gauge against a guess)
+        p += title("Context") + "<table width=\"100%\">" + line(m.contextUsed > 0 ? cluster::human_tokens(m.contextUsed) : std::string("used"), m.contextUsed > 0 ? "" : "not available")
+            + line("window", "not available") + "</table>";
+    } else if (s.spec.panels.contains("context")) {
         // like /context of Claude Code once claude told what fills it: a bar by part, the free room, the room kept for the compaction, a legend
         const bool parts = s.context.at != 0 && !s.context.parts.empty();
         const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;

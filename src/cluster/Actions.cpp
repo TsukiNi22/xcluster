@@ -2189,7 +2189,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
     put("tokens", manager.tokensLabel(m, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
         + ", thinking " + cluster::human_tokens(m.total.thinking) + ")");
-    put("context", cluster::human_tokens(m.contextUsed) + " / " + cluster::human_tokens(m.contextWindow)
+    put("context", cluster::human_tokens(m.contextUsed) + " / " + (m.contextWindow > 0 ? cluster::human_tokens(m.contextWindow) : std::string("window not available"))
         + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
     const cluster::Config& config = manager.config();
     put("cost", (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
@@ -2378,6 +2378,8 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         + (cluster::left_time(w.reset).empty() ? "" : " · reset in " + cluster::left_time(w.reset)) + (w.locked.empty() ? "" : " · " + w.locked);
                 if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5h: " + gauge(u.limit5h) + (cluster::left_time(u.reset5h).empty() ? "" : " · reset in " + cluster::left_time(u.reset5h));
                 if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7d: " + gauge(u.limit7d) + (cluster::left_time(u.reset7d).empty() ? "" : " · reset in " + cluster::left_time(u.reset7d));
+                if (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 && u.vendor != "anthropic")
+                    result.message += "\nsubscription and limits: not available from " + (u.vendor.empty() ? std::string("this provider") : u.vendor);
                 // the pace of the last minutes and when a limit runs out at it (A.d)
                 if (const std::string burn = cluster::burn_text(manager.burn(), false); !burn.empty())
                     result.message += "\nburn (last " + std::to_string(manager.config().burnMinutes) + " min): " + burn;
@@ -2744,7 +2746,7 @@ _cold cluster::ModelInfo cluster::model_info(cluster::Manager& manager, const st
     info.defaultModel = !manager.config().policy.defaultModel.empty() ? manager.config().policy.defaultModel : backend.provider.model;
     info.defaultEffort = !manager.config().policy.defaultEffort.empty() ? manager.config().policy.defaultEffort : manager.config().effort;
     info.models = cluster::model_choices(manager.config(), backend.provider);
-    info.efforts = cluster::effort_levels(info.driver);
+    info.efforts = cluster::effort_levels_of(backend.provider, backend.model);
     return info;
 }
 
@@ -3161,7 +3163,7 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
     const std::function<std::pair<std::int64_t, std::int64_t>(const cluster::Snapshot&)> fill = [](const cluster::Snapshot& s) {
         const bool parts = s.context.at != 0 && !s.context.parts.empty(); // its parts told by claude after its last turn: their total may be ahead
         const std::int64_t used = parts ? std::max(s.context.total, s.metrics.contextUsed) : s.metrics.contextUsed;
-        return std::make_pair(used, std::max<std::int64_t>({parts ? s.context.window : 0, s.metrics.contextWindow, 1}));
+        return std::make_pair(used, std::max<std::int64_t>({parts ? s.context.window : 0, s.metrics.contextWindow, 0})); // 0: not told
     };
     const std::function<std::string(const cluster::Snapshot&)> label = [](const cluster::Snapshot& s) {
         return s.spec.global ? std::string("global session") : s.spec.id + " · " + cluster::one_line(s.spec.name, 28);
@@ -3178,7 +3180,7 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
         std::string table = row_({"session", "state", "context", "used / window", "tokens", "cost", "turns"}) + "\n|---|---|---|---|---|---|---|";
         for (const cluster::Snapshot& s: all) {
             const auto [used, window] = fill(s);
-            const double ratio = static_cast<double>(used) / static_cast<double>(window);
+            const double ratio = window > 0 ? static_cast<double>(used) / static_cast<double>(window) : -1.0;
             const std::string guess = s.metrics.estimated ? "~" : "";
             inContext += used;
             tokens += s.metrics.total.total();
@@ -3188,8 +3190,8 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
                 most = ratio;
                 fullest = &s;
             }
-            table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), gauge_(ratio, 10),
-                guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + manager.tokensLabel(s.metrics, true),
+            table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), window > 0 ? gauge_(ratio, 10) : std::string("-"),
+                guess + cluster::human_tokens(used) + " / " + (window > 0 ? cluster::human_tokens(window) : std::string("n/a")), guess + manager.tokensLabel(s.metrics, true),
                 s.metrics.costKnown ? cluster::human_cost(s.metrics.cost) : std::string("-"), std::to_string(s.metrics.turns)});
         }
         table += "\n" + row_({"all (" + std::to_string(all.size()) + ")", "", "", cluster::human_tokens(inContext), cluster::human_tokens(tokens), cluster::human_cost(cost), std::to_string(turns)});
@@ -3211,6 +3213,9 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
     const std::int64_t buffer = parts && c.threshold > 0 ? std::max<std::int64_t>(0, window - c.threshold) : 0;
     const std::string model = !s.modelUsed.empty() ? s.modelUsed : !s.spec.model.empty() ? s.spec.model : s.spec.backend;
     std::string text = "# Context · " + label(s) + "\n\n";
+    if (window <= 0) // another agent than Claude Code: not told, never a gauge against a guess
+        return text + "used: " + (used > 0 ? cluster::human_tokens(used) : std::string("not available")) + "\nwindow: not available\nmodel: " + model
+            + "\nstate: " + cluster::state_name(s.state);
     text += "used: " + gauge_(static_cast<double>(used) / static_cast<double>(window), 20) + " · " + guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window);
     if (parts && c.threshold > 0)
         text += "\nauto-compact: at " + cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%) · "

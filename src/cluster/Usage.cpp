@@ -374,6 +374,70 @@ _cold std::string cluster::day_of(const std::int64_t time)
     return text.data();
 }
 
+/* codex */
+_cold std::filesystem::path cluster::codex_rollout(const std::filesystem::path& home, const std::string& thread)
+{
+    std::filesystem::path found;
+    std::filesystem::file_time_type newest{};
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it(home / "sessions", std::filesystem::directory_options::skip_permission_denied, error), end;
+        !error && it != end; it.increment(error)) {
+        const std::string name = it->path().filename().string();
+        if (!name.starts_with("rollout-") || !name.ends_with(".jsonl") || name.find(thread) == std::string::npos) continue;
+        std::error_code ignored;
+        const std::filesystem::file_time_type time = it->last_write_time(ignored);
+        if (found.empty() || time > newest) {
+            found = it->path();
+            newest = time;
+        }
+    }
+    return found;
+}
+
+_cold std::optional<cluster::CodexReport> cluster::codex_report(const std::string& lines)
+{
+    // the last token_count of each kind: its info (context, window) and its rate limits (windows by their length in minutes)
+    cluster::CodexReport report;
+    bool context = false;
+    bool limits = false;
+    for (std::size_t end = lines.size(); end > 0 && (!context || !limits);) {
+        const std::size_t before = lines.rfind('\n', end - 1);
+        const std::size_t start = before == std::string::npos ? 0 : before + 1;
+        const std::string line = lines.substr(start, end - start);
+        end = before == std::string::npos ? 0 : before;
+        if (line.find("\"token_count\"") == std::string::npos) continue;
+        const cluster::Json event = cluster::json_parse(line, nullptr, false);
+        if (!event.is_object() || !event.contains("payload") || !event["payload"].is_object()) continue;
+        const cluster::Json& payload = event["payload"];
+        const cluster::Json info = payload.value("info", cluster::Json());
+        if (!context && info.is_object()) {
+            const cluster::Json last = info.value("last_token_usage", cluster::Json());
+            if (last.is_object() && last.contains("total_tokens") && last["total_tokens"].is_number()) report.contextUsed = last["total_tokens"].get<std::int64_t>();
+            if (info.contains("model_context_window") && info["model_context_window"].is_number()) report.window = info["model_context_window"].get<std::int64_t>();
+            context = true;
+        }
+        const cluster::Json rates = payload.value("rate_limits", cluster::Json());
+        if (!limits && rates.is_object()) {
+            for (const char* key: {"primary", "secondary"}) {
+                const cluster::Json window = rates.value(key, cluster::Json());
+                if (!window.is_object() || !window.contains("used_percent") || !window["used_percent"].is_number()) continue;
+                const std::int64_t minutes = window.contains("window_minutes") && window["window_minutes"].is_number() ? window["window_minutes"].get<std::int64_t>() : 0;
+                const std::int64_t reset = window.contains("resets_at") && window["resets_at"].is_number() ? window["resets_at"].get<std::int64_t>() : 0;
+                const double used = window["used_percent"].get<double>() / 100.0;
+                if (minutes == 300) {
+                    report.limit5h = used;
+                    report.reset5h = reset;
+                } else if (minutes == 10080) {
+                    report.limit7d = used;
+                    report.reset7d = reset;
+                }
+            }
+            limits = true;
+        }
+    }
+    return context || limits ? std::optional<cluster::CodexReport>(report) : std::nullopt;
+}
+
 /* the account */
 _cold std::optional<cluster::Json> cluster::account_usage(void)
 {

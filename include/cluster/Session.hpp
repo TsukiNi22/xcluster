@@ -171,6 +171,7 @@ class Session {
         bool _interruptNote = false;        // its turn cut by the user (Ctrl+C, a message sent): the next prompt says it was no refusal
         bool _compactFresh = false;         // just compacted: the next context answer sets its fill (not the next turn)
         double _costBase = 0.0;             // cost before the current process (claude resets its total)
+        std::filesystem::path _codexRollout; // the rollout file of its Codex thread, once found
         double _processCost = 0.0;          // last total_cost_usd of the current process
         std::ofstream _log;
 
@@ -186,6 +187,7 @@ class Session {
         _cold void claude_(const cluster::Json& event);    // claude & qwen stream-json
         _cold void opencode_(const cluster::Json& event);
         _cold void codex_(const cluster::Json& event);
+        _cold void codexRollout_(void);                 // the context, window and plan limits of a Codex thread
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void noteGiven_(void);    // the note handed to its agent: shown as [agent] change_notes says, then cleared (the lock held)
         _cold void placeGiven_(void);   // the note of its place handed to its agent (the lock held)

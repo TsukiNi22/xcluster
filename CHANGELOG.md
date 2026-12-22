@@ -20,6 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.20.0 - 2026-12-22
+
+### Added
+- Claude models and thinking levels learned from Claude Code at start.
+- Codex: context window and ChatGPT 5 h / 7 d limits shown.
+
+### Changed
+- Unknown window, cost or limits: "not available", never 0.
+- Non-Claude models behind Claude Code offer no thinking level.
+
+### Fixed
+- Codex and Qwen Code: cached tokens no longer counted twice.
+- Codex and Qwen Code: no more $0.00 cost.
+- Stale Claude model list (5.6 and Fable 5.2 missing).
+
 ## v3.19.0 - 2026-12-22
 
 ### Added

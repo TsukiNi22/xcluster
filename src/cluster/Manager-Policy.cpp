@@ -574,7 +574,7 @@ _cold cluster::Json cluster::Manager::modelsPolicyJson(void)
             json["models"].push_back(entry);
         }
         int rank = 0;
-        for (const std::string& level: cluster::effort_levels(provider->driver)) {
+        for (const std::string& level: cluster::effort_levels_of(*provider, "")) {
             const bool allowed = this->config().policy.allowedEfforts.empty() || std::find(this->config().policy.allowedEfforts.begin(), this->config().policy.allowedEfforts.end(), level)
                 != this->config().policy.allowedEfforts.end();
             json["efforts"].push_back({{"effort", level}, {"rank", ++rank}, {"costly", cluster::policy_costly_effort(this->config(), level)}, {"allowed", allowed}});

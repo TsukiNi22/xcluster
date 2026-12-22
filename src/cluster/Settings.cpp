@@ -22,6 +22,7 @@ File Description:
 #include "cluster/CodeExternal.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
+#include "cluster/Models.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Skills.hpp"
 #include <memory>
@@ -397,7 +398,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         }},
         {"agent", "Agent", {
             {"agent", "provider", "Provider of every session", SettingKind::Text, {}, "the global session, every sub-session (existing, new, imported conversations): "
-                "<provider>[/<model>] - claude, ollama/<model>, openai/<model>, opencode/<p>/<m>, codex; the global session needs a claude-driver one (claude, ollama, anthropic-api...)", true,
+                "<provider>[/<model>] - claude, ollama/<model>, openai/<model>, opencode/<p>/<m>, codex; the global session needs Claude Code (its tools on the cluster, live "
+                "permissions, resume): claude, anthropic-api, ollama, openrouter, deepseek, kimi, zai, minimax or your own claude one; codex, opencode, qwen can't run it "
+                "(it stays on claude)", true,
                 [](const cluster::Config& cf) {return cf.provider;}},
             {"agent", "permission_mode", "Permission mode", SettingKind::Choice, modes, "mode of the new sessions (empty: the default of the agent)", false,
                 [](const cluster::Config& cf) {return cf.mode;}},
@@ -579,13 +582,13 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "3rd, 9th... turn; prompt: its first prompt; off: none written (the ones given kept)", false,
                 [](const cluster::Config& cf) {return cf.describe;}},
             {"sessions", "describe_model", "Model of the descriptions", SettingKind::Text, {}, "<provider>/<model> writing them, any provider (claude, "
-                "codex / OpenAI, opencode, qwen, a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-5: Anthropic; another: the "
+                "codex / OpenAI, opencode, qwen, a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-6: Anthropic; another: the "
                 "provider of the session); empty: the provider of each session (haiku for Anthropic); session: the model of the session", false,
                 [](const cluster::Config& cf) {return cf.describeModel;}},
             {"sessions", "chat_model", "Model of the chat about a question", SettingKind::Text, {}, "the chat about a question (Alt+C, Chat about this): one call "
                 "per message with the questions, the last messages of the session and the chat, never the whole conversation (no fork, no resume); empty: a "
                 "small model (haiku for Anthropic, else the model of the session); session: the model of the session; else <provider>/<model>, any provider "
-                "(a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-5: Anthropic; another: the provider of the session)", false,
+                "(a local one: ollama/llama3.2...), or a model alone (sonnet, claude-sonnet-5-6: Anthropic; another: the provider of the session)", false,
                 [](const cluster::Config& cf) {return cf.chatModel;}},
             {"helper", "model", "Model of the helper chat (?)", SettingKind::Text, {}, "the helper chat (a prompt starting with ?, Alt+C): a read only model "
                 "beside the sessions that reads anything of xcluster and answers critically; empty: the model of the chat about a question "
@@ -1709,7 +1712,10 @@ _cold std::vector<std::string> cluster::setting_suggestions(const cluster::Confi
             pool.assign(seen.begin(), seen.end());
         }
     } else if (lowered.find("model") != std::string::npos) {
-        pool = {"opus", "sonnet", "haiku", "fable", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-1"};
+        pool.clear(); // Claude's, as Claude Code last told them (else the known ones)
+        if (const std::optional<cluster::Provider> claude = cluster::Auth(config).find("anthropic"))
+            for (const auto &[model, description]: cluster::model_choices(config, *claude))
+                pool.push_back(model);
     } else if (lowered.find("provider") != std::string::npos || lowered.find("backend") != std::string::npos) {
         pool = {"claude"}; // the drivers, then every provider known: the logins and the API ones (anthropic-api, openrouter, deepseek...), the own ones of config.toml too
         for (const cluster::Provider& provider: cluster::Auth(config).providers())

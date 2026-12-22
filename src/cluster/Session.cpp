@@ -21,6 +21,7 @@ File Description:
 #include "cluster/Session.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Models.hpp"
+#include "cluster/Usage.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Wire.hpp"
 #include <sys/epoll.h>
@@ -67,11 +68,18 @@ _cold static cluster::Usage usage_of_(const cluster::Json& usage)
     return result;
 }
 
+_cold static cluster::Usage sent_apart_(cluster::Usage usage)
+{
+    // Codex and Qwen Code count the cached tokens in the input too (the OpenAI way): kept apart, like Claude's
+    usage.input = std::max<std::int64_t>(0, usage.input - usage.cacheRead - usage.cacheCreation);
+    return usage;
+}
+
 _cold static void fit_window_(cluster::Metrics& metrics)
 {
     // the window Claude Code tells (modelUsage.contextWindow) may lag behind what the API accepted (a 1M model told 200k):
     // a request larger than the window shown means the next tier
-    if (metrics.contextUsed > metrics.contextWindow && metrics.contextWindow <= 200000) metrics.contextWindow = 1000000;
+    if (metrics.contextWindow > 0 && metrics.contextUsed > metrics.contextWindow && metrics.contextWindow <= 200000) metrics.contextWindow = 1000000;
 }
 
 _cold static std::int64_t context_every_(void)
@@ -385,10 +393,13 @@ _cold cluster::Session::Session(cluster::Launch launch)
     } else {
         this->_data.metrics.total.input = this->_launch.spec.tokens;
     }
-    this->_data.metrics.costKnown = !this->_launch.backend.provider.local && this->_launch.backend.provider.driver != "opencode";
+    // Claude Code and opencode tell a cost; Codex and Qwen Code none (not available, never $0)
+    this->_data.metrics.costKnown = !this->_launch.backend.provider.local && this->_launch.backend.provider.driver == "claude";
     if (this->_launch.backend.provider.driver == "claude" && this->_launch.backend.provider.name != "anthropic"
         && this->_launch.backend.provider.name != "anthropic-api")
         this->_data.metrics.costKnown = false; // claude prices other models as if they were Claude ones
+    // the window of another agent is not told by it (Codex: in its rollout, after a turn): not available, never a guess
+    if (this->_launch.backend.provider.driver != "claude") this->_data.metrics.contextWindow = 0;
     std::error_code error;
     std::filesystem::create_directories(this->_launch.log.parent_path(), error);
     this->_memBytes = std::max<std::uintmax_t>(this->_launch.memoryBytes, 64 * 1024);
@@ -960,7 +971,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (this->persistent() && this->_data.state != cluster::State::Waiting) this->_data.state = cluster::State::Working;
         // per-turn drivers (qwen) don't stream: the usage of the message is the one of the turn so far
         if (!this->persistent()) {
-            add_(this->_turn, usage_of_(event["message"].value("usage", cluster::Json::object())));
+            const cluster::Usage told = usage_of_(event["message"].value("usage", cluster::Json::object()));
+            add_(this->_turn, this->_launch.backend.provider.driver == "qwen" ? sent_apart_(told) : told);
             metrics.current = this->_turn;
         }
     } else if (type == "user" && event.contains("message")) {
@@ -1075,6 +1087,10 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->emit_(cluster::Event::Kind::Permission, permission.tool + ": " + cluster::one_line(permission.description, 120));
     } else if (type == "control_response" && event.contains("response")) {
         const cluster::Json& response = event["response"];
+        // the models of this account, told at the start: the ones the pickers offer (Anthropic itself only)
+        if (response.value("request_id", std::string()).starts_with("init-") && this->_launch.backend.provider.baseUrl.empty()
+            && response.contains("response") && response["response"].is_object() && response["response"].contains("models"))
+            cluster::models_learn(response["response"]["models"]);
         if (response.value("request_id", std::string()).starts_with("stop-agent-") && response.value("subtype", std::string()) == "error") {
             for (cluster::SubAgent& agent: this->_data.agents)
                 agent.stopping = false;
@@ -1188,7 +1204,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             if (const std::int64_t at = reset(windows["seven_day"]); at > 0) metrics.reset7d = at;
         }
     } else if (type == "result") {
-        const cluster::Usage usage = usage_of_(event.value("usage", cluster::Json::object()));
+        const cluster::Usage told = usage_of_(event.value("usage", cluster::Json::object()));
+        const cluster::Usage usage = this->_launch.backend.provider.driver == "qwen" ? sent_apart_(told) : told;
         metrics.last = usage.total() > 0 ? usage : this->_turn;
         if (this->persistent()) add_(metrics.total, metrics.last);
         else this->_turn = metrics.last; // added to the total at the end of the process
@@ -1271,7 +1288,8 @@ _cold void cluster::Session::opencode_(const cluster::Json& event)
         const cluster::Json tokens = part.value("tokens", cluster::Json::object());
         cluster::Usage usage;
         usage.input = tokens.value("input", std::int64_t{0});
-        usage.output = tokens.value("output", std::int64_t{0}) + tokens.value("reasoning", std::int64_t{0});
+        usage.thinking = tokens.value("reasoning", std::int64_t{0});
+        usage.output = tokens.value("output", std::int64_t{0}) + usage.thinking;
         usage.cacheRead = tokens.contains("cache") ? tokens["cache"].value("read", std::int64_t{0}) : 0;
         usage.cacheCreation = tokens.contains("cache") ? tokens["cache"].value("write", std::int64_t{0}) : 0;
         add_(this->_turn, usage);
@@ -1331,13 +1349,42 @@ _cold void cluster::Session::codex_(const cluster::Json& event)
         cluster::Usage turn;
         turn.input = usage.value("input_tokens", std::int64_t{0});
         turn.cacheRead = usage.value("cached_input_tokens", std::int64_t{0});
+        turn.cacheCreation = usage.value("cache_write_input_tokens", std::int64_t{0});
         turn.output = usage.value("output_tokens", std::int64_t{0});
-        this->_turn = turn;
-        this->_data.metrics.contextUsed = turn.context();
-        fit_window_(this->_data.metrics);
+        turn.thinking = usage.value("reasoning_output_tokens", std::int64_t{0});
+        this->_turn = sent_apart_(turn);
+        this->codexRollout_();
     } else if (type == "turn.failed" || type == "error") {
         const cluster::Json error = event.value("error", cluster::Json::object());
         this->entry_(cluster::EntryKind::Error, error.is_object() ? error.value("message", event.dump(-1, ' ', false, cluster::JSON_LENIENT)) : event.value("message", event.dump(-1, ' ', false, cluster::JSON_LENIENT)));
+    }
+}
+
+_cold void cluster::Session::codexRollout_(void)
+{
+    // the usage of a turn is the sum of its requests: what fills the context now, its window and the limits of the ChatGPT plan are
+    // in the rollout file Codex writes for the thread
+    const std::string& thread = this->_data.spec.claudeId;
+    if (thread.empty()) return;
+    if (std::error_code error; this->_codexRollout.empty() || !std::filesystem::exists(this->_codexRollout, error)) {
+        std::string home;
+        for (const auto &[name, value]: this->_launch.env)
+            if (name == "CODEX_HOME") home = value;
+        if (const char* set = std::getenv("CODEX_HOME"); home.empty() && set) home = set;
+        this->_codexRollout = cluster::codex_rollout(home.empty() ? cluster::expand_home("~/.codex") : std::filesystem::path(home), thread);
+    }
+    const std::optional<cluster::CodexReport> report = cluster::codex_report(cluster::read_end(this->_codexRollout.string(), 256 * 1024));
+    if (!report) return;
+    cluster::Metrics& metrics = this->_data.metrics;
+    if (report->window > 0) metrics.contextWindow = report->window;
+    if (report->contextUsed > 0) metrics.contextUsed = report->contextUsed;
+    if (report->limit5h >= 0.0) {
+        metrics.limit5h = report->limit5h;
+        metrics.reset5h = report->reset5h;
+    }
+    if (report->limit7d >= 0.0) {
+        metrics.limit7d = report->limit7d;
+        metrics.reset7d = report->reset7d;
     }
 }
 

@@ -61,6 +61,9 @@ while True:
     if control(msg):
         continue
     if msg.get("type") == "control_request" and msg.get("request", {}).get("subtype") == "initialize":  # never a turn for a real agent: answered as a prompt, it was an "ok" nobody asked at each start (told as a real turn)
+        if os.environ.get("FAKE_CLAUDE_MODELS"):  # the models of the account, as Claude Code tells them
+            print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"),
+                "response": {"models": json.loads(os.environ["FAKE_CLAUDE_MODELS"])}}}), flush=True)
         continue
     if msg.get("type") == "control_request":  # its context by part (FAKE_CONTEXT_USAGE: the answer of get_context_usage, a JSON object), other requests: no turn
         if msg.get("request", {}).get("subtype") == "apply_flag_settings":  # the tool manager: its overlay logged (FLAGS <json>), applied

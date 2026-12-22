@@ -46,6 +46,21 @@ struct Price {
 //----------------------------------------------------------------//
 /* FUNCTION */
 
+// What the rollout of a Codex thread tells: the context, its window, the windows of the ChatGPT plan (-1 / 0: not told)
+struct CodexReport {
+    std::int64_t contextUsed = 0;
+    std::int64_t window = 0;
+    double limit5h = -1.0;          // 0..1
+    double limit7d = -1.0;
+    std::int64_t reset5h = 0;       // unix seconds
+    std::int64_t reset7d = 0;
+};
+
+// the rollout of a thread under the home of Codex (the newest one; "": none)
+_cold _nodiscard std::filesystem::path codex_rollout(const std::filesystem::path& home, const std::string& thread);
+// its last lines (the end of the file): the last token_count told, nullopt: none
+_cold _nodiscard std::optional<cluster::CodexReport> codex_report(const std::string& lines);
+
 // The price of a model: the config ([usage.prices]), else the one learned from the cost Claude Code tells for its turns
 // (prices.json), else the public table of the known models; none: unknown (its cost is not shown)
 _cold _nodiscard std::optional<cluster::Price> price_of(const cluster::Config& config, const std::string& model);

@@ -8020,7 +8020,13 @@ class TtyUi {
                 put(tokens, "turns", std::to_string(m.turns));
                 section("Tokens", std::move(tokens));
             }
-            if (s.spec.panels.contains("context")) {
+            if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
+                // another agent than Claude Code: its window not told (never a gauge against a guess)
+                ftxui::Elements body;
+                put(body, m.contextUsed > 0 ? cluster::human_tokens(m.contextUsed) : "used", m.contextUsed > 0 ? "" : "not available");
+                put(body, "window", "not available");
+                section("Context", std::move(body));
+            } else if (s.spec.panels.contains("context")) {
                 const bool parts = s.context.at != 0 && !s.context.parts.empty();   // what fills it, told by claude (its estimate after the last turn)
                 const std::int64_t used = parts ? std::max(s.context.total, m.contextUsed) : m.contextUsed;
                 const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
