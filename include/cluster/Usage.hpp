@@ -78,7 +78,11 @@ _cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, 
 struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0;};
 _cold _nodiscard cluster::Json burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
     const std::int64_t now);
-_cold _nodiscard std::string burn_text(const cluster::Json& burn, const bool api);  // "5h ~2.1%/h, out ~16:40 (reset 17:00) · 7d ~0.3%/h" | "$0.80/h ~$19/day"  // the sums of from added to to (the cost apart)
+// now: what "today" is (0: the clock); a time of another day told with its day ("Thu 17:50", 6 days and more away: "24 Dec 17:50")
+_cold _nodiscard std::string day_clock(const std::int64_t at, const std::int64_t now);
+_cold _nodiscard std::string burn_text(const cluster::Json& burn, const bool api, const std::int64_t now = 0);  // "5h ~2.1%/h, out ~16:40 (reset 17:00) · 7d ~0.3%/h" | "$0.80/h ~$19/day"
+// the same as short label / value rows, for a narrow panel: {"burn 7d", "~2.2%/h"}, {"  out", "~Thu 17:50"}, {"  reset", "Tue 15:00"}
+_cold _nodiscard std::vector<std::pair<std::string, std::string>> burn_rows(const cluster::Json& burn, const bool api, const std::int64_t now = 0);  // the sums of from added to to (the cost apart)
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
 // (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);

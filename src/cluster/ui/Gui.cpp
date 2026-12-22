@@ -8579,7 +8579,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
     if (compact) return;
     QString p;
     const std::function<QString(const std::string&, const std::string&)> line = [&](const std::string& left, const std::string& right) -> QString {
-        return "<tr><td>" + span_(st.muted, esc_(left)) + "</td><td align=\"right\">" + esc_(right) + "</td></tr>";
+        return "<tr><td>" + span_(st.muted, esc_(left)) + "&nbsp;</td><td align=\"right\">" + esc_(right) + "</td></tr>"; // never glued
     };
     const std::function<QString(const std::string&)> title = [&](const std::string& name) -> QString {return "<p style=\"margin-top:8px\">" + span_(st.accent, esc_(name), true) + "</p>";};
     if (s.spec.panels.contains("tokens")) {
@@ -8664,7 +8664,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             return std::string(name) + (left.empty() ? "" : " (" + left + ")");
         };
         if (m.limit5h >= 0) p += line(limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%");
-        if (const std::string burn = cluster::burn_text(manager.burn(), false); !burn.empty()) p += line("burn", burn); // A.d: pace, run-out
+        for (const auto &[key, value]: cluster::burn_rows(manager.burn(), false)) // A.d: pace, run-out
+            p += line(key, value);
         if (m.limit7d >= 0) p += line(limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%");
         p += "</table>";
     }

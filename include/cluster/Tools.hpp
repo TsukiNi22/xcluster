@@ -32,6 +32,7 @@ File Description:
     #include <atomic>               // std::atomic
     #include <chrono>               // std::chrono
     #include <string>               // std::string
+    #include <utility>              // std::pair
     #include <vector>               // std::vector
 
 namespace cluster { // namespace start
@@ -70,6 +71,9 @@ _nodiscard std::vector<bool> numeric_columns(const std::vector<std::vector<std::
 _nodiscard std::string trim(const std::string& text);
 _nodiscard std::string lower(std::string text);
 _nodiscard std::string one_line(const std::string& text, const std::size_t max);
+// a label / value in a column of width cells, never past it: one row when both fit with a space between, else the label then the value
+// on its own row(s) (cut at its spaces, a word too long ended by an ellipsis)
+_cold _nodiscard std::vector<std::pair<std::string, std::string>> fit_rows(const std::string& key, const std::string& value, const std::size_t width);
 _nodiscard std::string slash_tag(const std::string& id);    // an id written in invisible tag characters (U+E0020-E007E, U+E007F at its end)
 _nodiscard std::string slash_untag(const std::string& text, std::string* first = nullptr); // without them; first: the id after the first /word
 _nodiscard std::string paste_keep(const std::string& text);    // every hidden id dropped but the marks of the pastes

@@ -222,6 +222,7 @@ struct SessionSpec {
     std::int64_t deleted = 0;       // trash: time of the close
     double cost = 0.0;              // kept over the runs (USD)
     std::int64_t tokens = 0;        // kept over the runs
+    cluster::Json usage;            // their split by kind and the turns of its figures: {input, output, cache_read, cache_write, cache_write_1h, thinking, turns}
     std::string summary;            // a short description (what it works on, holds): given, or written by xcluster
     bool summaryAuto = true;        // written by xcluster (false: given by the user or the global session, kept)
     std::int64_t summaryTurns = 0;  // its turns when it was written (written again after more)

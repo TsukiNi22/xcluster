@@ -48,6 +48,26 @@ try:
     got = c.ask({"cmd": "restore_answer", "restore": True}, 30)
     check("answered: its session back", got.get("ok") is True and c.wait(lambda: c.listed(sid).get("state") == "idle", 20), json.dumps(got)[:200])
     check("a new run: no longer marked as quit", c.wait(lambda: saved().get("quit") is False, 10), json.dumps(saved().get("quit")))
+
+    # ---- its token figures over a restart: the split by kind kept (the cache read never counted as input)
+    c.synced = False
+    c.stop()
+    split = {"input": 10, "output": 5, "cache_read": 80, "cache_write": 5, "cache_write_1h": 0, "thinking": 0, "turns": 7}
+    state = saved()
+    for spec in state["sessions"]:
+        if spec.get("id") == sid:
+            spec["tokens"] = 100
+            spec["usage"] = split
+    with open(f"{c.T}/data/state.json", "w", encoding="utf-8") as out:
+        json.dump(state, out)
+    c.start("--linger")
+    c.interface()
+    c.sync()
+    check("its session back again", c.wait(lambda: c.listed(sid).get("state") == "idle", 20), json.dumps(c.listed(sid))[:200])
+    c.synced = False
+    c.stop()
+    kept = next((spec for spec in saved()["sessions"] if spec.get("id") == sid), {})
+    check("its total still split by kind, its turns kept", kept.get("usage") == split and kept.get("tokens") == 100, json.dumps(kept.get("usage")))
 finally:
     c.clean()
 fake_harness.finish()

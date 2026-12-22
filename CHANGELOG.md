@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.18.1 - 2026-12-22
+
+### Fixed
+- Cost panel: burn rows split per window, never glued or cut off.
+- Times of another day show their day; "holds" when the reset comes first.
+- Side panels: a long value goes on its own row.
+- Token totals keep their split by kind over a restart (cache reads no longer input).
+
 ## v3.18.0 - 2026-12-22
 
 ### Added

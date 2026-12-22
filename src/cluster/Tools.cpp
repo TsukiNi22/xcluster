@@ -730,6 +730,32 @@ std::string cluster::clock_time(const std::int64_t time)
     return out.str();
 }
 
+_cold std::vector<std::pair<std::string, std::string>> cluster::fit_rows(const std::string& key, const std::string& value, const std::size_t width)
+{
+    // cells counted as UTF-8 characters
+    const std::function<std::size_t(const std::string&)> cells = [](const std::string& text) {
+        return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](const char c) {return (static_cast<unsigned char>(c) & 0xC0) != 0x80;}));
+    };
+    const std::function<std::string(const std::string&)> cut = [&cells, width](const std::string& text) {
+        if (cells(text) <= width) return text;
+        std::size_t end = 0;
+        for (std::size_t seen = 0; end < text.size(); ++end)
+            if ((static_cast<unsigned char>(text[end]) & 0xC0) != 0x80 && ++seen == width) break;
+        return text.substr(0, end) + "…";
+    };
+    if (value.empty()) return {{cut(key), ""}};
+    if (cells(key) + 1 + cells(value) <= width) return {{key, value}};
+    std::vector<std::pair<std::string, std::string>> rows = {{cut(key), ""}};
+    std::istringstream words(value);
+    std::string row;
+    for (std::string word; words >> word;) {
+        if (!row.empty() && cells(row) + 1 + cells(word) > width) rows.emplace_back("", cut(std::exchange(row, "")));
+        row += (row.empty() ? "" : " ") + word;
+    }
+    if (!row.empty()) rows.emplace_back("", cut(row));
+    return rows;
+}
+
 _cold std::int64_t cluster::next_clock(const std::string& hhmm)
 {
     int hour = 0;

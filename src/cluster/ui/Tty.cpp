@@ -7789,8 +7789,10 @@ class TtyUi {
                     blocks.push_back(std::move(element));
                 blocks.push_back(ftxui::text(""));
             };
-            const std::function<ftxui::Element(const std::string&, const std::string&)> line = [&](const std::string& left, const std::string& right) {
-                return ftxui::hbox({ftxui::text(left) | ftxui::color(this->_theme.muted), ftxui::filler(), ftxui::text(right) | ftxui::color(this->_theme.text)});
+            // a label / value: one row, or more when both do not fit (never past the panel, never glued)
+            const std::function<void(ftxui::Elements&, const std::string&, const std::string&)> put = [&](ftxui::Elements& body, const std::string& left, const std::string& right) {
+                for (const auto &[key, value]: cluster::fit_rows(left, right, 36))
+                    body.push_back(ftxui::hbox({ftxui::text(key) | ftxui::color(this->_theme.muted), ftxui::filler(), ftxui::text(value) | ftxui::color(this->_theme.text)}));
             };
 
             if (s.spec.panels.contains("tokens")) {
@@ -7798,17 +7800,18 @@ class TtyUi {
                 const std::function<std::string(const cluster::Usage&)> split = [](const cluster::Usage& u) {
                     return cluster::human_tokens(u.input + u.cacheCreation + u.output) + (u.cacheRead > 0 ? " +" + cluster::human_tokens(u.cacheRead) + " cache" : "");
                 };
-                ftxui::Elements tokens = {line("last turn", split(m.last))};
+                ftxui::Elements tokens;
+                put(tokens, "last turn", split(m.last));
                 const std::function<void(const cluster::Usage&)> detail = [&](const cluster::Usage& u) {
                     const std::pair<std::string, std::string> two = cluster::usage_detail2(u);
                     tokens.push_back(ftxui::text(" " + two.first) | ftxui::color(this->_theme.muted) | ftxui::dim);
                     tokens.push_back(ftxui::text(" " + two.second) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 };
                 if (m.last.total() > 0) detail(m.last);
-                tokens.push_back(line("current", (m.estimated ? "~" : "") + split(m.current))); // ~: guessed while it streams, the real ones once the API tells them
-                tokens.push_back(line("total", split(m.total)));
+                put(tokens, "current", (m.estimated ? "~" : "") + split(m.current)); // ~: guessed while it streams, the real ones once the API tells them
+                put(tokens, "total", split(m.total));
                 if (m.total.total() > 0) detail(m.total);
-                tokens.push_back(line("turns", std::to_string(m.turns)));
+                put(tokens, "turns", std::to_string(m.turns));
                 section("Tokens", std::move(tokens));
             }
             if (s.spec.panels.contains("context")) {
@@ -7817,7 +7820,8 @@ class TtyUi {
                 const std::int64_t window = std::max<std::int64_t>({parts ? s.context.window : 0, m.contextWindow, 1});
                 const float ratio = static_cast<float>(used) / static_cast<float>(window);
                 const std::string guess = m.estimated && used == m.contextUsed ? "~" : ""; // guessed while the turn streams
-                ftxui::Elements body = {line(guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + std::to_string(static_cast<int>(ratio * 100)) + "%")};
+                ftxui::Elements body;
+                put(body, guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window), guess + std::to_string(static_cast<int>(ratio * 100)) + "%");
                 if (!parts) {
                     body.push_back(ftxui::gauge(ratio) | ftxui::color(ratio > 0.8f ? this->_theme.warn : this->_theme.accent));
                 } else {
@@ -7849,8 +7853,8 @@ class TtyUi {
                         bar.push_back(ftxui::text("▒") | ftxui::color(this->_theme.warn) | ftxui::dim);
                     body.push_back(ftxui::hbox(std::move(bar)));
                     if (c.threshold > 0)
-                        body.push_back(line("auto-compact at", cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%)"));
-                    else body.push_back(line("auto-compact", "off"));
+                        put(body, "auto-compact at", cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%)");
+                    else put(body, "auto-compact", "off");
                     // what came since claude told them (the turn running, the last answer) counted in its messages, ~: guessed until it tells them again
                     std::int64_t since = std::max<std::int64_t>(0, used - told);
                     for (const cluster::ContextPart& part: c.parts) {
@@ -7867,7 +7871,7 @@ class TtyUi {
                     if (since > 0) // no messages told yet: theirs alone
                         body.push_back(ftxui::hbox({ftxui::text("■ ") | ftxui::color(context_color_("messages", this->_theme)), ftxui::text("Messages") | ftxui::color(this->_theme.text),
                             ftxui::filler(), ftxui::text("~" + cluster::human_tokens(since)) | ftxui::color(this->_theme.muted)}));
-                    body.push_back(line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))));
+                    put(body, "free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)));
                 }
                 section("Context", std::move(body));
             }
@@ -7876,33 +7880,34 @@ class TtyUi {
                 const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
                     ? cluster::cost_of(this->_manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
                 const bool later = turn && s.spec.backend == "claude";
-                ftxui::Elements body = {line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown"),
-                    line("last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-"),
-                    line(cluster::keep_warm_on(this->_manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(this->_manager.config(), s))}; // before it unloads
+                ftxui::Elements body;
+                put(body, "session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown");
                 if (turn) {
                     // its parts, live with its tokens (input, output, cache written, cache read): what makes the turn cost what it does
-                    ftxui::Elements parts = {line("this turn", "~" + cluster::human_cost(*turn))};
+                    put(body, "this turn", "~" + cluster::human_cost(*turn));
                     const std::string model = s.modelUsed.empty() ? s.spec.model : s.modelUsed;
                     for (const auto &[name, cost]: cluster::cost_parts(this->_manager.config(), model, m.current))
-                        parts.push_back(line("  · " + name, "~" + cluster::human_cost(cost)));
-                    body.insert(body.begin() + 1, parts.begin(), parts.end());
+                        put(body, "  · " + name, "~" + cluster::human_cost(cost));
                 }
-                if (this->_manager.config().budget > 0) body.push_back(line("budget", cluster::human_cost(this->_manager.config().budget)));
+                put(body, "last turn", m.costKnown ? cluster::human_cost(m.lastCost) : "-");
+                put(body, cluster::keep_warm_on(this->_manager.config(), s) ? "cache ♨" : "cache", cluster::cache_text(this->_manager.config(), s)); // before it unloads
+                if (this->_manager.config().budget > 0) put(body, "budget", cluster::human_cost(this->_manager.config().budget));
                 // its reset: how long before it (redrawn every second)
                 const std::function<std::string(const char*, std::int64_t)> limit = [](const char* name, const std::int64_t reset) {
                     const std::string left = cluster::left_time(reset);
                     return std::string(name) + (left.empty() ? "" : " (" + left + ")");
                 };
-                if (m.limit5h >= 0) body.push_back(line(limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%"));
-                if (const std::string burn = cluster::burn_text(this->_manager.burn(), false); !burn.empty()) body.push_back(line("burn", burn)); // A.d: pace, run-out
-                if (m.limit7d >= 0) body.push_back(line(limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%"));
+                if (m.limit5h >= 0) put(body, limit("5h limit", m.reset5h), std::to_string(static_cast<int>(m.limit5h * 100)) + "%");
+                for (const auto &[key, value]: cluster::burn_rows(this->_manager.burn(), false)) // A.d: pace, run-out
+                    put(body, key, value);
+                if (m.limit7d >= 0) put(body, limit("7d limit", m.reset7d), std::to_string(static_cast<int>(m.limit7d * 100)) + "%");
                 section("Cost", std::move(body));
             }
             if (s.spec.panels.contains("usage")) {
                 // the vendor of the session over every session and run: today, 7 days, lifetime, its limits left
                 ftxui::Elements body;
                 for (const auto &[left, right]: this->_manager.usageLines(s))
-                    body.push_back(line(left, right));
+                    put(body, left, right);
                 section("Usage", std::move(body));
             }
             if (s.spec.panels.contains("skills")) {

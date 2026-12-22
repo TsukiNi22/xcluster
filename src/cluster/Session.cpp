@@ -372,7 +372,19 @@ _cold cluster::Session::Session(cluster::Launch launch)
     this->_data.spec = this->_launch.spec;
     this->_data.state = cluster::State::Idle;
     this->_data.metrics.cost = this->_launch.spec.cost;
-    this->_data.metrics.total.input = this->_launch.spec.tokens; // restored total (the split per kind is not kept)
+    // the total restored by kind; a state of before (or a total zeroed: a new conversation) has no split that adds up: all as input
+    const cluster::Json& split = this->_launch.spec.usage;
+    const std::function<std::int64_t(const char*)> kept = [&split](const char* name) {
+        const auto found = split.is_object() ? split.find(name) : split.end();
+        return found != split.end() && found->is_number_integer() ? found->get<std::int64_t>() : std::int64_t{0};
+    };
+    cluster::Usage total{kept("input"), kept("output"), kept("cache_read"), kept("cache_write"), kept("cache_write_1h"), kept("thinking")};
+    if (total.total() == this->_launch.spec.tokens && total.total() > 0) {
+        this->_data.metrics.total = total;
+        this->_data.metrics.turns = static_cast<int>(kept("turns"));
+    } else {
+        this->_data.metrics.total.input = this->_launch.spec.tokens;
+    }
     this->_data.metrics.costKnown = !this->_launch.backend.provider.local && this->_launch.backend.provider.driver != "opencode";
     if (this->_launch.backend.provider.driver == "claude" && this->_launch.backend.provider.name != "anthropic"
         && this->_launch.backend.provider.name != "anthropic-api")
@@ -3070,6 +3082,9 @@ cluster::SessionSpec cluster::Session::spec(void) const
     cluster::SessionSpec spec = this->_data.spec;
     spec.cost = this->_data.metrics.cost;
     spec.tokens = this->_data.metrics.total.total();
+    const cluster::Usage& total = this->_data.metrics.total;
+    spec.usage = {{"input", total.input}, {"output", total.output}, {"cache_read", total.cacheRead}, {"cache_write", total.cacheCreation},
+        {"cache_write_1h", total.cacheCreation1h}, {"thinking", total.thinking}, {"turns", this->_data.metrics.turns}};
     return spec;
 }
 

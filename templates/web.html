@@ -7492,10 +7492,16 @@ function turnCostText(s) {
 // the burn rate (A.d): the pace of the last minutes, the time a window runs out at it
 function burnText(b) {
     if (!b || typeof b !== "object") return "";
-    const clock = (t) => new Date(t * 1000).toTimeString().slice(0, 5);
+    // another day than today: told with it ("Thu 17:50", 6 days and more away: "24 Dec 17:50")
+    const clock = (t) => {
+        const at = new Date(t * 1000), now = new Date(), hm = at.toTimeString().slice(0, 5);
+        if (at.toDateString() === now.toDateString()) return hm;
+        const day = Math.abs(at - now) < 6 * 86400e3 ? at.toLocaleDateString("en-US", {weekday: "short"}) : at.getDate() + " " + at.toLocaleDateString("en-US", {month: "short"});
+        return day + " " + hm;
+    };
     const pct = (v) => v < 0.1 ? "<0.1%" : v < 10 ? v.toFixed(1) + "%" : Math.round(v) + "%";
     const ws = (b.windows || []).map((w) => w.per_h <= 0 ? w.name + " idle" : w.name + " ~" + pct(w.per_h) + "/h"
-        + (w.holds ? ", holds to its reset" : w.out ? ", out ~" + clock(w.out) + (w.reset ? " (reset " + clock(w.reset) + ")" : "") : ""));
+        + (w.holds ? ", holds to its reset" + (w.reset ? " " + clock(w.reset) : "") : w.out ? ", out ~" + clock(w.out) + (w.reset ? " (reset " + clock(w.reset) + ")" : "") : ""));
     if (ws.length) return "burn " + ws.join(" · ");
     return b.usd_h > 0 ? "burn ~$" + b.usd_h.toFixed(2) + "/h" : "";
 }

@@ -584,6 +584,27 @@ int main(void)
         CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.5, 30, {}, 1000000), false) == "~$1.00/h, ~$24/day");
         CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.0, 30, {{"5h", 0.1, 1000000 + 3600, 1000.0}}, 1000000), false) == "5h idle");
         CHECK(cluster::burn_text(cluster::Json(), false).empty());
+        // a time of another day told with its day, a week away with its date
+        const std::int64_t now = 1800000000;
+        CHECK(cluster::day_clock(now, now).size() == 5);
+        CHECK(cluster::day_clock(now + 2 * 86400, now).size() == 9);    // "Sun 17:50"
+        CHECK(cluster::day_clock(now + 7 * 86400, now).size() == 12);   // "24 Dec 17:50"
+        // the rows of a narrow panel: the run-out and the reset of a 7 d window apart; the reset first: no run-out told
+        const cluster::Json week = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, now + 600, 1000.0}, {"7d", 0.09, now + 6 * 86400, 20000.0}}, now);
+        const std::vector<std::pair<std::string, std::string>> rows = cluster::burn_rows(week, false, now);
+        CHECK(rows.size() == 5 && rows[0].first == "burn 5h" && rows[1].first == "  holds" && rows[1].second.starts_with("to reset "));
+        CHECK(rows.size() == 5 && rows[2].first == "burn 7d" && rows[3].first == "  out" && rows[4].first == "  reset");
+        for (const auto &[left, right]: rows)
+            CHECK(left.size() + 1 + right.size() <= 36);
+        CHECK(cluster::burn_rows(cluster::burn_compute(0.0, 0.5, 30, {}, now), false, now).size() == 2);
+        CHECK(cluster::burn_rows(cluster::Json(), false, now).empty());
+        // a label / value never past the width, never glued
+        CHECK(cluster::fit_rows("turns", "2", 36).size() == 1);
+        for (const std::size_t width: {12, 36, 80})
+            for (const auto &[left, right]: cluster::fit_rows("burn", "7d ~2.2%/h, out ~Thu 17:50 (reset Tue 15:00) averylongwordwithoutanyspaceatallinit", width)) {
+                CHECK(left.size() <= width + 2 && right.size() <= width + 2);       // an ellipsis: 3 bytes, 1 cell
+                CHECK(left.empty() || right.empty() || left.size() + 1 + right.size() <= width);
+            }
     }
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;

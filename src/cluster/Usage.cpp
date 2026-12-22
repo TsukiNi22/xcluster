@@ -151,17 +151,55 @@ _cold cluster::Json cluster::burn_compute(const double weighted, const double us
     return out;
 }
 
-_cold std::string cluster::burn_text(const cluster::Json& burn, const bool api)
+_cold std::string cluster::day_clock(const std::int64_t at, const std::int64_t now)
+{
+    const std::time_t t = static_cast<std::time_t>(at);
+    const std::time_t today = static_cast<std::time_t>(now);
+    std::tm tm{};
+    std::tm ref{};
+    ::localtime_r(&t, &tm);
+    ::localtime_r(&today, &ref);
+    const bool same = tm.tm_year == ref.tm_year && tm.tm_yday == ref.tm_yday;
+    const bool near = std::abs(at - now) < 6 * 86400; // a week day alone: never the one of next week taken for this one
+    char text[32];
+    std::strftime(text, sizeof(text), same ? "%H:%M" : near ? "%a %H:%M" : "%d %b %H:%M", &tm);
+    return text;
+}
+
+_cold std::vector<std::pair<std::string, std::string>> cluster::burn_rows(const cluster::Json& burn, const bool api, const std::int64_t now)
+{
+    std::vector<std::pair<std::string, std::string>> rows;
+    if (!burn.is_object()) return rows;
+    const std::int64_t today = now > 0 ? now : cluster::now();
+    char money[64];
+    if (api || burn.value("windows", cluster::Json::array()).empty()) {
+        if (burn.value("usd_h", 0.0) <= 0.0) return rows;
+        std::snprintf(money, sizeof(money), "~$%.2f/h", burn.value("usd_h", 0.0));
+        rows.emplace_back("burn", money);
+        std::snprintf(money, sizeof(money), "~$%.0f", burn.value("usd_day", 0.0));
+        rows.emplace_back("  per day", money);
+        return rows;
+    }
+    for (const cluster::Json& w: burn["windows"]) {
+        const double perHour = w.value("per_h", 0.0);
+        const std::int64_t reset = w.value("reset", std::int64_t{0});
+        const std::int64_t out = w.value("out", std::int64_t{0});
+        rows.emplace_back("burn " + w.value("name", std::string()), perHour <= 0.0 ? std::string("idle") : "~" + cluster::percent_label(perHour) + "/h");
+        if (perHour <= 0.0) continue;
+        if (w.value("holds", false)) { // the reset comes before it is empty: no run-out to tell
+            rows.emplace_back("  holds", reset > 0 ? "to reset " + cluster::day_clock(reset, today) : std::string("to its reset"));
+        } else if (out > 0) {
+            rows.emplace_back("  out", "~" + cluster::day_clock(out, today));
+            if (reset > 0) rows.emplace_back("  reset", cluster::day_clock(reset, today));
+        }
+    }
+    return rows;
+}
+
+_cold std::string cluster::burn_text(const cluster::Json& burn, const bool api, const std::int64_t now)
 {
     if (!burn.is_object()) return "";
-    const std::function<std::string(const std::int64_t)> clock = [](const std::int64_t at) {
-        const std::time_t t = static_cast<std::time_t>(at);
-        std::tm tm{};
-        ::localtime_r(&t, &tm);
-        char text[16];
-        std::strftime(text, sizeof(text), "%H:%M", &tm);
-        return std::string(text);
-    };
+    const std::int64_t today = now > 0 ? now : cluster::now();
     char money[64];
     if (api || burn.value("windows", cluster::Json::array()).empty()) {
         if (burn.value("usd_h", 0.0) <= 0.0) return "";
@@ -171,11 +209,12 @@ _cold std::string cluster::burn_text(const cluster::Json& burn, const bool api)
     std::string out;
     for (const cluster::Json& w: burn["windows"]) {
         const double perHour = w.value("per_h", 0.0);
+        const std::int64_t reset = w.value("reset", std::int64_t{0});
         std::string one = w.value("name", std::string()) + " ~" + cluster::percent_label(perHour) + "/h";
         if (perHour <= 0.0) one = w.value("name", std::string()) + " idle";
-        else if (w.value("holds", false)) one += ", holds to its reset" + (w.value("reset", std::int64_t{0}) > 0 ? " " + clock(w.value("reset", std::int64_t{0})) : std::string());
-        else if (w.value("out", std::int64_t{0}) > 0) one += ", out ~" + clock(w.value("out", std::int64_t{0}))
-            + (w.value("reset", std::int64_t{0}) > 0 ? " (reset " + clock(w.value("reset", std::int64_t{0})) + ")" : std::string());
+        else if (w.value("holds", false)) one += ", holds to its reset" + (reset > 0 ? " " + cluster::day_clock(reset, today) : std::string());
+        else if (w.value("out", std::int64_t{0}) > 0) one += ", out ~" + cluster::day_clock(w.value("out", std::int64_t{0}), today)
+            + (reset > 0 ? " (reset " + cluster::day_clock(reset, today) + ")" : std::string());
         out += (out.empty() ? "" : " · ") + one;
     }
     return out;

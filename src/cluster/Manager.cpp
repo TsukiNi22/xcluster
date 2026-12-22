@@ -57,7 +57,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
     return {
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
-        {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens},
+        {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens}, {"usage", spec.usage},
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"labels_auto", spec.labelsAuto}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
@@ -90,6 +90,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.deleted = json.value("deleted", std::int64_t{0});
     spec.cost = json.contains("cost") && json["cost"].is_number() ? json["cost"].get<double>() : 0.0; // an infinite one was written as null: never a reason to lose the session
     spec.tokens = json.value("tokens", std::int64_t{0});
+    spec.usage = json.value("usage", cluster::Json::object());
     spec.summary = json.value("summary", std::string());
     spec.summaryAuto = json.value("summary_auto", true);
     spec.summaryTurns = json.value("summary_turns", std::int64_t{0});
