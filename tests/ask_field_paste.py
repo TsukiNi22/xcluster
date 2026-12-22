@@ -229,6 +229,31 @@ try:
     told = mcp.text(call, 15)
     stored = f"{T}/data/attachments/{sid}/"
     check("     sent with the message, stored with the session asking", stored in told and ".png" in told, told[:600])
+
+    # /clear in that line (3.21.2): the chat shown emptied, nothing told to the session, its turn and the rewrite under way untouched
+    def read_log() -> str:
+        with open(f"{T}/fake.log", encoding="utf-8") as log:
+            return log.read()
+
+    before, log, working = popup(), read_log(), state(sid)
+    check("     the message in the chat of the popup", [m["role"] for m in before.get("chat", [])] == ["told"], json.dumps(before.get("chat")))
+    term.send(b"/cle", 1.5)
+    check("/clear completed there says what it does", "clears this view only" in term.text(), term.text())
+    term.send(b"ar", 1)
+    term.send(b"\r", 1.5)
+    after = popup()
+    check("/clear: the chat of the popup emptied", until(lambda: popup().get("chat") == [], 5), json.dumps(popup().get("chat")))
+    check("     the same popup, still told, its answers kept", after.get("request_id") == before.get("request_id") and after.get("telling") is True
+          and after.get("answers") == before.get("answers"), json.dumps(after)[:400])
+    check("     nothing sent to the session: no message, no new conversation, its turn going on", read_log() == log and state(sid) == working, read_log()[len(log):])
+    mcp.call("tools/call", {"name": "ask", "arguments": {"update": before.get("request_id"), "reply": "seen, same questions", "questions":
+             [{"question": "Which of the savings do I apply?", "header": "Savings", "options": [{"label": "All"}, {"label": "None"}]}]}})
+    check("     what comes after it is shown, what was cleared does not come back", until(lambda: [m["text"] for m in popup().get("chat", [])] == ["seen, same questions"], 10),
+          json.dumps(popup().get("chat")))
+    term.kill()
+    term = Term(160, 45)
+    term.open_popup()
+    check("     the popup opened again: the same", "seen, same questions" in term.text() and "[Image #1]" not in term.text(), term.text())
 finally:
     if term is not None:
         term.kill()

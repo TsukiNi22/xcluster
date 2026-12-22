@@ -11732,10 +11732,16 @@ class TtyUi {
             this->_editor.setProvider([this, prompt = cluster::completion_provider(this->_manager, [this]() {return this->editSession_();})](const cluster::CompletionKind kind,
                 const std::string& query) {
                 // a field of a question (Other, a note, its chat, a message to its session: Alt+R): the completion of the prompt (@files, ::sessions, #labels),
-                // a /word: the skills and the commands of the agent (never the local ones: never run from there); the chat first its own (/clear, /model, /help)
+                // a /word: the skills and the commands of the agent (never the local ones: never run from there); the chat first its own (/clear, /model, /help),
+                // the line told to the session its /clear (the view only) before them
                 if (this->_askEdit.empty() || (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill)) return prompt(kind, query);
-                if (this->_askEdit != "chat" || kind != cluster::CompletionKind::Command) return prompt(cluster::CompletionKind::Skill, query);
                 std::vector<cluster::Candidate> items;
+                if (this->_askEdit != "chat" || kind != cluster::CompletionKind::Command) {
+                    items = prompt(cluster::CompletionKind::Skill, query);
+                    if (this->_askEdit == "tell" && kind == cluster::CompletionKind::Command && cluster::TELL_CLEAR.first.starts_with(query))
+                        items.insert(items.begin(), {cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.second, false, "this view"});
+                    return items;
+                }
                 for (const auto &[name, what]: cluster::CHAT_COMMANDS)
                     if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
                 return items;

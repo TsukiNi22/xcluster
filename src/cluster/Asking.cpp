@@ -1288,6 +1288,16 @@ _cold std::string cluster::Asking::tell(const std::string& text)
     // the session asking told something in its own conversation (no fork): its call of ask returns it, the popup stays open; it rewrites the questions in place
     const std::string message = cluster::trim(text);
     if (message.empty()) return "nothing to tell";
+    // /clear: the chat shown in the popup emptied, as in the chat about the question; nothing told: the session, its turn, a rewrite under way and the
+    // answer of the small model coming are left as they are
+    static const std::regex clear("^/clear(\\s+[\\s\\S]*)?$", std::regex::icase);
+    if (std::regex_match(message, clear)) {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_ask) return "no question";
+        this->_ask->chat.clear();
+        ++this->_version;
+        return "";
+    }
     std::string requestId;
     cluster::Json answers;
     {

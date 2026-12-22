@@ -108,6 +108,9 @@ inline const std::vector<std::pair<std::string, std::string>> CHAT_COMMANDS = {
     {"model", "the model of this chat: shown, or set for this chat only (/model sonnet, /model ollama/llama3.2; /model default: [sessions] chat_model)"},
     {"help", "the commands of this chat"}};
 
+// the one command of the line told to the session (Alt+R): the view of the popup only; anything else typed there is told to the session
+inline const std::pair<std::string, std::string> TELL_CLEAR = {"clear", "clears this view only (nothing sent to the session)"};
+
 //----------------------------------------------------------------//
 /* CLASS */
 

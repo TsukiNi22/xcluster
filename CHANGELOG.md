@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.2 - 2026-12-23
+### Changed
+- `/clear` in the `Alt+R` line empties the popup's chat only, nothing sent.
+### Fixed
+- The web page no longer disables that line while the session rewrites.
+
 ## v3.21.1 - 2026-12-23
 ### Fixed
 - `Ctrl+V` that did nothing now says why: empty clipboard, type, tool, failed read.

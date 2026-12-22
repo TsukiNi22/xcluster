@@ -628,6 +628,7 @@ class FieldEdit: public PromptEdit {
         std::function<void(void)> onEnter;  // Enter (Shift / Alt+Enter: a new line); none: to its popup (its default button)
         std::function<void(void)> onEdit;   // a change typed (never one put by setPlain)
         bool helping = false;               // the field of the helper chat: its own commands
+        bool telling = false;               // the line told to the session asking (Alt+R): its /clear before the skills
 
         FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder);
         _nodiscard std::string plain(void) const;  // what it sends: its pictures by their path (an answer, a note carry no picture of their own)
@@ -6436,6 +6437,7 @@ class Window: public QMainWindow {
             // Alt+R: told to the session asking, in its own conversation (the tool ask of xcluster): it rewrites the questions, this window follows
             FieldEdit* tellInput = new FieldEdit(this, chatBox, ask.session, false, q_("Tell " + ask.name + ": it rewrites the questions here, your answers kept (Enter)"));
             tellInput->setVisible(ask.requestId.starts_with("core-ask-"));
+            tellInput->telling = true;
             chatLayout->addWidget(tellInput);
             tellInput->onEnter = [this, tellInput]() {
                 const std::string done = this->manager.asking().tell(tellInput->plain());
@@ -7208,8 +7210,13 @@ FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, 
     this->completion.setProvider([this, chat, prompt = cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;})](
         const cluster::CompletionKind kind, const std::string& query) {
         if (kind != cluster::CompletionKind::Command && kind != cluster::CompletionKind::Skill) return prompt(kind, query);
-        if (!chat || kind != cluster::CompletionKind::Command) return prompt(cluster::CompletionKind::Skill, query);
         std::vector<cluster::Candidate> items;
+        if (!chat || kind != cluster::CompletionKind::Command) {
+            items = prompt(cluster::CompletionKind::Skill, query);
+            if (this->telling && kind == cluster::CompletionKind::Command && cluster::TELL_CLEAR.first.starts_with(query))
+                items.insert(items.begin(), {cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.second, false, "this view"});
+            return items;
+        }
         for (const auto &[name, what]: this->helping ? cluster::HELPER_COMMANDS : cluster::CHAT_COMMANDS)
             if (name.starts_with(query)) items.push_back({name, name, what, false, "this chat"});
         return items;

@@ -3248,13 +3248,14 @@ function askChat(a) {
         tellInput = fieldEditor("tell", a.session, "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)");
         const tellKey = a.request_id + ":tell";
         tellInput.value = askTyped[tellKey] || "";
-        tellInput.disabled = !!a.telling;
         tellInput.addEventListener("input", () => { askTyped[tellKey] = tellInput.value; });
         tellInput.addEventListener("keydown", (e) => {
             if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
             e.preventDefault();
             if (!tellInput.value.trim()) return;
             const text = tellInput.value;
+            // still on what was told: only /clear (this view) goes through, the text typed kept
+            if (a.telling && !/^\/clear(\s|$)/i.test(text.trim())) { toast("The session is still on what you told it"); return; }
             tellInput.value = "";
             fieldPaint(tellInput);
             askTyped[tellKey] = "";
@@ -4952,7 +4953,7 @@ function context(input) {
         return {kind: "tag", query: word.slice(1), start: start + 1, end: cursor, session};
     if (input.dataset.askField) { // a /word: the skills and the commands of the agent (never the local ones); the chat first its own (/clear, /model, /help)
         if (!word.startsWith("/")) return null;
-        return {kind: input.dataset.askField === "chat" && !head ? "chat" : "skill", query: word.slice(1), start: start + 1, end: cursor, session};
+        return {kind: !head && (input.dataset.askField === "chat" || input.dataset.askField === "tell") ? input.dataset.askField : "skill", query: word.slice(1), start: start + 1, end: cursor, session};
     }
     // the modes: !<command of the shell> <files>, :<command> <its argument>
     if (input.id === "prompt" && (text.startsWith("!") || (text.startsWith(":") && !text.startsWith("::")))) {

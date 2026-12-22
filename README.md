@@ -8,7 +8,7 @@
 </p>
 
 > [!TIP]
-> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.21.1): guide, concepts, reference, security (EN / FR).
+> Documentation [TsukiNi22/xcluster](https://tsukini22.github.io/xcluster/docs/) (v3.21.2): guide, concepts, reference, security (EN / FR).
 
 Runs many Claude Code sessions at once: terminal, window, web page or phone.
 A **global session** drives the others through its MCP server, by text or voice.

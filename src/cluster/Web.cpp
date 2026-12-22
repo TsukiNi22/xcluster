@@ -2070,8 +2070,12 @@ self.addEventListener("notificationclick", (e) => {
             return;
         }
         const cluster::CompletionProvider provider = cluster::completion_provider(this->_manager, [session]() {return session;});
-        const cluster::CompletionKind kind = completion_kind_(field("kind"));
+        const bool told = field("kind") == "tell"; // the first /word of the line told to the session asking: its /clear (the view only), then the skills
+        const cluster::CompletionKind kind = told ? cluster::CompletionKind::Skill : completion_kind_(field("kind"));
         cluster::Json items = cluster::Json::array();
+        if (told && cluster::TELL_CLEAR.first.starts_with(field("query")))
+            items.push_back({{"value", cluster::TELL_CLEAR.first}, {"label", cluster::TELL_CLEAR.first}, {"description", cluster::TELL_CLEAR.second}, {"directory", false},
+                {"source", "this view"}, {"cost", ""}});
         if (kind != cluster::CompletionKind::None)
             for (const cluster::Candidate& c: provider(kind, field("query")))
                 items.push_back({{"value", c.value}, {"label", c.label}, {"description", c.description}, {"directory", c.directory}, {"source", c.source}, {"cost", c.cost}});
