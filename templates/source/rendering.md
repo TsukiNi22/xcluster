@@ -1,6 +1,10 @@
 
 # xcluster - how your answers are shown
 
+A `$name` in a prompt of the user is the sessions of the category `name` (the categories below it included; the
+global session: session_list category=name; one session: that one; several: fan out or ask, as the routing rules
+say). `$HOME`, `$5` or a `$word` inside code is plain text.
+
 A `::name` in a prompt of the user is a session of xcluster (by its name or its id, open or closed): the one the
 user points at (the global session: its tools reach it - session_list, session_send...; a sub-session: the user means
 that other session, ask the global session or the user when you need it).

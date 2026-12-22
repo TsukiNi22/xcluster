@@ -6881,7 +6881,7 @@ void PromptEdit::refreshCompletion(void)
         this->popup->setVisible(false);
         return;
     }
-    const std::string prefix = this->completion.kind() == cluster::CompletionKind::Session ? "::" : this->completion.kind() == cluster::CompletionKind::Tag ? "#" : this->completion.kind() == cluster::CompletionKind::File ? "@" : this->completion.kind() == cluster::CompletionKind::Command || this->completion.kind() == cluster::CompletionKind::Skill ? "/" : "";
+    const std::string prefix = this->completion.kind() == cluster::CompletionKind::Session ? "::" : this->completion.kind() == cluster::CompletionKind::Tag ? "#" : this->completion.kind() == cluster::CompletionKind::Category ? "$" : this->completion.kind() == cluster::CompletionKind::File ? "@" : this->completion.kind() == cluster::CompletionKind::Command || this->completion.kind() == cluster::CompletionKind::Skill ? "/" : "";
     this->popup->clear();
     for (const cluster::Candidate& c: this->completion.items()) {
         if (c.source.empty()) {
@@ -8579,7 +8579,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
                         }
                         return part + this->sessionLinks(manager, rest, st.accent);
                     };
-                    if (text.find_first_of("/#") != std::string::npos && this->knownAt != manager.version()) {
+                    if (text.find_first_of("/#$") != std::string::npos && this->knownAt != manager.version()) {
                         this->known = cluster::slash_known(manager, s.spec.id);
                         this->knownAt = manager.version();
                     }

@@ -666,6 +666,39 @@ int main(void)
                 CHECK(left.empty() || right.empty() || left.size() + 1 + right.size() <= width);
             }
     }
+    { // $category: the start of a word, a letter after it; never a variable, a path, an expression or code
+        CHECK(cluster::category_word("$bugfix", 0) == 7 && cluster::category_word("see $dev.", 4) == 8 && cluster::category_word("$Bug,", 0) == 4);
+        for (const std::string text: {"$", "$5", "$_x", "${x}", "$(ls)", "$HOME", "$home/x", "$dir=1", "a$bug", "```\n$bug\n```"})
+            CHECK(cluster::category_word(text, text.find('$')) == 0);
+        CHECK(cluster::in_code("a `$x", 4) && cluster::in_code("```\n$x", 4) && !cluster::in_code("`a` $x", 4) && !cluster::in_code("`\n$x", 2));
+        const std::set<std::string> known = {"$bugfix", "#core", "#bugfix"};
+        CHECK(cluster::prompt_marks("$bugfix and $docs", known).size() == 1);      // an unknown category: left as text
+        CHECK(cluster::prompt_marks("`$bugfix` ! $bugfix", known).size() == 2);   // the code, then the category out of it
+        CHECK(cluster::prompt_marks("! echo $bugfix", known).empty());
+        CHECK(cluster::prompt_marks("#bugfix", known).size() == 1);                // a category written with #: still coloured
+        cluster::Editor editor;
+        cluster::CompletionKind asked = cluster::CompletionKind::None;
+        editor.setProvider([&asked](const cluster::CompletionKind kind, const std::string&) {
+            asked = kind;
+            return std::vector<cluster::Candidate>{};
+        });
+        for (const auto &[typed, kind]: std::vector<std::pair<std::string, cluster::CompletionKind>>{{"$", cluster::CompletionKind::Category},
+                {"see $bu", cluster::CompletionKind::Category}, {"#co", cluster::CompletionKind::Tag}, {"$5", cluster::CompletionKind::None},
+                {"$HOME", cluster::CompletionKind::None}, {"`$bu", cluster::CompletionKind::None}, {"! $bu", cluster::CompletionKind::None}}) {
+            asked = cluster::CompletionKind::None;
+            editor.setText("");
+            editor.insert(typed);
+            CHECK((kind == cluster::CompletionKind::None ? asked != cluster::CompletionKind::Category : asked == kind));
+        }
+        cluster::SessionSpec one;
+        cluster::SessionSpec two;
+        one.category = "bugfix";
+        one.tags = {"core"};
+        two.category = "docs";
+        const cluster::Taxonomy taxonomy = cluster::Taxonomy::from_json(cluster::Json{{"parents", {{"bugfix", "dev"}, {"core", ""}, {"spare", ""}}}});
+        const std::map<std::string, std::size_t> counts = cluster::category_counts(taxonomy, {one, two});
+        CHECK(counts.at("dev") == 1 && counts.at("bugfix") == 1 && counts.at("docs") == 1 && counts.at("spare") == 0 && !counts.contains("core"));
+    }
     { // improve the prompt: what must stay put aside and back as it was
         const std::string text = "/review fix teh bug of `foo()` in src/main.cpp:12 like ::worker said #core\n```py\nx  =  1\n```";
         const cluster::Masked masked = cluster::improve_mask(text);

@@ -4221,7 +4221,7 @@ function sentMarks(text, tool) {
             if (b > a) marks.fill(2, index[Math.min(a, bytes)] ?? text.length, index[Math.min(b, bytes)] ?? text.length);
         }
     }
-    if (/[\/#]/.test(text)) loadKnown();
+    if (/[\/#$]/.test(text)) loadKnown();
     for (const [a, b, kind] of promptMarks(text, known.names)) if (kind !== "unknown") marks.fill(1, a, b); // the marks of the prompt (Actions.cpp, sent_marks)
     for (const m of text.matchAll(/\[(?:Image|Pasted text)[^\]\n]*\]/g)) marks.fill(1, m.index, m.index + m[0].length);
     return marks;
@@ -4688,6 +4688,19 @@ function namesOf(session, again) {
     }
     return kept.names;
 }
+// "$name" (a session category) at `at`: the name; "": not one ($5, ${x}, $(cmd), $HOME, $dir/x, in a ``` fence)
+function categoryWord(text, at) {
+    const found = /^\$(\p{L}[\p{L}\p{N}._-]*)/u.exec(text.slice(at));
+    if (!found || (at > 0 && text[at - 1] !== " " && text[at - 1] !== "\n")) return "";
+    const next = text[at + found[0].length];
+    const name = found[1].replace(/\.+$/, "");
+    if ((next && "/{(=[".includes(next)) || !/[\p{Ll}\p{Lo}]/u.test(name)) return "";
+    return (text.slice(0, at).split("```").length - 1) % 2 ? "" : name;
+}
+function inCode(text, at) { // in a ``` fence, or in `code` of its line
+    const before = text.slice(0, at);
+    return (before.split("```").length - 1) % 2 === 1 || (before.slice(before.lastIndexOf("\n") + 1).split("`").length - 1) % 2 === 1;
+}
 function promptMarks(text, names) {
     // [start, end, class] of each mark: `code` on one line (its backticks in, nothing else inside it; ``` fences left alone), then the words
     const marks = [];
@@ -4727,6 +4740,9 @@ function promptMarks(text, names) {
         } else if (text[at] === "#" && end - at > 1) { // its punctuation after left out ("#bug," "#bug.")
             const label = ((/^[\p{L}\p{N}._-]+/u.exec(text.slice(at + 1, end)) || [""])[0]).replace(/\.+$/, "");
             if (label && names.has("#" + label.toLowerCase())) marks.push([at, at + 1 + label.length, "tag"]);
+        } else if (text[at] === "$" && !text.startsWith("!")) { // a session category, coloured like a tag
+            const name = categoryWord(text, at);
+            if (name && names.has("$" + name.toLowerCase())) marks.push([at, at + 1 + name.length, "tag"]);
         }
         at = Math.max(end, at + 1);
     }
@@ -4744,7 +4760,7 @@ function marksHtml(text, names) {
 function highlight() {
     if (!known) return;
     const text = $("prompt").value;
-    if (/[\/#]/.test(text)) loadKnown();
+    if (/[\/#$]/.test(text)) loadKnown();
     $("promptHl").innerHTML = marksHtml(text, known.names);
     $("promptHl").scrollTop = $("prompt").scrollTop;
 }
@@ -4811,7 +4827,7 @@ function fieldPaint(input) {
     input.style.height = Math.min(input.scrollHeight + 2, 160) + "px"; // its lines, 6 or so at most (then it scrolls)
     const style = getComputedStyle(input);
     for (const k of ["font", "padding", "lineHeight", "letterSpacing"]) hl.style[k] = style[k];
-    hl.innerHTML = marksHtml(input.value, /[\/#]/.test(input.value) ? namesOf(input.dataset.session, () => fieldPaint(input)) : new Set()); // names: a /word, a #label
+    hl.innerHTML = marksHtml(input.value, /[\/#$]/.test(input.value) ? namesOf(input.dataset.session, () => fieldPaint(input)) : new Set()); // names: a /word, a #label
     hl.scrollTop = input.scrollTop;
 }
 function paintFields() {
@@ -4953,6 +4969,8 @@ function context(input) {
     if (word.startsWith("@")) return {kind: "file", query: word.slice(1), start: start + 1, end: cursor, session};
     if (/^#[\p{L}\p{N}._-]*$/u.test(word) && !(input.id === "prompt" && text.startsWith("!"))) // #label (#12, #include: no label of that name, nothing shown)
         return {kind: "tag", query: word.slice(1), start: start + 1, end: cursor, session};
+    if ((word === "$" || (word.startsWith("$") && categoryWord(word, 0) === word.slice(1))) && !inCode(text, start) && !(input.id === "prompt" && text.startsWith("!")))
+        return {kind: "category", query: word.slice(1), start: start + 1, end: cursor, session};
     if (input.dataset.askField) { // a /word: the skills and the commands of the agent (never the local ones); the chat first its own (/clear, /model, /help)
         if (!word.startsWith("/")) return null;
         return {kind: !head && (input.dataset.askField === "chat" || input.dataset.askField === "tell") ? input.dataset.askField : "skill", query: word.slice(1), start: start + 1, end: cursor, session};

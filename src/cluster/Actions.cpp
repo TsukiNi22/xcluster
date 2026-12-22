@@ -235,8 +235,15 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         }
     }
     for (const cluster::Snapshot& s: manager.listLight(false)) // the sessions with a category or tags: found by them (#tag, the category)
-        if (!s.spec.global && (!s.spec.category.empty() || !s.spec.tags.empty()))
-            list.push_back({"focus:" + s.spec.id, "Open " + s.spec.name + " · " + cluster::label_text(s.spec), "", "", false});
+        if (!s.spec.global && (!s.spec.category.empty() || !s.spec.tags.empty())) {
+            std::string labels; // $category, the nodes above it, #tags: each form finds it
+            if (!s.spec.category.empty())
+                for (const std::string& node: manager.taxonomy().path(s.spec.category))
+                    labels += "$" + node + " ";
+            for (const std::string& tag: s.spec.tags)
+                labels += "#" + tag + " ";
+            list.push_back({"focus:" + s.spec.id, "Open " + s.spec.name + " · " + cluster::trim(labels), "", "", false});
+        }
     // the archived sessions and the conversations of the other agents: behind their own lists, not one entry each here
     list.push_back({"trash_view", "Archived sessions… (" + std::to_string(manager.trash().size()) + ": restore, delete for good, empty the trash)", "", "", false});
     list.push_back({"importer", "Import a session from another agent… (Claude Code, Codex, Qwen Code, opencode)", "", "", false});
@@ -1070,7 +1077,32 @@ _cold std::set<std::string> cluster::slash_known(cluster::Manager& manager, cons
     }
     for (const auto &[label, count]: cluster::label_counts(manager)) // the labels: "#" + each (never a /word: no # in those)
         known.insert("#" + label);
+    for (const auto &[category, count]: cluster::category_counts(manager))
+        known.insert("$" + category);
     return known;
+}
+
+_cold std::map<std::string, std::size_t> cluster::category_counts(const cluster::Taxonomy& taxonomy, const std::vector<cluster::SessionSpec>& specs)
+{
+    std::map<std::string, std::size_t> counts;
+    std::set<std::string> tags;
+    for (const cluster::SessionSpec& spec: specs) {
+        tags.insert(spec.tags.begin(), spec.tags.end());
+        if (spec.category.empty()) continue;
+        for (const std::string& node: taxonomy.path(spec.category)) // itself and each node above it
+            ++counts[node];
+    }
+    for (const std::string& node: taxonomy.nodes())
+        if (!tags.contains(node)) counts.try_emplace(node, 0);
+    return counts;
+}
+
+_cold std::map<std::string, std::size_t> cluster::category_counts(cluster::Manager& manager)
+{
+    std::vector<cluster::SessionSpec> specs;
+    for (const cluster::Snapshot& s: manager.listLight(false))
+        specs.push_back(s.spec);
+    return cluster::category_counts(manager.taxonomy(), specs);
 }
 
 _cold std::map<std::string, std::size_t> cluster::label_counts(cluster::Manager& manager)
@@ -1646,7 +1678,7 @@ _cold cluster::Json cluster::session_cards_json(cluster::Manager& manager, const
 _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& text, const std::set<std::string>& known)
 {
     // @path and ::name after a space / a line start; /word: coloured when it exists, flagged when it is the first word of the prompt and unknown
-    // (elsewhere an unknown /word may be a path: left alone); #label: a category / tag that exists ("#" + it in known); `code` on one line
+    // (elsewhere an unknown /word may be a path: left alone); #label / $category that exists ("#" / "$" + it in known); `code` on one line
     // (its backticks in, nothing else marked inside it; ``` fences left alone)
     std::vector<cluster::PromptMark> marks;
     for (std::size_t at = text.find('`'); at != std::string::npos;) {
@@ -1708,6 +1740,9 @@ _cold std::vector<cluster::PromptMark> cluster::prompt_marks(const std::string& 
             while (stop > at + 1 && text[stop - 1] == '.')
                 --stop;
             if (stop > at + 1 && known.contains("#" + cluster::lower(text.substr(at + 1, stop - at - 1)))) marks.push_back({at, stop, cluster::MarkKind::Tag});
+        } else if (text[at] == '$' && !text.starts_with("!")) { // a session category, coloured like a tag
+            const std::size_t stop = cluster::category_word(text, at);
+            if (stop > at && stop <= end && known.contains("$" + cluster::lower(text.substr(at + 1, stop - at - 1)))) marks.push_back({at, stop, cluster::MarkKind::Tag});
         }
         at = std::max(end, at + 1);
     }
@@ -1997,13 +2032,20 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
                 break;
             }
             case cluster::CompletionKind::Tag:
-                // the labels: the categories and tags of the sessions, the most used first when nothing is typed
+            case cluster::CompletionKind::Category:
+                // # the tags of the sessions, $ their categories (a broader node: what is below it), the most used first when nothing is typed
                 {
-                    const std::map<std::string, std::size_t> counts = cluster::label_counts(manager);
+                    const bool category = kind == cluster::CompletionKind::Category;
+                    std::map<std::string, std::size_t> counts;
+                    if (category) counts = cluster::category_counts(manager);
+                    else
+                        for (const cluster::Snapshot& s: manager.listLight(false))
+                            for (const std::string& tag: std::set<std::string>(s.spec.tags.begin(), s.spec.tags.end()))
+                                ++counts[tag];
                     std::vector<std::pair<std::string, std::size_t>> labels(counts.begin(), counts.end());
                     std::stable_sort(labels.begin(), labels.end(), [](const std::pair<std::string, std::size_t>& a, const std::pair<std::string, std::size_t>& b) {return a.second > b.second;});
                     for (const auto &[label, count]: labels)
-                        add(label, count == 0 ? std::string("label of the taxonomy") : std::to_string(count) + (count == 1 ? " session" : " sessions"));
+                        add(label, count == 0 ? std::string("category of the taxonomy") : std::to_string(count) + (count == 1 ? " session" : " sessions"));
                 }
                 break;
             case cluster::CompletionKind::Attachment: {
@@ -2697,7 +2739,8 @@ _cold std::string cluster::help_text(const cluster::Config& config)
         const std::string key = config.keys.at(action);
         text += "\n" + key + std::string(key.size() < 30 ? 30 - key.size() : 1, ' ') + description;
     }
-    text += "\nAlt+1..9                      session N"
+    text += "\n@ / :: # $                     complete a file / a skill / a session / a tag / a session category"
+        "\nAlt+1..9                      session N"
         "\nAlt+Enter / Shift+Enter       new line in the prompt (grid: Shift+Enter opens the focused session in the list)"
         "\n← ↑ ↓ → (grid)              move between the cells when the prompt is empty (else they edit it); Alt + arrows always"
         "\nEsc                           queued or running prompt taken back to the editor; nothing running, empty prompt: the chooser of"

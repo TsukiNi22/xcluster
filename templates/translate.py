@@ -76,6 +76,7 @@ PROTECT = re.compile("|".join([
     r"https?://\S+",                                 # URL
     r"[\w.+-]+@[\w-]+\.[\w.]+",                      # email
     r"(?<![\w])::[\w-]+",                            # ::session
+    r"(?<!\S)\$[^\W\d_][\w.-]*(?<!\.)",            # $category
     r"(?<![\w/])~?\.?/?[\w.-]+(?:/[\w.*-]+)+/?",      # path
     r"(?<![\w-])--?[a-zA-Z][\w-]*(?:=\S+)?",         # flag
     r"(?<![\w])/[a-z][\w-]+",                        # /command

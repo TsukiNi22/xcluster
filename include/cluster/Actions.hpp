@@ -126,7 +126,7 @@ enum class MarkKind {
     Session,    // ::name
     Slash,      // a /command or a skill that exists
     Unknown,    // a /word at the start of the prompt that does not exist
-    Tag,        // #label: a category or a tag of the sessions that exists
+    Tag,        // #label (a category or a tag) or $category of the sessions that exists
     Code,       // `inline code`
 };
 
@@ -234,6 +234,9 @@ _cold _nodiscard cluster::SentShown sent_shown(const std::string& text, const st
 _cold _nodiscard std::string source_color(const std::string& source);  // the colour (#rrggbb) of the badge of a source: local, built-in, else one of a palette by its name
 _cold _nodiscard std::set<std::string> slash_known(cluster::Manager& manager, const std::string& session);   // every name a /word may be (both forms), "#" + every label
 _cold _nodiscard std::map<std::string, std::size_t> label_counts(cluster::Manager& manager);             // every label (category, tag, node of the taxonomy): its open sessions
+// the categories of the sessions, the nodes above them (what is below a node counts for it) and the nodes of the taxonomy no session has as a tag
+_cold _nodiscard std::map<std::string, std::size_t> category_counts(const cluster::Taxonomy& taxonomy, const std::vector<cluster::SessionSpec>& specs);
+_cold _nodiscard std::map<std::string, std::size_t> category_counts(cluster::Manager& manager);        // of the open sessions
 // the modes of the prompt (Prompt.cpp): !<command> in the shell of the session, :<command> like vim
 _cold _nodiscard cluster::ActionResult tasks_prompt(cluster::Manager& manager, const std::string& line); // the prompt of the Tasks session
 _cold _nodiscard std::optional<cluster::ActionResult> run_prompt_mode(cluster::Manager& manager, const std::string& session, const std::string& line);

@@ -14,6 +14,8 @@ A session started without labels gets a guess at once ([sessions] `auto_label`, 
 
 `session_list` filters by `category`, `tag` (several: all required), `state` (`open`, `archived` = the trash, `all`, or a state) and `under` (a node of the taxonomy). `search` and `xcluster search` find `#tag` (labels only) or text in a label; the palette opens a session by its labels.
 
+**`#` points at a tag, `$` at a category** (in the prompt and in the fields of the question popups; terminal, window, web page, Android app). `#` completes the tags of the open sessions, `$` their categories, the most used first with the number of sessions of each; a broader node of the taxonomy counts and finds what is below it. `$` counts only at the start of a word, followed by a letter, and is coloured only when the category exists: `$5`, `$HOME`, `${x}`, `$(cmd)`, code and `!` prompts stay as they are. `search` and `xcluster search` find the sessions of `$name`, the archived ones too; in a prompt `$name` tells the agent the sessions of that category. A `#category` typed by hand is still coloured and found.
+
 ## The taxonomy {#taxonomy}
 
 Categories and tags form a **forest**: each node has an optional **parent** (another category or tag); none means it hangs under the root `global`. It is stored in `taxonomy.json` of the data folder and sent to every interface. A session hangs under its **primary** label (its category, else its first tag, else `global`).

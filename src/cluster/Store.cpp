@@ -47,8 +47,27 @@ _cold std::vector<cluster::Hit> cluster::Manager::search(const std::string& text
         names[snap.spec.id] = snap.spec.name;
     for (const cluster::SessionSpec& spec: this->trash())
         names[spec.id] = spec.name + " (trash)";
-    const bool labelsOnly = cluster::trim(text).starts_with("#");   // "#bugfix": the sessions with that category or tag
-    const std::string wanted = cluster::lower(labelsOnly ? cluster::trim(text).substr(1) : text);
+    const std::string trimmed = cluster::trim(text);
+    if (trimmed.starts_with("$") && cluster::category_word(trimmed, 0) == trimmed.size()) {
+        // "$bugfix": the sessions of that category or of one below it; none: searched as a text
+        const std::set<std::string> scope = this->taxonomy().scope(cluster::lower(trimmed.substr(1)), true);
+        std::vector<cluster::Hit> found;
+        const std::function<void(const cluster::SessionSpec&)> byCategory = [&](const cluster::SessionSpec& spec) {
+            if (spec.category.empty() || !scope.contains(spec.category)) return;
+            found.push_back({spec.id, names[spec.id], spec.deleted > 0 ? spec.deleted : spec.created, "[category] " + spec.category});
+        };
+        for (const cluster::Snapshot& snap: this->list())
+            byCategory(snap.spec);
+        for (const cluster::SessionSpec& spec: this->trash())
+            byCategory(spec);
+        if (!found.empty()) {
+            std::sort(found.begin(), found.end(), [](const cluster::Hit& a, const cluster::Hit& b) {return a.time > b.time;});
+            if (found.size() > max) found.resize(max);
+            return found;
+        }
+    }
+    const bool labelsOnly = trimmed.starts_with("#");   // "#bugfix": the sessions with that category or tag
+    const std::string wanted = cluster::lower(labelsOnly ? trimmed.substr(1) : text);
     std::vector<cluster::Hit> hits;
     std::error_code error;
 

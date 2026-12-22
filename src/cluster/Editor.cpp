@@ -619,8 +619,14 @@ _cold void cluster::Editor::refresh_(void)
         query = word.substr(2);
     } else if (word.starts_with("#") && !this->_text.starts_with("!") && std::all_of(word.begin() + 1, word.end(), [](const char c) {
         return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.' || static_cast<unsigned char>(c) >= 0x80;})) {
-        // #label: a category / tag of the sessions (#12, #include: no label of that name, nothing shown)
+        // #label: a tag of the sessions (#12, #include: no tag of that name, nothing shown)
         kind = cluster::CompletionKind::Tag;
+        this->_start = start + 1;
+        query = word.substr(1);
+    } else if (word.starts_with("$") && !this->_text.starts_with("!") && (word.size() == 1 || cluster::category_word(word, 0) == word.size())
+        && !cluster::in_code(this->_text, start)) {
+        // $name: a category of the sessions ($5, $HOME, ${x}, $(cmd), `code`: nothing)
+        kind = cluster::CompletionKind::Category;
         this->_start = start + 1;
         query = word.substr(1);
     } else if (word.starts_with("@")) {

@@ -1580,7 +1580,7 @@ _cold static cluster::CompletionKind completion_kind_(const std::string& name)
         {"folder", cluster::CompletionKind::Folder}, {"command", cluster::CompletionKind::Command}, {"skill", cluster::CompletionKind::Skill}, {"mode", cluster::CompletionKind::Mode},
         {"model", cluster::CompletionKind::Model}, {"effort", cluster::CompletionKind::Effort}, {"trash", cluster::CompletionKind::Trash},
         {"shell", cluster::CompletionKind::Shell}, {"ex", cluster::CompletionKind::Ex}, {"setting", cluster::CompletionKind::Setting}, {"session", cluster::CompletionKind::Session},
-        {"tag", cluster::CompletionKind::Tag}};
+        {"tag", cluster::CompletionKind::Tag}, {"category", cluster::CompletionKind::Category}};
     return kinds.contains(name) ? kinds.at(name) : cluster::CompletionKind::None;
 }
 

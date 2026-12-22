@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.22.0 - 2026-12-23
+### Added
+- `$name` points at a session category: completion, colour, search, palette.
+- `$` completes categories, most used first; a broader node includes its subcategories.
+- Agents are told `$name` means the sessions of that category.
+### Changed
+- `#` completes tags only; a typed `#category` is still coloured and found.
+
 ## v3.21.5 - 2026-12-23
 ### Changed
 - Task counts marked "✓9/15" in the lists, apart from tokens.

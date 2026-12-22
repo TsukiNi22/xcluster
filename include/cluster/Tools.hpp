@@ -84,6 +84,9 @@ struct RowFit {
 };
 _nodiscard cluster::RowFit row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,
     const std::string& tokens, const std::size_t badge);
+_cold _nodiscard bool in_code(const std::string& text, const std::size_t at);  // `at` in a ``` fence or in `code` of its line
+// "$name" (a session category) at `at`: the end of the name; 0: not one ($5, ${x}, $(cmd), $HOME, $dir/x, in a ``` fence)
+_cold _nodiscard std::size_t category_word(const std::string& text, const std::size_t at);
 _nodiscard std::string slash_tag(const std::string& id);    // an id written in invisible tag characters (U+E0020-E007E, U+E007F at its end)
 _nodiscard std::string slash_untag(const std::string& text, std::string* first = nullptr); // without them; first: the id after the first /word
 _nodiscard std::string paste_keep(const std::string& text);    // every hidden id dropped but the marks of the pastes

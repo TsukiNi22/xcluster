@@ -2699,7 +2699,7 @@ class TtyUi {
         {
             // the /words and #labels that exist for a session, read again when the sessions changed (never for a text with no / or #)
             static const std::set<std::string> none;
-            if (text.find_first_of("/#") == std::string::npos) return none;
+            if (text.find_first_of("/#$") == std::string::npos) return none;
             if (this->_known.size() > 4 && !this->_known.contains(session)) this->_known.clear(); // the sessions read before: gone
             const auto [kept, fresh] = this->_known.try_emplace(session);
             if (fresh || kept->second.first != this->_manager.version()) {
@@ -3581,7 +3581,7 @@ class TtyUi {
             const int selected = this->_editor.selectedItem();
             const int start = std::max(0, std::min(selected - 4, static_cast<int>(items.size()) - 8));
             ftxui::Elements rows;
-            const std::string prefix = this->_editor.kind() == cluster::CompletionKind::Session ? "::" : this->_editor.kind() == cluster::CompletionKind::Tag ? "#" : this->_editor.kind() == cluster::CompletionKind::File ? "@" : this->_editor.kind() == cluster::CompletionKind::Command || this->_editor.kind() == cluster::CompletionKind::Skill ? "/" : "";
+            const std::string prefix = this->_editor.kind() == cluster::CompletionKind::Session ? "::" : this->_editor.kind() == cluster::CompletionKind::Tag ? "#" : this->_editor.kind() == cluster::CompletionKind::Category ? "$" : this->_editor.kind() == cluster::CompletionKind::File ? "@" : this->_editor.kind() == cluster::CompletionKind::Command || this->_editor.kind() == cluster::CompletionKind::Skill ? "/" : "";
             int labelWidth = 0; // the columns (name, cost, source, description) aligned over the rows shown
             int sourceWidth = 0;
             int costWidth = 0;

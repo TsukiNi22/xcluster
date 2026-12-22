@@ -23,6 +23,7 @@ File Description:
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <algorithm>
+#include <string_view>
 #include <sys/un.h>
 #include <unistd.h>
 #include <csignal>
@@ -755,6 +756,39 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::fit_rows(const s
     }
     if (!row.empty()) rows.emplace_back("", cut(row));
     return rows;
+}
+
+_cold static bool in_fence_(const std::string& text, const std::size_t at)
+{
+    std::size_t fences = 0;
+    for (std::size_t f = text.find("```"); f != std::string::npos && f < at; f = text.find("```", f + 3))
+        ++fences;
+    return fences % 2 == 1;
+}
+
+_cold bool cluster::in_code(const std::string& text, const std::size_t at)
+{
+    const std::size_t end = std::min(at, text.size());
+    const std::size_t line = end == 0 ? std::string::npos : text.rfind('\n', end - 1);
+    const std::size_t from = line == std::string::npos ? 0 : line + 1;
+    return in_fence_(text, end) || std::count(text.begin() + static_cast<std::ptrdiff_t>(from), text.begin() + static_cast<std::ptrdiff_t>(end), '`') % 2 == 1;
+}
+
+_cold std::size_t cluster::category_word(const std::string& text, const std::size_t at)
+{
+    // at the start of a word, followed by a letter; not a path or an expression of a shell after it, not a variable (capitals only)
+    const std::function<bool(const unsigned char)> part = [](const unsigned char c) {return std::isalnum(c) || c == '-' || c == '_' || c == '.' || c >= 0x80;};
+    if (at + 1 >= text.size() || text[at] != '$' || (at > 0 && text[at - 1] != ' ' && text[at - 1] != '\n')) return 0;
+    if (const unsigned char first = static_cast<unsigned char>(text[at + 1]); !std::isalpha(first) && first < 0x80) return 0;
+    std::size_t end = at + 1;
+    while (end < text.size() && part(static_cast<unsigned char>(text[end])))
+        ++end;
+    if (end < text.size() && std::string_view("/{(=[").find(text[end]) != std::string_view::npos) return 0;
+    while (end > at + 1 && text[end - 1] == '.') // the end of a sentence
+        --end;
+    const bool variable = std::none_of(text.begin() + static_cast<std::ptrdiff_t>(at + 1), text.begin() + static_cast<std::ptrdiff_t>(end), [](const char c) {
+        return std::islower(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80;});
+    return variable || in_fence_(text, at) ? 0 : end;
 }
 
 cluster::RowFit cluster::row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,

@@ -14,6 +14,8 @@ Une session démarrée sans étiquettes reçoit tout de suite une estimation ([s
 
 `session_list` filtre par `category`, `tag` (plusieurs : tous requis), `state` (`open`, `archived` = la corbeille, `all`, ou un état) et `under` (un nœud de la taxonomie). `search` et `xcluster search` trouvent `#tag` (étiquettes seulement) ou un texte dans une étiquette ; la palette ouvre une session par ses étiquettes.
 
+**`#` désigne un tag, `$` une catégorie** (dans le prompt et dans les champs des fenêtres de questions ; terminal, fenêtre, page web, app Android). `#` complète les tags des sessions ouvertes, `$` leurs catégories, les plus utilisées d'abord avec le nombre de sessions de chacune ; un nœud plus large de la taxonomie compte et retrouve ce qui est en dessous. `$` ne vaut qu'au début d'un mot, suivi d'une lettre, et n'est coloré que si la catégorie existe : `$5`, `$HOME`, `${x}`, `$(cmd)`, le code et les prompts `!` restent tels quels. `search` et `xcluster search` trouvent les sessions de `$nom`, les archivées aussi ; dans un prompt `$nom` indique à l'agent les sessions de cette catégorie. Un `#catégorie` tapé à la main reste coloré et trouvé.
+
 ## La taxonomie {#taxonomy}
 
 Catégories et tags forment une **forêt** : chaque nœud a un **parent** optionnel (une autre catégorie ou un tag) ; aucun signifie qu'il pend sous la racine `global`. Elle est stockée dans `taxonomy.json` du dossier de données et envoyée à toutes les interfaces. Une session pend sous son étiquette **principale** (sa catégorie, sinon son premier tag, sinon `global`).
