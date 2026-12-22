@@ -148,7 +148,7 @@ _cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
         {"agent.work_method_detect", "global", false, "Work method"},
         {"agent.questions", "all", true, "Questions"}, {"agent.question_options", "all", false, "Questions"},
         {"agent.question_count", "all", false, "Questions"}, {"agent.question_categories", "all", false, "Questions"},
-        {"agent.workflow", "all", true, "Agent"}, {"agent.extra_args", "subs", true, "Agent"},
+        {"agent.workflow", "all", true, "Agent"}, {"agent.extra_args", "subs", true, "Agent"}, {"tooldup.duplicates", "all", true, "Agent"},
         {"agent.sub_read", "subs", false, "Sub-sessions"}, {"agent.sub_tasks", "subs", false, "Sub-sessions"},
         {"agent.sub_schedules", "subs", false, "Sub-sessions"}, {"agent.sub_spawn", "subs", false, "Sub-sessions"},
         {"agent.sub_pin", "subs", false, "Sub-sessions"},
@@ -1453,6 +1453,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     for (const auto &[where, change]: changes) {
         if (where.first == "codemode") cluster::codemode_setting_set(where.second, change.second);
         else if (where.first == "toolstate") cluster::tools_state_set(where.second, change.second); // <config>/tools.json, never config.toml
+        else if (where.first == "tooldup") cluster::tools_duplicate_set(where.second, change.second); // the same file
         else others = true;
     }
     if (!others) return;
@@ -1469,7 +1470,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     }
     for (const auto &[where, change]: changes) {
         const auto &[section, key] = where;
-        if (section == "codemode" || section == "toolstate") continue;
+        if (section == "codemode" || section == "toolstate" || section == "tooldup") continue;
         const std::string value = encode_(change.first, change.second);
         std::size_t start = lines.size();
         std::size_t end = lines.size();
@@ -1753,7 +1754,7 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
         "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
-    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "limits" || section == "policy" || section == "attachments" || section == "images"
+    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "tooldup" || section == "limits" || section == "policy" || section == "attachments" || section == "images"
         || (section == "sessions" && key == "budget_usd") || keys.contains(section + "." + key);
 }
 

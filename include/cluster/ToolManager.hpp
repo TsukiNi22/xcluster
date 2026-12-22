@@ -38,6 +38,8 @@ File Description:
     #include <vector>                       // std::vector
     #include <map>                          // std::map
     #include <set>                          // std::set
+    #include <filesystem>                   // std::filesystem::path
+    #include <cstdint>                      // std::uint64_t
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -62,12 +64,51 @@ struct ToolItem {
     std::string effective = "on";       // what applies: on | off | manual (a server: mixed too)
     std::string why;                    // where the effective state comes from
     bool listed = true;                 // on the settings page (a tool of a big server: when used, named or set)
+    std::string duplicate;              // a skill found in two places: identical | different ("" alone)
+    std::string note;                   // what the duplicates choice says of it
+};
+
+struct SkillCopy {
+    std::string name;                   // as the agents list it: <skill> | <plugin>:<skill>
+    std::string plugin;                 // "": a personal skill, else <plugin>@<marketplace>
+    std::string file;                   // its SKILL.md, links resolved
+    std::uint64_t hash = 0;             // of that file
+    long tokens = 0;                    // its line of the skills list (name, description), 0 when not told to the model
+};
+
+struct SkillPlugin {
+    std::string key;                    // <plugin>@<marketplace>
+    std::vector<std::string> skills;    // as listed
+    bool other = false;                 // it holds more than skills (hooks, agents, commands, MCP)
+};
+
+struct SkillDisk {
+    std::vector<cluster::SkillCopy> copies;     // the personal skills then the ones of the enabled plugins
+    std::vector<cluster::SkillPlugin> plugins;  // the enabled plugins with skills
+};
+
+struct SkillPair {
+    std::string base;                           // the name after plugin:
+    bool identical = false;                     // every copy has the same SKILL.md
+    std::string keep;                           // the copy kept ("both": every copy)
+    std::vector<cluster::SkillCopy> copies;     // the recommended one first
+};
+
+struct Duplicates {
+    std::vector<cluster::SkillPair> pairs;
+    std::set<std::string> off;                  // the personal copies turned off
+    std::set<std::string> plugins;              // the plugins switched off (every skill of theirs kept elsewhere)
+    std::map<std::string, std::string> left;    // a copy not kept that stays -> why
+    long tokens = 0;                            // of the skills list saved in each session
+    long repeated = 0;                          // of the copies besides the first of each pair
 };
 
 struct ToolsView {
     std::vector<cluster::ToolItem> items;   // each server then its tools, then the skills
     long historyDays = 0;                   // the days the stats hold
     bool autoActs = false;                  // auto mode with stats enough
+    cluster::Duplicates duplicates;         // what the duplicates choice would do (applied when dedup)
+    bool dedup = false;                     // [tools page] the copies not kept turned off
 };
 
 //----------------------------------------------------------------//
@@ -79,6 +120,21 @@ _cold _nodiscard cluster::ToolsView tools_view(const cluster::Config& config);
 // The states set by hand (<config>/tools.json); "auto" removes one
 _cold _nodiscard std::map<std::string, std::string> tools_states(void);
 _cold void tools_state_set(const std::string& name, const std::string& state);
+
+// The choices on the duplicate skills (<config>/tools.json): "duplicates" on | off (off: the copies not kept turned off),
+// keep:<skill> a copy's name | both
+_cold void tools_duplicate_set(const std::string& key, const std::string& value);
+
+// Claude Code's own directory (CLAUDE_CONFIG_DIR, ~/.claude)
+_cold _nodiscard std::filesystem::path claude_home(void);
+
+// The skills read on disk: the personal ones and the ones of the plugins the user's settings enable
+_cold _nodiscard cluster::SkillDisk skills_on_disk(const std::filesystem::path& home);
+
+// The skills of the same name in two places, and what turning the copies off does: keep (skill -> copy kept), states (set by hand, they win).
+// Nothing is applied: a plan
+_cold _nodiscard cluster::Duplicates duplicates_plan(const cluster::SkillDisk& disk, const std::map<std::string, std::string>& keep,
+    const std::map<std::string, std::string>& states);
 
 // The init of a claude session: its tools (the MCP ones kept) and skills added to the catalog (<data>/tools-catalog.json)
 _cold void tools_catalog_note(const std::vector<std::string>& tools, const std::vector<std::string>& skills);

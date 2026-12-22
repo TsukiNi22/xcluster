@@ -236,7 +236,10 @@ _cold cluster::Json cluster::Manager::toolFlags_(const cluster::SessionSpec& spe
     cluster::Json permissions = {{"allow", cluster::Json::array({"mcp__xcluster"})}, {"deny", deny}};
     // but the two that run a shell command outside the agent's own gate (orchestrator.sub_add): asked, an ask rule wins over the allow
     if (!spec.global) permissions["ask"] = cluster::Json::array({"mcp__xcluster__heavy_run", "mcp__xcluster__jobs_add"});
-    return {{"permissions", permissions}, {"skillOverrides", overrides}};
+    cluster::Json out = {{"permissions", permissions}, {"skillOverrides", overrides}};
+    // a plugin is taken at a start only: never in a live push
+    if (!live && !managed["plugins"].empty()) out["enabledPlugins"] = managed["plugins"];
+    return out;
 }
 
 _cold void cluster::Manager::toolsTick_(void)
@@ -289,6 +292,7 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
     const cluster::Json flags = this->toolFlags_(spec, cluster::tools_view(c), {}, false);
     settings["permissions"] = flags["permissions"];
     if (!flags["skillOverrides"].empty()) settings["skillOverrides"] = flags["skillOverrides"];
+    if (flags.contains("enabledPlugins")) settings["enabledPlugins"] = flags["enabledPlugins"];
     const std::filesystem::path file = cluster::runtime_dir() / "settings" / (spec.id + ".json");
     std::error_code error;
     if (settings.empty()) {

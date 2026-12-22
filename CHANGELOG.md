@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.0 - 2026-12-23
+
+### Added
+- Tools page: skills listed twice tagged duplicate, identical or different.
+- Choice of the copy to keep, turn off the others, preview first.
+- A whole plugin switched off only when nothing of it is lost.
+
+### Fixed
+- Plugin skills set off said still listed (Claude Code ignores it).
+
 ## v3.20.0 - 2026-12-22
 
 ### Added

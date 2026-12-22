@@ -106,6 +106,15 @@ La page **Outils** (avec *Code mode*, *Overview* et *Debug*) liste chaque outil 
 - **Mode** (`[tools] mode`) : `manual` (défaut : seulement ce que vous réglez) ou `auto` : dès que les stats couvrent `min_history_days`, une ligne laissée sur auto avec moins de `hide_below` appels sur `period_days` et jamais nommée passe `manual`, revient `on` dès qu'un prompt la nomme. Jamais les outils nommés par les prompts système de xcluster, ni `ask`. Étiquettes : `rare_below`, `often_from`.
 - **Rotation** (3.5.0) : une ligne cachée par auto revient à l'essai après `back_unused_days` (7, inutilisée) ou `back_rare_days` (14, rare) ; après `period_days`, elle est rejugée sur ses seuls appels d'essai (gardé dans `<data>/tools-rotation.json`).
 
+### Skills en double {#duplicates}
+
+Un skill installé deux fois (un personnel dans `~/.claude/skills` et le même nom dans un plugin, ou dans deux plugins) est listé deux fois à chaque agent. La page **Outils** marque ces lignes `duplicate (identical)` ou `duplicate (different)` (même `SKILL.md` ou non, liens suivis) ; la recherche des réglages les trouve avec `duplicate`.
+
+- **Duplicate · &lt;skill&gt;** : chaque copie avec sa provenance, ses utilisations et les tokens de sa ligne ; choisissez la copie à garder, ou `both` (les deux). Copies identiques : la personnelle est recommandée et choisie. Copies différentes : `both` tant que vous n'avez pas choisi.
+- **Duplicate copies** : `on` (par défaut) liste tout ; `off` coupe les copies non gardées. Son texte montre avant ce qui part, les tokens économisés dans chaque session et ce qui reste. Rien n'est supprimé ; `on` remet tout. Réglage réservé à vous (pas à un agent).
+- Une copie personnelle est coupée tout de suite. Claude Code ne peut pas masquer **un** skill d'un plugin (`skillOverrides` ignore les skills de plugin) : un plugin entier est coupé pour les agents de xcluster (`enabledPlugins`, vos propres réglages intacts), à leur prochain démarrage (*Overview > Restart*), seulement si tous ses skills sont gardés ailleurs et s'il ne contient rien d'autre (hooks, agents, commandes, MCP). Sinon la page dit pourquoi la copie reste.
+- Un état réglé à la main sur une ligne l'emporte.
+
 ## Debug et la vitrine {#debug}
 
 *Debug* a une **vitrine** qui montre pour de vrai tout ce que xcluster sait dessiner (blocs d'affichage, fenêtres de question et de permission, questions en catégories, états de session, fenêtres de progression et d'échec, notifications) dans une session à part dont l'agent n'est jamais sollicité : rien n'est dépensé.

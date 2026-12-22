@@ -106,6 +106,15 @@ The **Tools** page (with *Code mode*, *Overview* and *Debug*) lists every MCP to
 - **Mode** (`[tools] mode`): `manual` (default: only what you set) or `auto`: once the stats hold `min_history_days`, a line left on auto with fewer calls than `hide_below` over `period_days` and never named goes `manual`, back `on` once a prompt names it. Never the tools the system prompts of xcluster name, nor `ask`. Tags: `rare_below`, `often_from`.
 - **Rotation** (3.5.0): a line hidden by auto comes back on trial after `back_unused_days` (7, unused) or `back_rare_days` (14, rare); after `period_days` it is judged again on its trial calls only (kept in `<data>/tools-rotation.json`).
 
+### Duplicate skills {#duplicates}
+
+A skill installed twice (a personal one in `~/.claude/skills` and the same name in a plugin, or in two plugins) is listed twice to every agent. The **Tools** page tags those lines `duplicate (identical)` or `duplicate (different)` (same `SKILL.md` or not, links followed); the settings search finds them by `duplicate`.
+
+- **Duplicate · &lt;skill&gt;**: each copy with where it comes from, its uses and the tokens of its line; choose the copy to keep, or `both`. Identical copies: the personal one is recommended and chosen. Different ones: `both` until you choose.
+- **Duplicate copies**: `on` (default) lists everything; `off` turns off the copies not kept. Its text previews what goes, the tokens saved in each session and what stays. Nothing is deleted; `on` puts everything back. Yours to change only (not an agent).
+- A personal copy is turned off at once. Claude Code cannot hide **one** skill of a plugin (`skillOverrides` leaves plugin skills out): a whole plugin is switched off for the agents of xcluster (`enabledPlugins`, your own settings untouched), at their next start (*Overview > Restart*), only when every skill of it is kept elsewhere and it holds nothing else (hooks, agents, commands, MCP). Else the page says why the copy stays.
+- A state set by hand on a line wins.
+
 ## Debug and the showcase {#debug}
 
 *Debug* has a **showcase** that shows for real everything xcluster can draw (display blocks, question and permission popups, questions in categories, session states, progress and failure popups, notifications) in a session of its own whose agent is never asked anything: nothing is spent.

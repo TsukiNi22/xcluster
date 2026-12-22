@@ -96,6 +96,10 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
     const std::optional<cluster::Json> stored = cluster::read_json(states_file_());
     cluster::Json rotation = cluster::read_json(rotation_file_()).value_or(cluster::Json::object());
     guard.unlock();
+    std::map<std::string, std::string> keep_copies;
+    if (stored && stored->contains("keep") && (*stored)["keep"].is_object())
+        for (const auto &[name, value]: (*stored)["keep"].items())
+            if (value.is_string()) keep_copies[name] = value.get<std::string>();
     if (!rotation.is_object() || !rotation.contains("items") || !rotation["items"].is_object()) rotation = {{"items", cluster::Json::object()}};
     bool rotated = false;
     std::map<std::string, std::string> states;
@@ -139,6 +143,19 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
     cluster::ToolsView view;
     view.historyDays = (now - oldest) / 86400;
     view.autoActs = config.toolsMode == "auto" && view.historyDays >= config.toolsMinHistory;
+
+    // ---- the skills told twice (the personal ones, the ones of the plugins), what turning their copies off does
+    const cluster::SkillDisk disk = cluster::skills_on_disk(cluster::claude_home());
+    view.duplicates = cluster::duplicates_plan(disk, keep_copies, states);
+    view.dedup = stored && stored->contains("duplicates") && (*stored)["duplicates"] == "off";
+    std::map<std::string, std::string> plugin_of; // a plugin skill -> its plugin
+    for (const cluster::SkillPlugin& plugin: disk.plugins)
+        for (const std::string& skill: plugin.skills)
+            plugin_of[skill] = plugin.key;
+    std::map<std::string, std::string> twice;     // a skill of a pair -> identical | different
+    for (const cluster::SkillPair& pair: view.duplicates.pairs)
+        for (const cluster::SkillCopy& copy: pair.copies)
+            twice[copy.name] = pair.identical ? "identical" : "different";
 
     // ---- the names the system prompts of xcluster tell the agents to use: never hidden by the auto mode
     std::string prompts;
@@ -272,6 +289,20 @@ _cold cluster::ToolsView cluster::tools_view(const cluster::Config& config)
             item.state = states.contains(name) ? states.at(name) : "auto";
             item.tag = tag_(config, item.calls, item.named, seen.is_array() && !seen.empty() ? seen[0].get<std::int64_t>() : now, now);
             decide(item, "", keep(name, base), base != name ? std::vector<std::string>{name, "slash:" + name, "slash:" + base} : std::vector<std::string>{name, "slash:" + name});
+            if (twice.contains(name)) item.duplicate = twice.at(name);
+            const bool gone = view.dedup && plugin_of.contains(name) && view.duplicates.plugins.contains(plugin_of.at(name));
+            if (gone) {
+                item.effective = "off";
+                item.why = "duplicate: its plugin " + plugin_of.at(name) + " switched off, every skill of it kept elsewhere";
+            } else if (view.dedup && view.duplicates.off.contains(name)) {
+                item.effective = "off";
+                item.why = "duplicate: its other copy kept";
+            } else if (view.dedup && view.duplicates.left.contains(name)) {
+                item.note = "copy still listed: " + view.duplicates.left.at(name);
+            }
+            // said as it is: Claude Code leaves the plugin skills out of skillOverrides
+            if (!gone && plugin_of.contains(name) && item.effective != "on" && item.note.empty())
+                item.note = "still listed: Claude Code cannot hide one skill of a plugin (" + plugin_of.at(name) + "), /plugin does";
             view.items.push_back(std::move(item));
         }
     guard.lock();
@@ -309,6 +340,23 @@ _cold void cluster::tools_state_set(const std::string& name, const std::string& 
     } else {
         stored["states"][name] = state;
     }
+    std::error_code error;
+    std::filesystem::create_directories(states_file_().parent_path(), error);
+    cluster::write_json(states_file_(), stored);
+    ++generation_;
+}
+
+_cold void cluster::tools_duplicate_set(const std::string& key, const std::string& value)
+{
+    const bool all = key == "duplicates";
+    if (all ? value != "on" && value != "off" : !key.starts_with("keep:") || value.empty())
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, key + ": " + value + " is no choice");
+    std::lock_guard<std::mutex> guard(lock_);
+    cluster::Json stored = cluster::read_json(states_file_()).value_or(cluster::Json::object());
+    if (!stored.is_object()) stored = cluster::Json::object();
+    if (!all) stored["keep"][key.substr(5)] = value;
+    else if (value == "off") stored["duplicates"] = value;
+    else stored.erase("duplicates");
     std::error_code error;
     std::filesystem::create_directories(states_file_().parent_path(), error);
     cluster::write_json(states_file_(), stored);
@@ -409,7 +457,14 @@ _cold cluster::Json cluster::tools_flags(const cluster::ToolsView& view, const s
         for (const std::string& name: refused)
             deny.push_back(name);
     }
-    return {{"deny", deny}, {"skills", skills}};
+    cluster::Json plugins = cluster::Json::object();
+    if (view.dedup) { // a copy not seen in a session yet: turned off the same
+        for (const std::string& name: view.duplicates.off)
+            if (!skills.contains(name)) skills[name] = "off";
+        for (const std::string& key: view.duplicates.plugins)
+            plugins[key] = false;
+    }
+    return {{"deny", deny}, {"skills", skills}, {"plugins", plugins}};
 }
 
 _cold std::string cluster::tools_stat_name(const std::string& tool, const cluster::Json& input)
@@ -421,8 +476,7 @@ _cold std::string cluster::tools_stat_name(const std::string& tool, const cluste
 _cold std::map<std::string, std::string> cluster::tools_user_skills(const std::string& cwd)
 {
     std::map<std::string, std::string> out;
-    const char* own = std::getenv("CLAUDE_CONFIG_DIR");
-    const std::filesystem::path home = own && *own ? std::filesystem::path(own) : cluster::expand_home("~/.claude");
+    const std::filesystem::path home = cluster::claude_home();
     for (const std::filesystem::path& file: {home / "settings.json", std::filesystem::path(cwd) / ".claude" / "settings.json", std::filesystem::path(cwd) / ".claude" / "settings.local.json"}) {
         const std::optional<cluster::Json> settings = cluster::read_json(file);
         if (!settings || !settings->contains("skillOverrides") || !(*settings)["skillOverrides"].is_object()) continue;
@@ -433,6 +487,56 @@ _cold std::map<std::string, std::string> cluster::tools_user_skills(const std::s
 }
 
 /* the settings page */
+_cold static void duplicates_settings_(cluster::SettingsPage& page, const cluster::ToolsView& view, const std::string& period)
+{
+    // the grouped choice (its preview in the text: what goes, what it saves, what stays) then a line per pair (the copy to keep)
+    using cluster::SettingKind;
+    const cluster::Duplicates& plan = view.duplicates;
+    if (plan.pairs.empty()) return;
+    std::map<std::string, long> calls;
+    for (const cluster::ToolItem& item: view.items)
+        if (item.kind == "skill") calls[item.name] = item.calls;
+    long identical = 0;
+    for (const cluster::SkillPair& pair: plan.pairs)
+        identical += pair.identical ? 1 : 0;
+    std::string gone;
+    for (const std::string& name: plan.off)
+        gone += (gone.empty() ? "" : ", ") + name;
+    for (const std::string& key: plan.plugins)
+        gone += (gone.empty() ? "" : ", ") + std::string("the plugin ") + key;
+    std::string stays;
+    for (const auto &[name, why]: plan.left)
+        stays += (stays.empty() ? "" : "; ") + name + ": " + why;
+    const std::string preview = (gone.empty() ? std::string("nothing to turn off") : "turns off " + gone + " (~" + cluster::human_tokens(plan.tokens)
+        + " tokens saved in each session)") + (stays.empty() ? "" : " · stays: " + stays);
+    const std::string about = std::to_string(plan.pairs.size()) + " skills listed twice (" + std::to_string(identical) + " identical, "
+        + std::to_string(static_cast<long>(plan.pairs.size()) - identical) + " different), ~" + cluster::human_tokens(plan.repeated)
+        + " tokens of the list repeated · off " + preview + ". Nothing is deleted, on puts them back; a personal copy at once, a plugin at the "
+        "next start of an agent (Overview > Restart)";
+    const std::string now = view.dedup ? "off" : "on";
+    page.settings.push_back({"tooldup", "duplicates", "Duplicate copies", SettingKind::Choice, {"on", "off"}, about, false,
+        [now](const cluster::Config&) {return now;}, [preview](const std::string& v) {
+            return v == "off" ? "off: " + preview : std::string("on: every copy listed (default)");
+        }});
+    for (const cluster::SkillPair& pair: plan.pairs) {
+        std::vector<std::string> options;
+        std::string text = pair.identical ? "identical" : "different (kept both until you choose)";
+        for (const cluster::SkillCopy& copy: pair.copies) {
+            options.push_back(copy.name);
+            text += " · " + copy.name + " (" + (copy.plugin.empty() ? std::string("personal") : "plugin " + copy.plugin) + ", "
+                + std::to_string(calls.contains(copy.name) ? calls.at(copy.name) : 0) + " uses / " + period + ", ~" + std::to_string(copy.tokens) + " tokens)";
+        }
+        options.push_back("both");
+        text += " · recommended: " + pair.copies.front().name;
+        const std::string keep = pair.keep;
+        page.settings.push_back({"tooldup", "keep:" + pair.base, "Duplicate · " + pair.base, SettingKind::Choice, options, text, false,
+            [keep](const cluster::Config&) {return keep;}, [](const std::string& v) {
+                return v == "both" ? std::string("both: every copy listed")
+                    : "keeps " + v + ": the other copies turned off with Duplicate copies off";
+            }});
+    }
+}
+
 _cold cluster::SettingsPage cluster::tools_settings_page(const cluster::Config& config)
 {
     using cluster::SettingKind;
@@ -476,6 +580,7 @@ _cold cluster::SettingsPage cluster::tools_settings_page(const cluster::Config& 
         "(seen at their start), its calls over the period and its state. on: given; off: refused to every session; manual: hidden from the model, given "
         "for one turn when the prompt names it (a tool by its name, a connector by its name, a skill by /name); auto: decided by the mode",
         false, [summary](const cluster::Config&) {return summary;}});
+    duplicates_settings_(page, view, period);
     const std::vector<std::string> states = {"auto", "on", "off", "manual"};
     const std::function<std::string(const std::string&)> help = [](const std::string& v) {
         if (v == "on") return std::string("on: always given");
@@ -496,6 +601,8 @@ _cold cluster::SettingsPage cluster::tools_settings_page(const cluster::Config& 
             label = "Skill · " + item.name;
         }
         if (item.named > 0) about += " · named " + std::to_string(item.named) + "x";
+        if (!item.duplicate.empty()) about += " · duplicate (" + item.duplicate + ")";
+        if (!item.note.empty()) about += " · " + item.note;
         const std::string state = item.state;
         page.settings.push_back({"toolstate", item.name, label, SettingKind::Choice, states, about, false, [state](const cluster::Config&) {return state;}, help});
     }
