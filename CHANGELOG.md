@@ -20,6 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.21.1 - 2026-12-23
+### Fixed
+- `Ctrl+V` that did nothing now says why: empty clipboard, type, tool, failed read.
+- Files copied in a file manager are attached by `Ctrl+V` (terminal).
+- A picture pasted in a question field of the window is sent, by its path.
+- The web page attaches pictures pasted in the question fields.
+- Pasted in a popup, a picture is stored with the session asking.
+- The hint of a popup field is no longer cut by the keys beside it.
+- The chat about a question takes text only, and says so.
+
 ## v3.21.0 - 2026-12-23
 
 ### Added

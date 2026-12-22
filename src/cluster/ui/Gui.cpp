@@ -546,6 +546,7 @@ class PromptEdit: public QPlainTextEdit {
         void refreshChips(void);            // one chip per atom of the prompt (images, pasted texts)
         _nodiscard const std::set<std::string>& knownSlash(void);   // the /words and #labels of its session (read again when the sessions changed)
         std::string asker;                  // a field of a question: the session asking (its files, skills completed); empty: the one shown
+        bool textOnly = false;              // the chat about a question: its small model reads no file (nothing attached)
         std::set<std::string> known;
         std::pair<std::string, std::uint64_t> knownKey;
 
@@ -557,6 +558,8 @@ class PromptEdit: public QPlainTextEdit {
         void attachBytes(const std::string& name, std::string bytes);          // a picture of the clipboard / a drop: copied
         void attachJob(const std::string& name, std::function<cluster::Attachment(const std::string&)> make); // in the worker: its popup, its result back in the prompt
         _nodiscard bool attachPicture(const QMimeData* mime, const std::string& name);                        // the picture of a clipboard / a drop; false: none
+        _nodiscard std::string pasteRefusal(const QMimeData* mime) const;   // nothing Ctrl+V could put here: why (empty: it can)
+        void say(const std::string& why);                                       // why a paste gave nothing: the status line, and by the field in a dialog
         void attachOne(const cluster::Attachment& item);                       // in the prompt: [Image #N] or @path
         void reset(void);
         _nodiscard std::string raw(void) const      {return this->completion.atomize(this->text().toStdString());}; // labels -> atoms
@@ -627,6 +630,7 @@ class FieldEdit: public PromptEdit {
         bool helping = false;               // the field of the helper chat: its own commands
 
         FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder);
+        _nodiscard std::string plain(void) const;  // what it sends: its pictures by their path (an answer, a note carry no picture of their own)
         void setPlain(const QString& text); // put here: no completion, no onEdit
 };
 
@@ -6397,6 +6401,7 @@ class Window: public QMainWindow {
             QTextBrowser* chatLog = new QTextBrowser(chatBox);
             chatLog->setMinimumHeight(140);
             FieldEdit* chatInput = new FieldEdit(this, chatBox, ask.session, true, "Ask about these questions (Enter)");
+            chatInput->textOnly = true;
             chatLayout->addWidget(chatLog);
             // what the chat would fill (asked to): allowed once for these questions, then filled without asking; ignored, asked again next time
             QWidget* fillBox = new QWidget(chatBox);
@@ -6952,7 +6957,7 @@ void PromptEdit::attachOne(const cluster::Attachment& item)
 void PromptEdit::attachJob(const std::string& name, std::function<cluster::Attachment(const std::string&)> make)
 {
     // in the worker: a big file, a big picture (its conversion takes seconds) never stops the window; its popup when it takes time, its result back here
-    const std::string session = this->window->active;
+    const std::string session = this->asker.empty() ? this->window->active : this->asker; // a field of a question: stored with the session asking
     ++this->window->attaching; // a prompt sent meanwhile waits for it
     this->window->worker.push([this, name, make = std::move(make), session]() {
         cluster::Busy busy(this->window->manager, "Importing " + name, session);
@@ -7043,20 +7048,49 @@ void PromptEdit::attachFiles(const QStringList& paths, const int mode)
     }
 }
 
+void PromptEdit::say(const std::string& why)
+{
+    this->window->message(why, true);
+    if (this->QWidget::window() != this->window->QWidget::window()) // a field of a dialog: its status line is behind it
+        QToolTip::showText(this->mapToGlobal(this->cursorRect().bottomLeft()), q_(why), this);
+}
+
+std::string PromptEdit::pasteRefusal(const QMimeData* mime) const
+{
+    if (mime == nullptr || mime->formats().isEmpty()) return "the clipboard is empty";
+    if (mime->hasUrls()) return "";
+    if (mime->hasImage()) return this->textOnly && !mime->hasText() ? "this chat takes text only: the picture is not attached" : "";
+    if (mime->hasText()) return mime->text().isEmpty() ? "the clipboard holds an empty text" : "";
+    return "the clipboard holds " + mime->formats().mid(0, 3).join(", ").left(80).toStdString() + ": not a text, a picture or files";
+}
+
 void PromptEdit::insertFromMimeData(const QMimeData* source)
 {
+    const std::function<void(const std::string&)> paste = [this](const std::string& text) {
+        this->insertPlainText(QString::fromStdString(this->completion.shown(this->completion.newPaste(text))));
+    };
     if (source->hasUrls()) { // files dropped / pasted from a file manager: attached (the other urls: their text)
-        QStringList files;
+        QStringList files, others;
         for (const QUrl& url: source->urls())
-            if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isFile()) files << url.toLocalFile();
-        if (!files.isEmpty()) {
+            if (url.isLocalFile()) (QFileInfo(url.toLocalFile()).isFile() ? files : others) << url.toLocalFile();
+        if (!files.isEmpty() && !this->textOnly) {
             this->attachFiles(files);
+            if (!others.isEmpty()) this->say(std::to_string(others.size()) + " of the copied cannot be attached (a folder, or gone)");
+            return;
+        }
+        if (!files.isEmpty() || !others.isEmpty()) { // nothing to attach here: their paths
+            if (!this->textOnly) this->say("a folder, or a file gone, cannot be attached: its path is pasted");
+            paste((files + others).join("\n").toStdString());
             return;
         }
     }
-    if (source->hasImage() && !source->hasText() && this->attachPicture(source, "image")) return; // a picture dragged from a browser / an editor
-    if (source->hasText() && !source->hasImage()) {
-        this->insertPlainText(QString::fromStdString(this->completion.shown(this->completion.newPaste(source->text().toStdString()))));
+    if (source->hasImage() && !source->hasText()) { // a picture dragged from a browser / an editor
+        if (this->textOnly) this->say("this chat takes text only: the picture is not attached");
+        else if (!this->attachPicture(source, "image")) this->say("the picture of the clipboard could not be read");
+        return;
+    }
+    if (source->hasText() && (!source->hasImage() || this->textOnly)) {
+        paste(source->text().toStdString());
         return;
     }
     QPlainTextEdit::insertFromMimeData(source);
@@ -7187,6 +7221,15 @@ FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, 
     QObject::connect(this, &QPlainTextEdit::textChanged, this, [this]() {
         if (!this->_putting && this->onEdit) this->onEdit();
     });
+}
+
+std::string FieldEdit::plain(void) const
+{
+    std::string text = PromptEdit::plain();
+    for (const auto &[label, path]: this->completion.imagesIn(this->raw()))
+        for (std::size_t at = text.find(label); at != std::string::npos; at = text.find(label, at + path.size()))
+            text.replace(at, label.size(), path);
+    return text;
 }
 
 void FieldEdit::setPlain(const QString& text)
@@ -7386,7 +7429,11 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
     if (event->matches(QKeySequence::Paste)) {
         // an image of the clipboard: saved, [Image #N] in the prompt, previewed on hover of its chip
         const QMimeData* mime = QApplication::clipboard()->mimeData();
-        if (mime && mime->hasImage() && this->attachPicture(mime, "clipboard")) return; // stored with the attachments of the session (caps, EXIF, purge)
+        if (mime && mime->hasImage() && !this->textOnly && this->attachPicture(mime, "clipboard")) return; // stored with the attachments of the session (caps, EXIF, purge)
+        if (const std::string why = this->pasteRefusal(mime); !why.empty()) { // never a Ctrl+V doing nothing without a word
+            this->say(why);
+            return;
+        }
     }
     const bool undo = event->matches(QKeySequence::Undo) || event->matches(QKeySequence::Redo); // a state of before: as it was
     const std::string before = undo ? std::string() : this->text().toStdString();

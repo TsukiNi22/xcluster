@@ -41,6 +41,7 @@ File Description:
 #include "cluster/Reveal.hpp"
 #include "cluster/Icons.hpp"
 #include "cluster/Tools.hpp"
+#include "cluster/Clipboard.hpp"
 #include "cluster/Paths.hpp"
 #include "cluster/Demo.hpp"
 #include "cluster/Cron.hpp"
@@ -2500,65 +2501,59 @@ class TtyUi {
                 this->status_(WEB_PASTE);
                 return;
             }
-            const std::string session = this->_active;
+            // where it goes: the field of a question (its pictures stored with the session asking), else the prompt of the session shown; the chat of a
+            // question: a small model reading no file, text only
+            const bool field = !this->_askEdit.empty();
+            const std::string session = field ? this->_askEditSession : this->_active;
+            const std::string key = this->_askEditKey;
+            const bool textOnly = this->_askEdit == "chat";
             ++this->_attaching; // a prompt sent meanwhile waits for it (attached_)
-            this->_worker.push([this, session]() {
-                const std::function<bool(void)> import = [this, &session]() {
+            this->_worker.push([this, session, key, textOnly]() {
+                const std::function<bool(void)> import = [this, &session, &key, textOnly]() {
                     cluster::Busy busy(this->_manager, "Importing from the clipboard", session);
-                    const std::function<std::function<void(std::size_t)>(const std::string&)> told = [](const std::string& what) {
-                        return [what](const std::size_t size) {cluster::busy_update("Reading " + what + " of the clipboard: " + cluster::size_text(size));};
-                    };
                     const cluster::Config& config = this->_manager.config();
                     cluster::busy_step("Reading the clipboard");
-                    const std::string types = cluster::capture({"wl-paste", "--list-types"}, "", 5).out;
-                    const std::size_t at = types.find("image/");
-                    if (at != std::string::npos) {
-                        const std::string type = cluster::trim(types.substr(at, types.find('\n', at) - at));
-                        const std::size_t cap = static_cast<std::size_t>(std::max(1, config.attach.maxMb)) * 1024U * 1024U;
-                        cluster::busy_step("Reading the image of the clipboard");
-                        const cluster::Captured image = cluster::capture_big({"wl-paste", "--type", type}, 120, cap, told("the image"));
-                        if (image.code == -2) {
-                            busy.end(false, "the image of the clipboard is too big (the limit is " + std::to_string(config.attach.maxMb) + " MB)");
-                            this->_screen.Post([this, limit = config.attach.maxMb]() {this->status_("the image of the clipboard is too big (the limit is " + std::to_string(limit) + " MB)", true);});
-                            return false;
-                        }
-                        if (image.code == 0 && !image.out.empty()) {
-                            try { // stored with the attachments of the session (caps, EXIF, purge): the same model as the window and the page
-                                const cluster::Attachment item = cluster::attach_store(config, session, "clipboard", image.out);
-                                busy.end(true, "imported (" + cluster::size_text(item.size) + ")");
-                                this->_screen.Post([this, item]() {
-                                    if (!this->_editor.addImage(item.path)) this->status_("the same image: one more reference to it (sent once)");
-                                    this->askFieldPush_(); // the answer on Other being typed: its path in it
-                                });
-                                return true;
-                            } catch (const utils::exception::IException& e) {
-                                const std::string why = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
-                                busy.end(false, why);
-                                this->_screen.Post([this, why]() {this->status_(why, true);});
-                                return false;
-                            }
-                        }
-                    }
-                    cluster::busy_step("Reading the text of the clipboard");
-                    const cluster::Captured text = cluster::capture_big({"wl-paste", "--no-newline", "--type", "text"}, 120, PASTE_MAX, told("the text"));
-                    if (text.code == -2) {
-                        busy.end(false, "the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")");
-                        this->_screen.Post([this]() {this->status_("the text of the clipboard is too big (over " + cluster::size_text(PASTE_MAX) + ")", true);});
-                        return false;
-                    }
-                    if (text.code != 0) {
-                        busy.drop();
-                        this->_screen.Post([this]() {this->status_("clipboard unreadable (wl-paste)", true);});
-                        return false;
-                    }
-                    cluster::busy_step("Checking it (" + cluster::size_text(text.out.size()) + ")");
-                    const std::string clean = cluster::clean_utf8(text.out);
-                    busy.end(true, "imported (" + cluster::size_text(clean.size()) + ")");
-                    this->_screen.Post([this, clean]() {
-                        this->_editor.paste(clean);
-                        this->askFieldPush_();
+                    const std::size_t cap = static_cast<std::size_t>(std::max(1, config.attach.maxMb)) * 1024U * 1024U;
+                    const cluster::Clipboard clip = cluster::clipboard_read(cap, PASTE_MAX, [](const std::string& what, const std::size_t size) {
+                        if (size == 0) cluster::busy_step("Reading " + what + " of the clipboard");
+                        else cluster::busy_update("Reading " + what + " of the clipboard: " + cluster::size_text(size));
                     });
-                    return true;
+                    std::string text = clip.text;
+                    std::string note = clip.why;
+                    std::vector<cluster::Attachment> items;
+                    // stored with the attachments of the session (caps, EXIF, purge): the same model as the window and the page
+                    const std::function<void(const std::function<cluster::Attachment(void)>&)> attach = [&items, &note](const std::function<cluster::Attachment(void)>& make) {
+                        try {
+                            items.push_back(make());
+                        } catch (const utils::exception::IException& e) {
+                            note = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
+                        }
+                    };
+                    if (!clip.picture.empty() && textOnly)
+                        note = "this chat takes text only: the picture is not attached (Other, a note and Alt+R take it)";
+                    else if (!clip.picture.empty())
+                        attach([&config, &session, &clip]() {return cluster::attach_store(config, session, "clipboard", clip.picture);});
+                    for (const std::string& file: clip.files) {
+                        if (textOnly) text += (text.empty() ? "" : "\n") + file;
+                        else attach([&config, &session, &file]() {return cluster::attach_file(config, session, file);});
+                    }
+                    const bool done = !items.empty() || !text.empty();
+                    if (!done && note.empty()) note = "nothing to paste";
+                    busy.end(done, done ? std::string("imported") : note);
+                    this->_screen.Post([this, items, text, note, key]() {
+                        if (key != this->_askEditKey) { // the popup opened, moved or closed meanwhile: never pasted elsewhere
+                            this->status_("the field changed while the clipboard was read: nothing pasted", true);
+                            return;
+                        }
+                        for (const cluster::Attachment& item: items) {
+                            if (!item.image) this->_editor.insert("@" + item.path + " ");
+                            else if (!this->_editor.addImage(item.path)) this->status_("the same image: one more reference to it (sent once)");
+                        }
+                        if (!text.empty()) this->_editor.paste(text);
+                        if (!note.empty()) this->status_(note, true);
+                        this->askFieldPush_(); // the answer on Other being typed: its path in it
+                    });
+                    return done;
                 };
                 const bool ok = import();
                 this->_screen.Post([this, ok]() {this->attached_(ok);});
@@ -2711,6 +2706,36 @@ class TtyUi {
                 kept->second.second = cluster::slash_known(this->_manager, session);
             }
             return kept->second.second;
+        }
+
+        _nodiscard std::string fieldHint_(const int width) const
+        {
+            // the hint of an empty field of a question: whole segments only, the ones fitting its room (never one cut by the keys beside it);
+            // no picture in the chat (a small model reading no file)
+            struct Segment {
+                std::string text;
+                int rank; // kept first: the lowest
+            };
+            std::vector<Segment> segments = {{"@ file", 2}, {"/ skill", 3}, {"::session", 4}, {"Ctrl+V picture", 0}, {"Alt+Enter new line", 1}};
+            if (this->_askEdit == "chat") { // its /words are its own commands
+                segments[1].text = "/ command";
+                std::erase_if(segments, [](const Segment& s) {return s.rank == 0;});
+            }
+            std::vector<std::size_t> order(segments.size());
+            std::iota(order.begin(), order.end(), std::size_t{0});
+            std::sort(order.begin(), order.end(), [&segments](const std::size_t a, const std::size_t b) {return segments[a].rank < segments[b].rank;});
+            std::vector<bool> kept(segments.size(), false);
+            int used = 0;
+            for (const std::size_t i: order) {
+                const int cost = static_cast<int>(width_(segments[i].text)) + (used == 0 ? 1 : 3); // " " before the first, " · " before the next ones
+                if (used + cost > width) continue;
+                used += cost;
+                kept[i] = true;
+            }
+            std::string out;
+            for (std::size_t i = 0; i < segments.size(); ++i)
+                if (kept[i]) out += (out.empty() ? " " : " · ") + segments[i].text;
+            return out;
         }
 
         _nodiscard ftxui::Element prompt_(const int width, const bool field = false)
@@ -2867,7 +2892,7 @@ class TtyUi {
                     piece(ls, le, false);
                 }
                 if (text.empty() && field)
-                    parts.push_back(ftxui::text(" @ file · / skill · ::session · Ctrl+V picture · Alt+Enter new line") | ftxui::color(this->_theme.muted) | ftxui::dim);
+                    parts.push_back(ftxui::text(this->fieldHint_(width - 2)) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 else if (text.empty() && this->_mode == Mode::Normal && cluster::simple_on(this->_manager))
                     parts.push_back(ftxui::text(" " + this->sw_(this->_simplePanel ? "tell_it" : "prompt_hint") + "   (" + this->sw_("prompt_modes") + ")")
                         | ftxui::color(this->_theme.muted) | ftxui::dim);

@@ -4060,7 +4060,7 @@ $("prompt").addEventListener("paste", (e) => {
     const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
     if (!files.length) {
         const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
-        if (!text) return;
+        if (!text) { const why = pasteRefused(e.clipboardData); if (why) { e.preventDefault(); toast(why); } return; }
         e.preventDefault();
         if (text.length > PASTE_FILE && attachInfo().enabled) { addFiles([new File([text], "pasted-text.txt", {type: "text/plain"})]); return; }
         if (text.length > PROMPT_MAX) { toast("This text is too long for a prompt (" + sizeText(text.length) + "): turn the attachments on to import it as a file"); return; }
@@ -4747,6 +4747,42 @@ function highlight() {
 }
 // a text field of a question popup (Other, a note, its chat, a message to its session): the editor of the prompt - the same colours behind its
 // text, the same completion (@files, /skills, ::sessions, #labels) on the session asking; Enter is the field's, Shift+Enter a new line
+// a paste that gives nothing: why (never a Ctrl+V doing nothing without a word); "": a text, the browser puts it
+function pasteRefused(data) {
+    if (!data || data.getData("text/plain")) return "";
+    const types = Array.from(data.types || []);
+    return types.length ? "Nothing to paste here: the clipboard holds " + types.slice(0, 3).join(", ").slice(0, 80) + ", not a text, a picture or files" : "The clipboard is empty";
+}
+// a paste in a field of a question: its pictures and files attached to the session asking, their paths put in the field (what is sent); the chat
+// about the question takes text only (its small model reads no file)
+async function fieldPaste(e, input, kind, session) {
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+    if (!files.length) {
+        const why = pasteRefused(e.clipboardData);
+        if (why) { e.preventDefault(); toast(why); }
+        return;
+    }
+    e.preventDefault();
+    const info = attachInfo();
+    if (kind === "chat") { toast("This chat takes text only: the picture is not attached"); return; }
+    if (!info.enabled) { toast("Attachments are off (settings)"); return; }
+    for (const file of files.slice(0, info.max_files)) {
+        if (file.size > info.max_mb * 1048576) { toast((file.name || "picture") + ": over " + info.max_mb + " MB"); continue; }
+        toast("Attaching " + (file.name || "the picture") + "…");
+        try {
+            const r = await sendFile(file, session || current, file.name || "image.png", () => {});
+            if (r.status === 401) { reconnect(); throw new Error("not connected"); }
+            let d;
+            try { d = JSON.parse(r.text); } catch (error) { d = {ok: false, error: r.statusText}; }
+            if (!d.ok) throw new Error(d.error || "refused");
+            // the popup drawn again meanwhile: the field of the same kind of the new one
+            const field = input.isConnected ? input : document.querySelector('textarea[data-ask-field="' + kind + '"][data-session="' + CSS.escape(session || "") + '"]');
+            if (!field) { toast("The field was left: " + d.attachment.path + " not put in it"); return; }
+            field.setRangeText(d.attachment.path + " ", field.selectionStart, field.selectionEnd, "end");
+            field.dispatchEvent(new Event("input")); // kept, painted
+        } catch (error) { toast(error.message); }
+    }
+}
 function fieldEditor(kind, session, placeholder) {
     const input = document.createElement("textarea");
     input.rows = 1;
@@ -4760,6 +4796,7 @@ function fieldEditor(kind, session, placeholder) {
     input.box = box;
     input.addEventListener("input", () => fieldPaint(input));
     input.addEventListener("scroll", () => { hl.scrollTop = input.scrollTop; });
+    input.addEventListener("paste", (e) => fieldPaste(e, input, kind, session));
     wireComplete(input);
     requestAnimationFrame(() => fieldPaint(input)); // its value put after: coloured once in the page
     return input;

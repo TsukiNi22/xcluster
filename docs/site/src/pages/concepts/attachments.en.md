@@ -8,7 +8,7 @@ keywords = "attachments files images photos upload paperclip drag drop paste exi
 
 ## Attaching {#attach}
 
-Files, images and photos go with a prompt like in a chat: the **paperclip** next to the prompt (window, web page, app), **drag and drop** onto the prompt, **paste** (`Ctrl+V` of a picture or files). The terminal keeps `@path` and the image paste. On a phone the picker offers *Take a photo / video* (the camera, asked once with its reason). A chip per attachment shows above the prompt with a **✕** to remove it before sending.
+Files, images and photos go with a prompt like in a chat: the **paperclip** next to the prompt (window, web page, app), **drag and drop** onto the prompt, **paste** (`Ctrl+V` of a picture or files). The terminal keeps `@path`, and `Ctrl+V` pastes pictures and the files copied in a file manager. On a phone the picker offers *Take a photo / video* (the camera, asked once with its reason). A chip per attachment shows above the prompt with a **✕** to remove it before sending.
 
 An image reaches the agent as the picture itself (`[Image #N]`); any other file as `@path` (text, code, PDF...). The prompt in the transcript keeps the image as `[Image #N]` (the mouse on it: its preview; a click: opened) and another file as a link to open or download.
 

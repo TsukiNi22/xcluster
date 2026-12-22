@@ -34,7 +34,7 @@ TTY = PORT + 2
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache",
            HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", TERM="xterm-256color", PATH=f"{T}/bin:" + os.environ.get("PATH", ""), XCLUSTER_DISCOVERY_PORT=str(PORT + 1),
-           XCLUSTER_NO_SUPERVISOR="1")
+           XCLUSTER_NO_SUPERVISOR="1", WAYLAND_DISPLAY="wayland-test")  # the fake wl-paste below, never the clipboard of this computer
 PNG = bytes.fromhex("89504e470d0a1a0a") + b"\0" * 3000000
 failed = False
 
@@ -157,9 +157,13 @@ script("wl-paste", f"""
 import os, sys, time
 clip = "{T}/clip"
 if "--list-types" in sys.argv:
-    print(open(clip + "/types").read())
+    types = open(clip + "/types").read()
+    if not types:  # nothing copied, as wl-paste says it
+        sys.stderr.write("Nothing is copied\\n")
+        sys.exit(1)
+    print(types)
     sys.exit(0)
-data = open(clip + ("/image" if "image/png" in sys.argv else "/text"), "rb").read()
+data = open(clip + ("/image" if "image/png" in sys.argv else "/uris" if "text/uri-list" in sys.argv else "/text"), "rb").read()
 size = len(data) // 15 + 1
 for at in range(0, len(data), size):
     os.write(1, data[at:at + size])
@@ -302,6 +306,42 @@ try:
     term.keys(b"\x16")
     check("an image over the limit: told", term.wait_for("too big", 20), term.text()[-500:])
     term.pump(2.5)
+
+    # nothing to paste: one line saying why, nothing put in the prompt
+    def clipboard(types: str, **held: bytes) -> None:
+        for name, data in dict(held, types=types.encode()).items():
+            with open(f"{T}/clip/{name}", "wb") as out:
+                out.write(data)
+
+    term.keys(b"\x03")  # the prompt emptied
+    term.pump(1)
+    for name, types, mark in (("empty", "", "the clipboard is empty"), ("of another type", "application/x-thing\n", "the clipboard holds application/x-thing")):
+        clipboard(types)
+        term.keys(b"\x16")
+        check(f"Ctrl+V a clipboard {name}: told why", term.wait_for(mark, 10), term.text()[-500:])
+        check("     nothing put in the prompt (its hint still there)", "@ file · / command" in term.text(), term.text()[-300:])
+        term.pump(1)
+
+    # files copied in a file manager: attached (a picture as [Image #N], another file as @path), never their file:// text
+    os.makedirs(f"{T}/work/a dir")
+    with open(f"{T}/work/a note.txt", "w", encoding="utf-8") as out:
+        out.write("note\n")
+    with open(f"{T}/work/shot one.png", "wb") as out:
+        out.write(bytes.fromhex("89504e470d0a1a0a") + b"\0" * 64)
+    clipboard("text/uri-list\ntext/plain\n", uris=f"file://{T}/work/a%20note.txt\r\nfile://{T}/work/shot%20one.png\r\n".encode())
+    term.keys(b"\x16")
+    check("Ctrl+V files copied: the picture as a block", term.wait_for("Image #", 20), term.text()[-500:])
+    term.pump(2)
+    check("     the other file as @path, no file:// text", "@/" in term.text() and "file://" not in term.text(), term.text()[-500:])
+    copies = [name for _, _, files in os.walk(f"{T}/data/attachments") for name in files if "note" in name]
+    check("     it is stored with the session", bool(copies), str(copies))
+    term.keys(b"\x03")
+    term.pump(1)
+    clipboard("text/uri-list\n", uris=f"file://{T}/work/a%20dir\r\n".encode())
+    term.keys(b"\x16")
+    check("Ctrl+V a folder: told, its path pasted", term.wait_for("a folder cannot be attached", 10) and "a dir" in term.text(), term.text()[-500:])
+    term.keys(b"\x03")
+    term.pump(1)
 
     # an end of paste that never comes: the keys are keys again after 10 s
     term.keys(b"\x1b[200~lost end ")

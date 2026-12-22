@@ -8,7 +8,7 @@ keywords = "pièces jointes fichiers images photos téléversement trombone glis
 
 ## Joindre {#attach}
 
-Fichiers, images et photos partent avec un prompt comme dans une messagerie : le **trombone** à côté du prompt (fenêtre, page web, application), le **glisser-déposer** sur le prompt, le **collage** (`Ctrl+V` d'une image ou de fichiers). Le terminal garde `@chemin` et le collage d'image. Sur téléphone le sélecteur propose *Take a photo / video* (l'appareil photo, demandé une fois avec sa raison). Une pastille par pièce jointe s'affiche au-dessus du prompt avec un **✕** pour la retirer avant l'envoi.
+Fichiers, images et photos partent avec un prompt comme dans une messagerie : le **trombone** à côté du prompt (fenêtre, page web, application), le **glisser-déposer** sur le prompt, le **collage** (`Ctrl+V` d'une image ou de fichiers). Le terminal garde `@chemin`, et `Ctrl+V` colle les images et les fichiers copiés dans un gestionnaire de fichiers. Sur téléphone le sélecteur propose *Take a photo / video* (l'appareil photo, demandé une fois avec sa raison). Une pastille par pièce jointe s'affiche au-dessus du prompt avec un **✕** pour la retirer avant l'envoi.
 
 Une image arrive à l'agent comme l'image elle-même (`[Image #N]`) ; tout autre fichier en `@chemin` (texte, code, PDF...). Le prompt de la transcription garde l'image en `[Image #N]` (la souris dessus : son aperçu ; un clic : ouverte) et un autre fichier en lien pour ouvrir ou télécharger.
 

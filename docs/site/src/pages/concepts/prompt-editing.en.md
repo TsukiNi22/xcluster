@@ -78,6 +78,8 @@ A paste of more than `[ui] paste_lines` (3) lines or `paste_chars` (800) charact
 
 **A big paste takes time: its popup tells where it is.** A terminal gives a paste character by character, and `Ctrl+V` reads the clipboard in the background: past 0.4 s the popup *Importing...* shows its size so far and its steps, and the screen goes on. A text over 64 MB is cut, and told. A paste is **never keys**: with a popup of keys open (a device asking to connect, the map of this computer...) it is refused with a note, never its answer; the letters of a paste are never the keys of a popup over the screen.
 
+**`Ctrl+V` pastes what the clipboard holds**, and says why when it cannot: a picture is an `[Image #N]` block; files copied in a file manager are attached (a picture as a block, another file as `@path`; a folder's path is pasted); a text is pasted. An empty clipboard, a type that is none of these, a missing `wl-paste` (or `xclip` on X11) or a failed read gives one line saying so, and nothing is put in the field. In a field of a question, what is attached is stored with the session asking and sent by its path; the chat about a question takes text only.
+
 **Unsent prompt**: what you typed and did not send is kept (a moment after each change and when you quit) and comes back at the next start, even after a crash; sending or clearing the prompt removes it. The terminal and the window save it in `drafts.json`, the web page and the app in their browser. The stash is saved too (`stash.json`) and tied to its session like the history: the prompts of the session first in its list, the newest of the session taken back first. A prompt taller than its box keeps one line visible above and below the cursor.
 
 ## The helper chat: `?` {#helper}
