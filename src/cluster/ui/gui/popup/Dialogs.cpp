@@ -92,7 +92,7 @@ void cluster::gui_ui::Window::showProgress(void)
     this->animating = this->animating || !p->done;
 }
 
-void cluster::gui_ui::Window::info(const std::string& text)
+void cluster::gui_ui::Window::info(const std::string& text, const std::function<void(const QUrl&, QDialog&)>& onLink)
 {
     // an information in a popup (/info, /usage, /jobs, /tokens...): its titles, tables (bordered, the numbers to the right), notes and keys
     // styled; as big as its text within the screen, scrolled past it
@@ -101,7 +101,9 @@ void cluster::gui_ui::Window::info(const std::string& text)
     QVBoxLayout* layout = new QVBoxLayout(&dialog);
     QTextBrowser* view = new QTextBrowser(&dialog);
     view->setFrameShape(QFrame::NoFrame);
-    view->setOpenExternalLinks(true);
+    view->setOpenExternalLinks(!onLink);
+    view->setOpenLinks(!onLink); // the links of the caller's text are its own
+    if (onLink) QObject::connect(view, &QTextBrowser::anchorClicked, &dialog, [&onLink, &dialog](const QUrl& url) {onLink(url, dialog);});
     view->setHtml(text.starts_with("<!--html-->") ? q_(text) : info_html_(text, this->theme())); // made here as HTML (the vision view)
     layout->addWidget(view);
     QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);

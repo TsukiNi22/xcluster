@@ -426,6 +426,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         permission.input = request.value("input", cluster::Json::object());
         permission.suggestions = request.value("permission_suggestions", cluster::Json::array());
         permission.reason = request.value("decision_reason", std::string());
+        if (request.value("agent_id", cluster::Json()).is_string()) permission.agent = request["agent_id"].get<std::string>();
         permission.time = cluster::now();
         if (!this->_approved.empty() && permission.input.dump(-1, ' ', false, cluster::JSON_LENIENT) == this->_approved) {
             this->write_({{"type", "control_response"}, {"response", {{"subtype", "success"}, {"request_id", permission.requestId},

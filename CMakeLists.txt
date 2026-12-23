@@ -183,6 +183,9 @@ set(SRC
     src/cluster/session/Progress.cpp
     src/cluster/manager/Services.cpp
     src/cluster/app/Showcase.cpp
+    src/cluster/ui/Cells.cpp
+    src/cluster/ui/background/Data.cpp
+    src/cluster/ui/background/Layout.cpp
     src/cluster/ui/vision/Data.cpp
     src/cluster/ui/vision/Layout.cpp
     src/cluster/ui/vision/Svg.cpp
@@ -298,6 +301,8 @@ set(SRC
     src/cluster/ui/tty/LineEditor.cpp
     src/cluster/ui/tty/TtyGraph.cpp
     src/cluster/ui/tty/TtyVision.cpp
+    src/cluster/ui/tty/TtyBackground.cpp
+    src/cluster/ui/tty/TtyCells.cpp
     src/cluster/ui/tty/Popup.cpp
     src/cluster/ui/tty/RewindChooser.cpp
     src/cluster/ui/tty/StashPopup.cpp

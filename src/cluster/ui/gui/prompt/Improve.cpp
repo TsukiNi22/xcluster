@@ -24,29 +24,40 @@ void cluster::gui_ui::Window::openProgram(const std::string& command)
         : cluster::one_line(command, 40) + " opened in " + terminal, terminal.empty());
 }
 
+const std::string& cluster::gui_ui::tone_colour_(const cluster::Style& st, const std::string& tone)
+{
+    return tone == "ok" ? st.ok : tone == "warn" ? st.warn : tone == "error" ? st.error : tone == "muted" ? st.muted : st.accent;
+}
+
 // a text of the vision view in the colour of the theme its data names
 _cold static std::string vision_span_(const cluster::Style& st, const cluster::Json& item, const std::string& text)
 {
-    const std::string tone = item.value("tone", std::string());
-    const std::string& colour = tone == "ok" ? st.ok : tone == "warn" ? st.warn : tone == "error" ? st.error : tone == "muted" ? st.muted : st.accent;
+    const std::string& colour = cluster::gui_ui::tone_colour_(st, item.value("tone", std::string()));
     return "<span style=\"color:" + colour + "\">" + cluster::gui_ui::q_(text).toHtmlEscaped().toStdString() + "</span>";
 }
 
-_cold static std::string vision_card_(const cluster::Style& st, const cluster::Json& p, const bool compact)
+// what a click (or Tab then Enter) opens: a session, the card of a project
+_cold static std::string vision_link_(const std::string& target, const std::string& html)
+{
+    return "<a href=\"cluster-" + target + "\" style=\"text-decoration:none\">" + html + "</a>";
+}
+
+_cold static std::string vision_card_(const cluster::Style& st, const cluster::Json& p, const std::size_t index, const bool compact)
 {
     const std::function<std::string(const std::string&)> esc = [](const std::string& text) {return cluster::gui_ui::q_(text).toHtmlEscaped().toStdString();};
     const std::string muted = "<span style=\"color:" + st.muted + "\">";
     const std::string gist = p.value("gist", std::string());
     const std::string said = gist.empty() ? p.value("summary", std::string()) : gist;
     const long total = p.value("total", 0L);
-    std::string html = vision_span_(st, p, p.value("mark", std::string())) + " <b>" + esc(p.value("name", std::string())) + "</b> "
+    const std::string name = "<span style=\"color:" + st.text + "\"><b>" + esc(p.value("name", std::string())) + "</b></span>";
+    std::string html = vision_span_(st, p, p.value("mark", std::string())) + " " + vision_link_("project:" + std::to_string(index), name) + " "
         + vision_span_(st, p, p.value("word", std::string()));
     if (total > 0) html += "&nbsp; " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(total) + " · " + std::to_string(p.value("percent", 0)) + "%";
 
     std::string sessions;
     for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
-        sessions += (sessions.empty() ? "" : " · ") + vision_span_(st, s, compact ? s.value("name", std::string())
-            : s.value("mark", std::string()) + " " + s.value("name", std::string()) + " " + s.value("word", std::string()));
+        sessions += (sessions.empty() ? "" : " · ") + vision_link_("session:" + s.value("id", std::string()), vision_span_(st, s,
+            compact ? s.value("name", std::string()) : s.value("mark", std::string()) + " " + s.value("name", std::string()) + " " + s.value("word", std::string())));
     if (compact) return "<p>" + html + " &nbsp;" + sessions + (said.empty() ? std::string() : " &nbsp;" + esc(cluster::one_line(said, 120))) + "</p>";
 
     const std::string request = p.value("request", std::string());
@@ -91,8 +102,8 @@ void cluster::gui_ui::Window::vision(const cluster::ActionResult& result)
         const std::string id = group.value("id", std::string());
         const bool compact = id == "idle" || id == "done";
         std::vector<std::string> cards;
-        for (const cluster::Json& p: projects)
-            if (p.value("group", std::string()) == id) cards.push_back(vision_card_(st, p, compact));
+        for (std::size_t i = 0; i < projects.size(); ++i)
+            if (projects[i].value("group", std::string()) == id) cards.push_back(vision_card_(st, projects[i], i, compact));
         if (cards.empty()) continue;
         html += "<h4>" + vision_span_(st, group, group.value("mark", std::string()) + " " + group.value("title", std::string()) + " (" + std::to_string(cards.size()) + ")") + "</h4>";
         if (!compact) html += "<table width=\"100%\" cellspacing=\"8\" cellpadding=\"8\">";
@@ -103,7 +114,23 @@ void cluster::gui_ui::Window::vision(const cluster::ActionResult& result)
         }
         if (!compact) html += "</table>";
     }
-    this->info(html);
+
+    // a session clicked: shown in the window; a project: its whole card, its sessions clickable too
+    bool chosen = false;
+    const std::function<void(const QUrl&, QDialog&)> session = [this, &chosen](const QUrl& url, QDialog& dialog) {
+        if (url.scheme() != "cluster-session") return;
+        this->active = url.path().toStdString();
+        chosen = true;
+        dialog.accept();
+        this->refresh(true);
+    };
+    this->info(html, [this, &st, &projects, &chosen, &session](const QUrl& url, QDialog& dialog) {
+        if (url.scheme() != "cluster-project") return session(url, dialog);
+        const std::size_t i = url.path().toULongLong();
+        if (i >= projects.size()) return;
+        this->info("<!--html-->" + vision_card_(st, projects[i], i, false), session);
+        if (chosen) dialog.accept();
+    });
 }
 
 void cluster::gui_ui::Window::openHelper(const std::string& question)

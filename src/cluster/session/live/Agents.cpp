@@ -121,6 +121,7 @@ _cold cluster::SubAgent& cluster::Session::agent_(const std::string& toolUseId, 
     agent.taskId = taskId;
     agent.toolUseId = toolUseId;
     agent.effort = this->_data.spec.effort;
+    if (const auto above = this->_agentParents.find(toolUseId); above != this->_agentParents.end()) agent.parent = above->second;
     agent.started = cluster::now_ms();
     agents.push_back(std::move(agent));
     return agents.back();
@@ -139,12 +140,15 @@ _cold void cluster::Session::agentTask_(const std::string& subtype, const cluste
     const std::string kind = event.value("task_type", std::string());
     const bool agentLike = event.value("subagent_type", cluster::Json()).is_string() || kind.find("agent") != std::string::npos;
     const bool shellLike = kind.find("bash") != std::string::npos || kind.find("shell") != std::string::npos;
+    const bool monitor = kind.find("monitor") != std::string::npos
+        || std::any_of(this->_data.tools.begin(), this->_data.tools.end(), [&call](const cluster::ToolRun& run) {return run.id == call && run.name == "Monitor";});
+    const bool workflow = kind.find("workflow") != std::string::npos;
     // its end, even for a task not seen starting (a kind not known here, a core started since): its callback would be lost with it
     const cluster::Json endPatch = event.value("patch", cluster::Json::object());
     const std::string endStatus = subtype == "task_notification" ? event.value("status", std::string("completed"))
         : subtype == "task_updated" && endPatch.is_object() && endPatch.value("status", cluster::Json()).is_string() ? endPatch["status"].get<std::string>() : std::string();
     const bool ending = !endStatus.empty() && agent_status_(endStatus) != "running";
-    if (known == this->_data.agents.end() && !(subtype == "task_started" && (agentLike || shellLike)) && !ending) return;
+    if (known == this->_data.agents.end() && !(subtype == "task_started" && (agentLike || shellLike || monitor || workflow)) && !ending) return;
     const bool unseen = known == this->_data.agents.end() && subtype != "task_started";
     cluster::SubAgent& agent = this->agent_(call, task);
     if (unseen) {
@@ -159,6 +163,13 @@ _cold void cluster::Session::agentTask_(const std::string& subtype, const cluste
         agent.type = "shell";
         agent.background = true;
     }
+    if (subtype == "task_started" && !agentLike && !shellLike && (monitor || workflow)) { // not a shell, not an agent: its own kind
+        agent.kind = monitor ? "shell" : "agent";
+        agent.type = monitor ? "monitor" : "workflow";
+        agent.background = true;
+    }
+    if (agent.group.empty() && (monitor || workflow)) agent.group = monitor ? "monitor" : "workflow";
+    if (event.value("parent_task_id", cluster::Json()).is_string()) agent.parent = event["parent_task_id"].get<std::string>();
     if (event.value("output_file", cluster::Json()).is_string() && !event["output_file"].get<std::string>().empty()) agent.outputFile = event["output_file"].get<std::string>();
     if (agent.kind == "shell" && agent.outputFile.empty()) agent.outputFile = task_output_(this->_data.spec.claudeId, task); // its last lines shown live
     if (agent.kind == "shell" && agent.prompt.empty() && !call.empty()) // a command put in the background later (not seen as one): its call
@@ -195,7 +206,7 @@ _cold void cluster::Session::agentTask_(const std::string& subtype, const cluste
         const bool first = agent.ended == 0; // task_updated then task_notification: told once
         if (first) agent.ended = cluster::now_ms();
         agent.stopping = false;
-        if (first) this->agentEnded_(agent, endStatus.empty() ? std::string("completed") : endStatus, unseen);
+        if (first) this->agentEnded_(agent, endStatus.empty() ? std::string("completed") : endStatus, unseen || agent.type == "monitor" || agent.type == "workflow");
     }
 }
 
@@ -288,6 +299,9 @@ _cold void cluster::Session::agentMessage_(const cluster::Json& event)
             add(cluster::EntryKind::Tool, cluster::session_detail::tool_summary_(name, block.value("input", cluster::Json::object())), name);
             agent.lastTool = name;
             ++agent.toolUses;
+            if (this->_agentParents.size() >= 400) this->_agentParents.clear(); // only the recent ones ever start something
+            if (name == "Agent" || name == "Task" || name == "Bash" || name == "Monitor" || name == "Workflow") // what it may start: under it
+                this->_agentParents[block.value("id", std::string())] = event["parent_tool_use_id"].get<std::string>();
         } else if (kind == "tool_result") {
             std::string text;
             if (block.value("content", cluster::Json()).is_string()) text = block["content"].get<std::string>();

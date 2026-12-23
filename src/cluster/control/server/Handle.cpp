@@ -32,6 +32,7 @@ File Description:
 #include "cluster/tools/Skills.hpp"
 #include "cluster/app/Showcase.hpp"
 #include "cluster/session/Tree.hpp"
+#include "cluster/ui/Background.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/usage/Stats.hpp"
 #include "cluster/ui/Actions.hpp"
@@ -576,6 +577,11 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "agent_stop") {
             manager.stopAgent(cluster::control_detail::arg_(request, "session"), cluster::control_detail::arg_(request, "task"));
             data = {{"stopping", true}};
+        } else if (cmd == "work") {
+            // the background work of a session by kind (the panel of the page): agents, shells, monitors and wake-ups, heavy jobs
+            const std::optional<cluster::Snapshot> s = manager.snapshot(session());
+            if (!s) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no such session");
+            data = cluster::background_collect(*s, manager.jobsState(), manager.schedules(), cluster::now_ms(), cluster::background_tail);
         } else if (cmd == "send_next") {
             manager.sendNext(session(), request.value("at", 0));
         } else if (cmd == "resume") {

@@ -151,6 +151,7 @@ _cold int cluster::supervisor_gui(std::string& open)
                 std::string line = asking ? std::string("waits for you") : s.value("background", false) ? std::string("idle, its background runs") : s.value("state", std::string());
                 if (s.value("queued", 0) > 0) line += " · " + std::to_string(s.value("queued", 0)) + " queued";
                 if (s.value("agents", 0) > 0) line += " · " + std::to_string(s.value("agents", 0)) + " agent(s)";
+                if (s.value("shells", 0) > 0) line += " · " + std::to_string(s.value("shells", 0)) + " shell(s)";
                 if (s.value("keep_warm", false)) line += " · ♨";
                 QTreeWidgetItem* child = new QTreeWidgetItem(item, {cluster::gui_ui::q_((s.value("name", std::string()) == "global" ? "◆ " : "") + s.value("name", std::string())), QString(),
                     cluster::gui_ui::q_(s.value("model", std::string())), cluster::gui_ui::q_(line), QString()});

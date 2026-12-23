@@ -106,11 +106,10 @@ _cold static std::size_t group_rank_(const std::string& group)
 // the state of a project or a session as shown, for the views that only draw the data
 _cold static void shown_(cluster::Json& item, const std::string& state)
 {
-    static const char* const TONES[] = {"text", "muted", "accent", "ok", "warn", "error", "busy"};
     const cluster::VisionMark m = cluster::vision_mark(state);
     item["mark"] = m.mark;
     item["word"] = m.word;
-    item["tone"] = TONES[static_cast<std::size_t>(m.tone)];
+    item["tone"] = cluster::tone_name(m.tone);
 }
 
 _cold static std::string request_(const cluster::Snapshot& s)

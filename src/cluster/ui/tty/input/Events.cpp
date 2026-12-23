@@ -131,6 +131,10 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             if (this->_vision.mouse(mouse) == cluster::VisionView::Result::Close) this->_mode = Mode::Normal;
             return true;
         }
+        if (this->_mode == Mode::Agents && this->_agentShown.empty()) { // its list: wheel, click
+            if (this->_background.mouse(mouse) == cluster::BackgroundView::Result::Close) this->_mode = Mode::Normal;
+            return true;
+        }
         this->_hover = this->hoverAt_(mouse);
         this->hitHover_(mouse);
         this->_hoverChip = -1;

@@ -193,6 +193,7 @@ struct Permission {
     std::int64_t time = 0;
     std::string reason{};           // why claude asks (decision_reason: its safety check...)
     bool safety = false;            // not a request: a command the safety check stopped without asking (auto mode); allowed, it runs again
+    std::string agent{};            // the task of the sub-agent asking (agent_id), empty: the session itself / not told
 };
 
 struct ToolRun {
@@ -437,6 +438,8 @@ struct Todo {
 // a shell (a command run in the background: a script, a server, a watcher)
 struct SubAgent {
     std::string kind = "agent";     // agent | shell
+    std::string group{};            // monitor | workflow, empty: a plain one (its kind)
+    std::string parent{};           // the task / call of the agent that started it (parent_task_id), empty: the session itself
     std::string taskId;             // the task of claude (its stop_task), empty: not told yet (an older claude)
     std::string toolUseId;          // the Agent call that made it (its messages carry it as parent_tool_use_id)
     std::string description;

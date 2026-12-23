@@ -97,7 +97,7 @@ def typed(text: str) -> None:
         term.send(bytes([c]), 0.03)
 
 def shell_time(text: str) -> int:
-    found = re.search(r"\$ shell in the background · ⏱ (\d+) s", text)
+    found = re.search(r"running  npm test +(\d+)s", text)  # its line in Shells: the elapsed time at the right
     return int(found.group(1)) if found else -1
 
 try:
@@ -117,7 +117,7 @@ try:
     check("its turn over, its background running: ~_~ background", "~_~ background" in shown, shown[:600])
     term.send(b"\x1bb", 1.5)  # Alt+B
     first = term.text()
-    check("Alt+B: its agents and shells", "Agents of worker" in first, first[-800:])
+    check("Alt+B: its agents and shells", "Background work of worker" in first and "Agents" in first and "Shells" in first, first[-800:])
     before = shell_time(first)
     term.pump(3)
     later = term.text()
@@ -125,7 +125,10 @@ try:
     check("the time of the running shell goes on live", before >= 0 and after > before, f"{before} -> {after}")
     check("its last lines shown as they come", "SHELL-LINE-" in later, later[-900:])
     check("an agent says it runs in the background", "· background" in later, later[-900:])
-    check("an agent says it runs in its turn", "· foreground" in later, later[-900:])
+    term.send(b"\x1b[B", 0.3)  # the agent over is folded: down to its "done" line, Enter opens it
+    term.send(b"\r", 1)
+    opened = term.text()
+    check("an agent says it runs in its turn", "· foreground" in opened, opened[-900:])
     jobs = ask({"cmd": "slash", "session": "worker", "text": "/jobs"}).get("data", {}).get("message", "")
     check("/jobs: the agent running of a session", "| task-bg | agent · background | running |" in jobs and "(worker)" in jobs, jobs)
     check("/jobs: the shell running of a session", "| task-sh | shell · background | running |" in jobs, jobs)

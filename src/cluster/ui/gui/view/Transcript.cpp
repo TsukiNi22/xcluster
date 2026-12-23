@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/ui/Background.hpp"
 
 void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {
@@ -46,14 +47,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             + (s.warning.empty() || cluster::now() - s.warningAt >= 60 ? QString() : "<br>" + span_(st.warn, "⚠ " + esc_(cluster::one_line(s.warning, 160))))
             + (cluster::resumable(s).empty() ? QString() : "&nbsp; <a href=\"cluster-resume:\" style=\"color:" + q_(st.warn) + ";text-decoration:none;font-weight:600\">"
                 + (cluster::resumable(s) == "retry" ? QString("retry now") : cluster::resumable(s) == "failed" ? QString("retry") : QString("continue")) + "</a>"));
-    if (!s.agents.empty()) { // what it runs itself: its agents and its shells (a click: their list)
-        const long running = std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});
-        const long shells = std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.kind == "shell";});
-        const long agents = static_cast<long>(s.agents.size()) - shells;
-        std::string mark = agents > 0 ? std::to_string(agents) + (agents > 1 ? " agents" : " agent") : std::string();
-        if (shells > 0) mark += (mark.empty() ? "" : " · ") + std::to_string(shells) + (shells > 1 ? " shells" : " shell");
-        head += "&nbsp; <a href=\"cluster-agents:\" style=\"text-decoration:none\">" + chip(st.accent, "⧉ " + mark + (running > 0 ? " · " + std::to_string(running) + " running" : "")) + "</a>";
-    }
+    if (const std::string work = cluster::background_badge(s, manager.jobsState(), true); !work.empty()) // what runs behind it, a counter per kind (a click: the list)
+        head += "&nbsp; <a href=\"cluster-agents:\" style=\"text-decoration:none\">" + chip(st.accent, work) + "</a>";
     if (!s.lastError.empty()) head += "<br>" + span_(st.error, esc_(cluster::one_line(s.lastError, 200)));
     if (!s.remoteUrl.empty() || !s.bridgeState.empty())
         head += "<br>" + span_(st.accent, "Remote Control " + esc_(s.bridgeState.empty() ? std::string("on") : s.bridgeState) + (s.remoteUrl.empty() ? QString()

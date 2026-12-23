@@ -369,7 +369,7 @@ _cold void treeGate_(cluster::Manager& manager, const std::string& asker, const 
     // the session policy ([sessions] session_policy, annex_to_global): what a session may do to the other ones (you: everything); its reports and the
     // answers relayed by the core never pass here
     static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
-        "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "transcript", "messages", "older",
+        "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "work", "transcript","messages", "older",
         "export", "context", "set_context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
         "background", "edit", "compact_ask", "compact_go"};
     if (asker.empty() || !acting.contains(cmd)) return;

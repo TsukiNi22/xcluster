@@ -176,6 +176,7 @@ class Session {
         std::size_t _liveFrom = 0;          // characters streamed in the turn when the API told its tokens last: the output after them guessed
         std::int64_t _liveThinking = 0;     // tokens of its thinking guessed by claude (its text not sent)
         std::map<std::string, std::pair<std::string, cluster::Usage>> _agentRequests; // running turn: model, usage by sub-agent message
+        std::map<std::string, std::string> _agentParents;           // a call made by a sub-agent -> the call of that agent (its tree)
         std::int64_t _addedChars = 0;       // characters put in the context since the last request (the prompt, the results of the tools)
         std::int64_t _contextReal = 0;      // the context the API told last (the base of the guess)
         bool _interruptNote = false;        // its turn cut by the user (Ctrl+C, a message sent): the next prompt says it was no refusal

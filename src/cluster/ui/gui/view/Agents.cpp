@@ -6,13 +6,101 @@ File Name:
 ##  @file Agents.cpp
 
 File Description:
-##  Window front-end: the sub-agents, their windows
+##  Window front-end: the background work of a session (agents, shells, monitors, jobs), their windows
 \**************************************************************/
 
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/ui/Background.hpp"
+
+// a line of the list: its state, what it is as a card (title, what it runs, what it says), its time
+_cold static QTreeWidgetItem* work_line_(const cluster::Style& st, const cluster::Json& item)
+{
+    const std::function<std::string(const char*)> said = [&item](const char* key) {return item.value(key, std::string());};
+    const std::string meta = said("meta") + (said("meta").empty() || said("stats").empty() ? "" : " · ") + said("stats");
+    const std::pair<const char*, std::string> lines[] = {{"", meta}, {"$ ", said("kind") == "wakeup" ? std::string() : said("command")}, {"▸ ", said("action")},
+        {"! ", said("reason")}, {"⤷ ", said("result")}, {"", said("last")}};
+    std::string card = said("title");
+    for (const auto &[lead, text]: lines)
+        if (!text.empty()) card += "\n" + (lead + cluster::one_line(text, 200));
+    const std::string over = said("exit") + (said("exit").empty() || said("time").empty() ? "" : " · ") + said("time");
+    QTreeWidgetItem* line = new QTreeWidgetItem(QStringList{cluster::gui_ui::q_(said("mark") + " " + said("word")), cluster::gui_ui::q_(card), cluster::gui_ui::q_(over)});
+    line->setForeground(0, QColor(cluster::gui_ui::q_(cluster::gui_ui::tone_colour_(st, said("tone")))));
+    line->setData(0, Qt::UserRole, cluster::gui_ui::q_(said("key")));
+    return line;
+}
+
+// the sections of the data as a tree: a kind, its items (an agent under the one which started it), its done ones folded
+_cold static void work_fill_(QTreeWidget* tree, const cluster::Style& st, const cluster::Json& data, std::map<std::string, cluster::Json>& items, const std::set<std::string>& unfolded)
+{
+    const std::function<void(const cluster::Json&, QTreeWidgetItem*)> add = [&st, &items](const cluster::Json& list, QTreeWidgetItem* under) {
+        std::vector<QTreeWidgetItem*> above;
+        for (const cluster::Json& item: list) {
+            QTreeWidgetItem* line = work_line_(st, item);
+            above.resize(std::min(above.size(), static_cast<std::size_t>(item.value("depth", 0))));
+            (above.empty() ? under : above.back())->addChild(line);
+            line->setExpanded(true);
+            above.push_back(line);
+            items[item.value("key", std::string())] = item;
+        }
+    };
+    for (const cluster::Json& section: data.value("sections", cluster::Json::array())) {
+        const std::string id = section.value("id", std::string());
+        std::string title = section.value("title", std::string());
+        for (const cluster::Json& said: section.value("tally", cluster::Json::array()))
+            title += "   " + said.value("text", std::string());
+        QTreeWidgetItem* top = new QTreeWidgetItem(tree, QStringList{cluster::gui_ui::q_(section.value("icon", std::string())), cluster::gui_ui::q_(title)});
+        QFont bold = top->font(1);
+        bold.setBold(true);
+        top->setFont(1, bold);
+        top->setExpanded(true);
+        add(section.value("items", cluster::Json::array()), top);
+        const cluster::Json folded = section.value("folded", cluster::Json::array());
+        if (folded.empty()) continue;
+        QTreeWidgetItem* fold = new QTreeWidgetItem(top, QStringList{"✓", cluster::gui_ui::q_(std::to_string(folded.size()) + " done")});
+        fold->setData(0, Qt::UserRole, cluster::gui_ui::q_("f:" + id));
+        add(folded, fold);
+        fold->setExpanded(unfolded.contains("f:" + id));
+    }
+}
+
+// its details: an agent / a shell in its window, a job in its own, a wake-up told
+_cold static void work_open_(cluster::gui_ui::Window* window, const std::string& session, const cluster::Json& item)
+{
+    const std::string key = item.value("key", std::string());
+    const std::string id = item.value("id", std::string());
+    if (key.starts_with("j:")) window->jobDialog(id);
+    else if (key.starts_with("s:")) window->info("# Wake-up " + id + "\n" + item.value("meta", std::string()) + " · " + item.value("time", std::string())
+        + "\n```text\n" + item.value("command", std::string()) + "\n```");
+    else cluster::gui_ui::agent_window_(window, session, id);
+}
+
+// stop what can be: an agent / a shell (its task), a heavy job, a wake-up; asked first
+_cold static void work_stop_(cluster::gui_ui::Window* window, QWidget* parent, const std::string& session, const cluster::Json& item)
+{
+    const std::string how = item.value("stop", std::string());
+    const std::string id = item.value("id", std::string());
+    if (how.empty()) return window->message("nothing to stop there", false);
+    if (how == "agent") {
+        const std::optional<cluster::Snapshot> snap = window->manager.snapshot(session);
+        if (!snap) return;
+        for (const cluster::SubAgent& a: snap->agents)
+            if (a.taskId == id) return cluster::gui_ui::agent_stop_(window, parent, session, a);
+        return window->message("it already ended", false);
+    }
+    if (QMessageBox::question(parent, "Stop it?", cluster::gui_ui::q_("Stop '" + item.value("title", std::string()) + "'?")) != QMessageBox::Yes) return;
+    try {
+        if (how == "job") window->message(window->manager.jobsCommand("job_kill", {{"id", id}, {"reason", "stopped by the user"}}).value("message", std::string("stopping the job")), false);
+        else {
+            window->manager.cancelSchedule(id);
+            window->message("wake-up cancelled", false);
+        }
+    } catch (const utils::exception::IException& e) {
+        window->message(e.info(), true);
+    }
+}
 
 /* the agents and shells of a session: the ones it runs itself (its Agent tool, its commands in the background) */
 std::string cluster::gui_ui::agent_time_(const cluster::SubAgent& a)
@@ -133,79 +221,89 @@ void cluster::gui_ui::agent_window_(Window* window, const std::string& session, 
 
 void cluster::gui_ui::agents_dialog_(Window* window, const std::string& session)
 {
-    // the list: each agent and shell of the session, its state, model, effort, time, tokens, tools; Open, Stop (live)
+    // the background work of the session by kind, live: ↑↓ choose, a click or Enter opens, S stops
     QDialog* dialog = new QDialog(window);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->resize(980, 420);
+    dialog->resize(900, 520);
     QVBoxLayout* layout = new QVBoxLayout(dialog);
-    QLabel* note = new QLabel(q_(cluster::display_named("What this session runs itself: its agents (its Agent tool, not the sessions of xcluster) and its shells in the "
-        "background. Stop one: the session goes on.")), dialog);
+    QLabel* note = new QLabel(q_(cluster::display_named("What runs behind this session: its agents (its Agent tool, not the sessions of xcluster), its shells, "
+        "monitors and wake-ups, its heavy jobs. A click or Enter: the details · S: stop it, the session goes on · Esc: close.")), dialog);
     note->setWordWrap(true);
-    QTableWidget* table = new QTableWidget(0, 9, dialog);
-    table->setHorizontalHeaderLabels({"state", "what", "kind", "model", "thinking", "time", "tokens", "tools", "last tool"});
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    table->verticalHeader()->hide();
+    QTreeWidget* tree = new QTreeWidget(dialog);
+    tree->setColumnCount(3);
+    tree->setHeaderHidden(true);
+    tree->header()->setStretchLastSection(false);
+    tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    tree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     QHBoxLayout* buttons = new QHBoxLayout();
     QPushButton* open = new QPushButton("Open", dialog);
     QPushButton* stop = new QPushButton("Stop", dialog);
     QPushButton* close = new QPushButton("Close", dialog);
+    for (QPushButton* button: {open, stop, close})
+        button->setAutoDefault(false); // Enter is the list's
     buttons->addWidget(open);
     buttons->addWidget(stop);
     buttons->addStretch();
     buttons->addWidget(close);
     layout->addWidget(note);
-    layout->addWidget(table, 1);
+    layout->addWidget(tree, 1);
     layout->addLayout(buttons);
-    std::shared_ptr<std::vector<cluster::SubAgent>> shown = std::make_shared<std::vector<cluster::SubAgent>>();
+
+    std::shared_ptr<std::map<std::string, cluster::Json>> items = std::make_shared<std::map<std::string, cluster::Json>>();
+    std::shared_ptr<std::set<std::string>> unfolded = std::make_shared<std::set<std::string>>();
+    std::shared_ptr<std::string> drawn = std::make_shared<std::string>();
+    const std::function<QString(void)> current = [tree]() {return tree->currentItem() ? tree->currentItem()->data(0, Qt::UserRole).toString() : QString();};
     const std::function<void(void)> refresh = [=]() {
         const std::optional<cluster::Snapshot> snap = window->manager.snapshot(session);
         if (!snap) return;
-        dialog->setWindowTitle(q_("Agents and shells of " + (snap->spec.global ? std::string("the global session") : snap->spec.name)));
-        const std::string effort = cluster::effort_label(snap->spec.effort, window->manager.config().effort, snap->spec.backend, snap->modelUsed);
-        *shown = std::vector<cluster::SubAgent>(snap->agents.rbegin(), snap->agents.rend());
-        const int keep = table->currentRow();
-        table->setRowCount(static_cast<int>(shown->size()));
-        for (int row = 0; row < static_cast<int>(shown->size()); ++row) {
-            const cluster::SubAgent& a = (*shown)[static_cast<std::size_t>(row)];
-            const bool shell = a.kind == "shell";
-            const std::string tag = a.label.empty() ? std::string() : a.label == "dangerous" ? " · ⚠ dangerous" : " · safe"; // an update stops a young safe one
-            const std::vector<std::string> cells = {agent_state_(a), a.description.empty() ? a.type : a.description, (shell ? std::string("$ shell") : a.type + (a.background ? " · background" : " · foreground")) + tag,
-                shell ? std::string("-") : a.model.empty() ? std::string("not seen yet") : a.model, shell ? std::string("-") : (a.effort.empty() ? effort : "think " + a.effort) + " (its session)",
-                agent_time_(a), a.tokens > 0 ? cluster::human_tokens(a.tokens) : std::string("-"), std::to_string(a.toolUses), a.lastTool};
-            for (int col = 0; col < static_cast<int>(cells.size()); ++col) {
-                QTableWidgetItem* item = table->item(row, col);
-                if (item == nullptr) {
-                    item = new QTableWidgetItem();
-                    table->setItem(row, col, item);
-                }
-                item->setText(q_(cells[static_cast<std::size_t>(col)]));
-                if (col == 1) item->setToolTip(q_(!a.error.empty() ? a.error : a.summary));
+        const cluster::Json data = cluster::background_collect(*snap, window->manager.jobsState(), window->manager.schedules(), cluster::now_ms(), cluster::background_tail);
+        dialog->setWindowTitle(q_("Background work of " + data.value("owner", std::string())));
+        const std::string dumped = data.dump(-1, ' ', false, cluster::Json::error_handler_t::replace);
+        if (dumped == *drawn) return;
+        *drawn = dumped;
+        const QString keep = current();
+        const int at = tree->verticalScrollBar()->value();
+        tree->clear();
+        items->clear();
+        work_fill_(tree, window->theme(), data, *items, *unfolded);
+        QTreeWidgetItem* chosen = nullptr;
+        for (QTreeWidgetItemIterator it(tree); *it != nullptr; ++it) {
+            const QString key = (*it)->data(0, Qt::UserRole).toString();
+            if (!keep.isEmpty() && key == keep) {
+                chosen = *it;
+                break;
             }
+            if (chosen == nullptr && !key.isEmpty()) chosen = *it;
         }
-        if (keep >= 0 && keep < table->rowCount()) table->selectRow(keep);
-        else if (table->rowCount() > 0 && keep < 0) table->selectRow(0);
+        if (chosen != nullptr) tree->setCurrentItem(chosen);
+        tree->verticalScrollBar()->setValue(at);
     };
-    const std::function<std::optional<cluster::SubAgent>(void)> chosen = [=]() -> std::optional<cluster::SubAgent> {
-        const int row = table->currentRow();
-        if (row < 0 || row >= static_cast<int>(shown->size())) return std::nullopt;
-        return (*shown)[static_cast<std::size_t>(row)];
+    // the chosen line: a fold opens / closes, the rest is acted on
+    const std::function<void(const bool)> act = [=](const bool stopping) {
+        const std::string key = current().toStdString();
+        if (key.starts_with("f:") && !stopping) return tree->currentItem()->setExpanded(!tree->currentItem()->isExpanded());
+        const std::map<std::string, cluster::Json>::const_iterator it = items->find(key);
+        if (it == items->end()) return;
+        const cluster::Json item = it->second; // the list may be drawn again while a dialog is open
+        if (stopping) work_stop_(window, dialog, session, item);
+        else work_open_(window, session, item);
     };
-    QObject::connect(open, &QPushButton::clicked, dialog, [=]() {
-        if (const std::optional<cluster::SubAgent> a = chosen()) agent_window_(window, session, a->taskId.empty() ? a->toolUseId : a->taskId);
-    });
-    QObject::connect(table, &QTableWidget::cellDoubleClicked, dialog, [=]() {
-        if (const std::optional<cluster::SubAgent> a = chosen()) agent_window_(window, session, a->taskId.empty() ? a->toolUseId : a->taskId);
-    });
-    QObject::connect(stop, &QPushButton::clicked, dialog, [=]() {
-        if (const std::optional<cluster::SubAgent> a = chosen()) agent_stop_(window, dialog, session, *a);
-    });
+    QObject::connect(tree, &QTreeWidget::itemExpanded, dialog, [unfolded](QTreeWidgetItem* line) {unfolded->insert(line->data(0, Qt::UserRole).toString().toStdString());});
+    QObject::connect(tree, &QTreeWidget::itemCollapsed, dialog, [unfolded](QTreeWidgetItem* line) {unfolded->erase(line->data(0, Qt::UserRole).toString().toStdString());});
+    QObject::connect(tree, &QTreeWidget::itemClicked, dialog, [act]() {act(false);});
+    QObject::connect(open, &QPushButton::clicked, dialog, [act]() {act(false);});
+    QObject::connect(stop, &QPushButton::clicked, dialog, [act]() {act(true);});
+    for (const Qt::Key key: {Qt::Key_Return, Qt::Key_Enter, Qt::Key_S}) {
+        QShortcut* shortcut = new QShortcut(QKeySequence(key), tree);
+        shortcut->setContext(Qt::WidgetShortcut);
+        QObject::connect(shortcut, &QShortcut::activated, dialog, [act, key]() {act(key == Qt::Key_S);});
+    }
     QObject::connect(close, &QPushButton::clicked, dialog, &QDialog::close);
     QTimer* timer = new QTimer(dialog);
     QObject::connect(timer, &QTimer::timeout, dialog, refresh);
     timer->start(1000);
     refresh();
+    tree->setFocus();
     dialog->show();
 }

@@ -29,6 +29,7 @@ File Description:
 
     /* cluster */
     #include "../base/Types.hpp"              // cluster::Json, cluster::Snapshot, cluster::Task
+    #include "Cells.hpp"                      // cluster::VisionPage, cluster::VisionMark
 
     /* type */
     #include <cstddef>                        // std::size_t
@@ -38,41 +39,9 @@ File Description:
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
-/* TYPEDEF */
-
-enum class VisionTone {Text, Muted, Accent, Ok, Warn, Error, Busy}; // the colours of the theme a span is drawn with
-
-//----------------------------------------------------------------//
 /* STRUCT */
 
 class Manager;
-
-struct VisionSpan {
-    std::string text;
-    cluster::VisionTone tone = cluster::VisionTone::Text;
-    bool bold = false;
-};
-
-using VisionLine = std::vector<cluster::VisionSpan>;
-
-struct VisionCard {             // where something selectable is drawn, in cells of the page
-    std::size_t index = 0;      // the project (the page), the session (the details of a project)
-    int x = 0;
-    int y = 0;
-    int width = 0;
-    int height = 0;
-};
-
-struct VisionPage {
-    std::vector<cluster::VisionLine> lines;
-    std::vector<cluster::VisionCard> cards;   // in reading order
-};
-
-struct VisionMark {             // a state as shown: the meaning never told by its colour alone
-    const char* mark;
-    const char* word;
-    cluster::VisionTone tone;
-};
 
 struct VisionGroup {
     const char* id;
@@ -85,9 +54,6 @@ inline constexpr cluster::VisionGroup VISION_GROUPS[] = {{"needs", "NEEDS YOU", 
 
 //----------------------------------------------------------------//
 /* PROTOTYPE */
-
-// The mark of a state: waiting, error, working, background, todo (steps left), done, else idle
-_cold _nodiscard cluster::VisionMark vision_mark(const std::string& state);
 
 // The projects of the sessions (their git root, else their folder), from the code only (no model): {now, from, counts: {sessions, working,
 // waiting, error, idle, done, stepsDone, stepsTotal}, projects: [{name, root, path, group (needs | working | todo | idle | done), state, first,

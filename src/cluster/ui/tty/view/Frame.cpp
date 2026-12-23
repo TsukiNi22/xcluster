@@ -20,11 +20,12 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
 {
     if (compact) {
         const bool busy = cluster::background_busy(s);
+        const std::string running = cluster::background_badge(s, this->jobsNow_(), false);
         const ftxui::Color mark = s.state == cluster::State::Waiting ? this->_theme.warn : s.state == cluster::State::Error ? this->_theme.error : busy ? this->_theme.busy : this->_theme.muted;
         return ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold | ftxui::color(this->_theme.text),
             this->_manager.stayAwake() ? ftxui::text("☾ ") | ftxui::bold | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // run while asleep
             ftxui::text(busy ? std::string("~_~ background") : state_mark_(s.state) + " " + cluster::state_name(s.state)) | ftxui::color(mark),
-            running_agents_(s) > 0 ? ftxui::text(" ⧉" + std::to_string(running_agents_(s))) | ftxui::color(this->_theme.accent) : ftxui::emptyElement(),
+            running.empty() ? ftxui::emptyElement() : ftxui::text(" " + running) | ftxui::color(this->_theme.accent),
             ftxui::filler(), ftxui::text("  " + s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
     }
     // every field whole: a line too narrow drops, in this order, the (default) marks, the long mode name, the path (its folder
@@ -32,7 +33,8 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
     const std::string auth = this->_manager.authKind(s.spec.backend) == "api" ? "api" : this->_manager.authKind(s.spec.backend) == "auth" ? "auth" : "local";
     const std::string fullModel = cluster::model_label(s.spec.backend, s.modelUsed);
     const std::string fullEffort = cluster::effort_label(s.spec.effort, this->_manager.config().effort, s.spec.backend, s.modelUsed);
-    const std::string agents = s.agents.empty() ? std::string() : "  ⧉ " + agents_mark_(s);
+    const std::string badge = cluster::background_badge(s, this->jobsNow_(), true);
+    const std::string agents = badge.empty() ? std::string() : "  " + badge;
     std::string model, effort, mode, path, where;
     for (int level = 0; level <= 5; ++level) {
         const std::function<std::string(std::string)> plain = [](std::string text) {return text.ends_with(" (default)") ? text.substr(0, text.size() - 10) : text;};

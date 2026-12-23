@@ -26,7 +26,8 @@ File Description:
     #include "cluster/manager/Services.hpp"             // cluster::services, cluster::ServiceLine, cluster::service_act, cluster::service_summary, ...
     #include "cluster/config/Settings.hpp"              // cluster::Setting, cluster::SettingKind, cluster::SettingsPage, cluster::settings_pages, ...
     #include "cluster/ui/tty/TtyGraph.hpp"              // cluster::GraphKind, cluster::GraphNode, cluster::Hit, cluster::GraphTone, ...
-    #include "cluster/ui/tty/TtyVision.hpp"             // cluster::VisionView
+    #include "cluster/ui/tty/TtyBackground.hpp"
+#include "cluster/ui/tty/TtyVision.hpp"             // cluster::VisionView
     #include "cluster/session/Display.hpp"              // cluster::Cell, cluster::took, cluster::resumable, cluster::display_bytes, ...
     #include "cluster/session/Context.hpp"              // cluster::context_cap
     #include "cluster/session/Session.hpp"              // cluster::Event, cluster::Session, cluster::Queued, cluster::Kind, ...
@@ -529,7 +530,9 @@ class TtyUi {
         int _simpleRow = 0;                         // the row of that page
         std::map<std::pair<std::string, std::string>, std::string> _simpleChanges;  // <section, key>: its value, saved by Enter
         bool _simpleConfirm = false;                // a dangerous value: Enter once more saves it
-        int _agentsCursor = 0;                      // the agent chosen (the newest first)
+        cluster::BackgroundView _background;        // Mode::Agents: the list of its background work, by kind
+        cluster::Json _jobsNow = cluster::Json::object(); // the heavy jobs as last read (header, list)
+        std::int64_t _jobsAt = 0;                   // read at (ms)
         std::string _agentShown;                    // the agent whose activity is shown (its task / call id), empty: the list
         std::string _agentStopAsk;                  // its stop asked (y / n)
         int _agentScroll = 0;                       // entries scrolled back from the end of its activity
@@ -1018,7 +1021,13 @@ class TtyUi {
 
         _nodiscard std::string whereOf_(const cluster::Snapshot& s);
 
-        _nodiscard static std::string agents_mark_(const cluster::Snapshot& s);
+        // the heavy jobs, read again at most every second
+        _nodiscard const cluster::Json& jobsNow_(void);
+
+        // its background work as data (cluster::background_collect)
+        _nodiscard cluster::Json backgroundOf_(const cluster::Snapshot& s);
+
+        void stopBackground_(const cluster::Json& item);
 
         _nodiscard static std::string agent_time_(const cluster::SubAgent& a);
 
@@ -1140,12 +1149,6 @@ class TtyUi {
         }
 
         _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows) {return this->askScrolled_(this->askPreviewRows_(source, width, maxRows), maxRows);};
-
-        /* the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude) */
-        _nodiscard static int running_agents_(const cluster::Snapshot& s)
-        {
-            return static_cast<int>(std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";}));
-        }
 
         void pasteRefused_(void)
         {

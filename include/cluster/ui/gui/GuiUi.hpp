@@ -90,6 +90,7 @@ File Description:
     #include <QWheelEvent>                           // QWheelEvent
     #include <string_view>                           // std::string_view
     #include <QToolButton>                           // QToolButton
+    #include <QTreeWidgetItemIterator>               // QTreeWidgetItemIterator
     #include <QTreeWidget>                           // QTreeWidget
     #include <QHeaderView>                           // QHeaderView
     #include <QPdfWriter>                            // QPdfWriter
@@ -621,7 +622,7 @@ class Window: public QMainWindow {
 
         void improveShow(void);
 
-        void info(const std::string& text);
+        void info(const std::string& text, const std::function<void(const QUrl&, QDialog&)>& onLink = {});
 
         void pasted(const std::string& label, const std::string& text);
 
@@ -761,6 +762,9 @@ constexpr std::size_t TIMELINE_TASKS = 300;     // a timeline drawn here, its ta
 _cold QImage timeline_(const cluster::Json& d, const cluster::Style& st);
 
 _cold QImage heatmap_(const cluster::Json& d, const cluster::Style& st);
+
+// The colour of a tone of the shared views (vision, background work)
+_cold _nodiscard const std::string& tone_colour_(const cluster::Style& st, const std::string& tone);
 
 /* the agents and shells of a session: the ones it runs itself (its Agent tool, its commands in the background) */
 _cold std::string agent_time_(const cluster::SubAgent& a);

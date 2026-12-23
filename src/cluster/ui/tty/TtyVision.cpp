@@ -18,35 +18,12 @@ File Description:
 \**************************************************************/
 
 #include "cluster/ui/tty/TtyVision.hpp"
+#include "cluster/ui/tty/TtyCells.hpp"
 #include <algorithm>
 #include <cstdlib>
 
 //----------------------------------------------------------------//
 /* FUNCTION */
-
-_cold static ftxui::Color color_(const cluster::VisionTone tone, const cluster::GraphColors& colors)
-{
-    switch (tone) {
-        case cluster::VisionTone::Muted: return colors.muted;
-        case cluster::VisionTone::Accent: return colors.accent;
-        case cluster::VisionTone::Ok: return colors.ok;
-        case cluster::VisionTone::Warn: return colors.warn;
-        case cluster::VisionTone::Error: return colors.error;
-        case cluster::VisionTone::Busy: return colors.busy;
-        case cluster::VisionTone::Text: break;
-    }
-    return colors.text;
-}
-
-_cold static ftxui::Element line_(const cluster::VisionLine& line, const cluster::GraphColors& colors)
-{
-    ftxui::Elements spans = {ftxui::text(" ")};
-    for (const cluster::VisionSpan& span: line) {
-        ftxui::Element shown = ftxui::text(span.text) | ftxui::color(color_(span.tone, colors));
-        spans.push_back(span.bold ? shown | ftxui::bold : shown);
-    }
-    return ftxui::hbox(std::move(spans));
-}
 
 std::size_t cluster::VisionView::projects_(void) const
 {
@@ -94,20 +71,14 @@ ftxui::Element cluster::VisionView::render(const int width, const int height, co
 
     // the choice brought in view, the first one with what is above it (the counts, its group)
     const std::size_t chosen = details ? this->_session : this->_project;
-    if (this->_follow) {
-        for (const cluster::VisionCard& card: this->_cards) {
-            if (card.index != chosen) continue;
-            if (card.y < this->_scroll) this->_scroll = card.index == 0 ? 0 : std::max(0, card.y - 1);
-            if (card.y + card.height > this->_scroll + this->_body) this->_scroll = std::min(card.y, card.y + card.height - this->_body);
-        }
-        this->_follow = false;
-    }
+    if (this->_follow) cluster::cells_follow(this->_cards, chosen, this->_body, this->_scroll);
+    this->_follow = false;
     const int lines = static_cast<int>(page.lines.size());
     this->_scroll = std::clamp(this->_scroll, 0, std::max(0, lines - this->_body));
 
     ftxui::Elements body;
     for (int i = this->_scroll; i < lines && i < this->_scroll + this->_body; ++i)
-        body.push_back(line_(page.lines[static_cast<std::size_t>(i)], colors));
+        body.push_back(cluster::cells_row(page.lines[static_cast<std::size_t>(i)], colors));
     const std::string where = details && this->_project < this->projects_() ? " › " + this->_data["projects"][this->_project].value("name", std::string())
         : timeline ? std::string(" › timeline") : std::string();
     const std::string below = lines > this->_scroll + this->_body ? "  ↓ " + std::to_string(lines - this->_scroll - this->_body) + " more" : std::string();
@@ -215,12 +186,9 @@ cluster::VisionView::Result cluster::VisionView::mouse(const ftxui::Mouse& mouse
     if (mouse.button != ftxui::Mouse::Left || !this->_box.Contain(mouse.x, mouse.y)) return cluster::VisionView::Result::Handled;
     const int x = mouse.x - this->_box.x_min - 1;
     const int y = mouse.y - this->_box.y_min + this->_scroll;
-    for (const cluster::VisionCard& card: this->_cards) {
-        if (x < card.x || x >= card.x + card.width || y < card.y || y >= card.y + card.height) continue;
-        const bool details = this->_shown == cluster::VisionView::Shown::Details;
-        if (card.index == (details ? this->_session : this->_project)) return this->enter_();
-        this->choose_(card.index);
-        break;
-    }
+    const cluster::VisionCard* card = cluster::cells_at(this->_cards, x, y);
+    if (card == nullptr) return cluster::VisionView::Result::Handled;
+    if (card->index == (this->_shown == cluster::VisionView::Shown::Details ? this->_session : this->_project)) return this->enter_();
+    this->choose_(card->index);
     return cluster::VisionView::Result::Handled;
 }

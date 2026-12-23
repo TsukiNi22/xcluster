@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vision view: one card per project (state, progress, request, steps, summary, sessions by name), counts and overall progress on top.
 - **[MAJOR]** Vision view in the terminal: `Enter` opens the details of a project instead of closing; `Esc` closes, `t` shows the timeline.
 - Vision view summaries in one language (`[language]`), without the repeated project name and path.
+- Background work of a session (`F7`, `Alt+B`, web panel, window): by kind - agents, shells, monitors and wake-ups, heavy jobs.
+- Session counters: agents apart from shells.
 
 ### Added
 - "Compaction, by type of session": one context size per type of session.
@@ -43,6 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[ui] start_instance`: `ask` (default), `main`, `last`.
 - `--instance <name>`: that xcluster, no start menu (headless commands too).
 - Palette: switch to another instance of the computer.
+- Agent cards: state, model, time, tokens, current action, result or failure; agents nested under their parent.
+- Finished background work folded to one line, failed and waiting ones first.
+- Window: project and session names of the vision view open on click.
 - Action popups name verb and item on both keys; destructive ones coloured.
 - Reason field asks `Why ... it?`, says who gets it; hidden otherwise.
 - Cancel / delete / kill with no reason: the owner reads `no reason given`.

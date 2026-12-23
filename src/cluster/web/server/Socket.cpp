@@ -21,6 +21,7 @@ File Description:
 #include "cluster/manager/Manager.hpp"
 #include "cluster/app/Supervisor.hpp"
 #include "cluster/session/Origin.hpp"
+#include "cluster/ui/Background.hpp"
 #include "cluster/desktop/Icons.hpp"
 #include "cluster/ui/Actions.hpp"
 #include "cluster/base/Tools.hpp"
@@ -173,13 +174,7 @@ _cold cluster::Json session_json_(cluster::Manager& manager, const std::string& 
     if (!snap) return nullptr;
     cluster::Json json = manager.toJson(*snap, false);
     if (snap->state == cluster::State::Working) json["turn"] = cluster::turn_state(*snap); // its step, the tools running, the tokens
-    json["agent_list"] = cluster::Json::array(); // its sub-agents (their activity asked when one is opened: agents)
-    for (const cluster::SubAgent& a: snap->agents) {
-        cluster::Json item = a;
-        item.erase("entries");
-        item.erase("prompt");
-        json["agent_list"].push_back(std::move(item));
-    }
+    json["work_badge"] = cluster::background_badge(*snap, manager.jobsState(), true); // a counter per kind (the list asked when opened: work)
     json["messages"] = cluster::Json::array();
     const std::size_t start = snap->entries.size() > count ? snap->entries.size() - count : 0;
     json["above"] = start;          // in memory, not sent (a bigger count at its top)

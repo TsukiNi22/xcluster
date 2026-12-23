@@ -154,7 +154,7 @@ namespace {
             it.queued += s.value("queued", 0);
             it.sessions.push_back({{"id", s.value("id", std::string())}, {"name", s.value("id", std::string()) == GLOBAL_ID ? std::string("global") : s.value("name", std::string())},
                 {"state", state}, {"background", background}, {"queued", s.value("queued", 0)}, {"asking", asking},
-                {"agents", s.value("agents", cluster::Json::object()).value("running", 0)}, {"model", s.value("model_label", std::string())},
+                {"agents", s.value("agents", cluster::Json::object()).value("running", 0)}, {"shells", s.value("agents", cluster::Json::object()).value("shells", 0)},{"model", s.value("model_label", std::string())},
                 {"keep_warm", s.value("keep_warm", false)}});
         }
         const cluster::Json web = cluster::supervisor_detail::ask_(it.socket, {{"cmd", "web"}}).value("data", cluster::Json::object());

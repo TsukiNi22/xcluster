@@ -364,6 +364,7 @@ _cold int cluster::supervisor_tty(std::string& open)
                 std::string line = (asking ? std::string("waits for you (a question / a permission)") : s.value("background", false) ? std::string("idle, its background runs") : st);
                 if (s.value("queued", 0) > 0) line += " · " + std::to_string(s.value("queued", 0)) + " queued";
                 if (s.value("agents", 0) > 0) line += " · " + std::to_string(s.value("agents", 0)) + " agent(s)";
+                if (s.value("shells", 0) > 0) line += " · " + std::to_string(s.value("shells", 0)) + " shell(s)";
                 if (s.value("keep_warm", false)) line += " · ♨";
                 if (!s.value("model", std::string()).empty()) line += " · " + s.value("model", std::string());
                 block.push_back(ftxui::hbox({ftxui::text("              "), ftxui::text(mark) | ftxui::color(tint) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 7),

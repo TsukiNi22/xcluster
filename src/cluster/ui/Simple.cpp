@@ -161,7 +161,7 @@ _cold cluster::SimpleCard cluster::simple_card(const cluster::Snapshot& snap, co
     card.name = snap.spec.global ? simple_word("assistant", lang) : snap.spec.name;
     card.tag = !snap.spec.category.empty() ? snap.spec.category : snap.spec.tags.empty() ? std::string() : snap.spec.tags.front();
     for (const cluster::SubAgent& a: snap.agents)
-        if (a.status == "running") {
+        if (a.status == "running" && a.kind != "shell" && a.group != "monitor") {
             ++card.agents;
             card.agentsSince = card.agentsSince == 0 ? a.started : std::min(card.agentsSince, a.started);
         }

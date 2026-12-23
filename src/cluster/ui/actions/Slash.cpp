@@ -75,7 +75,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"stats", "the statistics: usage, activity (the Stats session, F10)"},
         {"tokens", "[all|sections] | export <md|pdf|html|json|rtk> [file]: where the tokens go (kind, origin, context part, tool, hot spots): a popup or a file"},
         {"jobs", "everything running in the background (!commands, heavy jobs, tasks, working sessions) in a popup; /kill <id> stops one"},
-        {"agents", "the agents and shells this session made itself (its Agent tool, its shells), in the background or not: their time, model, effort, activity, stop one (a popup, F7)"},
+        {"agents", "the background work of this session by kind: agents, shells, monitors and wake-ups, heavy jobs; open one, stop one (a popup, F7)"},
         {"shells", "the !commands running in the background (and the last ended ones), then the agents and shells of this session: a popup; /kill <id|all> stops them"},
         {"kill", "<id|all>: stop a background shell (and everything it started)"},
         {"status", "the same as /info"},

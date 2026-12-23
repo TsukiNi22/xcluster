@@ -419,18 +419,20 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
     display: flex; flex-direction: column; box-shadow: -10px 0 40px rgba(0,0,0,.22); }
 .panel-head, .panel-foot { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .panel-foot { border-top: 1px solid var(--line); border-bottom: none; }
-/* the agents and shells of a session: its panel, the window of one */
+/* the background work of a session: its panel (cards of the agents, lines of the rest), the window of one */
 .agents-note { padding: 8px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
-.agent-row { padding: 10px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 4px; }
-.agent-row .top { display: flex; gap: 8px; align-items: center; }
-.agent-row .top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-row .meta { font-size: 12px; color: var(--muted); font-family: var(--mono); }
-.agent-row .say { font-size: 13px; color: var(--muted); }
-.agent-row .acts { display: flex; gap: 6px; }
-.agent-st { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: color-mix(in srgb, var(--muted) 18%, var(--surface)); }
-.agent-st.running { background: color-mix(in srgb, var(--ok) 20%, var(--surface)); color: var(--ok); }
-.agent-st.failed { background: color-mix(in srgb, var(--error) 18%, var(--surface)); color: var(--error); }
-.agent-st.stopped { background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--warn); }
+#agentsList { flex: 1; overflow: auto; padding: 0 14px 14px; }
+.work-card, .work-line { margin: 6px 0; cursor: pointer; }
+.work-line { padding: 4px 8px; border-left: 2px solid var(--line); }
+.work-card:hover, .work-line:hover, .work-card:focus-visible, .work-line:focus-visible { border-color: var(--accent); }
+.work-head { display: flex; gap: 8px; align-items: center; }
+.work-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-line .work-head b { font-weight: 400; }
+.work-head button { padding: 1px 8px; font-size: 12px; }
+.work-small { font-size: 12px; }
+.work-mono { font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-count { font-weight: 400; font-size: 13px; margin-left: 10px; }
+.work-fold summary { cursor: pointer; font-size: 13px; padding: 4px 0; }
 #agentWin { position: fixed; z-index: 55; right: 16px; bottom: 16px; width: min(480px, calc(100vw - 32px)); height: min(440px, 62vh); display: flex; flex-direction: column;
     background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
 #agentWin.big { right: 4vw; bottom: 5vh; width: 92vw; height: 88vh; }
@@ -928,7 +930,7 @@ button.vision-session { background: none; border: 0; padding: 0 8px 0 0; font: i
             <span class="desc" id="sessionLabels" title="Its category and tags (click: edit; the category first, then the tags, e.g. bugfix #api #urgent)"></span>
             <span class="desc" id="sessionDesc" title="Its short description (click: edit; empty: written again)"></span>
             <span class="grow"></span>
-            <button id="agentsButton" class="hidden" title="The agents this session made (its Agent tool): their time, model, effort; open one, stop one">⧉ agents</button>
+            <button id="agentsButton" class="hidden" title="The background work of this session: agents, shells, monitors, heavy jobs; open one, stop one">⧉</button>
             <button id="fork" title="A copy of this session: its conversation so far, each one goes on apart">Fork</button>
             <button id="interrupt" title="Stop the turn and the reading">Stop</button>
             <button id="resume" class="hidden" title="Retry now / continue where it stopped">Continue</button>
@@ -983,10 +985,11 @@ button.vision-session { background: none; border: 0; padding: 0 8px 0 0; font: i
     <div class="panel-head"><b>Docs</b><span class="grow"></span><a id="docsTab" href="/docs/" target="_blank" rel="noopener">Open in a tab</a><button id="docsPhone" class="hidden" title="Open the documentation in the browser of the phone">Phone browser</button><button id="docsClose" aria-label="Close">✕</button></div>
     <iframe id="docsFrame" title="Documentation" referrerpolicy="no-referrer"></iframe>
 </aside>
-<aside id="agents" class="panel hidden" aria-label="Agents of the session">
-    <div class="panel-head"><b id="agentsTitle">Agents</b><span class="grow"></span><button id="agentsClose" aria-label="Close">✕</button></div>
-    <div class="muted agents-note">What this session runs itself: its agents (its Agent tool, not the sessions of @@XC_NAME@@) and its shells in the background. Stop one: the session goes on.</div>
+<aside id="agents" class="panel hidden" aria-label="Background work of the session">
+    <div class="panel-head"><b id="agentsTitle">Background work</b><span class="grow"></span><button id="agentsClose" aria-label="Close">✕</button></div>
+    <div class="muted agents-note">What runs behind this session: its agents (its Agent tool, not the sessions of @@XC_NAME@@), its shells, monitors and wake-ups, its heavy jobs. Stopping one leaves the session going.</div>
     <div id="agentsList"></div>
+    <div class="panel-foot muted work-small">↑↓ choose · Enter details · s stop it · Esc close</div>
 </aside>
 <section id="agentWin" class="hidden" role="dialog" aria-label="An agent">
     <div class="head"><b id="agentWinTitle"></b><span class="grow"></span>
@@ -7820,10 +7823,12 @@ async function simpleStats() {
     body.append(full);
 }
 
-// ---- the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude, not sessions of xcluster) ----
-let agentsOf = "";          // the session whose agents the panel lists
-let agentsData = [];
-let agentOpen = null;       // {session, task}: the agent shown in its window
+// ---- the background work of a session: its agents (its Agent tool, sub-agents of claude, not sessions of xcluster), shells, monitors, wake-ups, heavy jobs ----
+let agentsOf = "";          // the session whose background work the panel shows
+let workData = null;        // {session, owner, sections}: the core command "work"
+const workOpen = new Set(); // the sections whose done lines are unfolded
+let workTimer = 0;
+let agentOpen = null;      // {session, task}: the agent shown in its window
 let agentTimer = 0;
 // the turn running: its cost so far and its parts, live (A.b: like the Cost panel of the terminal and the window)
 function turnCostText(s) {
@@ -7872,70 +7877,104 @@ function agentUptime(a, nowMs) {
 }
 function agentStatus(a) { return a.stopping ? "stopping…" : a.status === "done" ? "done" : a.status; }
 function renderAgentsButton(s) {
-    const list = s.agent_list || [];
-    const running = list.filter((a) => a.status === "running").length;
-    const shells = list.filter((a) => a.kind === "shell").length;
-    const agents = list.length - shells;
-    $("agentsButton").classList.toggle("hidden", !list.length);
-    $("agentsButton").textContent = "⧉ " + [agents ? agents + " agent" + (agents > 1 ? "s" : "") : "", shells ? shells + " shell" + (shells > 1 ? "s" : "") : ""].filter(Boolean).join(" · ")
-        + (running ? " · " + running + " running" : "");
-    if (agentsOf === s.id) { agentsData = list; if (!$("agents").classList.contains("hidden")) renderAgents(); }
+    // one counter per kind (never one mixed number), made by the core
+    $("agentsButton").classList.toggle("hidden", !s.work_badge);
+    $("agentsButton").textContent = s.work_badge || "";
 }
-function renderAgents() {
+async function workRefresh() {
+    // asked while the panel is shown only
+    if ($("agents").classList.contains("hidden")) { clearInterval(workTimer); return; }
+    try { workData = await cmd({cmd: "work", session: agentsOf}); } catch (e) { clearInterval(workTimer); toast(e.message); return; }
+    renderWork();
+}
+// the panel: a section per kind, its counts in the colour of their state
+function renderWork() {
     const box = $("agentsList");
+    const focused = box.contains(document.activeElement) && document.activeElement.dataset.key;
+    const top = box.scrollTop;
     box.textContent = "";
-    $("agentsTitle").textContent = "Agents of " + ((lastState && lastState.session && lastState.session.id === "g") ? "the global session" : (lastState && lastState.session && lastState.session.name) || agentsOf);
-    if (!agentsData.length) { box.append(el("div", "muted agents-note", "No agent made by this session yet.")); return; }
-    for (const a of [...agentsData].reverse()) {
-        const row = el("div", "agent-row");
-        const top = el("div", "top");
-        top.append(el("b", "", a.description || a.type || "agent"), el("span", "agent-st " + (a.stopping ? "stopped" : a.status), agentStatus(a)));
-        const session = (lastState && lastState.session) || {};
-        const effort = a.effort ? "think " + a.effort : session.effort_label || "think default";
-        const shell = a.kind === "shell";
-        const meta = el("div", "meta", agentMeta(a, effort));
-        meta.dataset.effort = effort;
-        meta.dataset.agent = a.taskId || a.toolUseId;
-        // its label: an update stops a young safe one (run again after it), waits for a dangerous one
-        if (a.label) top.append(el("span", "chip " + (a.label === "dangerous" ? "warn" : "ok"), a.label === "dangerous" ? "⚠ dangerous" : "safe"));
-        row.append(top, meta);
-        if (shell && a.prompt) row.append(el("div", "say", "$ " + a.prompt.split("\n")[0].slice(0, 200))); // what it runs
-        if (a.summary || a.error) row.append(el("div", "say", a.error || a.summary));
-        const acts = el("div", "acts");
-        const open = el("button", "", "Open");
-        open.addEventListener("click", () => openAgent(agentsOf, a.taskId || a.toolUseId));
-        acts.append(open);
-        if (a.status === "running" && !a.stopping) {
-            const stop = el("button", "danger", "Stop");
-            stop.title = a.taskId ? "this agent ends (stop_task), its session goes on" : "claude did not tell its task yet: stop the turn of the session instead";
-            stop.disabled = !a.taskId;
-            stop.addEventListener("click", async () => {
-                if (!confirm("Stop the agent '" + (a.description || a.type) + "'? Its session goes on.")) return;
-                stop.disabled = true;
-                try { await cmd({cmd: "agent_stop", session: agentsOf, task: a.taskId}); toast("stopping the agent…"); refresh(); }
-                catch (e) { stop.disabled = false; toast(e.message); }
-            });
-            acts.append(stop);
-        }
-        row.append(acts);
-        box.append(row);
+    $("agentsTitle").textContent = "Background work" + (workData ? " of " + workData.owner : "");
+    const sections = (workData && workData.sections) || [];
+    if (!sections.length) { box.append(el("div", "muted", workData ? "Nothing in the background of this session." : "loading…")); return; }
+    for (const sec of sections) {
+        const head = el("div", "vision-group");
+        head.append(el("span", "", sec.icon + " " + sec.title));
+        for (const said of sec.tally) head.append(el("span", "work-count vision-tone-" + said.tone, said.text));
+        box.append(head);
+        for (const item of sec.items) box.append(workRow(item, sec.id === "agents"));
+        if (!sec.folded.length) continue;
+        const fold = el("details", "work-fold");
+        fold.open = workOpen.has(sec.id);
+        const sum = el("summary", "muted", "✓ " + sec.folded.length + " done");
+        sum.dataset.key = "f:" + sec.id;
+        fold.append(sum);
+        fold.addEventListener("toggle", () => workOpen[fold.open ? "add" : "delete"](sec.id));
+        for (const item of sec.folded) fold.append(workRow(item, sec.id === "agents"));
+        box.append(fold);
     }
-    agentTick();
+    box.scrollTop = top;
+    if (focused) { const again = box.querySelector('[data-key="' + CSS.escape(focused) + '"]'); if (again) again.focus({preventScroll: true}); }
 }
-// the line under an agent: what it is, its model and effort, its time (live), tokens, tools - built from its data each time (never
-// edited in place: a shell has fewer parts, the time would pile up)
-function agentMeta(a, effort) {
-    const shell = a.kind === "shell";
-    return [shell ? "$ shell in the background" : a.type, shell ? "" : a.model || "model: not seen yet", shell ? "" : effort + " (its session)",
-        "⏱ " + agentUptime(a, Date.now()), a.tokens ? fmtTokens(a.tokens) + " tokens" : "", a.toolUses ? a.toolUses + " tool" + (a.toolUses > 1 ? "s" : "") : "",
-        a.lastTool ? "last " + a.lastTool : "", shell ? "" : a.background ? "background" : "foreground"].filter(Boolean).join(" · ");
+// one thing in the background: an agent is a card, a shell / monitor / wake-up / heavy job a line
+function workRow(item, agent) {
+    const row = el("div", agent ? "vision-card work-card" : "work-line");
+    row.dataset.key = item.key;
+    row.tabIndex = 0;
+    row.workItem = item;
+    if (item.depth) row.style.marginLeft = Math.min(item.depth, 4) * 16 + "px"; // under the one which started it
+    const head = el("div", "work-head");
+    head.append(el("span", "vision-tone-" + item.tone, item.mark + " " + item.word), el("b", "", item.title),
+        el("span", "muted work-small", [item.exit, item.time].filter(Boolean).join(" · ")));
+    if (item.stop) {
+        const stop = el("button", "danger", "Stop");
+        stop.addEventListener("click", (e) => { e.stopPropagation(); workStop(item); });
+        head.append(stop);
+    }
+    row.append(head);
+    const meta = [item.meta, item.stats].filter(Boolean).join(" · ");
+    if (meta) row.append(el("div", "muted work-small", meta));
+    if (item.command && item.kind !== "wakeup") row.append(el("div", "muted work-mono", "$ " + item.command.split("\n")[0]));
+    if (item.reason) row.append(el("div", "vision-said vision-tone-" + (item.state === "waiting" ? "warn" : "error"), item.reason));
+    else if (item.action) row.append(el("div", "work-mono", "▸ " + item.action));
+    if (item.result) row.append(el("div", "vision-said muted", "⤷ " + item.result));
+    if (item.last) row.append(el("div", "muted work-mono", item.last));
+    row.addEventListener("click", () => workDetail(item));
+    return row;
 }
+// its details: an agent / a shell in its window (what it was asked, what it says, its output), a job, a wake-up with its actions
+async function workDetail(item) {
+    try {
+        if (item.key.startsWith("j:")) jobMenu(await cmd({cmd: "job_status", id: item.id}));
+        else if (item.key.startsWith("s:")) {
+            const w = ((await cmd({cmd: "schedule_list", id: item.id})) || []).find((x) => x.id === item.id);
+            if (w) schedMenu(w); else toast("this wake-up is gone");
+        } else openAgent(agentsOf, item.id);
+    } catch (e) { toast(e.message); }
+}
+async function workStop(item) {
+    if (!confirm("Stop '" + item.title + "'?" + (item.stop === "agent" ? " Its session goes on." : ""))) return;
+    const request = item.stop === "job" ? {cmd: "job_kill", id: item.id, reason: "stopped by the user"}
+        : item.stop === "schedule" ? {cmd: "schedule_cancel", id: item.id} : {cmd: "agent_stop", session: agentsOf, task: item.id};
+    try { await cmd(request); toast(item.stop === "schedule" ? "wake-up cancelled" : "stopping…"); workRefresh(); refresh(); }
+    catch (e) { toast(e.message); }
+}
+$("agents").addEventListener("keydown", (e) => {
+    // ↑ ↓ choose, Enter opens (a fold: the browser itself), s stops; Esc closes (every panel)
+    const rows = [...$("agentsList").querySelectorAll("[data-key]")].filter((r) => r.tagName === "SUMMARY" || !r.closest("details:not([open])"));
+    const at = rows.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+        if (next) next.focus();
+        return;
+    }
+    const item = at >= 0 && rows[at].workItem;
+    if (!item) return;
+    if (e.key === "Enter") { e.preventDefault(); workDetail(item); }
+    else if (e.key === "s" && item.stop) { e.preventDefault(); workStop(item); }
+});
 function agentTick() {
-    // the time of each agent, live (once a second while it is shown)
-    for (const m of document.querySelectorAll("#agentsList .meta")) {
-        const a = agentsData.find((x) => (x.taskId || x.toolUseId) === m.dataset.agent);
-        if (a) m.textContent = agentMeta(a, m.dataset.effort || "");
-    }
+    // the time of the agents of a card, live
     for (const s of document.querySelectorAll(".s-agents")) {
         const since = Number(s.dataset.since || 0);
         if (since) s.textContent = s.textContent.replace(/· .*$/, "· " + agentUptime({started: since}, Date.now()));
@@ -7951,14 +7990,19 @@ if (window.ClusterApp && window.ClusterApp.changeComputer) {
         if (confirm("Disconnect from " + location.host + "? (another computer, address or port)")) window.ClusterApp.changeComputer();
     });
 }
-$("agentsButton").addEventListener("click", () => {
+$("agentsButton").addEventListener("click", async () => {
     const s = lastState && lastState.session;
     if (!s) return;
     closePanels();
     agentsOf = s.id;
-    agentsData = s.agent_list || [];
-    renderAgents();
+    workData = null;
+    renderWork();
     $("agents").classList.remove("hidden");
+    clearInterval(workTimer);
+    workTimer = setInterval(workRefresh, 2000);
+    await workRefresh();
+    const first = $("agentsList").querySelector("[data-key]");
+    if (first) first.focus();
 });
 $("agentsClose").addEventListener("click", () => $("agents").classList.add("hidden"));
 const ENTRY_KINDS = ["user", "assistant", "thinking", "tool", "result", "system", "error", "display"];
