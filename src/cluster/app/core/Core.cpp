@@ -107,7 +107,7 @@ _cold void cluster::App::start(void)
             if (this->voice) guarded("the voice", [this]() {this->voice->tick();});
             if ((ms += 100) < 1000) continue;
             ms = 0;
-            guarded("the manager", [this]() {this->manager->tick();});
+            (void)guarded("the manager", [this]() {this->manager->tick();});
             if (this->web) guarded("the web access", [this]() {this->web->tick();});
         }
     });
@@ -296,17 +296,17 @@ _cold static bool supervise_(std::string& restore, int& code)
     if (const char* before = std::getenv("XCLUSTER_CRASHES"); before != nullptr) { // started again by itself after a crash: the ones before
         for (const std::string& at: cluster::split(before, ','))
             if (!at.empty()) crashes.push_back(std::atoll(at.c_str()));
-        ::unsetenv("XCLUSTER_CRASHES");
+        (void)::unsetenv("XCLUSTER_CRASHES");
     }
     for (;;) {
         const pid_t child = ::fork(); // xstyle: ignore LU-SYSCALL (the watcher: a process of its own around the core)
         if (child < 0) return false; // no watcher: the core runs here
         if (child == 0) {
-            ::setenv("XCLUSTER_SUPERVISED", "1", 1); // the core (and the binaries it runs in place): never watched twice
+            (void)::setenv("XCLUSTER_SUPERVISED", "1", 1); // the core (and the binaries it runs in place): never watched twice
             if (!crashes.empty()) restore = "always";
             return false;
         }
-        ::unsetenv("XCLUSTER_UPGRADED_FROM"); // said once, by this core only
+        (void)::unsetenv("XCLUSTER_UPGRADED_FROM"); // said once, by this core only
         watched_ = child;
         for (const int signal: {SIGTERM, SIGINT, SIGHUP, SIGQUIT})
             (void)std::signal(signal, [](const int s) {

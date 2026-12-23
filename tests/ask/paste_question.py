@@ -94,8 +94,6 @@ try:
     term.pump(3)
     if "Other" not in term.text():
         term.send(b"\x1bn", 1.5)  # Alt+N: the next session (the one asking)
-    if "Other" not in term.text():
-        open("/home/tsukini/.claude/jobs/6eed2a92/tmp/paste-screen.txt", "w").write(term.text())
     check("the question popup is shown", "Other" in term.text() or "Type something" in term.text(), term.text()[-800:])
     term.send(b"\x1b[200~" + "été ✓ ok".encode() + b"\x1b[201~", 1.5)
     check("a short paste: in the answer, the popup kept", "été ✓ ok" in term.text(), term.text()[-900:])

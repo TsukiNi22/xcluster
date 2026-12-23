@@ -52,7 +52,7 @@ def log() -> str:
 
 for folder in ("cfg", "data", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")
-open(f"{T}/fake.log", "w").close()
+open(f"{T}/fake.log", "w", encoding="utf-8").close()
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  f'[commands]\nclaude = "{FAKE}"\n[orchestrator]\nmemory_guard = false\nguard_free_mb = 100000000\nguard_min_mb = 50\n')

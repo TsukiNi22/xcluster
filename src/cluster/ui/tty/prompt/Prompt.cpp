@@ -145,7 +145,7 @@ void cluster::tty_ui::TtyUi::submit_(void)
     });
 }
 
-std::string cluster::tty_ui::TtyUi::editSession_(void) const
+std::string cluster::tty_ui::TtyUi::editSession_(void) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     // the session of what the editor of the prompt holds: the one asking when it holds a field of a question, else the one shown
     return this->_askEdit.empty() || this->_askEditSession.empty() ? this->_active : this->_askEditSession;

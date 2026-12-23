@@ -373,7 +373,7 @@ _cold int cluster::service_command(const std::vector<std::string>& words, const 
         for (std::string& word: command)
             argv.push_back(word.data());
         argv.push_back(nullptr);
-        ::execvp(argv[0], argv.data());
+        (void)::execvp(argv[0], argv.data());
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "journalctl not found (the logs: systemd)");
     }
     if (sub == "disable") return systemctl_({"disable", "--now", UNIT});

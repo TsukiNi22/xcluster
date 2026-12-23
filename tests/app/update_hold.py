@@ -47,7 +47,7 @@ def prompts() -> list:
 
 for folder in ("cfg", "data", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")
-open(f"{T}/fake.log", "w").close()
+open(f"{T}/fake.log", "w", encoding="utf-8").close()
 with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  '[sessions]\nqueue_given = "end"\n'

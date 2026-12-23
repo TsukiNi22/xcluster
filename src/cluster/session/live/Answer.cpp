@@ -462,7 +462,7 @@ _cold void cluster::Session::sendNext(const int at)
             this->_interruptAcked = false;
         }
     } else if (running && this->_running > 0) {
-        ::kill(this->_running, SIGINT); // its queue kept: the next turn takes it
+        (void)::kill(this->_running, SIGINT); // its queue kept: the next turn takes it
         this->_interrupted = true;
         this->_interruptNote = true;
     }

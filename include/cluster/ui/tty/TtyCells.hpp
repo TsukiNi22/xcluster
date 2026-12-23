@@ -17,8 +17,8 @@ File Description:
 ##  A page placed in cells (cluster::VisionPage) drawn in the terminal with the theme
 \**************************************************************/
 
-#ifndef TTY_CELLS_H
-    #define TTY_CELLS_H
+#ifndef TTYCELLS_H
+    #define TTYCELLS_H
 
     //----------------------------------------------------------------//
     /* INCLUDE */
@@ -45,4 +45,4 @@ _cold _nodiscard ftxui::Element cells_row(const cluster::VisionLine& line, const
 
 } // namespace end
 
-#endif /* TTY_CELLS_H */
+#endif /* TTYCELLS_H */

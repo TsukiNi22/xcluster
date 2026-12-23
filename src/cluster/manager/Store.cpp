@@ -212,7 +212,7 @@ _cold std::vector<cluster::Draft> cluster::Manager::drafts(const std::size_t max
     return list;
 }
 
-_cold cluster::StashAdd cluster::Manager::stashPush(const cluster::Draft& draft, const std::string& session, const bool force)
+_cold cluster::StashAdd cluster::Manager::stashPush(const cluster::Draft& draft, const std::string& session, const bool force) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::stash_add(draft, session, this->config().stashMax, this->config().stashFull == "drop_oldest", force);
 }
@@ -268,7 +268,7 @@ _cold std::optional<cluster::Draft> cluster::Manager::draftLoad(const std::strin
     return draft;
 }
 
-_cold std::size_t cluster::Manager::stashSize(void) const
+_cold std::size_t cluster::Manager::stashSize(void) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::stash_read().size();
 }

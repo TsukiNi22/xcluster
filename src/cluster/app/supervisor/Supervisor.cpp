@@ -347,7 +347,7 @@ _cold std::string cluster::supervisor_act(const std::string& name, const std::st
 
 _cold void cluster::supervisor_env(const std::string& name)
 {
-    ::unsetenv("XCLUSTER_SUPERVISOR");
+    (void)::unsetenv("XCLUSTER_SUPERVISOR");
     if (name == "main") return;
     cluster::start_instance(name);
 }

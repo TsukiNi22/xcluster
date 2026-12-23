@@ -18,16 +18,16 @@ File Description:
     #define _SManip
     #include <utils/utils.hpp>                          // _cold, _nodiscard, utils::exception::*, utils::encapsulation::*, utils::smanip::*
     #include "cluster/ui/tty/RewindChooser.hpp"         // cluster::RewindResult, cluster::RewindChooser
+    #include "cluster/ui/tty/TtyBackground.hpp"         // cluster::BackgroundView
     #include "cluster/session/Attachments.hpp"          // cluster::json, cluster::Attachment, cluster::attach_store, cluster::attach_file
     #include "cluster/ui/tty/LineEditor.hpp"            // cluster::Row, cluster::LineEditor, cluster::editing_key, cluster::LineColors
     #include "cluster/ui/tty/StashPopup.hpp"            // cluster::StashResult, cluster::StashPopup, cluster::append_draft
     #include "cluster/session/PromptNav.hpp"            // cluster::visual_row_of, cluster::VisualRow, cluster::VisualGoal, cluster::visual_move
     #include "cluster/desktop/Clipboard.hpp"            // cluster::Clipboard, cluster::clipboard_read
     #include "cluster/manager/Services.hpp"             // cluster::services, cluster::ServiceLine, cluster::service_act, cluster::service_summary, ...
+    #include "cluster/ui/tty/TtyVision.hpp"             // cluster::VisionView
     #include "cluster/config/Settings.hpp"              // cluster::Setting, cluster::SettingKind, cluster::SettingsPage, cluster::settings_pages, ...
     #include "cluster/ui/tty/TtyGraph.hpp"              // cluster::GraphKind, cluster::GraphNode, cluster::Hit, cluster::GraphTone, ...
-    #include "cluster/ui/tty/TtyBackground.hpp"
-#include "cluster/ui/tty/TtyVision.hpp"             // cluster::VisionView
     #include "cluster/session/Display.hpp"              // cluster::Cell, cluster::took, cluster::resumable, cluster::display_bytes, ...
     #include "cluster/session/Context.hpp"              // cluster::context_cap
     #include "cluster/session/Session.hpp"              // cluster::Event, cluster::Session, cluster::Queued, cluster::Kind, ...
@@ -973,11 +973,9 @@ class TtyUi {
 
         _nodiscard bool barIn_(const std::string& text) const;
 
-        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false,
-            const std::size_t foot = std::string::npos, const std::size_t first = 0, const std::size_t shown = 0) const;
+        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false, const std::size_t foot = std::string::npos, const std::size_t first = 0, const std::size_t shown = 0) const;
 
-        _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0,
-            std::size_t* body = nullptr) const;
+        _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0, std::size_t* body = nullptr) const;
 
         _nodiscard ftxui::Element askScrolled_(ftxui::Elements rows, const int maxRows);
 
@@ -995,8 +993,7 @@ class TtyUi {
 
         _nodiscard ftxui::Element mdPiece_(const std::string& text, const cluster::MdSpan* span, const ftxui::Decorator& base, const int layer);
 
-        _nodiscard ftxui::Elements mdRows_(const std::string& source, const int width, const ftxui::Decorator& base, const std::string& lead, const std::string& indent,
-            const int layer = 1);
+        _nodiscard ftxui::Elements mdRows_(const std::string& source, const int width, const ftxui::Decorator& base, const std::string& lead, const std::string& indent, const int layer = 1);
 
         _nodiscard ftxui::Elements askPreviewRows_(const std::string& source, const int width, const int maxRows);
 

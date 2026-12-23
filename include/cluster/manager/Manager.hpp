@@ -19,36 +19,36 @@ File Description:
 
     /* type */
     #define _Attribute
-    #include <utils/utils.hpp>              // _cold, _nodiscard
-    #include "../session/PromptStash.hpp"   // cluster::StashAdd
-    #include "../tools/ToolManager.hpp"     // cluster::ToolsView
-    #include "../session/Taxonomy.hpp"      // cluster::Taxonomy
-    #include "../desktop/Machine.hpp"       // cluster::MachineProgress
-    #include "../session/Session.hpp"       // cluster::Session, cluster::Event
-    #include "../voice/Translate.hpp"       // cluster::Translator
-    #include "../tools/CodeMode.hpp"        // cluster::CodeMode
-    #include "../config/Config.hpp"         // cluster::Config
-    #include "../agent/Improve.hpp"         // cluster::Improver
-    #include "../desktop/Icons.hpp"         // cluster::Notification, cluster::AppFace
-    #include "../agent/Helper.hpp"          // cluster::Helper
-    #include "../session/Tree.hpp"          // cluster::Forest
-    #include "../usage/Usage.hpp"           // cluster::Transcripts
-    #include "../ask/Asking.hpp"            // cluster::Asking
-    #include "../base/Types.hpp"            // cluster::Snapshot, cluster::Task
-    #include "../agent/Auth.hpp"            // cluster::Auth
-    #include <condition_variable>           // std::condition_variable
+    #include <utils/utils.hpp>                    // _cold, _nodiscard
     #include "cluster/voice/VoiceLogic.hpp"       // cluster::Front
-    #include <functional>                   // std::function
-    #include <optional>                     // std::optional
-    #include <memory>                       // std::shared_ptr
-    #include <atomic>                       // std::atomic
-    #include <string>                       // std::string
-    #include <vector>                       // std::vector
-    #include <array>                        // std::array
-    #include <mutex>                        // std::mutex
-    #include <deque>                        // std::deque
-    #include <set>                          // std::set
-    #include <map>                          // std::map
+    #include "../session/PromptStash.hpp"         // cluster::StashAdd
+    #include "../tools/ToolManager.hpp"           // cluster::ToolsView
+    #include "../session/Taxonomy.hpp"            // cluster::Taxonomy
+    #include "../desktop/Machine.hpp"             // cluster::MachineProgress
+    #include "../session/Session.hpp"             // cluster::Session, cluster::Event
+    #include "../voice/Translate.hpp"             // cluster::Translator
+    #include "../tools/CodeMode.hpp"              // cluster::CodeMode
+    #include "../config/Config.hpp"               // cluster::Config
+    #include "../agent/Improve.hpp"               // cluster::Improver
+    #include "../desktop/Icons.hpp"               // cluster::Notification, cluster::AppFace
+    #include "../agent/Helper.hpp"                // cluster::Helper
+    #include "../session/Tree.hpp"                // cluster::Forest
+    #include "../usage/Usage.hpp"                 // cluster::Transcripts
+    #include "../ask/Asking.hpp"                  // cluster::Asking
+    #include "../base/Types.hpp"                  // cluster::Snapshot, cluster::Task
+    #include "../agent/Auth.hpp"                  // cluster::Auth
+    #include <condition_variable>                 // std::condition_variable
+    #include <functional>                         // std::function
+    #include <optional>                           // std::optional
+    #include <memory>                             // std::shared_ptr
+    #include <atomic>                             // std::atomic
+    #include <string>                             // std::string
+    #include <vector>                             // std::vector
+    #include <array>                              // std::array
+    #include <mutex>                              // std::mutex
+    #include <deque>                              // std::deque
+    #include <set>                                // std::set
+    #include <map>                                // std::map
 
     //----------------------------------------------------------------//
     /* DEFINE */

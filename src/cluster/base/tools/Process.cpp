@@ -274,19 +274,19 @@ _cold void detach_(const std::vector<std::string>& args, const int input)
     for (const std::string& arg: args)
         argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
-    const pid_t middle = ::fork(); // only async-signal-safe calls in the children (fork of a threaded process)
+    const pid_t middle = ::fork(); // only async-signal-safe calls in the children (fork of a threaded process) - xstyle: ignore LU-SYSCALL (between fork and exec: async-signal-safe calls only)
     if (middle < 0) return;
     if (middle == 0) {
         (void)::setsid();
-        if (::fork() != 0) ::_exit(0);
+        if (::fork() != 0) ::_exit(0); // xstyle: ignore LU-SYSCALL (between fork and exec: async-signal-safe calls only)
         const int null = ::open("/dev/null", O_RDWR);
         if (null >= 0) {
-            (void)::dup2(input >= 0 ? input : null, STDIN_FILENO);
-            (void)::dup2(null, STDOUT_FILENO);
-            (void)::dup2(null, STDERR_FILENO);
+            (void)::dup2(input >= 0 ? input : null, STDIN_FILENO); // xstyle: ignore LU-SYSCALL (between fork and exec: async-signal-safe calls only)
+            (void)::dup2(null, STDOUT_FILENO); // xstyle: ignore LU-SYSCALL (between fork and exec: async-signal-safe calls only)
+            (void)::dup2(null, STDERR_FILENO); // xstyle: ignore LU-SYSCALL (between fork and exec: async-signal-safe calls only)
         }
         (void)::close_range(3, ~0U, 0);
-        ::execvp(argv[0], argv.data());
+        (void)::execvp(argv[0], argv.data());
         ::_exit(127);
     }
     int status = 0;
@@ -295,7 +295,7 @@ _cold void detach_(const std::vector<std::string>& args, const int input)
 
 } // namespace end
 
-_cold void cluster::detach(const std::vector<std::string>& args)
+_cold void cluster::detach(const std::vector<std::string>& args) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     cluster::tools_detail::detach_(args, -1);
 }

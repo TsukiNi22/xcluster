@@ -126,12 +126,12 @@ _cold cluster::Json cluster::Attachment::json(void) const
         {"linked", this->linked}, {"stripped", this->stripped}};
 }
 
-_cold std::filesystem::path cluster::attach_root(const cluster::Config& config)
+_cold std::filesystem::path cluster::attach_root(const cluster::Config& config) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return config.attach.dir.empty() ? cluster::data_dir() / "attachments" : cluster::expand_home(config.attach.dir);
 }
 
-_cold std::filesystem::path cluster::attach_dir(const cluster::Config& config, const std::string& session)
+_cold std::filesystem::path cluster::attach_dir(const cluster::Config& config, const std::string& session) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::attach_root(config) / safe_session_(session);
 }

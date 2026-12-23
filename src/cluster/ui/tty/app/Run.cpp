@@ -46,7 +46,7 @@ int cluster::tty_ui::FrameOut::sync(void)
     return 0;
 }
 
-void cluster::tty_ui::TtyUi::terminalModes_(void)
+void cluster::tty_ui::TtyUi::terminalModes_(void) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     // bracketed paste, focus reporting: at start and after a program in the foreground (an editor turns them off)
     std::cout << "\x1b[?2004h\x1b[?1004h\x1b[>4;1m" << std::flush; // + Shift+Enter told apart from Enter (modifyOtherKeys level 1: only the keys that would be ambiguous) // xstyle: ignore LU-ANSI (modes of the terminal, no color)
@@ -262,7 +262,7 @@ int cluster::tty_ui::TtyUi::run(void)
     if (tty) {
         termios raw = original;
         raw.c_iflag &= ~static_cast<tcflag_t>(IXON);
-        ::tcsetattr(STDIN_FILENO, TCSANOW, &raw);
+        (void)::tcsetattr(STDIN_FILENO, TCSANOW, &raw);
     }
     FrameOut frames;
     std::streambuf* const previous = std::cout.rdbuf(&frames);

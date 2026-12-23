@@ -283,12 +283,12 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         ::setpgid(0, 0);
         if (foreground) (void)::tcsetpgrp(tty, ::getpid()); // before its first read (here too: whichever runs first)
         if (teeOut) {
-            ::dup2(outPipe[1], STDOUT_FILENO); // xstyle: ignore LU-SYSCALL (standalone binary)
+            (void)::dup2(outPipe[1], STDOUT_FILENO); // xstyle: ignore LU-SYSCALL (standalone binary)
             ::close(outPipe[0]);
             ::close(outPipe[1]);
         }
         if (teeErr) {
-            ::dup2(errPipe[1], STDERR_FILENO); // xstyle: ignore LU-SYSCALL (standalone binary)
+            (void)::dup2(errPipe[1], STDERR_FILENO); // xstyle: ignore LU-SYSCALL (standalone binary)
             ::close(errPipe[0]);
             ::close(errPipe[1]);
         }
@@ -303,13 +303,13 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         if (limited) {
             cluster::grant_apply(grant);
             for (const auto &[key, value]: cluster::grant_env(grant.threads, own))
-                ::setenv(key.c_str(), value.c_str(), 1);
+                (void)::setenv(key.c_str(), value.c_str(), 1);
         }
         std::vector<char*> args;
         for (std::string& arg: argv)
             args.push_back(arg.data());
         args.push_back(nullptr);
-        ::execvp(args[0], args.data());
+        (void)::execvp(args[0], args.data());
         warn_(argv[0] + ": " + std::strerror(errno));
         ::_exit(errno == ENOENT ? 127 : 126);
     }
@@ -349,21 +349,21 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         }
     };
     const std::function<void(const int)> tell = [pid](const int signal) { // to the command; a stopped group would keep it pending for ever
-        ::kill(-pid, signal);
-        ::kill(-pid, SIGCONT);
+        (void)::kill(-pid, signal);
+        (void)::kill(-pid, SIGCONT);
     };
     const std::function<void(void)> suspend = [&]() {
         // Ctrl+Z, or the terminal read from the background: what the shell expects of its job, this wrapper stops too and gives the terminal back (never stopped when nothing could
         // continue it: an orphan group ignores SIGTSTP); continued (fg, bg): the command too, the terminal given again when it came back
         if (tty >= 0 && ::tcgetpgrp(tty) == pid) (void)::tcsetpgrp(tty, ::getpgrp());
-        ::kill(0, SIGTSTP);
+        (void)::kill(0, SIGTSTP);
         if (tty >= 0 && ::tcgetpgrp(tty) == ::getpgrp()) (void)::tcsetpgrp(tty, pid);
-        ::kill(-pid, SIGCONT);
+        (void)::kill(-pid, SIGCONT);
     };
     while (!exited || fds[0] >= 0 || fds[1] >= 0) {
         if (g_signal != 0 && g_signal != forwarded) { // our own signal: to the command
             forwarded = g_signal;
-            tell(g_signal);
+            (void)tell(g_signal);
         }
         pollfd polls[3];
         int count = 0;
@@ -387,7 +387,7 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
                         if (message.value("event", std::string()) == "killed") {
                             killedBy = message.value("by", std::string("xcluster"));
                             killedWhy = message.value("reason", std::string());
-                            tell(SIGTERM);
+                            (void)tell(SIGTERM);
                         }
                     if (got < 0) {
                         if (!coreWarned) say_("xcluster is gone: the command goes on, no longer counted");

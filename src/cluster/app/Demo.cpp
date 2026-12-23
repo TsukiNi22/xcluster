@@ -190,11 +190,11 @@ _cold void cluster::demo_prepare(const bool web)
         "quit_background = \"never\"\n[user]\nname = \"Demo\"\nemail = \"demo@example.com\"\n[usage]\naccount = false\n[commands]\nclaude = \"" << agent.string() << "\"\n"
         "[agent]\norchestration = \"ultra\"\n[service]\nkeep_awake = \"off\"\n[web]\nenabled = " << (web ? "true" : "false") << "\nport = 8444\ntty_port = 2223\napprove = false\n";
     ledger_(dir / "data");
-    ::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
-    ::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
-    ::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
-    ::setenv("XCLUSTER_DEMO", "1", 1);
-    ::setenv("XCLUSTER_DEMO_DIR", dir.c_str(), 1);
+    (void)::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
+    (void)::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
+    (void)::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
+    (void)::setenv("XCLUSTER_DEMO", "1", 1);
+    (void)::setenv("XCLUSTER_DEMO_DIR", dir.c_str(), 1);
 }
 
 _cold void cluster::demo_cleanup(const bool core)

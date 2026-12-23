@@ -229,7 +229,7 @@ void cluster::gui_ui::Window::palette(const QString& initial)
         items->setCurrentRow(0);
     };
     filter->setText(initial);
-    fill();
+    (void)fill();
     QObject::connect(filter, &QLineEdit::textChanged, [&]() {fill();});
     QObject::connect(filter, &QLineEdit::returnPressed, [&]() {dialog.accept();});
     QObject::connect(items, &QListWidget::itemActivated, [&]() {dialog.accept();});

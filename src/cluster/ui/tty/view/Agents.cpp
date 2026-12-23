@@ -43,7 +43,7 @@ const cluster::Json& cluster::tty_ui::TtyUi::jobsNow_(void)
     return this->_jobsNow;
 }
 
-cluster::Json cluster::tty_ui::TtyUi::backgroundOf_(const cluster::Snapshot& s)
+cluster::Json cluster::tty_ui::TtyUi::backgroundOf_(const cluster::Snapshot& s) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::background_collect(s, this->jobsNow_(), this->_manager.schedules(), cluster::now_ms(), cluster::background_tail);
 }

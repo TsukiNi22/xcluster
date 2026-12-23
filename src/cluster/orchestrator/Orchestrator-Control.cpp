@@ -37,7 +37,7 @@ namespace {
 
 constexpr const char* CLASSES[5] = {"build", "tests", "container", "gpu", "custom"};
 
-_cold bool ended_(const cluster::Job& job) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+_cold bool ended_(const cluster::Job& job)
 {
     return job.state == "done" || job.state == "failed" || job.state == "killed";
 }
@@ -55,7 +55,7 @@ _cold std::string duration_(const std::int64_t ms)
     return std::to_string(s / 3600) + "h" + std::to_string(s % 3600 / 60) + "m";
 }
 
-[[noreturn]] _cold void refuse_(const std::string& why) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+[[noreturn]] _cold void refuse_(const std::string& why)
 {
     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
 }
@@ -235,7 +235,7 @@ _cold std::filesystem::path cluster::orchestrator_bin_dir(void)
     const fs::path link = dir / "xcluster-run";
     if (fs::exists(wrapper, error)) {
         if (!fs::is_symlink(link, error) || fs::read_symlink(link, error) != wrapper) {
-            fs::remove(link, error);
+            (void)fs::remove(link, error);
             fs::create_symlink(wrapper, link, error);
         }
     }

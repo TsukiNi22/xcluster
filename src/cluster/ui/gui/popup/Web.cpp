@@ -91,7 +91,7 @@ void cluster::gui_ui::Window::webDevices(void)
             add("b:" + d.id, "banned   " + d.name + "   " + d.address + "   since " + cluster::human_age(d.since / 1000) + " ago", d);
         if (devices->count() == 0) new QListWidgetItem("nobody connected, no trusted or banned device", devices);
     };
-    fill();
+    (void)fill();
     QTimer* live = new QTimer(&dialog); // their ping, the ones coming and going
     QObject::connect(live, &QTimer::timeout, &dialog, fill);
     live->start(2000);
@@ -123,7 +123,7 @@ void cluster::gui_ui::Window::webDevices(void)
         } catch (const utils::exception::IException& e) {
             this->message(e.info(), true);
         }
-        fill();
+        (void)fill();
     };
     QObject::connect(kick, &QPushButton::clicked, [act, ticked]() {
         if (const std::vector<std::string> ids = ticked()['d']; !ids.empty()) act("kick", ids);

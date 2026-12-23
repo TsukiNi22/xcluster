@@ -95,7 +95,7 @@ _cold void cluster::Manager::upgradeCheck_(void)
         }
         if (const char* from = std::getenv("XCLUSTER_UPGRADED_FROM"); from != nullptr) { // just updated: said once
             this->notice_("", std::string("xcluster updated: ") + from + " -> " + CLUSTER_VERSION + " (the sessions resumed)");
-            ::unsetenv("XCLUSTER_UPGRADED_FROM");
+            (void)::unsetenv("XCLUSTER_UPGRADED_FROM");
         }
     }
     struct stat info{};

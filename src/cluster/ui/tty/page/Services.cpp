@@ -110,7 +110,7 @@ ftxui::Element cluster::tty_ui::TtyUi::progressBox_(const cluster::Progress& p) 
         | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 88) | ftxui::center;
 }
 
-std::string cluster::tty_ui::TtyUi::programRefused_(void) const
+std::string cluster::tty_ui::TtyUi::programRefused_(void) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     // why the terminal page, its shell off, starts no program of this computer ("": it may): an editor is a shell (:!cmd, :w ~/.bashrc), whatever its name;
     // a viewer, a file manager: a program of the desktop of the computer, on what a device names

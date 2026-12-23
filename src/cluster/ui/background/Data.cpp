@@ -233,7 +233,7 @@ _cold static void section_(cluster::Json& sections, const char* id, const char* 
     sections.push_back({{"id", id}, {"title", title}, {"icon", icon}, {"counts", counts}, {"tally", tally}, {"items", std::move(items)}, {"folded", std::move(folded)}});
 }
 
-_cold std::string cluster::background_tail(const std::string& path)
+_cold std::string cluster::background_tail(const std::string& path) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::read_end(path, 4000);
 }
@@ -250,7 +250,7 @@ _cold cluster::Json cluster::background_collect(const cluster::Snapshot& s, cons
     for (const cluster::Schedule& w: schedules)
         if (w.session == s.spec.id && (w.status == "waiting" || w.status == "paused")) watch.push_back(wakeup_(w, now_ms));
     std::vector<cluster::Json> heavy;
-    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()) : cluster::Json::array()) {
+    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()): cluster::Json::array()) {
         const std::string owner = j.value("session", std::string());
         if (!owner.empty() && (owner == s.spec.id || owner == s.spec.name)) heavy.push_back(job_(j, now_ms / 1000));
     }
@@ -299,7 +299,7 @@ _cold std::string cluster::background_badge(const cluster::Snapshot& s, const cl
         ++count.total;
         count.running += a.status == "running" ? 1 : 0;
     }
-    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()) : cluster::Json::array()) {
+    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()): cluster::Json::array()) {
         const std::string state = j.value("state", std::string());
         const std::string owner = j.value("session", std::string());
         if ((owner != s.spec.id && owner != s.spec.name) || owner.empty() || (state != "running" && state != "queued")) continue;

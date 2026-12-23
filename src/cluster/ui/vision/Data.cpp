@@ -283,7 +283,7 @@ _cold cluster::Json cluster::vision_collect(const std::vector<cluster::Snapshot>
         {"stepsTotal", stepsTotal}}}};
 }
 
-_cold cluster::Json cluster::vision_data(const cluster::Manager& manager, const bool images)
+_cold cluster::Json cluster::vision_data(const cluster::Manager& manager, const bool images) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::vision_collect(manager.listLight(false), manager.tasks(), cluster::now(), images);
 }

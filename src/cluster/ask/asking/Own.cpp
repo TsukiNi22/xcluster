@@ -49,16 +49,6 @@ _cold bool option_(const cluster::Json& question, const std::string& value)
 
 } // namespace
 
-_cold bool cluster::ask_other(const cluster::Json& question)
-{
-    return question.value("multiSelect", false) || question.value("other", cluster::Json(true)) != cluster::Json(false);
-}
-
-_cold bool cluster::ask_interpreted(const cluster::Json& question)
-{
-    return question.value("other", cluster::Json()) == cluster::Json("interpret");
-}
-
 _cold int cluster::ask_last(const cluster::Json& question)
 {
     const int count = static_cast<int>(question.value("options", cluster::Json::array()).size());
@@ -73,11 +63,6 @@ _cold std::string cluster::ask_invalid(const cluster::Json& question, const std:
     if (check == "number" && (value.empty() || value.size() > 4 || value.find_first_not_of("0123456789") != std::string::npos)) return value + ": a number (0: no limit)";
     if (check == "window" && !cluster::autonome_window(value)) return value + ": not a window (8h, 90m, until 07:30, 23:00-08:00)";
     return "";
-}
-
-_cold std::string cluster::ask_label(const cluster::Json& option)
-{
-    return option.value("label", std::string()) + (option.value("default", false) ? "  (default)" : "");
 }
 
 _cold void cluster::Asking::settle_(void)

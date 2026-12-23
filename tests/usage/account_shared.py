@@ -36,7 +36,7 @@ class Usage(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *args) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 def check(name: str, ok: bool, detail: str = "") -> None:

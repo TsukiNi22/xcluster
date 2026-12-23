@@ -32,7 +32,7 @@ static constexpr std::array<const char*, 7> TONES = {"text", "muted", "accent", 
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-_cold const char* cluster::tone_name(const cluster::VisionTone tone)
+_cold const char* cluster::tone_name(const cluster::VisionTone tone) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return TONES[static_cast<std::size_t>(tone)];
 }
@@ -44,7 +44,7 @@ _cold cluster::VisionTone cluster::tone_of(const std::string& name)
     return cluster::VisionTone::Text;
 }
 
-_cold std::size_t cluster::text_cells(const std::string& text)
+_cold std::size_t cluster::text_cells(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return static_cast<std::size_t>(std::max(0, ftxui::string_width(text)));
 }

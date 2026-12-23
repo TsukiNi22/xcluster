@@ -141,7 +141,7 @@ _cold cluster::Json cluster::simple_words(const std::string& lang)
 }
 
 /* the mode */
-_cold bool cluster::simple_on(cluster::Manager& manager)
+_cold bool cluster::simple_on(cluster::Manager& manager) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return manager.ui("mode", manager.config().uiMode) == "simple";
 }

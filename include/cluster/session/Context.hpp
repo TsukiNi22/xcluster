@@ -50,7 +50,7 @@ _cold _nodiscard std::optional<std::pair<std::string, std::string>> context_over
 _cold _nodiscard cluster::ContextCap context_type_cap(const cluster::Config& config, const std::string& type); // its "same as" followed
 _cold _nodiscard cluster::ContextCap context_cap(const cluster::Config& config, const cluster::SessionSpec& spec);
 _cold _nodiscard std::int64_t context_tokens(const std::string& size);   // 0: auto
-_cold _nodiscard std::string context_text(const cluster::ContextCap& cap); // "200k, from: sub-session"
+_cold _nodiscard inline std::string context_text(const cluster::ContextCap& cap) {return cap.size + ", from: " + cap.from;}; // "200k, from: sub-session"
 // the last 7 days of the sessions of a type in the usage ledger: average context, compactions; "" nothing known
 _cold _nodiscard std::string context_measured(const std::string& type);
 

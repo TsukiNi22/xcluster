@@ -62,7 +62,7 @@ class Term:
 
 for folder in ("config/xcluster", "share", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")
-open(f"{T}/config/xcluster/config.toml", "w").write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
+open(f"{T}/config/xcluster/config.toml", "w", encoding="utf-8").write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                                                            f'[commands]\nclaude = "{FAKE}"\n')
 first = second = third = fourth = None
 try:
@@ -113,7 +113,7 @@ try:
     # a stopped instance with sessions kept, and a stopped empty one (removed by the menu)
     kept = f"{T}/share/xcluster/instances/old-one"
     os.makedirs(kept)
-    with open(f"{kept}/state.json", "w") as file:
+    with open(f"{kept}/state.json", "w", encoding="utf-8") as file:
         file.write('{"version": 1, "sessions": [{"id": "s1", "name": "a", "cwd": "/tmp", "backend": "claude"}]}')
     os.makedirs(f"{T}/share/xcluster/instances/empty-one")
     third = Term()

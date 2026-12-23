@@ -25,11 +25,6 @@ File Description:
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-_cold std::string cluster::Taxonomy::root(void)
-{
-    return "global";
-}
-
 _cold std::string cluster::Taxonomy::clean(const std::string& name)
 {
     const std::string label = cluster::clean_label(name);
@@ -61,11 +56,6 @@ _cold cluster::Json cluster::Taxonomy::json(void) const
     for (const auto &[node, parent]: this->_parents)
         parents[node] = parent;
     return {{"root", cluster::Taxonomy::root()}, {"parents", parents}};
-}
-
-_cold bool cluster::Taxonomy::known(const std::string& node) const
-{
-    return this->_parents.contains(node);
 }
 
 _cold std::string cluster::Taxonomy::parent(const std::string& node) const
@@ -118,11 +108,6 @@ _cold std::string cluster::Taxonomy::primary(const cluster::SessionSpec& spec)
 {
     if (!spec.category.empty()) return spec.category;
     return spec.tags.empty() ? std::string() : spec.tags.front();
-}
-
-_cold std::vector<std::string> cluster::Taxonomy::group(const cluster::SessionSpec& spec) const
-{
-    return this->path(cluster::Taxonomy::primary(spec));
 }
 
 _cold std::set<std::string> cluster::Taxonomy::scope(const std::string& node, const bool descendants) const

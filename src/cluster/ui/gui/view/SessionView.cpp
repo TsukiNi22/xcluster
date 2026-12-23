@@ -121,7 +121,7 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
             else {
                 const QString to = QFileDialog::getSaveFileName(this, "Save as", QDir::homePath() + "/" + QFileInfo(file).fileName());
                 if (!to.isEmpty()) {
-                    QFile::remove(to);
+                    (void)QFile::remove(to);
                     window->message(QFile::copy(file, to) ? "saved: " + to.toStdString() : "not saved", !QFile::exists(to));
                 }
             }

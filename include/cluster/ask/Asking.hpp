@@ -96,11 +96,11 @@ struct Ask {
 /* FUNCTION */
 
 inline const std::set<std::string> ASK_CONTROLS = {"chat", "tell", "session", "global", "notes"}; // every control: the questions of an agent
-_cold _nodiscard bool ask_other(const cluster::Json& question);     // its Other row shown ("other": false hides it, a multi choice keeps it)
-_cold _nodiscard bool ask_interpreted(const cluster::Json& question); // its Other read by an agent ("other": "interpret")
+_cold _nodiscard inline bool ask_other(const cluster::Json& question)       {return question.value("multiSelect", false) || question.value("other", cluster::Json(true)) != cluster::Json(false);}; // its Other row shown ("other": false hides it, a multi choice keeps it)
+_cold _nodiscard inline bool ask_interpreted(const cluster::Json& question) {return question.value("other", cluster::Json()) == cluster::Json("interpret");}; // its Other read by an agent ("other": "interpret")
 _cold _nodiscard int ask_last(const cluster::Json& question);       // the last row of the cursor (a multi choice: its Next one)
 _cold _nodiscard std::string ask_invalid(const cluster::Json& question, const std::string& text); // why a text typed on Other is not taken ("": taken)
-_cold _nodiscard std::string ask_label(const cluster::Json& option); // as drawn: " (default)" beside the option of the setting
+_cold _nodiscard inline std::string ask_label(const cluster::Json& option) {return option.value("label", std::string()) + (option.value("default", false) ? "  (default)" : "");}; // as drawn: " (default)" beside the option of the setting
 _cold _nodiscard std::string ask_refused(const cluster::Json& questions, const cluster::Json& answers); // why these answers are not taken ("": taken)
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard std::vector<std::string> ask_work(const cluster::Ask& ask); // telling / global: who is at it, its step, time and tokens, its tools (lines)

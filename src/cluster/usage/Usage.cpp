@@ -141,7 +141,7 @@ _cold cluster::Price cluster::weights_of(const std::string& model)
     return price;
 }
 
-_cold double cluster::weighted_tokens(const cluster::Usage& usage, const std::string& model)
+_cold double cluster::weighted_tokens(const cluster::Usage& usage, const std::string& model) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return priced_cost_(cluster::weights_of(model), usage) * 1000000.0;
 }
@@ -451,7 +451,7 @@ _cold double cluster::resumed_baseline(const double told, const double kept, con
     return again && std::abs(told - kept - estimate) < std::abs(told - estimate) ? kept : 0.0;
 }
 
-_cold double cluster::repaired_cost(const double total, const double ledger, const double excess)
+_cold double cluster::repaired_cost(const double total, const double ledger, const double excess) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     // repaired once: what is left is under the ledger plus half the excess, never taken off again
     return excess > 0.0 && total >= ledger + excess / 2.0 ? std::max(ledger, total - excess) : total;

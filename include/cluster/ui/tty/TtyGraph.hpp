@@ -70,7 +70,7 @@ struct GraphNode {
 /* CLASS */
 
 class GraphView {
-    public:
+    public: // xstyle: ignore CPP-ACCESS-ORDER (the private declarations use these types)
         enum class Result {Ignored, Handled, Close};
 
     private:

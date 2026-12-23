@@ -149,11 +149,6 @@ _cold std::int64_t cluster::context_tokens(const std::string& size)
     return std::stoll(*window) * 1000;
 }
 
-_cold std::string cluster::context_text(const cluster::ContextCap& cap)
-{
-    return cap.size + ", from: " + cap.from;
-}
-
 _cold std::string cluster::context_measured(const std::string& type)
 {
     struct Turn {std::int64_t time; std::string type; std::int64_t context; bool compacted;};

@@ -25,16 +25,6 @@ File Description:
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-std::size_t cluster::VisionView::projects_(void) const
-{
-    return this->_data.contains("projects") ? this->_data["projects"].size() : 0;
-}
-
-std::size_t cluster::VisionView::sessions_(void) const
-{
-    return this->_project < this->projects_() ? this->_data["projects"][this->_project].value("sessions", cluster::Json::array()).size() : 0;
-}
-
 void cluster::VisionView::setData(cluster::Json data)
 {
     const std::string root = this->_project < this->projects_() ? this->_data["projects"][this->_project].value("root", std::string()) : std::string();

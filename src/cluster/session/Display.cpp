@@ -229,17 +229,17 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
             display["output"] = "[...]\n" + display.value("output", std::string()).substr(display.value("output", std::string()).size() - 200000);
     }
     if (type == "checklist") {
-        list("items");
+        (void)list("items");
         for (cluster::Json& item: display["items"])
             if (item.is_string()) item = {{"text", item.get<std::string>()}, {"done", false}};
     }
     if (type == "steps") {
-        list("steps");
+        (void)list("steps");
         for (cluster::Json& step: display["steps"])
             if (step.is_string()) step = {{"text", step.get<std::string>()}, {"state", "todo"}};
     }
     if (type == "timeline") {
-        list("tasks");
+        (void)list("tasks");
         // dates (YYYY-MM-DD) or numbers: numbers (days) for the drawing, the dates kept for the labels
         const std::function<double(const cluster::Json&)> day = [](const cluster::Json& v) -> double {
             if (v.is_number()) return v.get<double>();
@@ -256,7 +256,7 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
         }
     }
     if (type == "kanban") {
-        list("columns");
+        (void)list("columns");
         for (cluster::Json& column: display["columns"]) {
             if (!column.contains("cards")) column["cards"] = cluster::Json::array();
             for (cluster::Json& card: column["cards"])
@@ -264,12 +264,12 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
         }
     }
     if (type == "actions") {
-        list("buttons");
+        (void)list("buttons");
         for (cluster::Json& button: display["buttons"])
             if (button.is_string()) button = {{"label", button.get<std::string>()}, {"prompt", button.get<std::string>()}};
     }
     if (type == "form") {
-        list("fields");
+        (void)list("fields");
         for (cluster::Json& field: display["fields"]) {
             if (field.is_string()) field = {{"name", field.get<std::string>()}};
             if (!field.contains("type")) field["type"] = field.contains("options") ? "choice" : "text";
@@ -317,7 +317,7 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
             display["rows"] = rows;
             display["ylabels"] = {"Mon", "", "Wed", "", "Fri", "", "Sun"};
         }
-        list("rows");
+        (void)list("rows");
     }
     if (type == "audio") {
         require_(display, "path");

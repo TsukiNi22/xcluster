@@ -17,8 +17,8 @@ File Description:
 ##  The background work of a session in the terminal: its page by kind, the choice, the folded ones, the stop asked
 \**************************************************************/
 
-#ifndef TTY_BACKGROUND_H
-    #define TTY_BACKGROUND_H
+#ifndef TTYBACKGROUND_H
+    #define TTYBACKGROUND_H
 
     //----------------------------------------------------------------//
     /* INCLUDE */
@@ -46,9 +46,6 @@ namespace cluster { // namespace start
 /* CLASS */
 
 class BackgroundView {
-    public:
-        enum class Result {Ignored, Handled, Close};
-
     private:
         cluster::Json _data = cluster::Json::object();
         cluster::Json _rows = cluster::Json::array();   // what can be chosen (cluster::background_rows)
@@ -63,6 +60,7 @@ class BackgroundView {
         int _body = 20;                                 // lines of the body
         bool _follow = true;                            // the next drawing brings the choice in view
 
+        // ---------- Pre-Function -------- //
         _nodiscard const cluster::Json* row_(const std::string& key) const;
         void rows_(void);                               // read again, the choice kept on its row
         void choose_(const int way);                    // that many rows further
@@ -70,10 +68,13 @@ class BackgroundView {
         void askStop_(void);
 
     public:
+        enum class Result {Ignored, Handled, Close};
+
         std::function<void(const cluster::Json&)> onOpen;   // Enter on an agent, a shell, a monitor, a heavy job
         std::function<void(const cluster::Json&)> onStop;   // its stop confirmed
         std::function<void(const std::string&)> onSay;      // a word to the user
 
+        // ---------- Pre-Function -------- //
         // The work shown (cluster::background_collect)
         void setData(cluster::Json data);
 
@@ -94,4 +95,4 @@ class BackgroundView {
 };
 } // namespace end
 
-#endif /* TTY_BACKGROUND_H */
+#endif /* TTYBACKGROUND_H */

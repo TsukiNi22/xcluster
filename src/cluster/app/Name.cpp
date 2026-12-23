@@ -44,7 +44,7 @@ _cold std::filesystem::path xdg_(const char* variable, const std::string& fallba
     return value != nullptr && *value != '\0' ? std::filesystem::path(value) : cluster::expand_home(fallback);
 }
 
-_cold std::filesystem::path link_(const std::string& name) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+_cold std::filesystem::path link_(const std::string& name)
 {
     return cluster::expand_home("~/.local/bin") / name;
 }

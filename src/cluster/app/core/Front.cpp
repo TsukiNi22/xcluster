@@ -106,7 +106,7 @@ _cold int cluster::Core::ui_(const bool serve)
                 };
                 while (alive())
                     std::this_thread::sleep_for(std::chrono::seconds(2));
-                ::kill(::getpid(), SIGTERM);
+                (void)::kill(::getpid(), SIGTERM);
             }).detach();
         }
     }
@@ -139,7 +139,7 @@ _cold int cluster::Core::ui_(const bool serve)
     bool supervise = !serve && (this->_options.values.contains("supervisor") || std::getenv("XCLUSTER_SUPERVISOR") != nullptr)
         && std::getenv("XCLUSTER_INSTANCE") == nullptr;
     const std::function<bool(void)> supervisor = [&]() {
-        ::unsetenv("XCLUSTER_SUPERVISOR"); // what it starts (the cores of the instances) never thinks it is the supervisor
+        (void)::unsetenv("XCLUSTER_SUPERVISOR"); // what it starts (the cores of the instances) never thinks it is the supervisor
         // known as a supervisor: a core it stops never closes it with its own interfaces
         const std::filesystem::path mark = cluster::runtime_dir() / "supervisors" / std::to_string(::getpid());
         std::error_code marked;

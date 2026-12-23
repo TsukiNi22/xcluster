@@ -361,7 +361,7 @@ std::string cluster::tty_ui::TtyUi::simpleValue_(const std::string& section, con
     return "";
 }
 
-bool cluster::tty_ui::TtyUi::webReadOnly_(const std::string& section, const std::string& key) const
+bool cluster::tty_ui::TtyUi::webReadOnly_(const std::string& section, const std::string& key) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     // the terminal page: the sections the computer opened to it ([web] settings), never that list
     return this->_webTty && (!cluster::web_may(this->_manager.config(), section) || (section == "web" && key == "settings"));

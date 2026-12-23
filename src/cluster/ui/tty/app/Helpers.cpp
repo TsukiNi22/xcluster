@@ -282,8 +282,8 @@ bool cluster::tty_ui::unanswered_(const cluster::Snapshot& snap)
 _ctor void cluster::tty_ui::web_tty_no_desktop_(void)
 {
     if (std::getenv("XCLUSTER_WEB_TTY") == nullptr) return;
-    ::unsetenv("WAYLAND_DISPLAY");
-    ::unsetenv("DISPLAY");
+    (void)::unsetenv("WAYLAND_DISPLAY");
+    (void)::unsetenv("DISPLAY");
 }
 
 void cluster::tty_ui::osc_copy_(const std::string& text)

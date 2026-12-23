@@ -193,7 +193,7 @@ _cold int cluster::supervisor_gui(std::string& open)
             note->setText(cluster::gui_ui::q_(cluster::supervisor_web_device("approve", id, box.clickedButton() == allow ? "allow" : box.clickedButton() == trust ? "trust" : "deny")));
         }
         if (cluster::version_compare(installed, CLUSTER_VERSION) > 0) { // its own update: run again on the new binary
-            ::setenv("XCLUSTER_SUPERVISOR", "1", 1);
+            (void)::setenv("XCLUSTER_SUPERVISOR", "1", 1);
             cluster::upgrade_request(false);
             application.quit();
         }
@@ -440,7 +440,7 @@ _cold int cluster::supervisor_gui(std::string& open)
         };
         QTimer timer;
         QObject::connect(&timer, &QTimer::timeout, &dialog, fill);
-        fill();
+        (void)fill();
         timer.start(1500);
         (void)dialog.exec();
     };

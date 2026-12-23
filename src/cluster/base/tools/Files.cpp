@@ -120,7 +120,7 @@ _cold static void replace_file_(const std::filesystem::path& path, const std::st
     }
 }
 
-_cold void cluster::write_json(const std::filesystem::path& path, const cluster::Json& data)
+_cold void cluster::write_json(const std::filesystem::path& path, const cluster::Json& data) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     replace_file_(path, data.dump(2, ' ', false, cluster::JSON_LENIENT) + "\n", S_IRUSR | S_IWUSR); // what xcluster keeps: this user only
 }
@@ -246,7 +246,7 @@ cluster::Json cluster::json_parse(const std::string& text, const std::nullptr_t 
     return cluster::Json::parse(text, callback, exceptions);
 }
 
-cluster::Json cluster::json_parse(std::istream& in, const std::nullptr_t callback, const bool exceptions)
+cluster::Json cluster::json_parse(std::istream& in, const std::nullptr_t callback, const bool exceptions) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::json_parse(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()), callback, exceptions);
 }

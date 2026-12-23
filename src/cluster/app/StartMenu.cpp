@@ -72,7 +72,7 @@ namespace {
         Seen seen;
         const char* before = std::getenv("XCLUSTER_SOCKET");
         const std::string saved = before != nullptr ? before : "";
-        ::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
+        (void)::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
         try {
             seen.alive = cluster::Control::alive();
             if (seen.alive) {
@@ -243,9 +243,9 @@ _cold void cluster::start_instance(const std::string& name)
     const std::filesystem::path dir = instances_() / name;
     std::error_code error;
     std::filesystem::create_directories(dir, error);
-    ::setenv("XCLUSTER_DATA_DIR", dir.c_str(), 1);
-    ::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
-    ::setenv("XCLUSTER_INSTANCE", name.c_str(), 1);
+    (void)::setenv("XCLUSTER_DATA_DIR", dir.c_str(), 1);
+    (void)::setenv("XCLUSTER_SOCKET", (dir / "sock").c_str(), 1);
+    (void)::setenv("XCLUSTER_INSTANCE", name.c_str(), 1);
 }
 
 _cold bool cluster::has_instances(void)

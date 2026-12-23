@@ -46,7 +46,7 @@ _cold int class_index_(const std::string& cls)
     return 4;
 }
 
-_cold bool ended_(const cluster::Job& job) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+_cold bool ended_(const cluster::Job& job)
 {
     return job.state == "done" || job.state == "failed" || job.state == "killed";
 }
@@ -120,7 +120,7 @@ _cold cluster::Job from_json_(const cluster::Json& o)
     return j;
 }
 
-_cold fs::path state_file_(void) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+_cold fs::path state_file_(void)
 {
     return cluster::data_dir() / "orchestrator.json";
 }
@@ -206,8 +206,8 @@ _cold void cluster::Orchestrator::load(void)
             job.ended = now;
         } else if (job.state == "running" || job.state == "stopped") {
             if (job.origin == "run" && job.pid > 1 && start_of_(job.pid) == job.pidStart && job.pidStart != 0) { // its output went with the core: stopped for good
-                ::kill(-job.pid, SIGCONT);
-                ::kill(-job.pid, SIGKILL);
+                (void)::kill(-job.pid, SIGCONT);
+                (void)::kill(-job.pid, SIGKILL);
             }
             job.state = "failed";
             job.by = "restart";
@@ -460,7 +460,7 @@ _cold void cluster::Orchestrator::processes_(const cluster::OrchConf& c)
 }
 
 /* the memory guard */
-_cold long cluster::Orchestrator::guardFloor_(const cluster::OrchConf& c) const
+_cold long cluster::Orchestrator::guardFloor_(const cluster::OrchConf& c) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return c.guardFreeMb > 0 ? c.guardFreeMb : std::max(500L, this->_host.memTotalMb / 20);
 }
@@ -839,7 +839,7 @@ _cold void cluster::Orchestrator::reap_(void)
         job.child = false;
         job.termAt = 0;
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-        ::kill(-job.pid, SIGKILL); // what the command left behind (a daemon of its group)
+        (void)::kill(-job.pid, SIGKILL); // what the command left behind (a daemon of its group)
         if (!ended_(job))
             this->finish_(job, code == 0 ? "done" : "failed", code, "", code == 0 ? "" : (WIFSIGNALED(status) ? "ended by the signal " + std::to_string(WTERMSIG(status)) : "exit " + std::to_string(code)));
     }

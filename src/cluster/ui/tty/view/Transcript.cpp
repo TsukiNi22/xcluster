@@ -815,7 +815,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 table["more_rows"] = hidden;
                 if (first && head != "  ") lines.push_back({lead(), ftxui::color(this->_theme.text) | mark, "\n"});
                 first = false;
-                display(table, key + ":" + std::to_string(k));
+                (void)display(table, key + ":" + std::to_string(k));
                 k = j - 1;
                 continue;
             }

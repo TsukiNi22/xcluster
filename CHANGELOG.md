@@ -796,7 +796,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Enter on Other of a multiple choice in the terminal: its box drawn as its tick (`[x]` stayed as long as something was typed, so unticking it looked like nothing happened)
 
-
 ## v2.2.0 - 2026-12-03
 ### Added
 - The question popup never locks xcluster: the keys of xcluster pass through it (F9 the settings, Ctrl+T a new session, Ctrl+N / Alt+P / Alt+arrows another session, Alt+G the graph, F2 the layout, Ctrl+K the palette, F10, F7, F1...; in the terminal a click outside it too), the question waiting and its popup back while its session is shown; a question of the global session no longer follows every session shown. **Later** (the new key `question`, Alt+Q, a button in the window and the web page) puts it aside: a chip `? <name> asks` in the bar of the terminal and of the window, Alt+Q or a click brings it back from any session (taken to the session where it is answered), and it comes back by itself once its session is left and shown again. The dialog of the window is no longer modal: the window behind stays usable while it is open (the application quitting leaves the question waiting, never declined).

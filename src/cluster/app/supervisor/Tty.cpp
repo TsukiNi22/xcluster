@@ -57,6 +57,10 @@ namespace {
 
     // a selection of the mouse drawn on what is under it (its cells inverted)
     class Selected: public ftxui::Node {
+        private:
+            std::function<bool(int, int)> _in;
+            std::string* _text;         // the text under the selection, at the last frame
+
         public:
             Selected(ftxui::Element child, std::function<bool(int, int)> in, std::string* text): ftxui::Node({std::move(child)}), _in(std::move(in)), _text(text) {}
 
@@ -92,10 +96,6 @@ namespace {
                 }
                 *this->_text = text;
             }
-
-        private:
-            std::function<bool(int, int)> _in;
-            std::string* _text;         // the text under the selection, at the last frame
     };
 
     std::string repeat_(const std::string& piece, const int count)
@@ -892,7 +892,7 @@ _cold int cluster::supervisor_tty(std::string& open)
     }
     (void)cluster::supervisor_web_close_mine(); // quit: its web access never left open
     if (updated) { // the binary installed is newer: this supervisor runs it at once (the same choice: the supervisor again)
-        ::setenv("XCLUSTER_SUPERVISOR", "1", 1);
+        (void)::setenv("XCLUSTER_SUPERVISOR", "1", 1);
         cluster::upgrade_request(false);
     }
     return 0;

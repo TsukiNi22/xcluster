@@ -12,8 +12,8 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/ui/gui/GuiUi.hpp"
 #include "cluster/ui/Background.hpp"
+#include "cluster/ui/gui/GuiUi.hpp"
 
 // a line of the list: its state, what it is as a card (title, what it runs, what it says), its time
 _cold static QTreeWidgetItem* work_line_(const cluster::Style& st, const cluster::Json& item)

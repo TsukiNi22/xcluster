@@ -233,7 +233,8 @@ class Session {
         _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
 
         // ------------ Function ---------- //
-        _cold inline void touch_(void) {++this->_version;};
+        _cold _nodiscard inline std::string contextCap(void) const {return this->_launch.contextCap;}; // the one its agent runs with, never changed once it runs
+        _cold inline void touch_(void)                             {++this->_version;};
 
     public:
         // ---------- Pre-Function -------- //
@@ -302,7 +303,6 @@ class Session {
         _cold bool setView(const std::set<std::string>& panels, const bool pinFolded);  // the view of its kind (its panels, its pin folded): changed or not
         _cold void setKeepWarm(const bool on);
         _cold void setContext(const std::string& size);                    // its own context at most ("": the settings)
-        _cold _nodiscard std::string contextCap(void) const;               // the one its agent runs with
         _cold void setPlace(const std::string& kind, const std::string& parent); // its place in the trees (Tree.hpp)
         _cold void tellPlace(const std::string& text, const std::string& line, const std::string& show); // told with its next prompt or at a step (hidden; added to the ones not given yet)
         _cold _nodiscard bool placePending(void) const;

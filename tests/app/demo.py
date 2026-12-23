@@ -73,7 +73,7 @@ DECOYS = os.path.join(CACHE, "decoys")
 LOG = os.path.join(CACHE, "decoy.log")
 os.makedirs(DECOYS)
 for agent in ("claude", "codex", "qwen", "opencode", "ollama"):
-    with open(os.path.join(DECOYS, agent), "w") as file:
+    with open(os.path.join(DECOYS, agent), "w", encoding="utf-8") as file:
         file.write(f"#!/bin/sh\necho {agent} \"$@\" >> {LOG}\nexit 1\n")
     os.chmod(os.path.join(DECOYS, agent), 0o755)
 ENV["PATH"] = DECOYS + ":" + ENV["PATH"]
@@ -99,7 +99,7 @@ try:
     code, body, _ = https("POST", "/api/cmd", json.dumps({"cmd": "interrupt", "session": "s1"}), cookie)
     others = [line for line in subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout.splitlines() if "demo-agent" in line]
     check("the agents of the demo are the fake one", len(others) >= 8, str(len(others)))
-    check("no real agent was ever started (decoys never called)", not os.path.exists(LOG), open(LOG).read() if os.path.exists(LOG) else "")
+    check("no real agent was ever started (decoys never called)", not os.path.exists(LOG), open(LOG, encoding="utf-8").read() if os.path.exists(LOG) else "")
     answer = ask({"cmd": "settings_set", "section": "ui", "key": "layout", "value": "grid"})
     check("the settings are read only in the demo (even from the computer)", not answer.get("ok") and "demo" in answer.get("error", ""), str(answer))
     check("interrupt refused (read only)", body.get("ok") is False and "read only" in body.get("error", ""), str(body))

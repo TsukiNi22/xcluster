@@ -64,7 +64,7 @@ _cold int cluster::Core::trustCa_(void)
     const std::filesystem::path askpass = cluster::expand_home("~/.local/bin/sudo-askpass");
     std::vector<std::string> command;
     if (std::filesystem::exists(askpass) && cluster::has_command("sudo")) {
-        ::setenv("SUDO_ASKPASS", askpass.c_str(), 1);
+        (void)::setenv("SUDO_ASKPASS", askpass.c_str(), 1);
         command = {"sudo", "-A"};
     } else if (cluster::has_command("pkexec")) {
         command = {"pkexec"};

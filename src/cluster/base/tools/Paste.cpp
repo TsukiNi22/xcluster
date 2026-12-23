@@ -51,7 +51,7 @@ static const std::string& paste_open_(void)
     return open;
 }
 
-bool cluster::pasted_first(const std::string& text)
+bool cluster::pasted_first(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::trim(text).starts_with(paste_open_());
 }

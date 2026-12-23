@@ -110,5 +110,5 @@ _cold void cluster::complete_path(void)
         std::error_code error;
         if (std::find(parts.begin(), parts.end(), dir) == parts.end() && std::filesystem::is_directory(dir, error)) path += ":" + dir;
     }
-    ::setenv("PATH", path.c_str(), 1);
+    (void)::setenv("PATH", path.c_str(), 1);
 }

@@ -12,8 +12,8 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/ui/gui/GuiUi.hpp"
 #include "cluster/ui/Background.hpp"
+#include "cluster/ui/gui/GuiUi.hpp"
 
 void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {

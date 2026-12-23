@@ -46,6 +46,7 @@ File Description:
     #include "cluster/term/Vt.hpp"                   // cluster::VtCell, cluster::Vt
     #include <QAbstractTextDocumentLayout>           // QAbstractTextDocumentLayout
     #include <QGraphicsSimpleTextItem>               // QGraphicsSimpleTextItem
+    #include <QTreeWidgetItemIterator>               // QTreeWidgetItemIterator
     #include <QGraphicsEllipseItem>                  // QGraphicsEllipseItem
     #include <QSyntaxHighlighter>                    // QSyntaxHighlighter
     #include <QRegularExpression>                    // QRegularExpression
@@ -90,7 +91,6 @@ File Description:
     #include <QWheelEvent>                           // QWheelEvent
     #include <string_view>                           // std::string_view
     #include <QToolButton>                           // QToolButton
-    #include <QTreeWidgetItemIterator>               // QTreeWidgetItemIterator
     #include <QTreeWidget>                           // QTreeWidget
     #include <QHeaderView>                           // QHeaderView
     #include <QPdfWriter>                            // QPdfWriter
@@ -473,13 +473,13 @@ class HubView: public QGraphicsView {
 
 // A card of the simple mode: clicked anywhere (its buttons apart), its action
 class SimpleTile: public QFrame {
+    protected:
+        void mouseReleaseEvent(QMouseEvent* event) override;
+
     public:
         std::function<void()> onClick;
 
         explicit SimpleTile(QWidget* parent);
-
-    protected:
-        void mouseReleaseEvent(QMouseEvent* event) override;
 };
 
 class Window: public QMainWindow {

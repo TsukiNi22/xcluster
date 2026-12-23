@@ -118,7 +118,7 @@ _cold void cluster::Manager::taxonomyEdit(const std::string& action, const std::
     ++this->_version;
 }
 
-_cold std::vector<std::string> cluster::Manager::groupPath(const cluster::SessionSpec& spec) const
+_cold std::vector<std::string> cluster::Manager::groupPath(const cluster::SessionSpec& spec) const // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return spec.global ? std::vector<std::string>() : this->taxonomy().group(spec);
 }

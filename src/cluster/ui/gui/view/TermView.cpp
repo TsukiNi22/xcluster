@@ -169,7 +169,7 @@ void cluster::gui_ui::TermView::mouseReleaseEvent(QMouseEvent* event)
     this->_pressed = -1;
 }
 
-void cluster::gui_ui::TermView::mouseMoveEvent(QMouseEvent* event)
+void cluster::gui_ui::TermView::mouseMoveEvent(QMouseEvent* event) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     if (this->_vt.mouse() && this->_pressed >= 0) this->send(this->mouseReport(event, 32 + this->_pressed, false));
 }

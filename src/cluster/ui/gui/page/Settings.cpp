@@ -405,7 +405,7 @@ void cluster::gui_ui::Window::settings(const std::string& focus, const bool sear
                 svc->at = cluster::now_ms();
                 if (!svc->alive) return;
                 for (const std::function<void(const cluster::Json&)>& fill: svc->fills)
-                    fill(got);
+                    (void)fill(got);
             }, Qt::QueuedConnection);
         });
     });

@@ -94,7 +94,7 @@ _cold cluster::Pty cluster::pty_spawn(const int cols, const int rows, const bool
     const pid_t pid = ::forkpty(&pty.fd, nullptr, nullptr, &size);
     if (pid < 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, std::string("no pty: ") + std::strerror(errno));
     if (pid == 0) {
-        ::execve(exe.c_str(), argv, envp.data());
+        (void)::execve(exe.c_str(), argv, envp.data());
         ::_exit(127);
     }
     pty.pid = static_cast<int>(pid);

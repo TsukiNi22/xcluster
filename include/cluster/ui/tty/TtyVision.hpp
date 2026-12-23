@@ -17,8 +17,8 @@ File Description:
 ##  The vision view in the terminal: the page of the projects drawn with the theme, its choice, its details, its keys and mouse
 \**************************************************************/
 
-#ifndef TTY_VISION_H
-    #define TTY_VISION_H
+#ifndef TTYVISION_H
+    #define TTYVISION_H
 
     //----------------------------------------------------------------//
     /* INCLUDE */
@@ -46,7 +46,7 @@ namespace cluster { // namespace start
 /* CLASS */
 
 class VisionView {
-    public:
+    public: // xstyle: ignore CPP-ACCESS-ORDER (the private declarations use these types)
         enum class Result {Ignored, Handled, Close};
         enum class Shown {Cards, Details, Timeline};
 
@@ -61,16 +61,20 @@ class VisionView {
         int _body = 20;                           // lines of the body
         bool _follow = true;                      // the next drawing brings the choice in view
 
-        _nodiscard std::size_t projects_(void) const;
-        _nodiscard std::size_t sessions_(void) const; // of the project shown
+        // ---------- Pre-Function -------- //
         void choose_(const std::size_t index);
         void vertical_(const int way);            // the card above (-1) or under (1) the chosen one
         _nodiscard cluster::VisionView::Result enter_(void);
         _nodiscard cluster::VisionView::Result back_(void);
 
+        // ------------ Function ---------- //
+        _nodiscard inline std::size_t projects_(void) const {return this->_data.contains("projects") ? this->_data["projects"].size() : 0;};
+        _nodiscard inline std::size_t sessions_(void) const {return this->_project < this->projects_() ? this->_data["projects"][this->_project].value("sessions", cluster::Json::array()).size() : 0;}; // of the project shown
+
     public:
         std::function<void(const std::string&)> onOpen; // a session gone to (from the details)
 
+        // ---------- Pre-Function -------- //
         // The projects shown (cluster::vision_data), the choice kept on its project
         void setData(cluster::Json data);
 
@@ -86,9 +90,9 @@ class VisionView {
         _nodiscard cluster::VisionView::Result mouse(const ftxui::Mouse& mouse);
 
         // ---------- Function ---------- //
-        _nodiscard inline std::size_t selected(void) const          {return this->_project;};
+        _nodiscard inline std::size_t selected(void) const             {return this->_project;};
         _nodiscard inline cluster::VisionView::Shown shown(void) const {return this->_shown;};
 };
 } // namespace end
 
-#endif /* TTY_VISION_H */
+#endif /* TTYVISION_H */

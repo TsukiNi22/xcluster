@@ -29,7 +29,6 @@ The pin is kept with the session (restart, archive / restore; `/clear` drops it)
 (the global session may pin on any session, default on) and `sub_pin` (*Sub-sessions can pin*: a sub-session may pin on
 itself only, default on); the pin made by the user is always allowed.
 
-
 - **Fork** (palette *Fork the session*, the web page, `xcluster fork <s>`): a copy of a session of Claude Code, its
   conversation so far, then each one goes its own way. The global session may do it only when allowed (settings page >
   Sessions > *Global session can fork*, off by default): to give a new sub-session the context of another one.

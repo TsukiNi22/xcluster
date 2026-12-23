@@ -51,9 +51,7 @@ class Taxonomy {
         _cold _nodiscard static cluster::Taxonomy from_json(const cluster::Json& json); // {"parents": {node: parent}}; cycles and bad names dropped
         _cold _nodiscard cluster::Json json(void) const;
 
-        _cold _nodiscard static std::string root(void);                                 // "global"
         _cold _nodiscard static std::string clean(const std::string& name);             // a node name: a cleaned label; "global" and "": the root ("")
-        _cold _nodiscard bool known(const std::string& node) const;                     // it has an entry (a parent set, or a child)
         _cold _nodiscard std::string parent(const std::string& node) const;             // "": the root
         _cold _nodiscard std::vector<std::string> path(const std::string& node) const;  // from the top to the node included (a node under the root: itself alone)
         _cold _nodiscard std::vector<std::string> children(const std::string& node) const;           // the sorted nodes with this parent ("": the ones under the root)
@@ -62,7 +60,6 @@ class Taxonomy {
 
         // the group of a session: its category, else its first tag, else "" (the root)
         _cold _nodiscard static std::string primary(const cluster::SessionSpec& spec);
-        _cold _nodiscard std::vector<std::string> group(const cluster::SessionSpec& spec) const;     // the path of its primary label (empty: under the root)
         _cold _nodiscard std::set<std::string> scope(const std::string& node, const bool descendants) const;   // the node, and (descendants) every node below it
         _cold _nodiscard static std::size_t common_prefix(const std::vector<std::string>& a, const std::vector<std::string>& b);   // the group heads shared by two paths
         // the session has this label, or (descendants) a label below it
@@ -73,6 +70,11 @@ class Taxonomy {
         _cold bool rename(const std::string& from, const std::string& to, std::string& why);         // its children follow it; a name already used: refused (merge)
         _cold bool remove(const std::string& node, std::string& why);                                // its children go to its parent
         _cold bool merge(const std::string& from, const std::string& into, std::string& why);        // from disappears, its children go under into
+
+        // ------------ Function ---------- //
+        _cold _nodiscard inline static std::string root(void)                                          {return "global";}; // "global"
+        _cold _nodiscard inline bool known(const std::string& node) const                              {return this->_parents.contains(node);}; // it has an entry (a parent set, or a child)
+        _cold _nodiscard inline std::vector<std::string> group(const cluster::SessionSpec& spec) const {return this->path(cluster::Taxonomy::primary(spec));}; // the path of its primary label (empty: under the root)
 };
 
 } // namespace end

@@ -78,7 +78,7 @@ _cold static std::string read_hidden_(const std::string& prompt)
     if (tty) {
         termios hidden = old;
         hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
-        ::tcsetattr(STDIN_FILENO, TCSANOW, &hidden);
+        (void)::tcsetattr(STDIN_FILENO, TCSANOW, &hidden);
     }
     std::getline(std::cin, key);
     if (tty) ::tcsetattr(STDIN_FILENO, TCSANOW, &old);

@@ -64,7 +64,7 @@ _nodiscard static std::int64_t cache_at_(const cluster::Snapshot& s)
     return 0;
 }
 
-_nodiscard bool cluster::keep_warm_on(const cluster::Config& c, const cluster::Snapshot& s)
+_nodiscard bool cluster::keep_warm_on(const cluster::Config& c, const cluster::Snapshot& s) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return cluster::keep_warm_asked(c, s) && (c.keepWarmHours <= 0 || s.spec.usedAt <= 0 || cluster::now() - s.spec.usedAt <= static_cast<std::int64_t>(c.keepWarmHours) * 3600);
 }
@@ -218,7 +218,7 @@ _cold void cluster::Manager::keepWarm_(void)
         try {
             cluster::guarded(wake).detach();
         } catch (const std::system_error&) { // no thread left: here
-            wake();
+            (void)wake();
         }
     }
 }

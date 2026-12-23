@@ -24,7 +24,7 @@ void cluster::gui_ui::Window::openProgram(const std::string& command)
         : cluster::one_line(command, 40) + " opened in " + terminal, terminal.empty());
 }
 
-const std::string& cluster::gui_ui::tone_colour_(const cluster::Style& st, const std::string& tone)
+const std::string& cluster::gui_ui::tone_colour_(const cluster::Style& st, const std::string& tone) // xstyle: ignore CPP-SINGLE-STATEMENT (uses what only this file has)
 {
     return tone == "ok" ? st.ok : tone == "warn" ? st.warn : tone == "error" ? st.error : tone == "muted" ? st.muted : st.accent;
 }

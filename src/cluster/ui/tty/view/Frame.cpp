@@ -41,7 +41,7 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         model = level >= 1 ? plain(fullModel) : fullModel;
         if (level >= 4 && model.find('/') != std::string::npos) model = model.substr(model.find('/') + 1);
         effort = level >= 1 ? plain(fullEffort) : fullEffort;
-        mode = "mode " + (level >= 2 ? short_mode_(s.spec.mode) : s.spec.mode);
+        mode = "mode " + (level >= 2 ? this->short_mode_(s.spec.mode) : s.spec.mode);
         path = level >= 5 ? std::string() : level >= 3 ? std::filesystem::path(cluster::expand_home(s.spec.cwd)).filename().string() : cluster::short_path(s.spec.cwd);
         where = this->whereOf_(s);
         if (level >= 3 && where.find(" · " + this->_host) != std::string::npos) where = where.substr(0, where.find(" · " + this->_host)); // the branch only
@@ -50,7 +50,7 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         if (rest + ftxui::string_width(path) <= width) break;
         // the folder shortened first, from its start (its end is what tells it): the rest kept whole while it still says something
         if (level < 5 && width - rest >= 18) {
-            path = fit_path_(path, width - rest);
+            path = this->fit_path_(path, width - rest);
             break;
         }
     }

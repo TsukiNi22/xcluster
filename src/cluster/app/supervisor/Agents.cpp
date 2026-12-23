@@ -278,7 +278,7 @@ namespace {
             rest >> utime >> stime;
             p.ticks = utime + stime;
             const std::string first = std::filesystem::path(p.argv[0]).filename().string();
-            p.name = (first == "node" || first == "bun" || first == "python3" || first == "python") && p.argv.size() > 1 ? std::filesystem::path(p.argv[1]).filename().string() : first;
+            p.name = (first == "node" || first == "bun" || first == "python3" || first == "python") && p.argv.size() > 1 ? std::filesystem::path(p.argv[1]).filename().string() : first; // xstyle: ignore LU-ARGS (the command line of another process, not ours)
             out.push_back(p);
         }
         return out;

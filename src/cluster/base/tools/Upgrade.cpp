@@ -77,12 +77,12 @@ _cold void cluster::upgrade_exec(void)
     std::vector<std::string> args = program_args_;
     args[0] = cluster::self_exe().string();
     if (upgrade_restore_ && std::find(args.begin(), args.end(), "--restore") == args.end()) args.push_back("--restore");
-    ::setenv("XCLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
+    (void)::setenv("XCLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
     std::vector<char*> argv;
     for (std::string& arg: args)
         argv.push_back(arg.data());
     argv.push_back(nullptr);
-    ::execv(args[0].c_str(), argv.data());
+    (void)::execv(args[0].c_str(), argv.data());
     std::cerr << "xcluster: the update failed (" << std::strerror(errno) << "): start it again" << std::endl;
 }
 
@@ -95,15 +95,15 @@ _cold void cluster::restart_exec(const std::string& crashes)
     std::vector<std::string> args = program_args_;
     args[0] = cluster::self_exe().string();
     if (std::find(args.begin(), args.end(), "--restore") == args.end()) args.push_back("--restore");
-    ::setenv("XCLUSTER_CRASHES", crashes.c_str(), 1);
+    (void)::setenv("XCLUSTER_CRASHES", crashes.c_str(), 1);
     const std::string version = cluster::binary_version(args[0]);
     if (!version.empty() && version != CLUSTER_VERSION) ::setenv("XCLUSTER_UPGRADED_FROM", CLUSTER_VERSION, 1);
     std::vector<char*> argv;
     for (std::string& arg: args)
         argv.push_back(arg.data());
     argv.push_back(nullptr);
-    ::execv(args[0].c_str(), argv.data());
-    ::unsetenv("XCLUSTER_UPGRADED_FROM");
+    (void)::execv(args[0].c_str(), argv.data());
+    (void)::unsetenv("XCLUSTER_UPGRADED_FROM");
 }
 
 _cold int cluster::version_compare(const std::string& a, const std::string& b)
@@ -135,15 +135,15 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
         ::setsid();
         const int null = ::open("/dev/null", O_RDWR);
         if (null >= 0) {
-            ::dup2(null, 0); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
-            ::dup2(null, 1); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
-            ::dup2(null, 2); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
+            (void)::dup2(null, 0); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
+            (void)::dup2(null, 1); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
+            (void)::dup2(null, 2); // xstyle: ignore LU-SYSCALL (the new binary tried alone: a process of its own)
         }
-        ::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
-        ::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
-        ::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
-        ::unsetenv("XCLUSTER_UPGRADED_FROM");
-        ::execl(binary.c_str(), binary.c_str(), "serve", static_cast<char*>(nullptr));
+        (void)::setenv("XCLUSTER_CONFIG_DIR", (dir / "cfg").c_str(), 1);
+        (void)::setenv("XCLUSTER_DATA_DIR", (dir / "data").c_str(), 1);
+        (void)::setenv("XCLUSTER_SOCKET", socket.c_str(), 1);
+        (void)::unsetenv("XCLUSTER_UPGRADED_FROM");
+        (void)::execl(binary.c_str(), binary.c_str(), "serve", static_cast<char*>(nullptr));
         ::_exit(127);
     }
     bool answered = false;
@@ -164,7 +164,7 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
         ::close(fd);
     }
     if (!answered) problem = "it did not answer within 10 s";
-    ::kill(-child, SIGTERM);
+    (void)::kill(-child, SIGTERM);
     for (int i = 0; i < 30; ++i) { // 3 s to stop, then killed
         int status = 0;
         if (::waitpid(child, &status, WNOHANG) == child) {
@@ -173,7 +173,7 @@ _cold std::string cluster::upgrade_selftest(const std::filesystem::path& binary)
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    ::kill(-child, SIGKILL);
+    (void)::kill(-child, SIGKILL);
     (void)::waitpid(child, nullptr, 0);
     std::filesystem::remove_all(dir, error);
     return problem;
