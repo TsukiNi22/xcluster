@@ -77,7 +77,7 @@ set(CHECKS_CONTROL command_shapes claude_settings_shape display_shapes session_l
 set(CHECKS_DESKTOP images android_app stay_awake translate_view glossary)
 set(CHECKS_MANAGER delegate_reminder team_review autonome perm_to_global)
 set(CHECKS_SESSION queue_taken queue_modes sub_global sent_short interrupt_prompt queue_step no_replay session_tree_state session_policy session_tree_change new_session_form session_settings restart_restore labels_auto retry_message interrupt_stuck queue_protect)
-set(CHECKS_UI settings_popup_back history_chips turn_line wipe fold_click older_fill live_bottom kind_views context_popup path_links compact_popup category_search action_popup)
+set(CHECKS_UI settings_popup_back history_chips turn_line wipe fold_click older_fill live_bottom kind_views context_popup path_links compact_popup category_search action_popup session_list)
 set(CHECKS_USAGE context_parts usage_scopes usage_total slash_cost keep_warm_ttl token_stats live_usage keep_warm_cooled account_shared account_ledger token_label percent_windows usage_numbers live_numbers)
 set(CHECKS_VOICE voice_release)
 set(CHECKS_WEB web_fuzz page_categories code_mode_page web_picture)

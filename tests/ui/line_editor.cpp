@@ -27,7 +27,9 @@ File Description:
 #include <functional>
 #include <iostream>
 #include <string>
+#include <vector>
 #include <cmath>
+#include <set>
 
 static int failures = 0;
 
@@ -695,6 +697,37 @@ int main(void)
                 CHECK(left.size() <= width + 2 && right.size() <= width + 2);       // an ellipsis: 3 bytes, 1 cell
                 CHECK(left.empty() || right.empty() || left.size() + 1 + right.size() <= width);
             }
+    }
+    { // the session list in its real lines: 17 sessions under two bars (the annexes last), at small and large heights, the shown one anywhere
+        std::vector<cluster::ListRow> rows;
+        for (std::size_t i = 0; i < 17; ++i) {
+            const int bar = i == 0 || i == 12 ? 1 : 0;
+            rows.push_back({bar, 1, i % 3 == 0 ? 3 : 2, i % 4 != 0}); // drawn first, a session gets its bar again
+        }
+        for (const int height: {6, 10, 16, 26, 45, 80})
+            for (const std::size_t shown: {0UL, 7UL, 15UL, 16UL, 17UL})
+                for (const std::size_t first: {0UL, 5UL, 16UL}) {
+                    const cluster::ListFit fit = cluster::list_fit(rows, shown, first, height, true);
+                    int used = (fit.first > 0 ? 1 : 0) + (fit.last < rows.size() ? 1 : 0);
+                    for (std::size_t i = fit.first; i < fit.last; ++i)
+                        used += (i == fit.first ? rows[i].top : rows[i].lead) + fit.lines(rows[i], i == shown);
+                    CHECK(fit.first < fit.last && used <= height);                  // nothing cut off
+                    CHECK(shown >= rows.size() || (shown >= fit.first && shown < fit.last)); // the shown one drawn, whole
+                    CHECK(shown >= rows.size() || fit.lines(rows[shown], true) == rows[shown].full);
+                }
+        // scrolled over from one end to the other: every session drawn once or more, the last one reached
+        for (const int height: {10, 20, 30}) {
+            std::set<std::size_t> drawn;
+            for (std::size_t first = 0; first < rows.size(); ++first) {
+                const cluster::ListFit fit = cluster::list_fit(rows, rows.size(), first, height, false);
+                for (std::size_t i = fit.first; i < fit.last; ++i)
+                    drawn.insert(i);
+            }
+            CHECK(drawn.size() == rows.size());
+        }
+        CHECK(cluster::list_fit(rows, 3, 0, 80, true).level == 0);                  // room for all: whole rows
+        CHECK(cluster::list_fit(rows, 3, 0, 30, true).level > 0 && cluster::list_fit(rows, 3, 0, 30, true).last == 17); // compacted before cut
+        CHECK(cluster::list_fit(rows, 0, 0, 10, true).last < 17);
     }
     { // $category: the start of a word, a letter after it; never a variable, a path, an expression or code
         CHECK(cluster::category_word("$bugfix", 0) == 7 && cluster::category_word("see $dev.", 4) == 8 && cluster::category_word("$Bug,", 0) == 4);

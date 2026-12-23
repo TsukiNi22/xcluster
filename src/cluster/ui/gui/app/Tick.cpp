@@ -147,6 +147,7 @@ void cluster::gui_ui::Window::refresh(const bool force)
     }
     if (this->list) {
         const QSignalBlocker block(this->list);
+        const int scrolled = this->list->verticalScrollBar()->value();   // where it was scrolled to, kept over the refresh
         this->list->clear();
         {
             // the Tasks session: first, what runs / waits / is scheduled
@@ -246,6 +247,18 @@ void cluster::gui_ui::Window::refresh(const bool force)
             this->list->setItemWidget(item, row);
             if (s.spec.id == this->active) this->list->setCurrentRow(this->list->count() - 1);
         }
+        // back where it was; the session shown brought in view when it changes, or the height of the list does
+        this->list->doItemsLayout();
+        this->list->verticalScrollBar()->setValue(scrolled);
+        const std::string follow = this->active + "/" + std::to_string(this->list->viewport()->height());
+        if (follow != this->listShown && this->list->currentItem() != nullptr) {
+            this->list->scrollToItem(this->list->currentItem(), QAbstractItemView::EnsureVisible);
+            this->listShown = follow;
+        }
+    }
+    if (this->gridArea != nullptr && this->gridShown != this->active && this->views.contains(this->active)) {
+        this->gridShown = this->active; // once its cell is laid out
+        QTimer::singleShot(0, this->gridArea, [area = this->gridArea, view = this->views[this->active]]() {area->ensureWidgetVisible(view, 0, 0);});
     }
     if (this->tabs) {
         const QSignalBlocker block(this->tabs);

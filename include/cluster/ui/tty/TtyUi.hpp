@@ -367,6 +367,11 @@ class TtyUi {
         ftxui::Box _listBox{0, -1, 0, -1};          // the list of sessions (list layout): the wheel over it scrolls it
         std::size_t _listFirst = 0;                 // its first session shown
         std::size_t _listRoom = 1;                  // the sessions it shows (a page)
+        std::string _listAnchor;                    // the first one drawn: still first after a refresh
+        bool _listFree = false;                     // scrolled by hand away from the session shown: not brought back to it
+        int _listHeight = 0;                        // the lines of the sessions when it was drawn last
+        int _gridSeenRow = 0;                       // the grid: the row of the session shown, the rows visible, when it last followed it
+        int _gridSeenVisible = 0;
         ftxui::Box _gridBox{0, -1, 0, -1};          // the grid of sessions: the wheel over it scrolls its rows when they do not all fit
         int _gridFirst = 0;                         // its first row shown
         int _gridColumns = 1;                       // its columns, rows shown (a page), rows in all, as drawn last
@@ -1006,7 +1011,12 @@ class TtyUi {
 
         _nodiscard ftxui::Element tasksView_(const int width, const int height, const bool cell = false);
 
-        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip);
+        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip, const bool compact);
+
+        _nodiscard ftxui::Element sessionList_(const std::vector<cluster::Snapshot>& list, const int height); // the list layout: Tasks, then the sessions
+
+        // the color of a mark of hidden sessions [from, to): one waiting on you, failed, working; else the one given
+        _nodiscard ftxui::Color hiddenColor_(const std::vector<cluster::Snapshot>& list, const std::size_t from, const std::size_t to, const ftxui::Color fallback) const;
 
         _nodiscard ftxui::Element transcript_(const cluster::Snapshot& s, const int width, const int height, const bool compact, const std::string& owner = "");
 
@@ -1123,6 +1133,14 @@ class TtyUi {
         _nodiscard bool onLastRow_(void) const {return this->rowsKnown_() ? cluster::visual_row_of(this->_visualRows, this->_editor.cursor()) + 1 >= this->_visualRows.size() : this->_editor.onLastLine();};
 
         _nodiscard bool grouped_(void) const                            {return this->_manager.ui("group_by_category", this->_manager.config().groupByCategory ? "true" : "false") == "true";};
+        // the list of the sessions scrolled by hand (rows; clamped at the drawing)
+        inline void listScroll_(const int delta)
+        {
+            this->_listFirst = static_cast<std::size_t>(std::max(0, static_cast<int>(this->_listFirst) + delta));
+            this->_listAnchor.clear();
+            this->_listFree = true;
+        };
+        _nodiscard static inline bool chipped_(const cluster::SessionSpec& spec) {return !spec.category.empty() || !spec.tags.empty() || !spec.role.empty();}; // a chips line in the list
 
         std::string draftKey_(void) const {return this->_webTty ? "tty-web" : "tty";};
 

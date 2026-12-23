@@ -178,7 +178,7 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             return true;
         }
         if (wheel && plain && this->_listBox.Contain(mouse.x, mouse.y)) { // the list of sessions: scrolled, the selection kept
-            this->_listFirst = static_cast<std::size_t>(std::max<int>(0, static_cast<int>(this->_listFirst) + step)); // clamped at the drawing
+            this->listScroll_(step);
             return true;
         std::string onPin;   // the pinned item under the mouse (its own scroll)
         if (plain)

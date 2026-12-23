@@ -565,6 +565,8 @@ class Window: public QMainWindow {
         QTreeWidget* folders = nullptr;         // the tree layout: the sessions by project folder
         QScrollArea* gridArea = nullptr;        // the grid layout: its cells (scrolled when they do not fit)
         int gridColumns = 1;
+        std::string listShown;                  // the session shown (and the height) the list last scrolled to
+        std::string gridShown;                  // the one the grid last scrolled to
         int listWidth = 0;                      // the width the rows of the list were elided to
         int settingsTab = 0;                    // the tab the settings were left on (reopened there)
         QLabel* hubNote = nullptr;              // its notes at the bottom (no sub-session, the keys)

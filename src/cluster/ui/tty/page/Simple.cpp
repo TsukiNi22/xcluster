@@ -68,7 +68,8 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleBody_(const int width, const int he
     const cluster::Json asks = s.value("asks", cluster::Json::array());
     int index = 0;
     const std::function<ftxui::Element(ftxui::Element, bool)> frame = [this](ftxui::Element content, const bool chosen) {
-        return content | ftxui::borderStyled(chosen ? ftxui::HEAVY : ftxui::ROUNDED) | ftxui::color(chosen ? this->_theme.accent : this->_theme.border);
+        ftxui::Element box = content | ftxui::borderStyled(chosen ? ftxui::HEAVY : ftxui::ROUNDED) | ftxui::color(chosen ? this->_theme.accent : this->_theme.border);
+        return chosen ? box | ftxui::select : box; // the home scrolls to the one chosen (no focus: the cursor of the prompt)
     };
     for (const cluster::Json& a: asks) {
         const std::string session = a.value("session", std::string());
@@ -125,7 +126,8 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleBody_(const int width, const int he
             ftxui::Element add = ftxui::text(this->sw_("new_task")) | ftxui::bold | ftxui::color(this->_theme.muted) | ftxui::center
                 | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, 5) | ftxui::borderStyled(chosen ? ftxui::HEAVY : ftxui::DASHED)
                 | ftxui::color(chosen ? this->_theme.accent : this->_theme.border);
-            grid.back().push_back(this->tap_(add | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, cardWidth), 0, [this]() {(void)this->shortcut_("new_session");}));
+            add = add | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, cardWidth);
+            grid.back().push_back(this->tap_(chosen ? add | ftxui::select : add, 0, [this]() {(void)this->shortcut_("new_session");}));
             this->_simpleItems.push_back([this]() {(void)this->shortcut_("new_session");});
             ++index;
             continue;

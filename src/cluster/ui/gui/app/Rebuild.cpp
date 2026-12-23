@@ -36,6 +36,8 @@ void cluster::gui_ui::Window::rebuild(void)
     this->hubNote = nullptr;
     this->folders = nullptr;
     this->gridArea = nullptr;
+    this->listShown.clear();
+    this->gridShown.clear();
     this->simpleHome = nullptr;
     this->simpleSide = nullptr;
     this->simpleSideName = nullptr;

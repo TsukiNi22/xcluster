@@ -1908,6 +1908,7 @@ function render(state) {
         for (const end of ["touchend", "touchmove", "touchcancel"]) item.addEventListener(end, () => { if (pressed) clearTimeout(pressed); });
         list.append(item);
     }
+    showCurrent();
     $("composer").classList.toggle("hidden", current === "tasks"); // the Tasks session: no prompt
     renderProgress(state.progress, state.now_ms);
     renderFailure(state.failures);
@@ -3065,6 +3066,21 @@ async function moreAbove(clicked) {
 }
 
 // a list drawn again from its top (emptied then filled): its scroller keeps its place
+// the session shown kept in sight in the list: when it changes, the list opens (a phone) or the page is resized; else left where scrolled
+let listShown = "";
+function showCurrent() {
+    const row = $("sessions").querySelector(".session.active");
+    if (!row || !row.offsetParent || listShown === current) return;
+    listShown = current;
+    requestAnimationFrame(() => row.scrollIntoView({block: "nearest"}));
+}
+function showCurrentAgain() {
+    listShown = "";
+    showCurrent();
+}
+new MutationObserver(showCurrentAgain).observe($("side"), {attributeFilter: ["class"]});
+window.addEventListener("resize", showCurrentAgain);
+
 function keepScroll(scroller) {
     const top = scroller.scrollTop;
     requestAnimationFrame(() => { scroller.scrollTop = top; });

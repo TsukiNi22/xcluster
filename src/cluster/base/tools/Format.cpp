@@ -209,6 +209,45 @@ cluster::RowFit cluster::row_fit(const std::size_t width, const std::size_t lead
     return {cluster::cell_cut(name, 4), bare, !tasks.empty()};
 }
 
+cluster::ListFit cluster::list_fit(const std::vector<cluster::ListRow>& rows, const std::size_t shown, const std::size_t first, const int height,
+    const bool follow)
+{
+    cluster::ListFit fit;
+    const std::size_t count = rows.size();
+    // everything in the room: the whole rows if they can, else the idle ones then all but the shown on one line
+    for (fit.level = 0; fit.level <= 2; ++fit.level) {
+        int total = 0;
+        for (std::size_t i = 0; i < count; ++i)
+            total += (i == 0 ? rows[i].top : rows[i].lead) + fit.lines(rows[i], i == shown);
+        if (total <= height) {
+            fit.last = count;
+            return fit;
+        }
+    }
+    fit.level = 2;
+    // one past the last row drawn from a first one (at least that one)
+    const std::function<std::size_t(const std::size_t)> end = [&](const std::size_t from) {
+        int used = (from > 0 ? 1 : 0) + rows[from].top + fit.lines(rows[from], from == shown);
+        std::size_t i = from + 1;
+        for (; i < count; ++i) {
+            used += rows[i].lead + fit.lines(rows[i], i == shown);
+            if (used + (i + 1 < count ? 1 : 0) > height) break;
+        }
+        return i;
+    };
+    std::size_t most = count - 1; // the furthest first: the one from which the last row is reached
+    while (most > 0 && end(most - 1) == count)
+        --most;
+    fit.first = std::min(first, most);
+    if (follow && shown < count) {
+        if (shown < fit.first) fit.first = shown;
+        while (fit.first < shown && end(fit.first) <= shown)
+            ++fit.first;
+    }
+    fit.last = end(fit.first);
+    return fit;
+}
+
 _cold std::int64_t cluster::next_clock(const std::string& hhmm)
 {
     int hour = 0;

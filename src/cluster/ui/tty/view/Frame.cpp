@@ -260,10 +260,13 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
         this->_gridRows = total;
         const auto at = std::find_if(list.begin(), list.end(), [&](const cluster::Snapshot& s) {return s.spec.id == this->_active;});
         const int activeRow = tasksShown ? (count - 1) / columns : at == list.end() ? 0 : static_cast<int>(at - list.begin()) / columns;
-        if (this->_gridSeen != this->_active) { // the focus moved: its row in view
+        // the focus moved, its row too, or the room: in view again (the wheel scrolls freely until then)
+        if (this->_gridSeen != this->_active || this->_gridSeenRow != activeRow || this->_gridSeenVisible != visible) {
             if (activeRow < this->_gridFirst) this->_gridFirst = activeRow;
             else if (activeRow >= this->_gridFirst + visible) this->_gridFirst = activeRow + 1 - visible;
             this->_gridSeen = this->_active;
+            this->_gridSeenRow = activeRow;
+            this->_gridSeenVisible = visible;
         }
         this->_gridFirst = std::clamp(this->_gridFirst, 0, total - visible);
         std::vector<ftxui::Elements> grid;
@@ -298,9 +301,13 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
         ftxui::Element cells = ftxui::gridbox(grid) | ftxui::flex;
         if (!scrolls) return cells;
         const int first = this->_gridFirst;
+        const std::size_t above = static_cast<std::size_t>(first * columns);
+        const std::size_t below = static_cast<std::size_t>((first + visible) * columns);
         ftxui::Elements bar = {
-            this->tap_(ftxui::text(" ▲ ") | ftxui::bold | ftxui::color(first > 0 ? this->_theme.accent : this->_theme.muted), 0, [this]() {--this->_gridFirst;}),
-            this->tap_(ftxui::text(" ▼ ") | ftxui::bold | ftxui::color(first + visible < total ? this->_theme.accent : this->_theme.muted), 0, [this]() {++this->_gridFirst;}),
+            this->tap_(ftxui::text(" ▲ ") | ftxui::bold | ftxui::color(first > 0 ? this->hiddenColor_(list, 0, above, this->_theme.accent) : this->_theme.muted), 0,
+                [this]() {--this->_gridFirst;}),
+            this->tap_(ftxui::text(" ▼ ") | ftxui::bold | ftxui::color(first + visible < total ? this->hiddenColor_(list, below, list.size(), this->_theme.accent) : this->_theme.muted), 0,
+                [this]() {++this->_gridFirst;}),
             ftxui::text(" rows " + std::to_string(first + 1) + "-" + std::to_string(first + visible) + " of " + std::to_string(total) + " · " + std::to_string(count)
                 + " sessions" + (first > 0 ? " · ↑ more" : "") + (first + visible < total ? " · ↓ more" : "")
                 + " · wheel / Alt+PageUp / Alt+PageDown scroll (Ctrl+wheel: the transcript)") | ftxui::color(this->_theme.muted) | ftxui::dim,
@@ -308,57 +315,8 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
         return ftxui::vbox({cells, ftxui::hbox(std::move(bar)) | ftxui::bgcolor(this->_theme.surface)}) | ftxui::flex | ftxui::reflect(this->_gridBox);
     }
     // list + active panel
-    ftxui::Elements rows = {ftxui::text(" Sessions") | ftxui::bold | ftxui::color(this->_theme.accent), ftxui::text("")};
-    const int clip = this->clip_();
-    rows.push_back(this->tasksRow_(tasksShown, clip)); // the Tasks session first
-    // more sessions than the room: the ones around the one shown (2 lines each)
-    const bool grouped = this->grouped_();
-    std::set<std::string> categories;
-    std::size_t labelled = 0;   // the sessions with a third line (their chips)
-    for (const cluster::Snapshot& s: list) {
-        categories.insert(s.spec.global ? std::string("\x01") : s.spec.category);
-        labelled += s.spec.category.empty() && s.spec.tags.empty() ? 0 : 1;
-    }
-    const std::vector<std::string>& heads = this->_shownHeads;  // the bars of the trees and of the annexes
-    const std::size_t bars = static_cast<std::size_t>(std::count_if(heads.begin(), heads.end(), [](const std::string& h) {return !h.empty();}));
-    const std::size_t spare = (grouped ? categories.size() : 0) + labelled / 2 + bars;   // the lines taken by the headers and the chips, on average
-    // the room really there: the height the list had in the last frame (the chrome around it taken off), else the estimate
-    const int measured = this->_listBox.y_max - this->_listBox.y_min + 1;
-    const int usable = measured > 6 && measured <= height ? measured - 4 : height - 6; // the title, the Tasks row and the two "more" lines
-    const std::size_t room = static_cast<std::size_t>(std::max<int>(1, (usable - static_cast<int>(spare)) / 2));
-    const std::size_t at = static_cast<std::size_t>(it - list.begin());
-    this->_listRoom = room;
-    if (this->_listSeen != this->_active) { // the selection moved: its row in view (the wheel scrolls freely until then)
-        if (at < this->_listFirst) this->_listFirst = at;
-        else if (at >= this->_listFirst + room) this->_listFirst = at + 1 - room;
-        this->_listSeen = this->_active;
-    }
-    this->_listFirst = list.size() <= room ? 0 : std::min(this->_listFirst, list.size() - room);
-    const std::size_t first = this->_listFirst;
-    if (first > 0) rows.push_back(ftxui::text(" ↑ " + std::to_string(first) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
-    const cluster::Taxonomy taxonomy = this->_manager.taxonomy();
-    for (std::size_t i = first; i < list.size() && i < first + room; ++i) {
-        const std::string head = i < heads.size() ? heads[i] : std::string();
-        if (!head.empty()) // a tree (its global's name), the annexes: a bar over its first session
-            rows.push_back(this->groupBar_(head, 29));
-        const bool root = cluster::kind_of(list[i].spec) == cluster::SessionKind::Global;
-        if (grouped && !root) {
-            // the heads of the taxonomy: the levels of its path the previous session did not have, one line each, nested (none: "no category")
-            const std::vector<std::string> path = taxonomy.group(list[i].spec);
-            const std::vector<std::string> before = i == first || !head.empty() || cluster::kind_of(list[i - 1].spec) == cluster::SessionKind::Global
-                ? std::vector<std::string>{"\x01"} : taxonomy.group(list[i - 1].spec);
-            if (path != before)
-                for (std::size_t depth = path.empty() ? 0: cluster::Taxonomy::common_prefix(before, path); depth < std::max<std::size_t>(path.size(), 1); ++depth) {
-                    const std::string node = depth < path.size() ? path[depth] : std::string();
-                    rows.push_back(ftxui::text(std::string(1 + 2 * depth, ' ') + "▾ " + (node.empty() ? std::string("no category") : cluster::one_line(node, 20))) | ftxui::bold
-                        | ftxui::color(node.empty() ? this->_theme.muted : this->chip_color_(node)));
-                }
-        }
-        rows.push_back(this->sessionRow_(list[i], list[i].spec.id == this->_active, clip));
-    }
-    if (first + room < list.size()) rows.push_back(ftxui::text(" ↓ " + std::to_string(list.size() - first - room) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
     return ftxui::hbox({
-        ftxui::vbox(std::move(rows)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, LIST_WIDTH) | ftxui::yframe | this->clipBox_(clip) | ftxui::reflect(this->_listBox),
+        this->sessionList_(list, height),
         ftxui::separatorLight() | ftxui::color(this->_theme.border),
         (tasksShown ? this->tasksView_(width - LIST_WIDTH - 1, height) : this->session_(*it, width - LIST_WIDTH - 1, height, false)) | ftxui::flex,
     });

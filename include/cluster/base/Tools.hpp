@@ -85,6 +85,23 @@ struct RowFit {
 };
 _nodiscard cluster::RowFit row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,
     const std::string& tokens, const std::size_t badge);
+// A session of a list in its real lines: what is over it (bar of its group, category heads) and its own
+struct ListRow {
+    int lead = 0;       // the heads over it when the row before it is drawn too
+    int top = 0;        // the heads over it when it is the first one drawn (every level of its path)
+    int full = 2;       // its own lines
+    bool idle = false;  // nothing runs nor waits: compacted first
+};
+struct ListFit {
+    std::size_t first = 0;
+    std::size_t last = 0;   // one past the last one drawn
+    int level = 0;          // 0: every row whole, 1: the idle ones on one line, 2: every one but the shown
+    _nodiscard inline int lines(const cluster::ListRow& row, const bool shown) const {return !shown && (this->level == 2 || (this->level == 1 && row.idle)) ? 1 : row.full;};
+};
+// The rows of a list drawn in height lines from first: compacted before anything is left out, the "↑ N more" / "↓ N more" lines counted;
+// follow: first moved for the shown one (shown >= rows: none) to be whole in it
+_nodiscard cluster::ListFit list_fit(const std::vector<cluster::ListRow>& rows, const std::size_t shown, const std::size_t first, const int height,
+    const bool follow);
 _cold _nodiscard bool in_code(const std::string& text, const std::size_t at);  // `at` in a ``` fence or in `code` of its line
 // "$name" (a session category) at `at`: the end of the name; 0: not one ($5, ${x}, $(cmd), $HOME, $dir/x, in a ``` fence)
 _cold _nodiscard std::size_t category_word(const std::string& text, const std::size_t at);
