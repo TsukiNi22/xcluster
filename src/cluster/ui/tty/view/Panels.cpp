@@ -15,35 +15,17 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/ui/Gauge.hpp"
 
 ftxui::Element cluster::tty_ui::TtyUi::barText_(const std::string& text, const ftxui::Color base) const
 {
     // a text of a popup holding a bar (/context, /usage): a gauge (█ filled, ░ the rest) coloured by the percent after it - ok, warn past
     // 60%, error past 85% -, a share (■ / □) in the accent; the rest of the text in its colour
-    static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
-    const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
-        for (std::size_t g = 0; g < glyphs.size(); ++g)
-            if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
-        return -1;
-    };
-    std::size_t from = std::string::npos;
-    for (std::size_t at = 0; at < text.size() && from == std::string::npos; ++at)
-        if (glyph(at) >= 0) from = at;
-    if (from == std::string::npos) return ftxui::text(text) | ftxui::color(base);
-    std::string filled;
-    std::string rest;
-    bool share = false;
-    std::size_t to = from;
-    for (int g = glyph(to); g >= 0; g = glyph(to)) {
-        share = share || g >= 2;
-        (g % 2 == 0 ? filled : rest) += glyphs[static_cast<std::size_t>(g)];
-        to += glyphs[static_cast<std::size_t>(g)].size();
-    }
-    const std::size_t digit = text.find_first_of("0123456789", to);
-    const int percent = digit != std::string::npos && digit <= to + 2 ? std::atoi(text.c_str() + digit) : 0;
-    const ftxui::Color fill = share ? this->_theme.accent : percent >= 85 ? this->_theme.error : percent >= 60 ? this->_theme.warn : this->_theme.ok;
-    return ftxui::hbox({ftxui::text(text.substr(0, from)) | ftxui::color(base), ftxui::text(filled) | ftxui::color(fill), ftxui::text(rest) | ftxui::color(this->_theme.border),
-        ftxui::text(text.substr(to)) | ftxui::color(base)});
+    const std::optional<cluster::GaugeParts> bar = cluster::gauge_parts(text);
+    if (!bar) return ftxui::text(text) | ftxui::color(base);
+    const ftxui::Color fill = bar->share ? this->_theme.accent : bar->percent >= 85 ? this->_theme.error : bar->percent >= 60 ? this->_theme.warn : this->_theme.ok;
+    return ftxui::hbox({ftxui::text(text.substr(0, bar->from)) | ftxui::color(base), ftxui::text(bar->filled) | ftxui::color(fill), ftxui::text(bar->rest) | ftxui::color(this->_theme.border),
+        ftxui::text(text.substr(bar->to)) | ftxui::color(base)});
 }
 
 void cluster::tty_ui::TtyUi::contextSwitch_(void)

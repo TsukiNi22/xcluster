@@ -147,16 +147,7 @@ void cluster::tty_ui::TtyUi::settingsAction_(const std::string& key)
         const std::filesystem::file_time_type before = std::filesystem::last_write_time(path, error);
         std::vector<std::string> command = this->editorCommand_();
         command.push_back(path.string());
-        this->_screen.WithRestoredIO([&]() {
-            utils::encapsulation::Process process;
-            try {
-                (void)process.spawn(command[0], std::vector<std::string>(command.begin() + 1, command.end()));
-                (void)process.wait();
-            } catch (const utils::exception::IException& e) {
-                std::cerr << e.info() << std::endl;
-            }
-        })();
-        this->terminalModes_();
+        this->editorRun_(command);
         if (std::filesystem::last_write_time(path, error) == before) {
             this->_note = vocabulary ? "vocabulary unchanged" : "system prompt unchanged";
             return;

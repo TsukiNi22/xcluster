@@ -17,6 +17,7 @@ File Description:
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/ui/Actions.hpp"
+#include "cluster/ui/Gauge.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_cap, context_text
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/tools/Plugins.hpp"
@@ -379,3 +380,27 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
 }
 
 } // namespace end
+
+std::optional<cluster::GaugeParts> cluster::gauge_parts(const std::string& text)
+{
+    // a gauge (█ filled, ░ the rest) or a share (■ / □), as written by gauge_ / share_ above
+    static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
+    const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
+        for (std::size_t g = 0; g < glyphs.size(); ++g)
+            if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
+        return -1;
+    };
+    cluster::GaugeParts parts;
+    while (parts.from < text.size() && glyph(parts.from) < 0)
+        ++parts.from;
+    if (parts.from == text.size()) return std::nullopt;
+    parts.to = parts.from;
+    for (int g = glyph(parts.to); g >= 0; g = glyph(parts.to)) {
+        parts.share = parts.share || g >= 2;
+        (g % 2 == 0 ? parts.filled : parts.rest) += glyphs[static_cast<std::size_t>(g)];
+        parts.to += glyphs[static_cast<std::size_t>(g)].size();
+    }
+    const std::size_t digit = text.find_first_of("0123456789", parts.to);
+    parts.percent = digit != std::string::npos && digit <= parts.to + 2 ? std::atoi(text.c_str() + digit) : 0;
+    return parts;
+}

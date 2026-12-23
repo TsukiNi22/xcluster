@@ -103,16 +103,7 @@ void cluster::tty_ui::TtyUi::externalEdit_(void)
     std::ofstream(path) << this->_editor.plain(); // the pasted texts in full
     std::vector<std::string> command = this->editorCommand_();
     command.push_back(path.string());
-    this->_screen.WithRestoredIO([&]() {
-        utils::encapsulation::Process process;
-        try {
-            (void)process.spawn(command[0], std::vector<std::string>(command.begin() + 1, command.end()));
-            (void)process.wait();
-        } catch (const utils::exception::IException& e) {
-            std::cerr << e.info() << std::endl;
-        }
-    })();
-    this->terminalModes_();
+    this->editorRun_(command);
     std::ifstream in(path);
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();

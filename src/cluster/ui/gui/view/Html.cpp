@@ -13,35 +13,17 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/ui/Gauge.hpp"
 
 QString cluster::gui_ui::bars_html_(const std::string& text, const cluster::Style& st)
 {
     // a text of a popup holding a bar (/context, /usage), escaped: a gauge (█ filled, ░ the rest) coloured by the percent after it - ok, warn past
     // 60%, error past 85% -, a share (■ / □) in the accent
-    static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
-    const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
-        for (std::size_t g = 0; g < glyphs.size(); ++g)
-            if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
-        return -1;
-    };
-    std::size_t from = std::string::npos;
-    for (std::size_t at = 0; at < text.size() && from == std::string::npos; ++at)
-        if (glyph(at) >= 0) from = at;
-    if (from == std::string::npos) return QString::fromStdString(text).toHtmlEscaped();
-    std::string filled;
-    std::string rest;
-    bool share = false;
-    std::size_t to = from;
-    for (int g = glyph(to); g >= 0; g = glyph(to)) {
-        share = share || g >= 2;
-        (g % 2 == 0 ? filled : rest) += glyphs[static_cast<std::size_t>(g)];
-        to += glyphs[static_cast<std::size_t>(g)].size();
-    }
-    const std::size_t digit = text.find_first_of("0123456789", to);
-    const int percent = digit != std::string::npos && digit <= to + 2 ? std::atoi(text.c_str() + digit) : 0;
-    const std::string fill = share ? st.accent : percent >= 85 ? st.error : percent >= 60 ? st.warn : st.ok;
-    return QString::fromStdString(text.substr(0, from)).toHtmlEscaped() + "<span style=\"color:" + q_(fill) + "\">" + q_(filled) + "</span><span style=\"color:"
-        + q_(st.border) + "\">" + q_(rest) + "</span>" + QString::fromStdString(text.substr(to)).toHtmlEscaped();
+    const std::optional<cluster::GaugeParts> bar = cluster::gauge_parts(text);
+    if (!bar) return QString::fromStdString(text).toHtmlEscaped();
+    const std::string fill = bar->share ? st.accent : bar->percent >= 85 ? st.error : bar->percent >= 60 ? st.warn : st.ok;
+    return QString::fromStdString(text.substr(0, bar->from)).toHtmlEscaped() + "<span style=\"color:" + q_(fill) + "\">" + q_(bar->filled) + "</span><span style=\"color:"
+        + q_(st.border) + "\">" + q_(bar->rest) + "</span>" + QString::fromStdString(text.substr(bar->to)).toHtmlEscaped();
 }
 
 QString cluster::gui_ui::table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys,
