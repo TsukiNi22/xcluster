@@ -87,6 +87,9 @@ void FieldEdit::keyPressEvent(QKeyEvent* event)
         if (!this->vimKey(event)) QPlainTextEdit::keyPressEvent(event); // its lines (no history, never the cells of the grid)
         return;
     }
-    if (event->matches(QKeySequence::Copy) && !this->hasSelectedText()) return; // nothing to stop from here
+    if (event->matches(QKeySequence::Copy) && !this->hasSelectedText()) { // never the turn of a session from here
+        if (this->onStop) this->onStop();
+        return;
+    }
     PromptEdit::keyPressEvent(event);
 }

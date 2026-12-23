@@ -266,7 +266,7 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionList_(const std::vector<cluster::S
         const std::vector<std::string> before = top || i == 0 || !head.empty() || cluster::kind_of(list[i - 1].spec) == cluster::SessionKind::Global
             ? std::vector<std::string>{"\x01"} : taxonomy.group(list[i - 1].spec);
         if (path == before) return out;
-        for (std::size_t depth = path.empty() ? 0 : cluster::Taxonomy::common_prefix(before, path); depth < std::max<std::size_t>(path.size(), 1); ++depth) {
+        for (std::size_t depth = path.empty() ? 0: cluster::Taxonomy::common_prefix(before, path); depth < std::max<std::size_t>(path.size(), 1); ++depth) {
             const std::string node = depth < path.size() ? path[depth] : std::string();
             out.push_back(ftxui::text(std::string(1 + 2 * depth, ' ') + "▾ " + (node.empty() ? std::string("no category") : cluster::one_line(node, 20))) | ftxui::bold
                 | ftxui::color(node.empty() ? this->_theme.muted : this->chip_color_(node)));
@@ -280,7 +280,7 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionList_(const std::vector<cluster::S
         if (s.spec.id == this->_active) shown = i;
         const bool idle = s.state != cluster::State::Working && s.state != cluster::State::Waiting && s.state != cluster::State::Error && s.permissions.empty()
             && !cluster::background_busy(s);
-        lines.push_back({static_cast<int>(heads(i, false).size()), static_cast<int>(heads(i, true).size()), chipped_(s.spec) ? 3 : 2, idle});
+        lines.push_back({static_cast<int>(heads(i, false).size()), static_cast<int>(heads(i, true).size()), this->chipped_(s.spec) ? 3 : 2, idle});
     }
     const int room = std::max(1, height - 4); // the title, the blank, the Tasks row
     // scrolled away by hand: left there; back on the shown one when it changes, or the room does
@@ -352,7 +352,7 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, c
     this->_rowSessions[static_cast<int>(this->_clicks.size())] = id; // a right click: its menu
     ftxui::Elements lines = {line, sub};
     if (compact) lines.resize(1); // no room: its name line alone
-    else if (chipped_(s.spec)) {
+    else if (this->chipped_(s.spec)) {
         // its category (a filled chip), its role in a team of providers (role·provider, muted) and its tags (colored #words) on a line of their own, as many as fit
         ftxui::Elements chips = {ftxui::text(" ")};
         std::size_t used = 1;

@@ -278,8 +278,9 @@ class Manager {
             cluster::Json toldAnswers = cluster::Json::object(); // the answers given when it was told
             std::int64_t polled = 0;               // the last wait of a call (ms): one waits for it (a call of the agent alive)
             bool parked = false;                   // put on hold by an update: its call returns that (once), the popup stays, answered later by a prompt
+            bool cancelled = false;                // what the user told it, read then cancelled: its rewrite dropped (until its turn ends)
         };
-        std::map<std::string, ToolAsk> _toolAsks;  // by request id (under _toolAskMutex)
+        std::map<std::string, ToolAsk> _toolAsks; // by request id (under _toolAskMutex)
         cluster::Json _asksKept = cluster::Json::array(); // the questions of the last run (asks.json) not open again yet: their session not running (under _toolAskMutex)
         bool _asksRead = false;
         std::string _asksWritten;                  // asks.json as last written (written again when it changes)
@@ -577,6 +578,9 @@ class Manager {
         _cold _nodiscard std::string askTool(const std::string& session, const cluster::Json& questions, const std::string& update = {}, const std::string& reply = {},
             const cluster::Json& categories = {}); // the MCP tool ask: shown like AskUserQuestion (its request id); update: its popup open rewritten; categories: its questions sorted (a menu)
         _cold _nodiscard std::string askToolTell(const std::string& requestId, const std::string& text, const cluster::Json& answers); // Alt+R: told to the session asking ("" done)
+        // what the popup of requestId sent that session, cancelled: not read yet taken back; read: note given to it between two steps
+        _cold void askWithdraw(const std::string& session, const std::string& requestId, const std::string& note);
+        _cold void askTurnOver(const std::string& session); // its turn ended: a rewrite it makes from now on is taken again
         _cold _nodiscard cluster::Json askToolWait(const std::string& requestId, const int seconds, const std::string& owner); // {done, declined, answers}, waited up to seconds
         _cold void askToolCancel(const std::string& requestId, const std::string& owner);   // its call cancelled (the turn stopped): its popup closed
         _cold void toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers); // a question of the tool ask answered: its call told

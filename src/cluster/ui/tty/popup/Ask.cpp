@@ -134,6 +134,23 @@ void cluster::tty_ui::TtyUi::askTell_(const bool tell, const cluster::Ask& ask)
     this->askFieldSync_();
 }
 
+void cluster::tty_ui::TtyUi::askCancel_(const std::string& what)
+{
+    const std::optional<cluster::Ask> ask = this->askNow_();
+    const cluster::Json done = this->_manager.asking().cancel(what);
+    const std::string which = done.value("what", std::string());
+    if (const std::string said = done.value("done", std::string()); !said.empty()) this->status_(said, which.empty());
+    std::string text = done.value("text", std::string());
+    if (!ask || text.empty() || (which != "chat" && which != "tell")) return; // a free text read: still on Other
+    this->_askChat = true;
+    this->_askTell = which == "tell";
+    this->_askNote = -1;
+    this->askFieldSync_();
+    if (this->_askEdit != which) return;
+    if (const std::string typed = this->askFieldText_(); !typed.empty()) text += "\n" + typed; // what was typed meanwhile, after it
+    this->_editor.load({text, {}, {}});
+}
+
 void cluster::tty_ui::TtyUi::askFieldSync_(void)
 {
     // the answer on Other / the chat of the question shown: the editor of the prompt edits it right in the popup (completion of @files, /skills,

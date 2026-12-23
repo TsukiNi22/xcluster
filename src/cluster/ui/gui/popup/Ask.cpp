@@ -578,6 +578,35 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     workLabel->setWordWrap(true);
     workLabel->hide();
     layout->addWidget(workLabel);
+    // the request under way (chat, told, free text read, given to the global) cancelled: its button, the interrupt key; what was typed back in
+    // its field, the questions and the answers untouched
+    const std::string cancelKey = this->manager.config().keys.at("interrupt");
+    QPushButton* cancelButton = new QPushButton(q_("✕ Cancel request (" + cancelKey + ")"), &dialog);
+    cancelButton->setToolTip("Cancel what is under way: the questions as they were (no session turn stopped)");
+    cancelButton->setAutoDefault(false);
+    cancelButton->hide();
+    layout->addWidget(cancelButton, 0, Qt::AlignLeft);
+    const std::function<void(void)> stop = [this, chatBox, chatInput, tellInput]() {
+        const std::optional<cluster::Ask> running = this->manager.asking().current();
+        if (!running || cluster::ask_cancellable(*running).empty()) return;
+        const cluster::Json done = this->manager.asking().cancel();
+        const std::string which = done.value("what", std::string());
+        this->message(done.value("done", std::string()), which.empty());
+        std::string text = done.value("text", std::string());
+        if (text.empty() || (which != "chat" && which != "tell")) return; // a free text read: still in its field
+        FieldEdit* field = which == "chat" ? chatInput : tellInput;
+        if (const std::string typed = field->plain(); !typed.empty()) text += "\n" + typed; // what was typed meanwhile, after it
+        chatBox->show();
+        field->setPlain(q_(text));
+        field->setFocus();
+    };
+    QObject::connect(cancelButton, &QPushButton::clicked, &dialog, [stop]() {stop();});
+    QShortcut* cancelShortcut = new QShortcut(QKeySequence(q_(cancelKey)), &dialog);
+    QObject::connect(cancelShortcut, &QShortcut::activated, &dialog, [stop]() {stop();});
+    chatInput->onStop = stop;
+    tellInput->onStop = stop;
+    for (const Row& row: rows)
+        row.text->onStop = stop;
     layout->addWidget(buttons);
     // the shared model -> the boxes (the voice); answered or declined elsewhere: closed
     std::uint64_t seen = 0;
@@ -603,6 +632,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
                 % spinner.size()]) + " " : "<span style=\"color:gray\">&nbsp;&nbsp;&nbsp;") + q_(work[k]).toHtmlEscaped() + (k == 0 ? "</b>" : "</span>");
         if (workLabel->text() != working) workLabel->setText(working);
         workLabel->setVisible(!work.empty());
+        cancelButton->setVisible(!cluster::ask_cancellable(*now).empty());
         if (globalButton) globalButton->setEnabled(!now->global);
         if (readerButton) readerButton->setText(now->byGlobal ? "Read by: global" : "Read by: session");
         if (model.version() == seen && !now->chatting) return; // its answer coming: its time goes on

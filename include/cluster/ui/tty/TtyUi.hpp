@@ -1082,6 +1082,7 @@ class TtyUi {
 
         void askTell_(const bool tell, const cluster::Ask& ask);
 
+        void askCancel_(const std::string& what); // the request under way of the popup cancelled, what was typed back in its input line
         void askFieldSync_(void);
 
         void askFieldPush_(void);

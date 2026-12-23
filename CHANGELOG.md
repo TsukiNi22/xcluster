@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Autonomous popup: the option of your setting is marked `(default)` and preselected.
 - Free text in that popup: read by an agent, applied only once you confirm.
 - `[agent] interpret_by` (`session`): who reads it, `session` or `global`.
+- Question popup: `Ctrl+C` or `cancel` stops the request under way (`Alt+C`, `Alt+R`, `Ctrl+G`, free answer being read); the text comes back, no turn stopped.
 
 ### Fixed
 - Voice: noise with no letter nor digit is never pending, shown or sent.
@@ -88,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cache reads weighted at the price of each model, one scale in every place.
 - Turns still running counted in the session, run and instance usage.
 - Restored sessions no longer keep an inflated cost from a resumed conversation.
+- Question popup: the hint line wraps inside its frame at every width.
+- Translated view: a question and its options translated together or not at all.
+- Translated view: a broken sentence of the engine is kept in its own words.
 
 ## v3.22.1 - 2026-12-23
 

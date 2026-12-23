@@ -44,6 +44,15 @@ struct Captured {
     std::string out;
 };
 
+// A command run by a thread, stopped from another one (a model call the user cancelled): its process group, TERM
+struct Abort {
+    std::atomic<int> pid{0};          // 0: not started, or over
+    std::atomic<bool> stopped{false};
+
+    _cold void started(const int running); // stopped at once when the stop came first
+    _cold void stop(void);
+};
+
 //----------------------------------------------------------------//
 /* FUNCTION */
 
@@ -191,7 +200,7 @@ _cold _nodiscard bool has_command(const std::string& name);
 _cold _nodiscard cluster::Captured capture(const std::vector<std::string>& args, const std::string& cwd = "", const int timeout = 10, std::atomic<int>* pidOut = nullptr);
 // a big output read whole (a clipboard): its size told as it comes (10 times a second at most), stopped past limit bytes (its program killed, code -2)
 _cold _nodiscard cluster::Captured capture_big(const std::vector<std::string>& args, const int timeout, const std::size_t limit, const std::function<void(std::size_t)>& told);
-_cold _nodiscard cluster::Captured capture_env(const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& env, const std::string& cwd = "", const int timeout = 10); // with these variables, never on its command line // pidOut: its process group (kill(-pid))
+_cold _nodiscard cluster::Captured capture_env(const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& env, const std::string& cwd = "", const int timeout = 10, cluster::Abort* abort = nullptr); // with these variables, never on its command line
 /* command triggers (task on_event command, schedule if.command) */
 enum class CommandVerdict {Met, NotYet, Failed, GaveUp};
 _cold _nodiscard cluster::CommandMatch command_match(const cluster::Json& options);          // stdout / contains / regex / code / every / fail_after (throws on a bad one)

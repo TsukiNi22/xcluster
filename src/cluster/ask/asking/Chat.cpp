@@ -55,6 +55,7 @@ _cold std::string cluster::Asking::chat(const std::string& text)
         this->_ask->chatting = true;
         this->_ask->chatSince = cluster::now_ms();
         this->_ask->chatTokens = 0;
+        this->_ask->chatAbort = std::make_shared<cluster::Abort>();
         ++this->_ask->chatTurn;
         ++this->_version;
         ask = *this->_ask;
@@ -82,7 +83,8 @@ _cold std::string cluster::Asking::chatCommand_(const std::string& name, const s
         : setting + " ([sessions] chat_model)";
     std::string said;
     if (lowered == "clear") {
-        a.chat.clear(); // its answer coming, if any: dropped when it comes
+        a.chat.clear(); // its answer coming, if any: its model stopped, dropped when it comes
+        if (a.chatting && a.chatAbort) a.chatAbort->stop();
         a.chatting = false;
         a.chatTokens = 0;
         a.fillPending = nullptr;

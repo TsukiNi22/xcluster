@@ -273,6 +273,7 @@ class FieldEdit: public PromptEdit {
     public:
         std::function<void(void)> onEnter;  // Enter (Shift / Alt+Enter: a new line); none: to its popup (its default button)
         std::function<void(void)> onEdit;   // a change typed (never one put by setPlain)
+        std::function<void(void)> onStop;   // the copy key without a selection: the request under way of its popup cancelled
         bool helping = false;               // the field of the helper chat: its own commands
         bool telling = false;               // the line told to the session asking (Alt+R): its /clear before the skills
 

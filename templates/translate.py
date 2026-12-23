@@ -85,6 +85,7 @@ MARK = re.compile(r"^(\s*(?:#{1,6} |[-*+] |\d+[.)] |> )?)(.*)$")
 SENTENCE = re.compile(r"(?<=[.!?;])\s+(?=[\"'(\[A-ZÀ-ÖØ-Þ0-9])")
 LETTERS = re.compile(r"[A-Za-zÀ-ÿ]")
 HOLDER = re.compile(r"(?<![A-Za-z])XQ(\d+)(?![A-Za-z0-9])")  # a mark with a letter glued to it: broken
+ELIDED = re.compile(r"(?<![\w'’\"])(?:[ldjnmtsc]|qu|jusqu|lorsqu|puisqu)['’](?=\s|$|[?.!,;:])", re.I)  # "l' " alone
 WORD_GROUP = re.compile(r"[^\W\d_]+(?:/[^\W\d_]+)+")
 FLAG = re.compile(r"\s*\((f|exact|name|fr2en)\)\s*$")
 NAME_AFTER = ("session ", "project ", "category ", "tag ", "provider ", "model ")  # a name that is an ordinary word: only there
@@ -261,6 +262,10 @@ def intact(sentence: str, result: str) -> bool:
     """Every mark of the sentence in the result, once, unchanged."""
     return sorted(HOLDER.findall(result)) == sorted(HOLDER.findall(sentence)) and result.count("XQ") == sentence.count("XQ")
 
+def broken(result: str, sentence: str) -> bool:
+    """An elision with nothing to elide ("en l' sont ?"): never French, the engine lost words of the sentence."""
+    return bool(ELIDED.search(result)) and not ELIDED.search(sentence)
+
 def agree(text: str, held: list[list[str]]) -> str:
     """The article before a feminine term (the engine only saw a mark: it writes the masculine)."""
     def article(match: re.Match[str]) -> str:
@@ -311,7 +316,7 @@ class Translator:
         self.engine = make(engine, src, tgt)
         self.terms = glossary()
         self.db = _db() if cache else None
-        self.stats = {"segments": 0, "cached": 0, "fallback": 0, "kept": 0}
+        self.stats = {"segments": 0, "cached": 0, "fallback": 0, "kept": 0, "said": 0, "broken": 0}
 
     def _segments(self, segments: list[str]) -> list[str]:
         """Translate plain segments (cache first)."""
@@ -335,26 +340,35 @@ class Translator:
 
     def _line(self, line: str, held: list[list[str]]) -> str:
         """One masked line, sentence by sentence, put back. A sentence that lost, doubled or changed a mark is
-        translated again without them and repaired, else kept in its own words: never a broken word."""
+        translated again without them and repaired, else kept in its own words: never a broken word; one that came
+        out broken: in its own words too."""
         sentences = [s for s in SENTENCE.split(line) if s]
         todo = [s for s in sentences if LETTERS.search(HOLDER.sub("", s))]
         done = dict(zip(todo, self._segments(todo)))
         out = []
         for sentence in sentences:
-            result = done.get(sentence, sentence)
-            if intact(sentence, result):
-                out.append(restore(agree(result, held), held))
-                continue
-            self.stats["fallback"] += 1
-            spans = [held[int(n)] for n in HOLDER.findall(sentence)]
-            words = sorted({surface for surface, _, flags in spans if "c" not in flags})
-            plain, *alone = self._segments([original(sentence, held), *words])
-            fixed = repair(plain, sentence, held, dict(zip(words, alone)))
-            if fixed is None:
-                self.stats["kept"] += 1
-                fixed = original(sentence, held)
-            out.append(fixed)
+            said = self._sentence(sentence, done.get(sentence, sentence), held)
+            if sentence in done:
+                self.stats["said"] += 1
+                if self.direction == "en2fr" and broken(said, original(sentence, held)):
+                    self.stats["broken"] += 1
+                    said = original(sentence, held)
+            out.append(said)
         return " ".join(out)
+
+    def _sentence(self, sentence: str, result: str, held: list[list[str]]) -> str:
+        """A sentence put back from its translation, repaired when a mark of it did not come out whole."""
+        if intact(sentence, result):
+            return restore(agree(result, held), held)
+        self.stats["fallback"] += 1
+        spans = [held[int(n)] for n in HOLDER.findall(sentence)]
+        words = sorted({surface for surface, _, flags in spans if "c" not in flags})
+        plain, *alone = self._segments([original(sentence, held), *words])
+        fixed = repair(plain, sentence, held, dict(zip(words, alone)))
+        if fixed is None:
+            self.stats["kept"] += 1
+            fixed = original(sentence, held)
+        return fixed
 
     def translate(self, text: str) -> str:
         if self.raw:
@@ -365,6 +379,7 @@ class Translator:
         if self.direction == "fr2en":
             text = normalize_fr(text, [word for term in self.terms for word in (term.source, term.french, term.plural) if word])
         masked = Masked(text, self.direction, self.terms)
+        said, failed = self.stats["said"], self.stats["broken"]
         out_lines = []
         for line in masked.text.split("\n"):
             head, body = MARK.match(line).groups()  # type: ignore[union-attr]
@@ -373,6 +388,8 @@ class Translator:
             else:
                 body = original(body, masked.held) if body.lstrip().startswith("|") else restore(body, masked.held)
             out_lines.append(head + body)
+        if self.stats["broken"] > failed and self.stats["broken"] - failed == self.stats["said"] - said:
+            return ""  # nothing of it came out: failed (the model tries when set, else the original stays)
         return "\n".join(out_lines)
 
 # ===== Model engine =====

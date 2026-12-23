@@ -601,6 +601,7 @@ body:has(#login:not(.hidden)) #tabbar { display: none; } /* no sections before t
 .ask-mark.empty, .ask-count.empty { color: var(--muted); }
 .ask-confirm { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
 .ask-work { margin: 4px 0 8px; }
+.ask-cancel { align-self: flex-start; margin-bottom: 8px; color: var(--error); }
 .ask-work:empty { display: none; }
 .ask-work .head { color: var(--ok, #3fb950); font-weight: 600; }
 .ask-work .step { color: var(--accent); }
@@ -3337,6 +3338,38 @@ function chatThinking(line) {
 setInterval(() => document.querySelectorAll(".ask-thinking").forEach(chatThinking), 1000);
 // the controls of a popup, declared once by who asks it (chat, tell, session, global, notes): one it does not handle is never drawn
 const askCan = (a, control) => (a.supports || []).includes(control);
+// the request under way of the popup (none: ""), cancelled by its button or Ctrl+C: the questions as they were, what was typed back in its field
+const askRunning = (a) => a.chatting ? "chat" : a.telling ? "tell" : a.reading ? "read" : a.global ? "global" : "";
+function askCancel(a) {
+    act({cmd: "ask", action: "cancel"}).then((d) => {
+        if (!d) return;
+        if (d.done) toast(d.done);
+        if (!d.text || (d.what !== "chat" && d.what !== "tell")) return; // a free text read: still in its field
+        const key = a.request_id + ":" + d.what;
+        askTyped[key] = d.text + (askTyped[key] ? "\n" + askTyped[key] : ""); // what was typed meanwhile, after it
+        const field = $("ask").querySelector('[data-ask-field="' + d.what + '"]');
+        if (!field) return;
+        field.value = askTyped[key];
+        fieldPaint(field);
+        field.focus();
+    });
+}
+function askCancelButton(a) {
+    const button = el("button", "ask-cancel", "✕ Cancel (Ctrl+C)");
+    button.type = "button";
+    button.title = "Cancel what is under way: the questions as they were (no session turn stopped)";
+    button.addEventListener("click", () => askCancel(a));
+    return button;
+}
+document.addEventListener("keydown", (e) => {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "c") return;
+    if (!askWork || !askRunning(askWork.a) || !$("ask").querySelector(".ask-work") || $("ask").classList.contains("hidden")) return;
+    const field = document.activeElement;
+    if (String(window.getSelection()) || (field && field.selectionStart !== field.selectionEnd)) return; // a selection: copied
+    e.preventDefault();
+    e.stopPropagation();
+    askCancel(askWork.a);
+}, true);
 function askChat(a) {
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
@@ -3351,7 +3384,7 @@ function askChat(a) {
         thinking.dataset.since = String(Date.now() - (a.chat_seconds || 0) * 1000);
         thinking.dataset.tokens = String(a.chat_tokens || 0);
         chatThinking(thinking);
-        chat.append(thinking);
+        chat.append(thinking, askCancelButton(a));
     }
     const chatInput = fieldEditor("chat", a.session, "Chat about this: a small model, short answers (Enter)");
     const chatKey = a.request_id + ":chat";
@@ -3405,7 +3438,7 @@ function askChat(a) {
 let askWork = null;      // the session at the question drawn (the global answering it, the one asking rewriting it): its box, its state, when it came
 function askWorkLines(a, late) {
     // its turn live, like its own line: who and what, its step and time, the turn's time and tokens, the tools running (their times counted here)
-    if (!a.telling && !a.global) return [];
+    if (!a.telling && !a.global) return a.reading ? [{cls: "head", text: "⟲ your text is being read"}] : [];
     const w = a.work || {};
     const lines = [{cls: "head", text: "⟲ " + (a.global ? "the global session answers them" + (w.given_ms >= 1000 ? " (given " + took(w.given_ms + late) + " ago)" : "")
         + " - you may still answer here" : a.name + " reads what you told it and rewrites the questions (your answers kept)")}];
@@ -3432,7 +3465,11 @@ setInterval(() => { if (askWork && (askWork.a.telling || askWork.a.global) && !d
 function askWorkBlock(a) {
     askWork = {box: el("div", "ask-work"), a, at: Date.now()};
     askWorkFill();
-    return askWork.box;
+    const what = askRunning(a);
+    if (!what || what === "chat") return askWork.box; // the chat: its cancel under its line
+    const block = el("div", "");
+    block.append(askWork.box, askCancelButton(a)); // beside the lines drawn again each second: the button stays
+    return block;
 }
 function askCategories(questions) {
     // the questions sorted in categories by the tool ask (a run of the same "category"): [{name, about, from, to}]; none: [] (no menu)

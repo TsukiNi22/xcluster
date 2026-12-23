@@ -733,6 +733,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                             }
                 if (rid.starts_with("core-q") || (rid.starts_with("core-ask-") && manager.resolve(session()) == GLOBAL_ID))
                     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: this question is the user's (no session answers it)");
+                if (from_global && request.contains("answers") && manager.asking().cancelledGlobal(rid))
+                    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the user cancelled what they asked you about these questions: do not answer them");
             }
             const std::string filled = from_global && request.contains("answers") ? manager.asking().filledBy(cluster::control_detail::arg_(request, "request_id"), request["answers"],
                 request.value("notes", cluster::Json::object())) : std::string(); // the user gave them to it from the popup: filled there, they submit
@@ -1068,6 +1070,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             else if (action == "back") asking.back();
             else if (action == "forward") data = {{"moved", asking.forward()}};
             else if (action == "decline") asking.decline();
+            else if (action == "cancel") data = asking.cancel(cluster::control_detail::arg_(request, "what")); // the request under way (Ctrl+C in the popup)
             else if (action == "category") asking.enter(request.value("option", -1)); // categories: one shown from the menu (-1: Next)
             else if (action == "menu") asking.toMenu();
             else if (action == "submit") { // categories: Submit from the menu (now: sent at once, else its confirmation)
@@ -1089,9 +1092,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
-                    "ask: choose | toggle | other | next | back | decline | category | menu | submit | global | chat | session | fill | tell | note");
+                    "ask: choose | toggle | other | next | back | decline | cancel | category | menu | submit | global | chat | session | fill | tell | note");
             }
-            if (action != "say" && action != "vet" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
+            if (action != "say" && action != "vet" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward" && action != "cancel") data = asking.json();
         } else if (cmd == "external") {
             // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();

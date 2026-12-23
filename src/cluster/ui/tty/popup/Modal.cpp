@@ -619,6 +619,11 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         // under the options: the session at the questions, the fill asked, the editor of the chat, the keys of the popup; built first and
         // measured: the options and the chat share what is left of the screen (nothing pushed out of it, nothing squeezed)
         ftxui::Elements after;
+        const std::string cancelKey = this->_manager.config().keys.at("interrupt");
+        const std::function<ftxui::Element(const std::string&)> stop = [this, &cancelKey](const std::string& what) { // the request under way, cancelled
+            return this->tap_(ftxui::text("  ✕ cancel (" + cancelKey + ")") | ftxui::color(this->_theme.error), 1, [this, what]() {this->askCancel_(what);});
+        };
+        const std::size_t stopWidth = width_("  ✕ cancel (" + cancelKey + ")");
         if (a.telling || a.global) { // the session at the questions (rewriting them, or the global answering them): its turn live, like its own line
             static const std::vector<std::string> spinner = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
             const std::int64_t ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -627,10 +632,15 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
             for (std::size_t k = 0; k < work.size(); ++k) {
                 const std::string head = k == 0 ? " ⟲ " : k == 1 ? " " + spinner[static_cast<std::size_t>(ms / 120) % spinner.size()] + " " : "   ";
                 const ftxui::Color ink = k == 0 ? this->_theme.ok : k == 1 ? this->_theme.accent : this->_theme.muted;
+                const std::size_t taken = k == 0 ? 6 + stopWidth : 6; // the first one: its cancel after it
                 after.push_back(ftxui::hbox({ftxui::text(head) | ftxui::color(ink) | ftxui::bold,
-                    ftxui::text(cluster::one_line(work[k], full > 8 ? full - 6 : 2)) | ftxui::color(ink) | (k == 0 ? ftxui::bold : ftxui::nothing)}));
+                    ftxui::text(cluster::one_line(work[k], full > taken + 2 ? full - taken : 2)) | ftxui::color(ink) | (k == 0 ? ftxui::bold : ftxui::nothing),
+                    k == 0 ? stop(a.telling ? "tell" : "global") : ftxui::emptyElement()}));
             }
             this->_spinning = true; // drawn again at the pace of the spinners: its time going on
+        }
+        if (!a.reading.empty()) { // a free text being read by a session: its line, to cancel it
+            after.push_back(ftxui::hbox({ftxui::text(" ⟲ your text is being read") | ftxui::color(this->_theme.ok), stop("read")}));
         }
         if (!a.fillSaid.empty()) { // the chat would fill answers: allowed once for these questions (then without asking), or ignored
             const std::string allow = this->_manager.config().keys.at("allow");
@@ -665,6 +675,9 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         const ftxui::Decorator link = ftxui::color(this->_theme.accent);
         const ftxui::Decorator quiet = ftxui::color(this->_theme.muted) | ftxui::dim;
         std::vector<AskHelp> helps;
+        if (const std::string running = cluster::ask_cancellable(a); !running.empty())
+            helps.push_back({cancelKey + ": cancel the request under way (the questions as they were)", cancelKey + " cancel", ftxui::color(this->_theme.error),
+                [this, running]() {this->askCancel_(running);}});
         if (!this->_askChat && a.can("chat"))
             helps.push_back({"Alt+C: chat about this (a small model, short answers; the session untouched)", "Alt+C chat", link, [this]() {
                 this->_askChat = true;
@@ -741,7 +754,8 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                     chat.push_back(std::move(line));
             }
             if (a.chatting) { // its line: its time, its tokens as they come (drawn at the pace of the spinners)
-                chat.push_back(ftxui::hbox({ftxui::text(" ✻ ") | ftxui::color(this->_theme.accent) | ftxui::bold, ftxui::text(cluster::chat_thinking(a)) | ftxui::color(this->_theme.accent)}));
+                chat.push_back(ftxui::hbox({ftxui::text(" ✻ ") | ftxui::color(this->_theme.accent) | ftxui::bold, ftxui::text(cluster::chat_thinking(a)) | ftxui::color(this->_theme.accent),
+                    stop("chat")}));
                 this->_spinning = true;
             }
         }
@@ -757,9 +771,21 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         } else {
             const int questionWidth = boxWidth - 1;
             const std::string questionText = q.value("question", std::string()); // the translated view ([language] translate_popups): tagged
-            const std::optional<std::string> askedShown = this->_manager.config().languageTerminal ? this->_manager.translator().get(questionText, "popups") : std::nullopt;
-            const ftxui::Elements questionLines = this->mdRows_(askedShown ? *askedShown + "  _" + cluster::translated_tag(this->_manager.config().languageTarget,
-                this->_manager.translator().engineOf(questionText)) + "_" : questionText, questionWidth, ftxui::color(this->_theme.text), " ", " ");
+            std::vector<std::string> texts = {questionText};
+            for (const cluster::Json& option: options) {
+                texts.push_back(option.value("label", std::string()));
+                texts.push_back(option.value("description", std::string()));
+            }
+            const std::map<std::string, std::string> translated = !this->_manager.config().languageTerminal ? std::map<std::string, std::string>()
+                : cluster::translated_together(texts, [this](const std::string& text) {return this->_manager.translator().get(text, "popups");},
+                    [this](const std::string& text) {return this->_manager.translator().on("popups") && cluster::translatable(text, this->_manager.config().languageTarget);});
+            const std::function<std::string(const std::string&)> shownAs = [&translated](const std::string& text) {
+                const auto it = translated.find(text);
+                return it == translated.end() ? text : it->second;
+            };
+            const ftxui::Elements questionLines = this->mdRows_(translated.contains(questionText) ? shownAs(questionText) + "  _"
+                + cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(questionText)) + "_" : questionText,
+                questionWidth, ftxui::color(this->_theme.text), " ", " ");
             ftxui::Elements title = {ftxui::text(" " + a.name + " asks") | ftxui::bold, ftxui::text(sorted ? "  · " + within->name : "") | ftxui::color(this->_theme.accent),
                 ftxui::text(to - from > 1 ? "  (" + std::to_string(a.index - from + 1) + "/" + std::to_string(to - from) + ")" : "") | ftxui::color(this->_theme.muted),
                 [&a, from, to, this]() { // the questions (of its category): ✔ answered, ◉ this one, ○ not answered, ⚠ (yellow) its answer adapted by a rewrite
@@ -804,8 +830,9 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 const std::string head = " " + mark + std::to_string(i + 1) + ". ";
                 const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
                 const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
-                const std::string label = other ? "Other: " + a.other : cluster::ask_label(options[static_cast<std::size_t>(i)]) + (recorded ? "  ✔" : "");
-                const std::string description = !other ? options[static_cast<std::size_t>(i)].value("description", std::string())
+                const std::string label = other ? "Other: " + a.other : shownAs(options[static_cast<std::size_t>(i)].value("label", std::string()))
+                    + (options[static_cast<std::size_t>(i)].value("default", false) ? "  (default)" : "") + (recorded ? "  ✔" : "");
+                const std::string description = !other ? shownAs(options[static_cast<std::size_t>(i)].value("description", std::string()))
                     : cluster::ask_interpreted(q) ? std::string("read by ") + (a.byGlobal || a.session == GLOBAL_ID ? "the global session" : a.name)
                         + ": it gives back values, you confirm" : std::string();
                 ftxui::Elements rows;
@@ -871,9 +898,9 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 this->_askPreviewMore = 0;
                 if (onOption && previewText.empty()) {
                     const cluster::Json& option = options[static_cast<std::size_t>(a.cursor)];
-                    ftxui::Elements about = this->mdRows_(option.value("label", std::string()), std::max(10, paneWidth), ftxui::bold | ftxui::color(this->_theme.accent), "", "");
+                    ftxui::Elements about = this->mdRows_(shownAs(option.value("label", std::string())), std::max(10, paneWidth), ftxui::bold | ftxui::color(this->_theme.accent), "", "");
                     about.push_back(ftxui::text(""));
-                    for (ftxui::Element& line: this->mdRows_(option.value("description", std::string()), std::max(10, paneWidth), ftxui::color(this->_theme.text), "", ""))
+                    for (ftxui::Element& line: this->mdRows_(shownAs(option.value("description", std::string())), std::max(10, paneWidth), ftxui::color(this->_theme.text), "", ""))
                         about.push_back(std::move(line));
                     about.push_back(ftxui::text(""));
                     about.push_back(ftxui::text("(no preview for this option)") | ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -895,9 +922,9 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 under->ComputeRequirement();
                 underLines = 1 + std::max(1, under->requirement().min_y);
             }
-            // the keys: flowed between two hints (never cut at the border of the popup), their rows counted
+            // the keys: flowed between two hints (never cut at the border of the popup), each row after the margin, their rows counted
             const bool lastOne = a.index + 1 >= to;
-            std::vector<std::pair<std::string, std::optional<ftxui::Event>>> keys = {{" ↑↓ move · ", std::nullopt},
+            std::vector<std::pair<std::string, std::optional<ftxui::Event>>> keys = {{"↑↓ move · ", std::nullopt},
                 {std::string(options.size() > 9 ? "1-9 / 0" : "1-9") + (multi ? " tick · " : " choose · "), std::nullopt},
                 {multi ? "Enter / Space tick · " : "Enter validates · ", ftxui::Event::Return}};
             if (a.index > from) keys.push_back({"← / Shift+Tab back · ", ftxui::Event::ArrowLeft});
@@ -914,7 +941,14 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 widths.push_back(static_cast<int>(width_(said)));
                 pieces.push_back(key ? press(ftxui::text(said), *key) : ftxui::text(said));
             }
-            const int keysRows = cluster::flow_rows(widths, boxWidth);
+            ftxui::Elements keyRows;
+            for (const std::vector<std::size_t>& row: cluster::flow_lines(widths, boxWidth - 1)) {
+                ftxui::Elements line = {ftxui::text(" ")};
+                for (const std::size_t i: row)
+                    line.push_back(std::move(pieces[i]));
+                keyRows.push_back(ftxui::hbox(std::move(line)));
+            }
+            const int keysRows = static_cast<int>(keyRows.size());
             // the room of the options: the screen less the rest of the popup; the option under the cursor whole (else scrolled in
             // itself), the chat its share, the other options around it with a mark of the ones above / below
             std::vector<int> heights;
@@ -997,7 +1031,7 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 }
             }
             lines.push_back(ftxui::text(""));
-            lines.push_back(ftxui::flexbox(std::move(pieces)) | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, keysRows) | ftxui::color(this->_theme.muted) | ftxui::dim);
+            lines.push_back(ftxui::vbox(std::move(keyRows)) | ftxui::color(this->_theme.muted) | ftxui::dim);
         }
         if (chatShown) { // its lines within its room: the marks of the ones above / below inside it
             const int total = static_cast<int>(chat.size());

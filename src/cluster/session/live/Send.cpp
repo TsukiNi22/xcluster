@@ -526,3 +526,22 @@ _cold std::optional<cluster::Queued> cluster::Session::unqueue(void)
     this->touch_();
     return last;
 }
+
+_cold bool cluster::Session::withdraw(const std::string& mark)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    bool any = false;
+    for (std::size_t i = this->_pending.size(); i-- > 0;) {
+        const cluster::Queued& queued = this->_pending[i];
+        if (queued.given || queued.warm || queued.text.find(mark) == std::string::npos) continue;
+        // what was to go with it (notes, !commands): with the next one
+        this->_context = queued.context + (queued.context.empty() || this->_context.empty() ? "" : "\n\n") + this->_context;
+        this->_pending.erase(this->_pending.begin() + static_cast<std::ptrdiff_t>(i));
+        any = true;
+    }
+    if (any) {
+        this->queue_();
+        this->touch_();
+    }
+    return any;
+}

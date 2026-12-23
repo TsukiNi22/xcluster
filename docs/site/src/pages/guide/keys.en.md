@@ -21,7 +21,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+B</kbd> then an arrow | the session on that side (grid: rows and columns) |
 | <kbd>Alt+Y</kbd> / <kbd>Alt+A</kbd> / <kbd>Alt+D</kbd> | allow / always allow / deny a permission |
 | <kbd>Shift+Tab</kbd> | next permission mode |
-| <kbd>Ctrl+C</kbd> | a prompt written: clear it (the running turn goes on; copy when text is selected); an empty prompt: stop the running turn; none running: twice quits. A voice prompt waiting is dropped first, once: the next press goes on |
+| <kbd>Ctrl+C</kbd> | a prompt written: clear it (the running turn goes on; copy when text is selected); an empty prompt: stop the running turn; none running: twice quits. A voice prompt waiting is dropped first, once: the next press goes on. In a question popup with a request under way: cancels that request only, never a turn |
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
 | <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0); in it, the arrows choose a card, <kbd>Enter</kbd> its details then the session, <kbd>t</kbd> the timeline, <kbd>Esc</kbd> back or close |

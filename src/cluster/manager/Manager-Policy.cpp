@@ -100,6 +100,7 @@ _cold std::string cluster::Manager::askToolTell(const std::string& requestId, co
         const auto it = this->_toolAsks.find(requestId);
         if (it == this->_toolAsks.end() || it->second.done) return "this question is no longer open";
         session = it->second.session;
+        it->second.cancelled = false;
         waiting = cluster::now_ms() - it->second.polled <= 8000;
         if (waiting) {
             it->second.told = text;
@@ -118,6 +119,37 @@ _cold std::string cluster::Manager::askToolTell(const std::string& requestId, co
         return e.what();
     }
     return "";
+}
+
+_cold void cluster::Manager::askWithdraw(const std::string& session, const std::string& requestId, const std::string& note)
+{
+    {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        if (const auto it = this->_toolAsks.find(requestId); it != this->_toolAsks.end() && it->second.session == session && !it->second.told.empty()) {
+            it->second.told.clear(); // its call did not return it yet
+            return;
+        }
+    }
+    try {
+        const std::shared_ptr<cluster::Session> target = this->get_(session);
+        if (target->withdraw(requestId)) { // still in its queue
+            ++this->_version;
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+            if (const auto it = this->_toolAsks.find(requestId); it != this->_toolAsks.end() && it->second.session == session) it->second.cancelled = true;
+        }
+        target->tellPlace(note, "popup request cancelled", this->config().changeNotes);
+        ++this->_version;
+    } catch (const utils::exception::IException&) {} // the session closed meanwhile: nothing to withdraw
+}
+
+_cold void cluster::Manager::askTurnOver(const std::string& session)
+{
+    std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+    for (auto &[_, asked]: this->_toolAsks)
+        if (asked.session == session) asked.cancelled = false;
 }
 
 _cold std::string cluster::Manager::askTool(const std::string& session, const cluster::Json& plain, const std::string& update, const std::string& reply,
@@ -200,6 +232,10 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
             const auto it = this->_toolAsks.find(update);
             if (it == this->_toolAsks.end() || it->second.session != session || it->second.done)
                 refuse("question " + update + " is no longer open (answered or declined: its answers came to you, or the user closed it): do not ask it again unless the user asks for it");
+            if (std::exchange(it->second.cancelled, false)) { // the rewrite of what the user cancelled: dropped, its call waits for the answers
+                it->second.polled = cluster::now_ms();
+                return update;
+            }
             it->second.questions = questions;
             it->second.told.clear();
             it->second.polled = cluster::now_ms();

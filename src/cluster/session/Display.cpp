@@ -678,7 +678,7 @@ _cold cluster::Captured cluster::git_read(const std::vector<std::string>& args, 
 }
 
 _cold cluster::Captured cluster::capture_fed(const std::vector<std::string>& args, const std::string& text, const std::vector<std::pair<std::string, std::string>>& env,
-    const std::string& cwd, const int timeout)
+    const std::string& cwd, const int timeout, cluster::Abort* abort)
 {
     // its text in a file of this user alone, opened then removed by a shell before the command runs (exec refuses more than 128 KB on a command line too)
     static std::atomic<std::uint64_t> counter{0};
@@ -691,17 +691,18 @@ _cold cluster::Captured cluster::capture_fed(const std::vector<std::string>& arg
     }
     std::vector<std::string> command = {"sh", "-c", "exec < \"$0\" || exit 127; rm -f \"$0\"; exec \"$@\"", file.string()};
     command.insert(command.end(), args.begin(), args.end());
-    const cluster::Captured result = cluster::capture_env(command, env, cwd, timeout);
+    const cluster::Captured result = cluster::capture_env(command, env, cwd, timeout, abort);
     std::error_code error;
     std::filesystem::remove(file, error);
     return result;
 }
 
 _cold int cluster::stream_fed(const std::vector<std::string>& args, const std::string& text, const std::vector<std::pair<std::string, std::string>>& env,
-    const std::string& cwd, const int timeout, const std::function<void(const std::string&)>& line)
+    const std::string& cwd, const int timeout, const std::function<void(const std::string&)>& line, cluster::Abort* abort)
 {
     // its text and its variables in files of this user alone, read then removed by a shell before the command runs (never on a command line);
     // never the terminal of the interface (its own session, no input but its text, its errors dropped), stopped past its timeout
+    if (abort != nullptr && abort->stopped) return -1;
     static std::atomic<std::uint64_t> counter{0};
     const std::string tag = std::to_string(::getpid()) + "-" + std::to_string(++counter);
     const std::filesystem::path input = cluster::private_temp("fed-" + tag);
@@ -716,7 +717,8 @@ _cold int cluster::stream_fed(const std::vector<std::string>& args, const std::s
         cluster::debug("platform", std::string("the input of a command not written: ") + e.info());
         return -1;
     }
-    std::vector<std::string> command = {"sh", "-c", "v=\"$1\"; shift; while IFS= read -r l; do export \"$l\"; done < \"$v\"; rm -f \"$v\"; "
+    // stopped from outside: its first line is its process group (the shell leads it, what it execs takes its place)
+    std::vector<std::string> command = {"sh", "-c", std::string(abort != nullptr ? "echo $$; " : "") + "v=\"$1\"; shift; while IFS= read -r l; do export \"$l\"; done < \"$v\"; rm -f \"$v\"; "
         "exec < \"$0\" || exit 127; rm -f \"$0\"; exec \"$@\"", input.string(), variables.string()};
     static const bool limited = cluster::has_command("timeout");
     if (limited) command.insert(command.end(), {"timeout", std::to_string(std::max(1, timeout))});
@@ -743,14 +745,18 @@ _cold int cluster::stream_fed(const std::vector<std::string>& args, const std::s
     }
     char buffer[4096];
     std::string pending;
+    bool leader = abort != nullptr; // the next line is the process group
     while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) {
         pending += buffer;
         for (std::size_t nl = pending.find('\n'); nl != std::string::npos; nl = pending.find('\n')) {
-            if (line) line(pending.substr(0, nl));
+            if (leader) abort->started(std::atoi(pending.substr(0, nl).c_str()));
+            else if (line) line(pending.substr(0, nl));
+            leader = false;
             pending.erase(0, nl + 1);
         }
     }
-    if (!pending.empty() && line) line(pending);
+    if (!pending.empty() && line && !leader) line(pending);
+    if (abort != nullptr) abort->pid = 0; // not reaped yet: never the number of another process
     const int status = ::pclose(pipe);
     std::error_code error; // not run at all: its files left by the shell
     std::filesystem::remove(input, error);

@@ -145,10 +145,10 @@ _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Aut
     return {args, auth.env(backend), system + "\n\n" + prompt};
 }
 
-_cold static std::optional<std::string> said_(const OneShot& command, const std::filesystem::path& answer, const int seconds)
+_cold static std::optional<std::string> said_(const OneShot& command, const std::filesystem::path& answer, const int seconds, cluster::Abort* abort = nullptr)
 {
     // the file it wrote (codex), else its output, its colors out; none: it failed
-    const cluster::Captured out = cluster::capture_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), seconds);
+    const cluster::Captured out = cluster::capture_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), seconds, abort);
     if (out.code != 0) return std::nullopt;
     std::error_code error;
     std::string text = out.out;
@@ -160,13 +160,13 @@ _cold static std::optional<std::string> said_(const OneShot& command, const std:
     return std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), "");
 }
 
-_cold static std::string answer_(const OneShot& command, const std::filesystem::path& answer)
+_cold static std::string answer_(const OneShot& command, const std::filesystem::path& answer, cluster::Abort* abort = nullptr)
 {
     // its whole answer ("" failed)
-    return cluster::trim(said_(command, answer, 120).value_or(""));
+    return cluster::trim(said_(command, answer, 120, abort).value_or(""));
 }
 
-_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120)
+_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120, cluster::Abort* abort = nullptr)
 {
     // its answer from the events of claude (stream-json): its tokens told as they come (its text and thinking so far, about 4 characters a
     // token, exact once counted; told 4 times a second at most), the text of its result; another output (a driver of its own): all of it
@@ -202,7 +202,7 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
             last = cluster::now_ms();
             told(tokens);
         }
-    });
+    }, abort);
     if (code != 0) return "";
     return cluster::trim(std::regex_replace(done ? result : plain, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), ""));
 }
@@ -514,11 +514,11 @@ _cold void cluster::Manager::chatAbout(const cluster::Ask& ask)
     // claude: its events as they come, its tokens told in the popup (the thinking line of a session); the others: their answer at the end
     const bool streamed = std::find(command.args.begin(), command.args.end(), "--system-prompt") != command.args.end();
     if (streamed) command.args.insert(command.args.end(), {"--output-format", "stream-json", "--verbose", "--include-partial-messages"});
-    cluster::guarded([this, describer = this->_describer, command, file, streamed, requestId = ask.requestId, turn = ask.chatTurn]() {
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, requestId = ask.requestId, turn = ask.chatTurn, abort = ask.chatAbort]() {
         const std::string text = streamed ? streamed_(command, [this, describer, &requestId, turn](const std::int64_t tokens) {
             std::lock_guard<std::mutex> hold(describer->mutex);
             if (describer->alive) this->asking().chatProgress(requestId, turn, tokens);
-        }) : answer_(command, file);
+        }, nullptr, 120, abort.get()) : answer_(command, file, abort.get());
         std::lock_guard<std::mutex> hold(describer->mutex);
         if (!describer->alive) return; // xcluster quits
         this->asking().chatAnswer(requestId, turn, text.empty() ? "(no answer: the model failed, try again)" : text);

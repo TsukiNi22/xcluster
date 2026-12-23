@@ -72,15 +72,29 @@ _cold void cluster::stop_group(const int pid, const bool force)
     (void)::kill(pid, force ? SIGKILL : SIGTERM);
 }
 
+_cold void cluster::Abort::started(const int running)
+{
+    this->pid = running;
+    if (running > 0 && this->stopped) cluster::stop_group(running, false);
+}
+
+_cold void cluster::Abort::stop(void)
+{
+    this->stopped = true;
+    cluster::stop_group(this->pid, false);
+}
+
 _cold static cluster::Captured capture_(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut, const std::size_t limit = 0,
-    const std::function<void(std::size_t)>* told = nullptr)
+    const std::function<void(std::size_t)>* told = nullptr, cluster::Abort* abort = nullptr)
 {
     cluster::Captured result;
     ++captures_running_;
     struct Running {
         pid_t pid = 0;
+        cluster::Abort* abort = nullptr;
         ~Running()
         {
+            if (this->abort != nullptr) this->abort->pid = 0; // over: its number never signaled again
             if (this->pid > 0) {
                 std::lock_guard<std::mutex> lock(captures_mutex_);
                 captures_.erase(this->pid);
@@ -88,6 +102,7 @@ _cold static cluster::Captured capture_(const std::vector<std::string>& args, co
             --captures_running_;
         }
     } running;
+    running.abort = abort;
     utils::encapsulation::Pipe out;
     utils::encapsulation::Process process;
 
@@ -117,6 +132,7 @@ _cold static cluster::Captured capture_(const std::vector<std::string>& args, co
         captures_.insert(running.pid);
     }
     if (pidOut != nullptr) *pidOut = running.pid;
+    if (abort != nullptr) abort->started(running.pid);
     out.closeWrite();
     if (null != -1) ::close(null);
 
@@ -162,17 +178,22 @@ _cold static cluster::Captured capture_(const std::vector<std::string>& args, co
     return result;
 }
 
-_cold cluster::Captured cluster::capture(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut)
+_cold static cluster::Captured guarded_capture_(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut, cluster::Abort* abort)
 {
     // run from detached threads everywhere: a fork refused, a child reaped elsewhere (wait) or gone (kill) is a failed command,
     // never an exception out of the thread (the core ended by it)
-    if (args.empty()) return {};
+    if (args.empty() || (abort != nullptr && abort->stopped)) return {};
     try {
-        return capture_(args, cwd, timeout, pidOut);
+        return capture_(args, cwd, timeout, pidOut, 0, nullptr, abort);
     } catch (const std::exception& e) {
         cluster::debug("platform", "capture of " + args[0] + " failed: " + e.what());
         return {}; // code -1
     }
+}
+
+_cold cluster::Captured cluster::capture(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut) // xstyle: ignore CPP-SINGLE-STATEMENT (calls a helper of this file)
+{
+    return guarded_capture_(args, cwd, timeout, pidOut, nullptr);
 }
 
 _cold cluster::Captured cluster::capture_big(const std::vector<std::string>& args, const int timeout, const std::size_t limit, const std::function<void(std::size_t)>& told)
@@ -186,7 +207,8 @@ _cold cluster::Captured cluster::capture_big(const std::vector<std::string>& arg
     }
 }
 
-_cold cluster::Captured cluster::capture_env(const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& env, const std::string& cwd, const int timeout)
+_cold cluster::Captured cluster::capture_env(const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& env, const std::string& cwd, const int timeout,
+    cluster::Abort* abort)
 {
     // its variables (an API key) in a file of this user alone, read and removed by the shell before the command runs: never on a command line
     // (/proc/<pid>/cmdline is readable by every user of the computer)
@@ -194,7 +216,7 @@ _cold cluster::Captured cluster::capture_env(const std::vector<std::string>& arg
     std::string variables;
     for (const auto &[name, value]: env)
         if (name.find('\n') == std::string::npos && value.find('\n') == std::string::npos) variables += name + "=" + value + "\n";
-    if (variables.empty()) return cluster::capture(args, cwd, timeout);
+    if (variables.empty()) return guarded_capture_(args, cwd, timeout, nullptr, abort);
     const std::filesystem::path file = cluster::private_temp("env-" + std::to_string(::getpid()) + "-" + std::to_string(++counter));
     try {
         cluster::write_text(file, variables);
@@ -204,7 +226,7 @@ _cold cluster::Captured cluster::capture_env(const std::vector<std::string>& arg
     }
     std::vector<std::string> command = {"sh", "-c", "while IFS= read -r v; do export \"$v\"; done < \"$0\"; rm -f \"$0\"; exec \"$@\"", file.string()};
     command.insert(command.end(), args.begin(), args.end());
-    const cluster::Captured result = cluster::capture(command, cwd, timeout);
+    const cluster::Captured result = guarded_capture_(command, cwd, timeout, nullptr, abort);
     std::error_code error;
     std::filesystem::remove(file, error);
     return result;

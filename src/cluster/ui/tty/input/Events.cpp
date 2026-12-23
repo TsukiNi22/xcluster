@@ -364,6 +364,12 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             const cluster::Json& q = ask->questions[ask->index];
             const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
             const bool multi = q.value("multiSelect", false);
+            // Ctrl+C with a request under way: it is cancelled, the question stays (a selection of the field: copied as always)
+            if (const std::string running = cluster::ask_cancellable(*ask); !running.empty() && key == this->_manager.config().keys.at("interrupt")
+                && (this->_askEdit.empty() || this->_editor.selected().empty())) {
+                this->askCancel_(running);
+                return true;
+            }
             if (cluster::key_action(this->_manager.config(), key) == "question") { // put aside: it waits, a chip in the bar
                 this->askToggle_();
                 return true;

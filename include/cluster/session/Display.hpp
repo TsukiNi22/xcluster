@@ -96,10 +96,10 @@ _cold _nodiscard cluster::Captured git_read(const std::vector<std::string>& args
 
 // a command given a text on its input (with its variables, capture_env): never on its command line, read by any user of the computer in /proc/<pid>/cmdline
 _cold _nodiscard cluster::Captured capture_fed(const std::vector<std::string>& args, const std::string& text, const std::vector<std::pair<std::string, std::string>>& env,
-    const std::string& cwd, const int timeout);
+    const std::string& cwd, const int timeout, cluster::Abort* abort = nullptr);
 // the same, its output given line by line as it comes (its errors dropped): its exit code (-1 not run)
 _cold int stream_fed(const std::vector<std::string>& args, const std::string& text, const std::vector<std::pair<std::string, std::string>>& env,
-    const std::string& cwd, const int timeout, const std::function<void(const std::string&)>& line);
+    const std::string& cwd, const int timeout, const std::function<void(const std::string&)>& line, cluster::Abort* abort = nullptr);
 
 } // namespace end
 

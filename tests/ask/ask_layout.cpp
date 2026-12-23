@@ -16,10 +16,13 @@ File Description:
 
 #include <utils/utils.hpp>
 #include "cluster/ask/AskLayout.hpp"
+#include <functional>
 #include <iostream>
+#include <optional>
 #include <numeric>
 #include <string>
 #include <vector>
+#include <map>
 
 static int failures = 0;
 
@@ -61,6 +64,37 @@ int main(void)
         CHECK(cluster::flow_rows({10, 10, 11}, 30) == 2);
         CHECK(cluster::flow_rows({40, 5}, 30) == 2);
         CHECK(cluster::flow_rows({12, 18, 22, 15, 20, 12}, 40) == 3);
+    }
+    { // the hint line at narrow widths: every piece on one row only, in order, no row wider than the room unless its piece alone is
+        const std::vector<int> pieces = {17, 22, 24, 19, 26, 14};
+        for (const int room: {10, 20, 24, 30, 45, 60, 200}) {
+            std::size_t next = 0;
+            for (const std::vector<std::size_t>& row: cluster::flow_lines(pieces, room)) {
+                int width = 0;
+                for (const std::size_t piece: row) {
+                    CHECK(piece == next);
+                    ++next;
+                    width += pieces[piece];
+                }
+                CHECK(!row.empty() && (row.size() == 1 || width <= room));
+            }
+            CHECK(next == pieces.size());
+        }
+    }
+    { // a question and its options translated together or not at all, every text asked for
+        const std::vector<std::string> texts = {"Question?", "Yes", "", "No"};
+        std::vector<std::string> asked;
+        const std::function<std::optional<std::string>(const std::string&)> translate = [&asked](const std::string& text) -> std::optional<std::string> {asked.push_back(text); return "fr " + text;};
+        const std::map<std::string, std::string> all = cluster::translated_together(texts, translate, [](const std::string&) {return true;});
+        CHECK(all.size() == 3 && all.at("Question?") == "fr Question?" && all.at("No") == "fr No" && asked.size() == 3);
+        asked.clear();
+        const std::function<std::optional<std::string>(const std::string&)> partial = [&asked](const std::string& text) -> std::optional<std::string> {
+            asked.push_back(text);
+            if (text == "Yes") return std::nullopt;
+            return "fr " + text;
+        };
+        CHECK(cluster::translated_together(texts, partial, [](const std::string&) {return true;}).empty() && asked.size() == 3);
+        CHECK(cluster::translated_together(texts, partial, [](const std::string& text) {return text != "Yes";}).size() == 2);
     }
     { // the rooms: the option under the cursor whole first, then the chat (3 to 16 lines), then the other options
         const cluster::AskRooms none = cluster::ask_rooms(30, 50, 8, 0, false);

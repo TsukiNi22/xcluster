@@ -538,6 +538,7 @@ _cold std::string cluster::Asking::toGlobal(void)
         if (this->_ask->global) return "the global session already answers them";
         this->_ask->global = true;
         this->_ask->globalSince = cluster::now_ms();
+        this->_cancelled.erase(this->_ask->requestId); // given again: its answers taken
         this->_ask->chat.emplace_back("xcluster", "given to the global session: its turn shown here live, closed once it answered");
         ask = this->_ask;
         ++this->_version;

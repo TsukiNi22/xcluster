@@ -25,18 +25,21 @@ File Description:
     #include <optional>               // std::optional
     #include <cstdint>                // std::uint64_t
     #include <utility>                // std::pair
+    #include <memory>                 // std::shared_ptr
     #include <string>                 // std::string
     #include <atomic>                 // std::atomic
     #include <vector>                 // std::vector
     #include <mutex>                  // std::mutex
     #include <deque>                  // std::deque
     #include <set>                    // std::set
-    #include <map>                    // std::map                  // std::set
+    #include <map>                    // std::map
 
 namespace cluster { // namespace start
 class Manager;
 //----------------------------------------------------------------//
 /* STRUCT */
+
+struct Abort;
 
 struct AskCategory {                // the questions of an agent sorted in categories (the tool ask): each in a run of them
     std::string name;
@@ -62,6 +65,7 @@ struct Ask {
     std::int64_t chatTokens = 0;    // its tokens so far (counted from its text while it streams, exact once done)
     std::uint64_t chatTurn = 0;     // its message being answered: an answer of an earlier one (before a /clear) dropped
     std::string chatModel;          // /model in the chat: the model of this chat only (empty: [sessions] chat_model)
+    std::shared_ptr<cluster::Abort> chatAbort; // the model call of that answer: stopped when cancelled
     bool fillAllowed = false;       // the chat may fill the answers (allowed once for these questions, Alt+Y): never sends them
     cluster::Json fillPending;      // what the chat would fill, waiting for that permission (null: nothing)
     std::string fillSaid;           // the same in words: "Q1 Blue · Q2 Other: a note · shown: the review"
@@ -104,6 +108,8 @@ _cold _nodiscard inline std::string ask_label(const cluster::Json& option) {retu
 _cold _nodiscard std::string ask_refused(const cluster::Json& questions, const cluster::Json& answers); // why these answers are not taken ("": taken)
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard std::vector<std::string> ask_work(const cluster::Ask& ask); // telling / global: who is at it, its step, time and tokens, its tools (lines)
+// the request of the popup under way, the first one Ctrl+C stops: chat | tell | read (a free text) | global, "" none
+_cold _nodiscard inline std::string ask_cancellable(const cluster::Ask& ask) {return ask.chatting ? "chat" : ask.telling ? "tell" : !ask.reading.empty() ? "read" : ask.global ? "global" : "";};
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
 // told (hidden: never shown in the popup) to an agent the user lets answer / fill / discuss the questions (the global, Alt+S, Alt+C)
 inline const std::string ASK_CRITICAL = "Be critical: do not validate everything nor take the recommended option by default; question the options and the proposals themselves (what is missing, wrong or risky), add a note where an answer needs one, and write a better answer of your own when none of the options fits.";
@@ -135,6 +141,7 @@ class Asking {
         std::set<std::string> _offered;         // the requests opened once (declined or answered: not again)
         std::map<std::string, cluster::Json> _kept; // a popup of the last run (asks.json), by request id: as it was when it opens again
         std::pair<std::string, std::string> _toRead; // <session, prompt>: a free text to give to its reader, out of the lock (_mutex)
+        std::set<std::string> _cancelled;       // the requests given to the global session then cancelled: its late answers refused
         std::atomic<std::uint64_t> _version{1};
 
         // an interface: the cursor / ticks / typed text answer at once here, the core told in the background (in order)
@@ -188,6 +195,9 @@ class Asking {
         _cold _nodiscard std::string toGlobal(void);    // the whole set answered by the global session (what it did, or why not)
         _cold _nodiscard bool givenToGlobal(const std::string& requestId) const; // the user gave these questions to the global session (its answers fill them)
         _cold _nodiscard std::string filledBy(const std::string& requestId, const cluster::Json& answers, const cluster::Json& notes); // the ones given to the global: its answers filled, the review shown, never sent ("": not this popup)
+        // the request under way (what: ask_cancellable, "" the first one) stopped or withdrawn, the popup as before: {done ("" nothing under way), what, text: what was typed}
+        _cold cluster::Json cancel(const std::string& what = "");
+        _cold _nodiscard bool cancelledGlobal(const std::string& requestId) const; // given to the global session then cancelled
         _cold _nodiscard std::string chat(const std::string& text);    // "Chat about this": a message (answered in the background; "" sent)
         _cold _nodiscard std::string sessionAbout(std::string& id);    // a whole session about the questions (Alt+S): what it did, its id ("" none)
         _cold void chatProgress(const std::string& requestId, const std::uint64_t turn, const std::int64_t tokens); // the answer of the chat coming: its tokens so far

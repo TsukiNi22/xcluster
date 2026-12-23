@@ -196,6 +196,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                 if (this->_toolLift.erase(event.session) > 0) this->_toolsAt = 0; // the tools its prompt named: hidden again at once (toolsTick_)
             }
             this->asking().turnOver(event.session); // told something (Alt+R) and answered in its conversation: the popup says so
+            this->askTurnOver(event.session);
             if (event.session == GLOBAL_ID) this->_codeMode.close(); // its MCP calls of the turn: one batch of the profile
             if (event.warm) {
                 // a keep-warm wake-up over (its "ok"): nothing to tell - no notification (desktop, app, page), sound, face, notice,

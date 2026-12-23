@@ -29,18 +29,32 @@ _cold int cluster::ask_box_width(const int screen, const bool previews)
     return std::max(20, std::min(wanted, screen - 2)); // its frame inside the screen: the right side never cut
 }
 
-_cold int cluster::flow_rows(const std::vector<int>& widths, const int room)
+_cold std::vector<std::vector<std::size_t>> cluster::flow_lines(const std::vector<int>& widths, const int room)
 {
-    int rows = 0;
+    std::vector<std::vector<std::size_t>> rows;
     int used = 0;
-    for (const int width: widths) {
-        if (rows == 0 || used + width > room) {
-            ++rows;
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+        if (rows.empty() || used + widths[i] > room) {
+            rows.emplace_back();
             used = 0;
         }
-        used += width;
+        rows.back().push_back(i);
+        used += widths[i];
     }
-    return std::max(1, rows);
+    return rows;
+}
+
+_cold std::map<std::string, std::string> cluster::translated_together(const std::vector<std::string>& texts,
+    const std::function<std::optional<std::string>(const std::string&)>& translate, const std::function<bool(const std::string&)>& wanted)
+{
+    std::map<std::string, std::string> said;
+    bool whole = true;
+    for (const std::string& text: texts) {
+        if (text.empty()) continue;
+        if (const std::optional<std::string> done = translate(text)) said[text] = *done;
+        else if (wanted(text)) whole = false; // every one asked all the same: none left for the next drawing
+    }
+    return whole ? said : std::map<std::string, std::string>();
 }
 
 _cold cluster::AskRooms cluster::ask_rooms(const int free, const int listLines, const int focusLines, const int chatLines, const bool chat)

@@ -30,8 +30,13 @@ File Description:
     #include <utils/utils.hpp>              // _cold, _nodiscard
 
     /* type */
+    #include <functional>                   // std::function
+    #include <algorithm>                    // std::max
+    #include <optional>                     // std::optional
     #include <cstddef>                      // std::size_t
+    #include <string>                       // std::string
     #include <vector>                       // std::vector
+    #include <map>                          // std::map
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -54,8 +59,14 @@ struct AskWindow {
 
 // the width inside the frame of the popup: the one wanted (96, wider with previews up to 150), never more than the screen leaves
 _cold _nodiscard int ask_box_width(const int screen, const bool previews);
+// the pieces of a line flowed in `room` columns: those of each row (a piece wider than the room: alone on its row)
+_cold _nodiscard std::vector<std::vector<std::size_t>> flow_lines(const std::vector<int>& widths, const int room);
+// the texts of a popup in the translated view: all of them or none (never a question and its options in two languages); `translate`: called on
+// each (the missing ones asked), `wanted`: the ones a translation is due for
+_cold _nodiscard std::map<std::string, std::string> translated_together(const std::vector<std::string>& texts,
+    const std::function<std::optional<std::string>(const std::string&)>& translate, const std::function<bool(const std::string&)>& wanted);
 // the rows a line of pieces takes once flowed in `room` columns (a piece wider than the room: alone on its row)
-_cold _nodiscard int flow_rows(const std::vector<int>& widths, const int room);
+_cold _nodiscard inline int flow_rows(const std::vector<int>& widths, const int room) {return std::max(1, static_cast<int>(cluster::flow_lines(widths, room).size()));};
 // the lines left to the options and to the chat: the option under the cursor whole first, then the chat (3 to 16 lines), then the rest
 _cold _nodiscard cluster::AskRooms ask_rooms(const int free, const int listLines, const int focusLines, const int chatLines, const bool chat);
 // the options shown around the one under the cursor within `room` lines (the marks of the ones above / below counted)

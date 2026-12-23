@@ -31,6 +31,9 @@ FAKE = "class Fake:\n    WORDS = " + repr(WORDS) + r'''
     def translate(self, segments):
         out = []
         for text in segments:
+            if "crooked" in text.lower():
+                out.append("Sont-ils bons en l' sont ?")
+                continue
             if "drop" in text.lower():
                 text = re.sub(r"XQ\d+", "", text)
             out.append(re.sub(r"[A-Za-zÀ-ÿ][\w-]*", lambda m: m.group(0) if m.group(0).startswith("XQ")
@@ -96,6 +99,11 @@ def translator() -> None:
     check(f"marks lost: done again without them, the term repaired: {done}", "sub-global" in done and "mondial" not in done)
     done = fr.translate("Please drop `run me` now.")
     check(f"nothing can be repaired: the sentence in its own words: {done}", done == "Please drop `run me` now.")
+    done = fr.translate("Is it crooked?")
+    check(f"a sentence the engine broke: nothing shown in its place: {done!r}", done == "")
+    done = fr.translate("The session. Is it crooked?")
+    check(f"one broken sentence of several: in its own words: {done}", done.endswith("Is it crooked?") and "le" in done.lower())
+    check("elisions of real French are not broken ones", not any(tr.broken(said, "x") for said in ("l'état", "qu'elle", "d'abord", "'c' ou `l'`")))
     done = en.translate("la sous-session est prête")
     check(f"French to English: the term back: {done}", "sub-session" in done)
 

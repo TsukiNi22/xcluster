@@ -224,6 +224,7 @@ set(SRC
     src/cluster/ask/asking/Fill.cpp
     src/cluster/ask/asking/Asking.cpp
     src/cluster/ask/asking/Chat.cpp
+    src/cluster/ask/asking/Cancel.cpp
     src/cluster/ask/asking/Answers.cpp
     src/cluster/ask/AskLayout.cpp
     src/cluster/session/Display.cpp

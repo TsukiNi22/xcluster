@@ -266,6 +266,7 @@ class Session {
         _cold void giveQueued(const int delayMs, const std::string& mode, const std::string& delegate = "off"); // a tool of a claude turn running: the prompts queued for delayMs given to it (its next step: all of
                                                                            // them, one, or auto); < 0: never; the ones it took out of the queue
         _cold _nodiscard std::optional<cluster::Queued> unqueue(void);   // the last queued prompt, removed (to edit it)
+        _cold _nodiscard bool withdraw(const std::string& mark);         // the queued prompts naming it, not given to the agent yet, taken back (true: any)
         // A change of settings told to its agent (replaces the one not given yet; empty: none): with its next prompt, or at the next step of
         // a claude turn running (a tool running); line: what the transcript shows (show: hidden | line | full)
         _cold void setNote(const std::string& text, const std::string& line, const std::string& show);

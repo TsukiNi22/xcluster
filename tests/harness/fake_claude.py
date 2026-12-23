@@ -9,6 +9,8 @@ log.write("ARGV " + json.dumps(sys.argv[1:]) + "\n"); log.flush()
 if os.environ.get("FAKE_ONESHOT") and "-p" in sys.argv and "--input-format" not in sys.argv:
     asked = sys.stdin.read()
     log.write("ONESHOT " + json.dumps(asked if len(asked) <= 900 else asked[:500] + " ... " + asked[-300:]) + "\n"); log.flush()  # its head (the instructions) and its end
+    time.sleep(float(os.environ.get("FAKE_ONESHOT_DELAY", "0")))  # a model that takes its time: stopped before "ONESHOTDONE" when its request is cancelled
+    log.write("ONESHOTDONE\n"); log.flush()
     print(os.environ["FAKE_ONESHOT"] + " " + str(len(asked)))
     sys.exit(0)
 log.write("MCPENV " + os.environ.get("MCP_TOOL_TIMEOUT", "-") + " " + os.environ.get("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "-") + "\n"); log.flush()  # the timeouts of its MCP calls
