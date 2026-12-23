@@ -159,6 +159,21 @@ _cold std::size_t cluster::category_word(const std::string& text, const std::siz
     return variable || in_fence_(text, at) ? 0 : end;
 }
 
+std::string cluster::cell_cut(const std::string& text, const std::size_t width)
+{
+    // cells, not bytes: an accent is 1 cell, an ideogram 2, never cut in the middle
+    if (static_cast<std::size_t>(std::max(0, ftxui::string_width(text))) <= width) return text;
+    std::string out;
+    std::size_t used = 0;
+    for (const std::string& glyph: ftxui::Utf8ToGlyphs(text)) {
+        const std::size_t cells = static_cast<std::size_t>(std::max(0, ftxui::string_width(glyph)));
+        if (used + cells + 1 > width) break;
+        out += glyph;
+        used += cells;
+    }
+    return out + "…";
+}
+
 cluster::RowFit cluster::row_fit(const std::size_t width, const std::size_t lead, const std::string& name, const std::string& tasks,
     const std::string& tokens, const std::size_t badge)
 {
@@ -182,23 +197,16 @@ cluster::RowFit cluster::row_fit(const std::size_t width, const std::size_t lead
         if (fits(name, label, true)) return {name, label, false};
     for (const std::string& label: labels)
         if (fits(name, label, false)) return {name, label, !tasks.empty()};
-    // the name cut: at least 3 of its cells and the ellipsis
-    const std::function<std::string(const std::size_t)> cut = [&](const std::size_t room) {
-        if (cells(name) <= room) return name;
-        std::string out;
-        std::size_t used = 0;
-        for (const std::string& glyph: ftxui::Utf8ToGlyphs(name)) {
-            if (used + cells(glyph) + 1 > room) break;
-            out += glyph;
-            used += cells(glyph);
-        }
-        return out + "…";
-    };
+    // the name cut: with the widest label leaving it 14 cells, else at least 3 of its cells and the ellipsis
+    for (const std::string& label: labels) {
+        const std::size_t taken = rest + 2 + cells(label);
+        if (width >= taken + std::min<std::size_t>(cells(name), 14)) return {cluster::cell_cut(name, width - taken), label, !tasks.empty()};
+    }
     for (const std::string& label: {labels.back(), bare}) {
         const std::size_t taken = rest + 2 + cells(label);
-        if (width >= taken + std::min<std::size_t>(cells(name), 4)) return {cut(width - taken), label, !tasks.empty()};
+        if (width >= taken + std::min<std::size_t>(cells(name), 4)) return {cluster::cell_cut(name, width - taken), label, !tasks.empty()};
     }
-    return {cut(4), bare, !tasks.empty()};
+    return {cluster::cell_cut(name, 4), bare, !tasks.empty()};
 }
 
 _cold std::int64_t cluster::next_clock(const std::string& hhmm)

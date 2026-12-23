@@ -334,9 +334,6 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
     this->_listFirst = list.size() <= room ? 0 : std::min(this->_listFirst, list.size() - room);
     const std::size_t first = this->_listFirst;
     if (first > 0) rows.push_back(ftxui::text(" ↑ " + std::to_string(first) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
-    std::size_t badge = 0; // the widest "[n]" of the list: its column
-    for (const cluster::Snapshot& s: list)
-        if (!s.permissions.empty()) badge = std::max(badge, std::to_string(s.permissions.size()).size() + 2);
     const cluster::Taxonomy taxonomy = this->_manager.taxonomy();
     for (std::size_t i = first; i < list.size() && i < first + room; ++i) {
         const std::string head = i < heads.size() ? heads[i] : std::string();
@@ -355,7 +352,7 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
                         | ftxui::color(node.empty() ? this->_theme.muted : this->chip_color_(node)));
                 }
         }
-        rows.push_back(this->sessionRow_(list[i], list[i].spec.id == this->_active, clip, badge));
+        rows.push_back(this->sessionRow_(list[i], list[i].spec.id == this->_active, clip));
     }
     if (first + room < list.size()) rows.push_back(ftxui::text(" ↓ " + std::to_string(list.size() - first - room) + " more") | ftxui::color(this->_theme.muted) | ftxui::dim);
     return ftxui::hbox({

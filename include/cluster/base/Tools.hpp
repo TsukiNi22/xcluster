@@ -71,12 +71,13 @@ _nodiscard std::vector<bool> numeric_columns(const std::vector<std::vector<std::
 _nodiscard std::string trim(const std::string& text);
 _nodiscard std::string lower(std::string text);
 _nodiscard std::string one_line(const std::string& text, const std::size_t max);
+_nodiscard std::string cell_cut(const std::string& text, const std::size_t width); // at most width terminal cells, ended by "…" when cut
 // a label / value in a column of width cells, never past it: one row when both fit with a space between, else the label then the value
 // on its own row(s) (cut at its spaces, a word too long ended by an ellipsis)
 _cold _nodiscard std::vector<std::pair<std::string, std::string>> fit_rows(const std::string& key, const std::string& value, const std::size_t width);
 // The first line of a row of a session list in width cells: lead (its mark and icon), its name, its task count, its token label,
-// its badge (0 cells: no badge column), 2 blanks between them. Not enough room, in this order: the percentage of the label narrower,
-// the tasks to the second line, the name cut with an ellipsis, the percentage gone; a number is never cut
+// its badge (the one of this row, 0 cells: none), 2 blanks between them. Not enough room, in this order: the percentage of the label narrower,
+// the tasks to the second line, the name cut with an ellipsis (the widest label leaving it 14 cells), the percentage gone; a number is never cut
 struct RowFit {
     std::string name;
     std::string tokens;

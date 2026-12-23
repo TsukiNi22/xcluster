@@ -235,7 +235,7 @@ void cluster::tty_ui::TtyUi::filter_(void)
     this->_selected = std::clamp(this->_selected, 0, std::max(0, static_cast<int>(this->_actions.size()) - 1));
 }
 
-ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, const bool active, const int clip, const std::size_t badge)
+ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, const bool active, const int clip)
 {
     const bool busy = cluster::background_busy(s); // its turn over, what it runs in the background not yet: purple until it all ends
     const cluster::TodoCount todo = cluster::todo_count(s);
@@ -251,23 +251,23 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, c
     const std::string tasks = todo.total > 0 ? "✓" + std::to_string(todo.done) + "/" + std::to_string(todo.total) : std::string();
     const ftxui::Color tasksColor = todo.stale ? this->_theme.warn : this->_theme.accent;
     const std::string waits = s.permissions.empty() ? std::string() : "[" + std::to_string(s.permissions.size()) + "]";
-    const cluster::RowFit fit = cluster::row_fit(LIST_WIDTH - 1, 4 + (warm ? 2 : 0), cluster::one_line(s.spec.name, 14), tasks,
-        this->_manager.tokensLabel(s, true), badge);
+    const cluster::RowFit fit = cluster::row_fit(LIST_WIDTH - 1, 4 + (warm ? 2 : 0), cluster::one_line(s.spec.name, std::string::npos), tasks,
+        this->_manager.tokensLabel(s, true), waits.size()); // the badge of this row only: the others use the whole width
     row.push_back(ftxui::text(fit.name) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text));
     if (warm) row.push_back(ftxui::text(" ♨") | ftxui::color(this->_theme.warn)); // kept warm
     if (!tasks.empty() && !fit.below) row.push_back(ftxui::text("  " + tasks) | ftxui::color(tasksColor)); // its task list (stale: warn)
     row.push_back(ftxui::filler());
     row.push_back(ftxui::text("  " + fit.tokens) | ftxui::color(this->_theme.muted)); // A.k: (% of a window)
-    if (badge > 0) // a column of its own: the tokens of every row end at the same place
-        row.push_back(ftxui::text("  " + waits + std::string(badge - std::min(badge, waits.size()), ' ')) | ftxui::color(this->_theme.warn) | ftxui::bold);
+    if (!waits.empty()) row.push_back(ftxui::text("  " + waits) | ftxui::color(this->_theme.warn) | ftxui::bold);
     row.push_back(ftxui::text(" "));
     ftxui::Element line = ftxui::hbox(std::move(row));
     const std::string backend = s.spec.backend.substr(0, s.spec.backend.find('/'));
     const std::optional<std::string> summaryShown = s.spec.summary.empty() || !this->_manager.config().languageTerminal ? std::nullopt
         : this->_manager.translator().get(s.spec.summary, "titles"); // translated view
     const std::size_t taken = fit.below ? width_(tasks) + 2 : 0;
-    ftxui::Element sub = ftxui::text("  " + cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd)
-        : summaryShown ? "≈ " + *summaryShown : s.spec.summary, 26 - std::min<std::size_t>(taken, 16)))
+    // the whole width as the first line: 2 blanks before it, 1 after
+    ftxui::Element sub = ftxui::text("  " + cluster::cell_cut(cluster::one_line(s.spec.summary.empty() ? backend + " · " + cluster::short_path(s.spec.cwd)
+        : summaryShown ? "≈ " + *summaryShown : s.spec.summary, std::string::npos), static_cast<std::size_t>(LIST_WIDTH - 3) - std::min<std::size_t>(taken, 16)))
         | ftxui::color(this->_theme.muted) | ftxui::dim;
     if (fit.below) sub = ftxui::hbox({ftxui::text("  " + tasks) | ftxui::color(tasksColor), std::move(sub)});
     const std::string id = s.spec.id;
@@ -278,17 +278,18 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, c
         ftxui::Elements chips = {ftxui::text(" ")};
         std::size_t used = 1;
         if (!s.spec.category.empty()) {
-            chips.push_back(ftxui::text(" " + cluster::one_line(s.spec.category, 14) + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->chip_color_(s.spec.category)));
-            used += width_(cluster::one_line(s.spec.category, 14)) + 3;
+            const std::string category = cluster::cell_cut(s.spec.category, 14);
+            chips.push_back(ftxui::text(" " + category + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->chip_color_(s.spec.category)));
+            used += width_(category) + 2;
         }
         if (!s.spec.role.empty()) {
-            const std::string badge = cluster::one_line(s.spec.role + "·" + backend, 16);
+            const std::string badge = cluster::cell_cut(s.spec.role + "·" + backend, 16);
             chips.push_back(ftxui::text(" " + badge) | ftxui::color(this->_theme.muted));
             used += width_(badge) + 1;
         }
         for (const std::string& tag: s.spec.tags) {
-            const std::string text = "#" + cluster::one_line(tag, 12);
-            if (used + width_(text) + 1 > 28) break;
+            const std::string text = "#" + cluster::cell_cut(tag, 12);
+            if (used + width_(text) + 1 > static_cast<std::size_t>(LIST_WIDTH - 1)) break;
             chips.push_back(ftxui::text(" " + text) | ftxui::color(this->chip_color_(tag)));
             used += width_(text) + 1;
         }

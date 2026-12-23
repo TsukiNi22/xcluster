@@ -999,7 +999,7 @@ class TtyUi {
 
         _nodiscard ftxui::Element tasksView_(const int width, const int height, const bool cell = false);
 
-        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip, const std::size_t badge);
+        _nodiscard ftxui::Element sessionRow_(const cluster::Snapshot& s, const bool active, const int clip);
 
         _nodiscard ftxui::Element transcript_(const cluster::Snapshot& s, const int width, const int height, const bool compact, const std::string& owner = "");
 

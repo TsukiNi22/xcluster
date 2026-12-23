@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[agent] interpret_by` (`session`): who reads it, `session` or `global`.
 
 ### Fixed
+- Narrow session list: a pending badge no longer cuts the names and shares of the other rows.
 - `/autonome`: its popup opens at once, no notice box over it.
 - Popups of xcluster show only the controls they handle.
 - The translated view no longer turns `sub-global` into `sous-mondial`.
