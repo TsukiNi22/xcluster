@@ -4,7 +4,7 @@
 # unit_tests: the line editor (line_editor.cpp, no framework, exit code 0 = ok), built with the sources of the core and the same
 # definitions (its objects come from ccache); the front-ends that main() starts are not linked: what only they define is never called
 set(TEST_SRC ${SRC})
-list(FILTER TEST_SRC EXCLUDE REGEX "/(main|Tty|Gui|Docs)\\.cpp$")
+list(FILTER TEST_SRC EXCLUDE REGEX "/(main|Tty|Gui|Docs)\\.cpp$|/ui/(tty/(app|input|prompt|view|popup|page)|gui)/")
 list(TRANSFORM TEST_SRC PREPEND ${CMAKE_SOURCE_DIR}/)
 
 add_executable(unit_tests line_editor.cpp ${TEST_SRC})

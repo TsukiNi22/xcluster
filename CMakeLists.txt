@@ -212,6 +212,33 @@ set(SRC
 
     # Front-ends
     src/cluster/ui/tty/Tty.cpp
+    src/cluster/ui/tty/app/Run.cpp
+    src/cluster/ui/tty/app/Helpers.cpp
+    src/cluster/ui/tty/input/Events.cpp
+    src/cluster/ui/tty/input/Shortcuts.cpp
+    src/cluster/ui/tty/input/Mouse.cpp
+    src/cluster/ui/tty/input/Paste.cpp
+    src/cluster/ui/tty/prompt/Prompt.cpp
+    src/cluster/ui/tty/prompt/Editing.cpp
+    src/cluster/ui/tty/prompt/Rewind.cpp
+    src/cluster/ui/tty/prompt/Improve.cpp
+    src/cluster/ui/tty/view/Frame.cpp
+    src/cluster/ui/tty/view/Sessions.cpp
+    src/cluster/ui/tty/view/Transcript.cpp
+    src/cluster/ui/tty/view/Markdown.cpp
+    src/cluster/ui/tty/view/Panels.cpp
+    src/cluster/ui/tty/view/Agents.cpp
+    src/cluster/ui/tty/view/Voice.cpp
+    src/cluster/ui/tty/popup/Modal.cpp
+    src/cluster/ui/tty/popup/Ask.cpp
+    src/cluster/ui/tty/popup/AskView.cpp
+    src/cluster/ui/tty/popup/Forms.cpp
+    src/cluster/ui/tty/page/Settings.cpp
+    src/cluster/ui/tty/page/SettingsKeys.cpp
+    src/cluster/ui/tty/page/Services.cpp
+    src/cluster/ui/tty/page/Plugins.cpp
+    src/cluster/ui/tty/page/Tasks.cpp
+    src/cluster/ui/tty/page/Simple.cpp
     src/cluster/ui/tty/LineEditor.cpp
     src/cluster/ui/tty/TtyGraph.cpp
     src/cluster/ui/tty/Popup.cpp
