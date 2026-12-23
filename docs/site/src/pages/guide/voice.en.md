@@ -39,7 +39,7 @@ Say a **send word** (*envoie*, *valide*, *go*, *send*) or a **cancel word** (*an
 | words of 8 letters and more | 2 of them |
 | words of 3 letters and less | exact only |
 
-The notice tells what was taken (`heard "on voit": send`). The closest word wins; as close to a send word as to a cancel word, it is neither and stays text. A word inside a longer sentence never acts. With nothing waiting, only the exact words act. The words are in `voice-words.txt` of the config folder (settings *Voice > Voice words*), one per line under `[cancel]` and `[send]`.
+The notice tells what was taken (`heard "on voit": send`). The closest word wins; as close to a send word as to a cancel word, it is neither and stays text. A few common words one letter away (*step*, *shop*, *annuel*, *envie*, *sens*, *sent*, *valise*, *vase*, *abord*, *cancer*) are never taken unless you list them. A word inside a longer sentence never acts. With nothing waiting, only the exact words act. The words are in `voice-words.txt` of the config folder (settings *Voice > Voice words*), one per line under `[cancel]` and `[send]`.
 
 ## Muted microphone {#muted}
 

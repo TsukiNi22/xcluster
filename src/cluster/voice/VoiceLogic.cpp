@@ -107,6 +107,13 @@ _cold static int distance_rank_(const std::string& said, const std::string& word
     return edits > allowed ? -1 : edits == 1 ? 2 : 4;
 }
 
+_cold static bool ordinary_(const std::string& key)
+{
+    // real words one letter away from a command word: a text, never a command unless listed as one
+    static const std::array<std::string_view, 10> ordinary = {"step", "shop", "annuel", "envie", "sens", "sent", "valise", "vase", "abord", "cancer"};
+    return std::find(ordinary.begin(), ordinary.end(), key) != ordinary.end();
+}
+
 _cold cluster::VoiceMatch cluster::voice_match(const std::string& said, const std::vector<std::pair<std::string, std::vector<std::string>>>& actions, const bool tolerant)
 {
     const std::string key = cluster::vocabulary_key(said);
@@ -118,7 +125,7 @@ _cold cluster::VoiceMatch cluster::voice_match(const std::string& said, const st
         for (const std::string& word: action.second) {
             const std::string other = cluster::vocabulary_key(word);
             const int found = other.empty() ? -1 : tolerant ? distance_rank_(key, other) : key == other ? 0 : -1;
-            if (found < 0 || (rank >= 0 && found > rank)) continue;
+            if (found < 0 || (rank >= 0 && found > rank) || (found > 0 && ordinary_(key))) continue;
             if (found == rank) {
                 tie = tie || (action.first != best.action && found > 0); // exact in two lists: the first one
                 continue;

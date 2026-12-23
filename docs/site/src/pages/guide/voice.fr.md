@@ -39,7 +39,7 @@ Dites seul un **mot d'envoi** (*envoie*, *valide*, *go*, *send*) ou un **mot d'a
 | mots de 8 lettres et plus | 2 |
 | mots de 3 lettres et moins | exact seulement |
 
-La notification dit ce qui a été pris (`heard "on voit": send`). Le mot le plus proche l'emporte ; aussi proche d'un mot d'envoi que d'un mot d'annulation, ce n'est ni l'un ni l'autre et cela reste du texte. Un mot dans une phrase plus longue n'agit jamais. Sans rien en attente, seuls les mots exacts agissent. Les mots sont dans `voice-words.txt` du dossier de config (réglages *Voice > Voice words*), un par ligne sous `[cancel]` et `[send]`.
+La notification dit ce qui a été pris (`heard "on voit": send`). Le mot le plus proche l'emporte ; aussi proche d'un mot d'envoi que d'un mot d'annulation, ce n'est ni l'un ni l'autre et cela reste du texte. Quelques mots courants à une lettre près (*step*, *shop*, *annuel*, *envie*, *sens*, *sent*, *valise*, *vase*, *abord*, *cancer*) ne sont jamais pris, sauf si vous les mettez dans la liste. Un mot dans une phrase plus longue n'agit jamais. Sans rien en attente, seuls les mots exacts agissent. Les mots sont dans `voice-words.txt` du dossier de config (réglages *Voice > Voice words*), un par ligne sous `[cancel]` et `[send]`.
 
 ## Micro coupé {#muted}
 

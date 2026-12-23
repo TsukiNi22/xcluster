@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vision view redesigned: projects grouped by what matters (needs you, working, steps left, idle, done).
 - Vision view: one card per project (state, progress, request, steps, summary, sessions by name), counts and overall progress on top.
 - **[MAJOR]** Voice goes to the session on screen when sent, not to global.
-- Voice: command words also taken when close (French sound, few letters).
+- Voice: command words also taken when close (French sound, few letters), never a common word (`step`, `envie`, `sens`...).
 - `Ctrl+C` / `Esc` drop a waiting voice prompt once; the next press goes on.
 - **[MAJOR]** Vision view in the terminal: `Enter` opens the details of a project instead of closing; `Esc` closes, `t` shows the timeline.
 - Vision view summaries in one language (`[language]`), without the repeated project name and path.

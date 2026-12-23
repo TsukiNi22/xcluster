@@ -61,8 +61,10 @@ static void test_words(void)
     for (const auto &[said, action]: hits)
         check(cluster::voice_match(said, words, true).action == action, "hit: " + said, __LINE__);
     for (const char* said: {"bon", "oui", "non", "stock", "vois", "vas", "no", "ok", "on va", "on voit bien", "envoie un mail à Paul",
-            "Essaye", "essaie", "send me", "merci", "ensuite", "salut", "voila", ". ..."})
+            "Essaye", "essaie", "send me", "merci", "ensuite", "salut", "voila", ". ...", "step", "Shop.", "annuel", "envie",
+            "sens", "sent", "valise", "vase", "abord", "cancer"})
         check(cluster::voice_match(said, words, true).action.empty(), std::string("no hit: ") + said, __LINE__);
+    CHECK(cluster::voice_match("step", {{"cancel", {"step"}}}, true).action == "cancel"); // a listed word stays one
     // nothing waits: the exact words only
     for (const char* said: {"on voit", "envoi", "anule", "stpo"})
         check(cluster::voice_match(said, words, false).action.empty(), std::string("strict: ") + said, __LINE__);
