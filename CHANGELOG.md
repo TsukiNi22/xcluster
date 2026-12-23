@@ -18,7 +18,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release]
+## v3.23.0 - 2026-12-23
+
+### Changed
+- Sources and headers sorted in folders by domain, `include/` and `src/` mirrored.
+- The largest files split by responsibility (terminal, window, core, sessions, web).
+- Tests sorted by domain, shared fakes in `tests/harness/`.
+- Code repeated across the terminal popups, times and model answers shared.
 
 ### Added
 - "Compaction, by type of session": one context size per type of session.
