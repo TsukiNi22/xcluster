@@ -828,12 +828,12 @@ _cold void cluster::Manager::stopAgent(const std::string& id, const std::string&
     ++this->_version;
 }
 
-_cold void cluster::Manager::sendNext(const std::string& id)
+_cold void cluster::Manager::sendNext(const std::string& id, const int at)
 {
     if (this->_replica) {
-        (void)this->call({{"cmd", "send_next"}, {"session", id}});
+        (void)this->call({{"cmd", "send_next"}, {"session", id}, {"at", at}});
         return;
     }
-    this->get_(this->resolve(id))->sendNext();
+    this->get_(this->resolve(id))->sendNext(at);
     ++this->_version;
 }

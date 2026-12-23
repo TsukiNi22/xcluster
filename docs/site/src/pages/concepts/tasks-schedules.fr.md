@@ -15,7 +15,9 @@ keywords = "tâche file planification cron after on_event priorité voie réessa
 - **Planifié** : rappels et prompts à une heure, en attente ou exécutés.
 - **Jobs** : la file de l'[orchestrateur](page:orchestrator), avec ses jauges.
 
-Un clic sur une ligne ouvre ses actions : démarrer maintenant (au-delà de la limite de parallélisme), annuler ou supprimer (une raison est demandée et dite à la session qui l'a créée), archiver, ouvrir sa session. Sans souris : `↑↓` / `j` `k`, `Tab`, `Entrée`. Une session fermée perd ses tâches et planifications en attente.
+Un clic sur une ligne ouvre ses actions : démarrer maintenant (au-delà de la limite de parallélisme), annuler ou supprimer, archiver, ouvrir sa session. Sans souris : `↑↓` / `j` `k`, `Tab`, `Entrée`. Une session fermée perd ses tâches et planifications en attente.
+
+Chaque popup dit ce que font `Entrée` et `Échap` (`cancel w8` / `keep it`, `run it now` / `do not run`) ; annuler, supprimer et tuer sont dans la couleur d'alerte. Quand une session a créé l'élément, la popup demande `Why cancel it? (optional)` et cette session lit `reason: "..."`, ou `no reason given`. Quand personne ne la lirait, pas de champ : une simple confirmation.
 
 ## Tâches {#tasks}
 

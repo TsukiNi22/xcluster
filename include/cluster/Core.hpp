@@ -131,7 +131,7 @@ _cold int run_tty(cluster::App& app);
 _cold int vt_test(const std::vector<std::string>& words);   // vt-test <cols> <rows>: the bytes of stdin through the terminal emulator, its screen out (tests)
 #ifdef CLUSTER_GUI
     _cold int run_gui(cluster::App& app);
-    _cold int gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices); // index, -1: closed
+    _cold int gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices, const int preselected = -1); // index, -1: closed; -1: the last
     _cold int supervisor_gui(std::string& open);   // the supervisor in a window; open: the instance chosen to open ("" none)
     _cold int gui_pdf(const std::string& page, const std::string& out);  // an HTML page printed to a PDF (offscreen): 0 when written
 #endif

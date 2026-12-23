@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/StartMenu.hpp"
 #include "cluster/External.hpp"
 #include "cluster/Settings.hpp"
 #include "cluster/Display.hpp"
@@ -316,6 +317,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         list.push_back({"style:" + name, "Style: " + name + (style.dark ? " (dark)" : " (light)"), "", "", true});
     list.push_back({"purge", "Empty the expired sessions of the trash", "", "", false});
     list.push_back({"config", "Open the config file (path)", "", "", false});
+    list.push_back({"instance", "Switch instance: another xcluster of this computer (the main one, the independent ones)…", "", "", true});
     list.push_back({"quit", "Quit xcluster (sessions kept for the next run)", "", "", true});
     return list;
 }
@@ -593,6 +595,10 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
                 manager.setUi("apply", "");
             }
             result.message = "nothing changed";
+        } else if (base == "instance") {
+            result.ui = "pick:instance:";
+        } else if (base == "instance_open") {
+            result.ui = "instance:" + arg; // taken by the interface itself
         } else if (base == "delete_ask") {
             result.ui = "pick:delete:" + arg; // its confirmation (yes / no)
         } else if (base == "delete_session") {
@@ -3022,6 +3028,12 @@ _cold static std::vector<cluster::Action> generated_(cluster::Manager& manager, 
         if (out.empty()) out.push_back({"cancel", "Nothing archived", "", "", false});
         return out;
     }
+    if (cluster::lower(wanted).starts_with("instance:")) { // the other xclusters: this interface goes to the one picked
+        for (const auto &[name, told]: cluster::other_instances())
+            out.push_back({"instance_open:" + name, name + " · " + told, "", "", true});
+        if (out.empty()) out.push_back({"cancel", "No other instance (xcluster --instance <name> makes one)", "", "", true});
+        return out;
+    }
     if (cluster::lower(wanted).starts_with("pin_menu:")) {
         // the right click on a message / a block of a transcript: <session>:<entry>
         const std::string rest = cluster::trim(wanted.substr(9));
@@ -3058,6 +3070,170 @@ _cold static std::vector<cluster::Action> generated_(cluster::Manager& manager, 
         }
     out.push_back({"delete_ask:" + id, "Delete " + name + " for good… (asked first)", "", "", false});
     return out;
+}
+
+_cold cluster::Json cluster::popup_json(const cluster::ActionPopup& popup)
+{
+    return {{"title", popup.title}, {"effect", popup.effect}, {"label", popup.label}, {"placeholder", popup.placeholder}, {"receiver", popup.receiver},
+        {"enter", popup.enter}, {"escape", popup.escape}, {"field", popup.field}, {"danger", popup.danger}};
+}
+
+_cold cluster::ActionPopup cluster::action_popup(cluster::Manager& manager, const cluster::Action& action)
+{
+    struct Words {
+        const char* title;          // "": the title of the action kept
+        const char* effect;
+        const char* label;          // "": the input label of the action
+        const char* placeholder;
+        const char* enter;
+        const char* escape;
+        bool danger;
+    };
+    static const std::map<std::string, Words> words = {
+        {"delete_session", {"Delete for good", "Its conversation is gone, it is not in the trash.", "", "", "delete it for good", "keep it", true}},
+        {"close_session", {"Archive", "Closed, to the trash (restorable).", "", "", "archive it", "keep it open", false}},
+        {"restore", {"Restore", "Back in the list, its conversation kept.", "", "", "restore it", "leave it archived", false}},
+        {"purge", {"Delete for good", "Its conversation and history are gone.", "", "", "delete it for good", "keep it", true}},
+        {"purge_all", {"Empty the trash", "Every archived session is gone for good.", "Type yes to confirm", "yes", "empty the trash", "keep them", true}},
+        {"start_over", {"Start over", "Every sub-session to the trash, the queued tasks cancelled, a new global conversation.", "Type yes to confirm", "yes", "start over",
+            "keep everything", true}},
+        {"wipe", {"Wipe everything", "Every session, the trash and the conversations overwritten: nothing can be restored.", "Type wipe to confirm", "wipe", "wipe everything",
+            "keep everything", true}},
+        {"rename", {"", "", "New name", "", "rename it", "keep the name", false}},
+        {"describe", {"Describe the session", "", "New description", "empty: written again", "save the description", "keep the old one", false}},
+        {"category", {"Category of the session", "", "Category", "one word, empty removes it", "set the category", "keep it", false}},
+        {"tags", {"Tags of the session", "", "Tags", "words separated by spaces", "set the tags", "keep them", false}},
+        {"model", {"", "Used from the next turn.", "Model id", "", "use this model", "keep the model", false}},
+        {"cd", {"", "", "New folder", "", "move it there", "stay here", false}},
+        {"export", {"", "", "File to write", "", "export it", "export nothing", false}},
+        {"send", {"", "", "Prompt", "", "send it", "send nothing", false}},
+        {"new_session", {"New session", "", "Folder and backend", "empty: a scratch session", "open the session", "open none", false}},
+        {"task_add", {"Queue a task", "", "Task: [target |] prompt", "", "queue it", "queue nothing", false}},
+        {"search", {"", "", "Text to search", "", "search", "close", false}},
+        {"docs", {"Open the documentation", "", "Word to search", "empty: the home page", "open the docs", "close", false}},
+        {"voice_edit", {"", "", "Text", "", "use this text", "keep the old one", false}},
+        {"display_form", {"", "", "", "", "send the values", "send nothing", false}},
+        {"auth_key", {"", "Stored on this computer only.", "API key", "", "store the key", "store nothing", false}},
+        {"sched_when", {"", "", "", "", "continue", "schedule nothing", false}},
+        {"sched_text", {"", "", "", "", "continue", "schedule nothing", false}},
+        {"sched_make", {"", "", "Prompt to send", "", "schedule it", "schedule nothing", false}},
+        {"taxonomy_parent", {"Set the parent", "", "Node and its parent", "", "set the parent", "keep it", false}},
+        {"taxonomy_rename", {"Rename a category or tag", "Renamed on every session.", "Node and its new name", "", "rename it", "keep the name", false}},
+        {"taxonomy_merge", {"Merge a category or tag", "Merged on every session.", "Node and the one it goes into", "", "merge them", "keep both", false}},
+        {"taxonomy_delete", {"Delete a node", "Its children go to its parent; the sessions keep the label.", "Node to delete", "", "delete the node", "keep it", true}},
+    };
+    const std::size_t colon = action.id.find(':');
+    const std::string base = action.id.substr(0, colon);
+    const std::string rest = colon == std::string::npos ? std::string() : action.id.substr(colon + 1);
+    const std::function<std::string(const std::string&)> who = [&manager](const std::string& by) {
+        if (by == GLOBAL_ID) return std::string("the global session");
+        const std::optional<cluster::Snapshot> s = by.empty() ? std::optional<cluster::Snapshot>() : manager.snapshot(by);
+        return s ? "the session " + s->spec.name : std::string(); // nobody: the user's own, or one closed since
+    };
+    cluster::ActionPopup popup{action.title, "", action.input, "", "", "confirm", "go back", true, false};
+
+    // a task, a schedule, a job: <base>:<id>:<verb>
+    if (base == "task_act" || base == "sched_act" || base == "job_act" || base == "sched_edit") {
+        const std::size_t split = rest.find(':');
+        const std::string id = rest.substr(0, split);
+        const std::string verb = split == std::string::npos ? std::string() : rest.substr(split + 1);
+        const std::string kind = base == "task_act" ? "task" : base == "job_act" ? "job" : "schedule";
+        std::string name;
+        std::string by;
+        if (kind == "task") {
+            for (const cluster::Task& t: manager.tasks())
+                if (t.id == id) {
+                    name = t.prompt;
+                    by = t.by;
+                }
+        } else if (kind == "schedule") {
+            for (const cluster::Schedule& w: manager.schedules())
+                if (w.id == id) {
+                    name = w.text;
+                    by = w.by;
+                }
+        } else {
+            try {
+                const cluster::Json job = manager.jobsCommand("job_status", {{"id", id}});
+                name = job.value("label", job.value("command", std::string()));
+                by = job.value("session", std::string());
+            } catch (const utils::exception::IException&) {}
+        }
+        const std::string item = kind + " " + id + (name.empty() ? std::string() : ": " + cluster::one_line(name, 40));
+        const std::function<void(const std::string&, const std::string&, const std::string&, const std::string&, const bool)> say =
+            [&](const std::string& title, const std::string& effect, const std::string& enter, const std::string& escape, const bool danger) {
+                popup.title = title + " " + item;
+                popup.effect = effect;
+                popup.enter = enter;
+                popup.escape = escape;
+                popup.danger = danger;
+            };
+        // the reason of an action: asked only when somebody gets it
+        const std::function<void(const std::string&, const std::string&)> reason = [&](const std::string& verbed, const std::string& noun) {
+            const std::string receiver = who(by);
+            popup.field = !receiver.empty();
+            popup.label = popup.field ? "Why " + verbed + " it? (optional)" : "";
+            popup.placeholder = popup.field ? "e.g. no longer needed - leave empty for no reason" : "";
+            popup.receiver = popup.field ? "sent to " + receiver + " with the " + noun : "";
+        };
+        if (base == "sched_edit") {
+            say("Change the " + (verb == "when" ? std::string("time") : verb == "every" ? std::string("repeat") : verb) + " of", "", "change it", "keep it as it is", false);
+        } else if (verb == "cancel") {
+            say("Cancel", kind == "task" ? "Its turn stops if it runs; it stays in the list as cancelled." : "It will not run any more; it stays in the list as cancelled.",
+                "cancel " + id, "keep it", true);
+            reason("cancel", "cancellation");
+        } else if (verb == "delete") {
+            say("Delete", "Removed from the list for good.", "delete " + id, "keep it", true);
+            reason("delete", "deletion");
+        } else if (verb == "kill") {
+            say("Kill", "Its processes are ended now; what it had not finished is lost.", "kill " + id, "let it run", true);
+            reason("kill", "kill");
+        } else if (verb == "stop") {
+            say("Stop", "Paused: it keeps its memory and uses no CPU.", "stop " + id, "let it run", true);
+        } else if (verb == "force" || verb == "trigger" || verb == "run") {
+            say("Run now", "It starts now.", "run it now", "do not run", false);
+        } else if (verb == "retry") {
+            say("Run again", "It is queued again from the start.", "run it again", "do not run", false);
+        } else if (verb == "pause") {
+            say("Pause", "It waits until resumed.", "pause " + id, "let it go on", false);
+        } else if (verb == "resume") {
+            say("Resume", "It goes on.", "resume " + id, "keep it paused", false);
+        } else if (verb == "archive") {
+            say("Archive", "Hidden from the list, back any time.", "archive " + id, "leave it listed", false);
+        } else if (verb == "unarchive") {
+            say("Show again", "Back in the list.", "show " + id, "leave it archived", false);
+        } else if (verb == "snooze") {
+            say("Snooze", "Its time is pushed back.", "snooze " + id, "leave its time", false);
+            popup.label = "By how many minutes?";
+            popup.placeholder = "30";
+        } else if (verb == "ack") {
+            say("Acknowledge", "It stops asking.", "acknowledge " + id, "keep asking", false);
+        } else if (verb == "first" || verb == "prio_up" || verb == "prio_down") {
+            say("Move", "Its place in the queue changes.", "move " + id, "leave it", false);
+        }
+        if (popup.label.empty()) popup.field = false;
+        return popup;
+    }
+    if (const auto found = words.find(base); found != words.end()) {
+        const Words& w = found->second;
+        if (*w.title != '\0') popup.title = w.title;
+        popup.effect = w.effect;
+        if (*w.label != '\0') popup.label = w.label;
+        popup.placeholder = w.placeholder;
+        popup.enter = w.enter;
+        popup.escape = w.escape;
+        popup.danger = w.danger;
+        // the session named in the title
+        std::string name;
+        if (base == "delete_session" || base == "restore" || base == "purge") {
+            if (const std::optional<cluster::Snapshot> s = manager.snapshot(rest)) name = s->spec.name;
+            for (const cluster::SessionSpec& spec: manager.trash())
+                if (spec.id == rest) name = spec.name;
+        }
+        if (!name.empty()) popup.title += " " + name;
+    }
+    if (popup.label.empty()) popup.field = false;
+    return popup;
 }
 
 _cold std::vector<cluster::Action> cluster::filter_actions(const std::vector<cluster::Action>& actions, const std::string& filter, cluster::Manager* manager)

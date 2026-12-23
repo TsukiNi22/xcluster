@@ -1303,8 +1303,13 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const std::string wanted = filter.starts_with("pick:") ? filter.substr(5) : filter;
             const std::vector<cluster::Action> shown = filter.empty() ? all : cluster::filter_actions(all, wanted, &manager);
             for (const cluster::Action& action: shown)
-                if (!from_web || web_action_listed_(manager.config(), action.id))
+                if (!from_web || web_action_listed_(manager.config(), action.id)) {
                     data.push_back({{"id", action.id}, {"title", action.title}, {"input", action.input}, {"fill", action.fill}, {"ui", action.ui}});
+                    if (!action.input.empty()) data.back()["popup"] = cluster::popup_json(cluster::action_popup(manager, action)); // the words of its popup
+                }
+        } else if (cmd == "popup") {
+            // the words of the popup of one action (the web page draws it): the same as in the terminal and the window
+            data = cluster::popup_json(cluster::action_popup(manager, {arg_(request, "id"), request.value("title", std::string()), request.value("input", std::string()), "", false}));
         } else if (cmd == "slash") {
             const std::optional<cluster::ActionResult> local = cluster::run_slash(manager, arg_(request, "session", GLOBAL_ID), arg_(request, "text"));
             data = local ? cluster::Json{{"local", true}, {"message", local->message}, {"error", local->error}, {"focus", local->focus}, {"ui", local->ui},
@@ -1591,7 +1596,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                     if (path.is_string()) linked.push_back(cluster::attach_link(manager.config(), manager.resolve(id), path.get<std::string>(), cluster::AttachScope::Global, target ? target->spec.cwd : ""));
                 sent = cluster::attach_prompt(text, linked, images);
             }
-            manager.send(id, global ? "[from the global session] " + sent : sent, request.value("force", false) && !from_global, images, from_global ? "mcp" : "");   // typed by the user (CLI, page): no origin; the limits of the user never lifted by the global session
+            manager.send(id, global ? "[from the global session] " + sent : sent, request.value("force", false) && !from_global, images, from_global ? "mcp" : asker.empty() ? "" : "session");   // typed by the user (CLI, page): no origin; the limits of the user never lifted by the global session
             data = {{"id", id}, {"queued", true}, {"reply", reply ? "its answer comes back to you as a message [reply from ...] when done: no need to poll it" : "no"}};
         } else if (cmd == "wait") {
             // until the session is done (idle, nothing queued) or the time is over: its last answer only, not its context
@@ -1685,7 +1690,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             manager.stopAgent(arg_(request, "session"), arg_(request, "task"));
             data = {{"stopping", true}};
         } else if (cmd == "send_next") {
-            manager.sendNext(session());
+            manager.sendNext(session(), request.value("at", 0));
         } else if (cmd == "resume") {
             data = {{"done", manager.resume(arg_(request, "session"))}};
         } else if (cmd == "describe") {
@@ -1885,16 +1890,16 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             data = manager.scheduleEdit(arg_(request, "id"), from_sub ? sub_schedule_(manager, request, owner) : request);
         } else if (cmd == "schedule_cancel") {
             ensure_schedule_(manager, arg_(request, "id"), owner, from_sub);
-            data = {{"done", manager.scheduleAct(arg_(request, "id"), "cancel", arg_(request, "reason"))}};
+            data = {{"done", manager.scheduleAct(arg_(request, "id"), "cancel", arg_(request, "reason"), asker)}};
         } else if (cmd == "task_cancel") {
             ensure_task_(manager, arg_(request, "id"), owner, from_sub);
-            data = {{"done", manager.taskAct(arg_(request, "id"), "cancel", arg_(request, "reason"))}};
+            data = {{"done", manager.taskAct(arg_(request, "id"), "cancel", arg_(request, "reason"), asker)}};
         } else if (cmd == "task_act") {
             ensure_task_(manager, arg_(request, "id"), owner, from_sub);
-            data = {{"done", arg_(request, "action") == "set" ? manager.taskSet(arg_(request, "id"), request) : manager.taskAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "reason"))}};
+            data = {{"done", arg_(request, "action") == "set" ? manager.taskSet(arg_(request, "id"), request) : manager.taskAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "reason"), asker)}};
         } else if (cmd == "schedule_act") {
             ensure_schedule_(manager, arg_(request, "id"), owner, from_sub);
-            data = {{"done", manager.scheduleAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "action") == "snooze" && request.contains("minutes") ? arg_(request, "minutes") : arg_(request, "reason"))}};
+            data = {{"done", manager.scheduleAct(arg_(request, "id"), arg_(request, "action"), arg_(request, "action") == "snooze" && request.contains("minutes") ? arg_(request, "minutes") : arg_(request, "reason"), asker)}};
         } else if (cmd == "sub_tools") {
             data = sub_tools_(manager.config(), drives_(manager, owner));
             data["lead"] = lead_of_(manager, owner);

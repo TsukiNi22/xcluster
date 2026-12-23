@@ -353,6 +353,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"ui", "start_menu", "Start menu", SettingKind::Bool, {}, "at each start of the terminal: open the xcluster that runs, an independent instance (its own sessions "
                 "and global session), restore the previous run, start new, or quit (off: the previous run is asked only when there is one)", false,
                 [](const cluster::Config& cf) {return cf.startMenu ? std::string("true") : std::string("false");}},
+            {"ui", "start_instance", "Start: which instance", SettingKind::Choice, {"ask", "main", "last"}, "when independent instances exist: ask which one before anything starts "
+                "(the main one preselected), main (never asked), last (the one opened last); --instance <name> wins, the start menu off: never asked", false,
+                [](const cluster::Config& cf) {return cf.startInstance;}},
             {"ui", "notify_when", "When", SettingKind::Choice, {"unfocused", "always"}, "unfocused: only when xcluster is not in front (its terminal / window "
                 "not focused: its own popups are in front of you); always: also when it is", false,
                 [](const cluster::Config& cf) {return cf.notifyWhen;}},
@@ -601,6 +604,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "max_parallel", "Parallel sessions", SettingKind::Int, {}, "sub-sessions working at the same time: past it, the tasks (task_add, the "
                 "groups of the global session) wait in the task queue and are sent as soon as a place is free", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.maxParallel);}},
+            {"sessions", "queue_protect", "Protect queued prompts of others", SettingKind::Bool, {}, "a queued prompt you did not type (the global session, another "
+                "session, a task, a schedule, a form...) is never taken back from the prompt line (↑, Esc): only yours are; F8 or a click still sends any of them now",
+                false, [](const cluster::Config& cf) {return std::string(cf.queueProtect ? "true" : "false");}},
             {"sessions", "queue_given", "Queued prompts", SettingKind::Choice, {"auto", "one", "step", "end"}, "a prompt typed while the turn runs (Claude Code sessions): "
                 "given to claude while one of its tools runs (0.8 s after it was typed at the soonest), taken at its next step, the request after the tool; "
                 "editable (Esc, ↑) or sent now (F8) until then, given it can no longer be taken back; a turn that only writes: sent at its end\n"

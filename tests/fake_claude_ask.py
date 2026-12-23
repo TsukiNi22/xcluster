@@ -30,6 +30,15 @@ for line in sys.stdin:
     content = json.dumps(msg.get("message", {}).get("content", ""))
     log.write("PROMPT " + content + "\n")
     log.flush()
+    if "swallow me" in content or "deaf me" in content:  # a turn that never ends: an interrupt answered with no end of turn / never answered
+        for other in sys.stdin:
+            log.write("PROMPT " + other.strip() + "\n")
+            log.flush()
+            reply = json.loads(other)
+            if "swallow me" in content and reply.get("type") == "control_request" and reply.get("request", {}).get("subtype") == "interrupt":
+                out({"type": "control_response", "response": {"subtype": "success", "request_id": reply.get("request_id"), "response": {}}})
+                break
+        continue
     if "ask me" not in content and "wait me" not in content and "perm me" not in content:
         end("ok")
         continue

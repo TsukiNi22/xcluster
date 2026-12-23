@@ -136,6 +136,13 @@ class Session {
         bool _codeNudged = false;
         std::string _heldContext;           // a !command waiting for its choice (given or not)
         bool _interrupted = false;          // an interrupt was asked: the end of the turn is not an error
+        bool _turnOver = false;             // its last turn ended (result), nothing of a new one since: never Working again for an answer given now
+        std::int64_t _interruptAt = 0;      // an interrupt asked during a turn (ms, 0: none): the turn over by _interruptDue, else the session idle again
+        std::int64_t _interruptDue = 0;
+        bool _interruptAcked = false;       // the agent answered it
+        bool _deaf = false;                 // it answered nothing: interrupted again, it is stopped (started again by the next prompt)
+        bool _killing = false;              // stopped on purpose for that: its end is no failure
+        std::int64_t _heard = 0;            // the last line read from its agent (ms)
         struct LateWake {                   // the end of a task never seen starting (a Monitor?): claude may start a turn by itself; if not, woken
             cluster::Queued prompt;
             std::int64_t due = 0;
@@ -151,6 +158,7 @@ class Session {
         std::uintmax_t _transcriptRead = 0; // how far it was read (the prompts given during a turn that claude took)
         int _giveDelay = -1;                // [sessions] queue_given: the age a queued prompt is given to claude at (ms), -1: at the end of the turn
         std::string _giveMode = "auto";     // [sessions] queue_given: auto | one | step (how many are given at a step)
+        bool _protectQueue = true;          // [sessions] queue_protect: only the user's own queued prompts come back to the prompt line
         bool _turnDispatched = false;       // the running turn was started by a prompt of xcluster (else by claude itself)
         std::set<std::string> _sent;        // uuids of the prompts written here (their replay is not shown twice)
         std::uintmax_t _memBytes = 1 << 20; // the entries in memory within this size, at most _memEntries of them (0: no count)
@@ -218,6 +226,8 @@ class Session {
         _cold void emit_(const cluster::Event::Kind kind, const std::string& text = "", const bool error = false, const bool interrupted = false, const bool spontaneous = false);
         _cold void agentEnded_(cluster::SubAgent& agent, const std::string& status, const bool unseen); // (locked) a task of claude over, the first time: said, told
         _cold _nodiscard bool wakeLast_(void) const;       // (locked) nothing but a keep-warm wake-up over: it can be taken back
+        _cold void unblock_(void);                         // (locked) nothing left waiting on the user: its turn goes on, idle when it is over already
+        _cold void idle_(void);                            // (locked) no turn runs: idle, its queue sent
 
         // ------------ Function ---------- //
         _cold inline void touch_(void) {++this->_version;};
@@ -227,6 +237,7 @@ class Session {
         // ---------- Pre-Function -------- //
         _cold void start(void);
         _cold void restart(void);                           // its reader done (process ended): started again
+        _cold void interruptExpired(void);                  // an interrupt the agent ended no turn for: the session idle again, told why
         _cold _nodiscard bool send(const std::string& text, const std::vector<std::string>& images = {}, const std::string& origin = {}); // images: [Image #N] of the text; false: retired, not taken (Manager::deliver_)
         _cold bool wake(void);                              // a keep-warm wake-up (a turn running keeps the cache: nothing); false: retired
         _cold void scrub(void);                             // a wipe: every text it holds overwritten with zeros, then freed
@@ -243,7 +254,8 @@ class Session {
         _cold void setMode(const std::string& mode);
         _cold void interrupt(void);
         _cold bool park(const std::string& requestId, const std::string& message); // its question put on hold (an update): answered no with why, its turn stopped
-        _cold void sendNext(void);                                         // the next queued prompt now: the turn interrupted, it sent
+        _cold void sendNext(const int at = 0);                             // the next queued prompt (at > 0: that one) now: the turn interrupted, it sent
+        _cold void protectQueue(const bool on);                            // [sessions] queue_protect
         _cold void lateWakes(void);                                        // each second: the ends of tasks no turn took after a moment
         _cold void stopAgent(const std::string& task);                     // one of its sub-agents stopped (its task id or its Agent call id)
         _cold void nudges(const bool list, const bool code);   // [agent] list_reminder, code_nudge

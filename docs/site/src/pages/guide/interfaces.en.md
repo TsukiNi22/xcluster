@@ -47,6 +47,15 @@ Any phone browser works. On Android the page offers an **app** (`/app.apk`): the
 
 `xcluster --simple` (or `--ipad-kid`) opens a calmer interface in every front end, in English or French (`[ui] language`); `[ui] mode = "simple"` keeps it. The home shows what needs you first (questions and permissions answered there), then one card per helper (session) with what it does in plain words, its state and its time; a card opens its conversation with the same prompt as usual (`/`, `::`, `@`). A *New task* tile asks the assistant, which decides how to split the work. Its settings have six pages: *General* (language, look, notifications, back to the classic interface), *Account & provider*, *Assistant* (how it splits the work, how smart, what to ask first, helpers at once), *Phone* (the web access and its QR code), *Shortcuts*, *About* (version, docs, all settings). `F10` opens the statistics.
 
+## Independent instances {#instances}
+
+An independent instance is a xcluster of its own: its own sessions, its own global session, its own core; nothing shared with the main one but the settings (no web access).
+
+- Once one exists, a bare `xcluster` (terminal or window) asks **which one** before anything starts: the main one first and preselected (`Enter`), then each independent one (`1`-`9`) with its folder, running or stopped, autonomous mode and last use, then `n` a new one; `d` deletes a stopped one. With only the main one, nothing is asked.
+- `[ui] start_instance` (settings page, *Start: which instance*): `ask` (default), `main` (never asked), `last` (the one opened last). `[ui] start_menu = false` asks nothing either.
+- `xcluster --instance <name>` (or `main`) goes straight to that one, for the headless commands too (`xcluster list --instance studio`). The service, scripts, `serve` and a start without terminal never ask and use the main one.
+- From a running interface: palette (`Ctrl+K`), *Switch instance*; what runs on the one you leave goes on in background.
+
 ## Supervisor {#supervisor}
 
 `xcluster --supervisor` (or `s` in the start menu) shows every xcluster of this computer at a glance: the main one and each independent instance, running or stopped with sessions kept. Each one shows its version, its sessions counted by state (working, idle, waiting for you, background, queued, errors), its web access and its update; `F2` adds the details (every session with its state, queued prompts, agents, ♨, model).

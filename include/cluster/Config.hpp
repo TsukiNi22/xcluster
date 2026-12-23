@@ -310,6 +310,7 @@ class Config {
         std::string restore = "ask";
         bool notify = true;                     // desktop notifications at all
         bool startMenu = true;                  // the menu at each start of a terminal: open / independent instance / restore / new / quit
+        std::string startInstance = "ask";        // with independent instances: ask which one at a start, main (never asked), last (the one opened last)
         bool notifyGlobal = true;               // the global session answered
         bool notifyDone = true;                 // a sub-session finished its turn
         bool notifyPermission = true;           // a permission waits
@@ -452,6 +453,7 @@ class Config {
         int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives: 5 or 60 (a 1 h cache); 0: auto (as each session's turns write it)
         int keepWarmMargin = 45;                // seconds before it expires: the wake-up then
         int keepWarmHours = 2;                  // kept warm for so long after the last real prompt (0: always)
+        bool queueProtect = true;               // queued prompts not typed by the user never taken back from the prompt line (↑, Esc)
         std::string queueGiven = "auto";        // a prompt queued while the turn runs: given to claude while a tool runs, taken at its next step - auto (all of them when they go
                                                 // together, else one a step) | one (one a step) | step (all at once) - | end (kept here, editable, F8 sends it now; after the turn)
         double budget = 0.0;

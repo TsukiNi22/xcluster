@@ -18,6 +18,7 @@ File Description:
 \**************************************************************/
 
 #include "cluster/StartMenu.hpp"
+#include "cluster/Supervisor.hpp"
 #include "cluster/Control.hpp"
 #include "cluster/Tools.hpp"
 #include "cluster/Name.hpp"
@@ -28,6 +29,8 @@ File Description:
 #include <ftxui/dom/elements.hpp>
 #include <filesystem>
 #include <functional>
+#include <fstream>
+#include <map>
 #include <sys/stat.h>
 #include <algorithm>
 #include <cstdlib>
@@ -59,6 +62,8 @@ namespace {
         std::int64_t last = 0;      // its last use: the conversation of its global session written, else its state saved
         std::size_t trashed = 0;    // stopped: its sessions in its trash
         bool damaged = false;       // stopped: its state cannot be read (what it holds: not known)
+        std::string folder{};       // the project folder most of its sessions work in ("": none)
+        bool autonomous = false;    // its autonomous mode is on
     };
 
     // a core on its socket: its sessions (asked on that socket, this process back on its own afterwards)
@@ -146,10 +151,87 @@ namespace {
         return time > 0 ? "last used " + cluster::human_age(time) + " ago" : "never used";
     }
 
+    // the data of the main one, from an independent instance too (<data>/instances/<name>)
+    std::filesystem::path main_data_(void)
+    {
+        const bool inner = std::getenv("XCLUSTER_INSTANCE") != nullptr;
+        return inner ? cluster::data_dir().parent_path().parent_path() : cluster::data_dir();
+    }
+
     std::filesystem::path instances_(void)
     {
-        return cluster::data_dir() / "instances";
+        return main_data_() / "instances";
     }
+
+    // what tells one from another: the folder most of its sessions work in (the scratch ones of xcluster left out), its autonomous mode
+    void read_about_(Instance& instance, const std::filesystem::path& data)
+    {
+        const std::optional<cluster::Json> state = cluster::read_json(data / "state.json");
+        const std::string own = main_data_().string();
+        std::map<std::string, std::size_t> folders;
+        std::size_t most = 0;
+        if (state && state->is_object() && state->contains("sessions") && (*state)["sessions"].is_array())
+            for (const cluster::Json& spec: (*state)["sessions"]) {
+                if (!spec.is_object() || !spec.contains("cwd") || !spec["cwd"].is_string()) continue;
+                const std::string cwd = spec["cwd"].get<std::string>();
+                if (cwd.empty() || cwd.starts_with(own)) continue;
+                if (const std::size_t count = ++folders[cwd]; count > most) {
+                    most = count;
+                    instance.folder = cwd;
+                }
+            }
+        const std::optional<cluster::Json> mode = cluster::read_json(data / "autonome.json");
+        instance.autonomous = mode && mode->is_object() && mode->contains("on") && (*mode)["on"].is_boolean() && (*mode)["on"].get<bool>();
+    }
+
+    std::string describe_(const Instance& instance)
+    {
+        return (instance.folder.empty() ? std::string() : cluster::short_path(instance.folder) + " · ")
+            + (instance.seen.alive ? "running · " + count_(instance.seen) : "stopped · " + kept_text_(instance))
+            + " · autonomous " + (instance.autonomous ? "on" : "off") + " · " + ago_(instance.last);
+    }
+
+    // the independent instances worth listing: running, or stopped with something kept; prune: the empty ones (started and left at once) are removed, never
+    // one whose state does not parse (what it holds is not known) nor one with a trash or a log (the trash promises its days)
+    std::vector<Instance> scan_(const bool prune, std::set<std::string>& taken)
+    {
+        std::vector<Instance> instances;
+        std::error_code error;
+        for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(instances_(), error)) {
+            if (!entry.is_directory(error) || entry.path().filename().string().starts_with(".")) continue; // .supervisor: its web access, not an instance
+            Instance instance{entry.path().filename().string(), look_(entry.path() / "sock"), 0, last_used_(entry.path())};
+            taken.insert(instance.name);
+            if (!instance.seen.alive) {
+                instance.kept = previous_(entry.path());
+                look_inside_(instance, entry.path());
+            }
+            if (!instance.seen.alive && instance.kept == 0 && instance.trashed == 0 && !instance.damaged && !has_log_(entry.path())) {
+                if (prune) std::filesystem::remove_all(entry.path(), error);
+                continue;
+            }
+            read_about_(instance, entry.path());
+            instances.push_back(instance);
+        }
+        std::sort(instances.begin(), instances.end(), [](const Instance& a, const Instance& b) {return a.name < b.name;});
+        return instances;
+    }
+
+    // the main one as an entry of the chooser: what Enter does with it, what it is doing
+    MenuEntry main_entry_(const Seen& running, const std::size_t previous, const std::string& restore)
+    {
+        Instance instance{"main", running, previous, last_used_(cluster::data_dir())};
+        read_about_(instance, cluster::data_dir());
+        const bool back = !running.alive && previous > 0 && restore != "never";
+        const cluster::StartChoice::Kind kind = running.alive ? cluster::StartChoice::Kind::Open : back ? cluster::StartChoice::Kind::Restore : cluster::StartChoice::Kind::New;
+        return {{kind, ""}, "m", cluster::display_name() + " (main) · " + (running.alive ? "connect" : back ? "restore the previous run" : "start"), describe_(instance)};
+    }
+
+    bool valid_name_(const std::string& name)
+    {
+        return !name.empty() && name.size() <= 32 && std::all_of(name.begin(), name.end(), [](const unsigned char c) {return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.';})
+            && name != "." && name != "..";
+    }
+
 }
 
 //----------------------------------------------------------------//
@@ -166,36 +248,72 @@ _cold void cluster::start_instance(const std::string& name)
     ::setenv("XCLUSTER_INSTANCE", name.c_str(), 1);
 }
 
-_cold cluster::StartChoice cluster::start_menu(const std::string& version)
+_cold bool cluster::has_instances(void)
+{
+    std::set<std::string> taken;
+    return !scan_(false, taken).empty();
+}
+
+_cold std::string cluster::last_instance(void)
+{
+    std::ifstream file(main_data_() / "last-instance");
+    std::string name;
+    std::getline(file, name);
+    std::error_code error;
+    // one deleted since: the main one
+    return valid_name_(name) && name != "main" && std::filesystem::is_directory(instances_() / name, error) ? name : std::string("main");
+}
+
+_cold void cluster::record_instance(void)
+{
+    const char* name = std::getenv("XCLUSTER_INSTANCE");
+    std::error_code error;
+    std::filesystem::create_directories(main_data_(), error);
+    std::ofstream(main_data_() / "last-instance") << (name == nullptr ? "main" : name) << '\n';
+}
+
+_cold std::vector<std::pair<std::string, std::string>> cluster::other_instances(void)
+{
+    const char* mine = std::getenv("XCLUSTER_INSTANCE");
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto &[name, data]: cluster::instance_folders()) {
+        if (name == (mine == nullptr ? "main" : mine)) continue;
+        Instance instance{name, {}, 0, last_used_(data)};
+        // asked on its own socket: no environment changed, the threads of this process running
+        const std::filesystem::path socket = name != "main" ? data / "sock" : cluster::runtime_dir() / "control.sock";
+        try {
+            const cluster::Json answer = cluster::Control::requestAt(socket, {{"cmd", "list"}});
+            instance.seen.alive = answer.value("ok", false);
+            for (const cluster::Json& s: answer.value("data", cluster::Json::array())) {
+                ++instance.seen.sessions;
+                instance.seen.working += s.value("state", std::string()) == "working" ? 1 : 0;
+            }
+        } catch (const std::exception&) {}
+        if (!instance.seen.alive) {
+            instance.kept = previous_(data);
+            look_inside_(instance, data);
+            if (name != "main" && instance.kept == 0 && instance.trashed == 0 && !instance.damaged && !has_log_(data)) continue;
+        }
+        read_about_(instance, data);
+        out.emplace_back(name, describe_(instance));
+    }
+    return out;
+}
+
+_cold cluster::StartChoice cluster::start_menu(const std::string& version, const std::string& restore, const bool chooser)
 {
     const Seen running = look_(cluster::socket_path());
     const std::size_t previous = running.alive ? 0 : previous_(cluster::data_dir());
     const std::int64_t lastMain = last_used_(cluster::data_dir());
-    // the independent instances worth listing: running, or stopped with something kept; the empty ones (started and left at once) are removed, never one
-    // whose state does not parse (what it holds is not known) nor one with a trash or a log (the trash promises its days)
-    std::vector<Instance> instances;
     std::set<std::string> taken;
     std::error_code error;
-    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(instances_(), error)) {
-        if (!entry.is_directory(error) || entry.path().filename().string().starts_with(".")) continue; // .supervisor: its web access, not an instance
-        Instance instance{entry.path().filename().string(), look_(entry.path() / "sock"), 0, last_used_(entry.path())};
-        taken.insert(instance.name);
-        if (!instance.seen.alive) {
-            instance.kept = previous_(entry.path());
-            look_inside_(instance, entry.path());
-        }
-        if (!instance.seen.alive && instance.kept == 0 && instance.trashed == 0 && !instance.damaged && !has_log_(entry.path())) {
-            std::filesystem::remove_all(entry.path(), error);
-            continue;
-        }
-        instances.push_back(instance);
-    }
-    std::sort(instances.begin(), instances.end(), [](const Instance& a, const Instance& b) {return a.name < b.name;});
+    std::vector<Instance> instances = scan_(true, taken);
     std::string suggestion = "indep-1";
     for (int i = 1; taken.contains(suggestion); suggestion = "indep-" + std::to_string(++i)) {}
 
     enum class View {Main, List, Name, Delete};
     View view = View::Main;
+    View back = View::List;         // where the name and the delete views return to: the list, or the chooser
     int focus = 0;                  // the line under the cursor of the view
     int first = 0;                  // the first line shown of a long list
     std::string typed;              // the name being typed
@@ -207,12 +325,24 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
     // the lines of the view in use: the main menu, or the independent instances then the new one
     const std::function<std::vector<MenuEntry>(void)> lines = [&]() {
         std::vector<MenuEntry> list;
+        const MenuEntry fresh{{cluster::StartChoice::Kind::Independent, ""}, "n", "+ New independent instance…", "you name it; its own sessions and global session, nothing shared (no web access)"};
+        const MenuEntry supervise{{cluster::StartChoice::Kind::Supervisor, ""}, "s", "Supervisor", "every " + cluster::display_name() + " of this computer at a glance: sessions, version, update"};
+        const MenuEntry quit{{cluster::StartChoice::Kind::Quit, ""}, "q", "Quit", "nothing started"};
         if (view == View::List) {
             for (const Instance& instance: instances)
-                list.push_back({{cluster::StartChoice::Kind::Independent, instance.name}, "", instance.name,
-                    instance.seen.alive ? "running · " + count_(instance.seen) + " · " + ago_(instance.last)
-                        : "stopped · " + kept_text_(instance) + " · " + ago_(instance.last)});
-            list.push_back({{cluster::StartChoice::Kind::Independent, ""}, "n", "+ New independent instance…", "you name it; its own sessions and global session, nothing shared (no web access)"});
+                list.push_back({{cluster::StartChoice::Kind::Independent, instance.name}, "", instance.name, describe_(instance)});
+            list.push_back(fresh);
+            return list;
+        }
+        if (chooser && !instances.empty()) { // the main one first (preselected), then the independent ones, a new one
+            list.push_back(main_entry_(running, previous, restore));
+            for (std::size_t i = 0; i < instances.size(); ++i)
+                list.push_back({{cluster::StartChoice::Kind::Independent, instances[i].name}, i < 9 ? std::to_string(i + 1) : "", instances[i].name, "independent · " + describe_(instances[i])});
+            list.push_back(fresh);
+            if (!running.alive && previous > 0)
+                list.push_back({{cluster::StartChoice::Kind::New, ""}, "f", cluster::display_name() + " (main), started fresh", "nothing restored: the previous sessions go to the trash"});
+            list.push_back(supervise);
+            list.push_back(quit);
             return list;
         }
         if (running.alive) list.push_back({{cluster::StartChoice::Kind::Open, ""}, "o", "Connect to the running " + cluster::display_name(), count_(running)});
@@ -223,14 +353,11 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
             list.push_back({{cluster::StartChoice::Kind::New, ""}, "n", "Start new", previous > 0 ? "nothing restored: the previous sessions go to the trash" : "nothing to restore: an empty start"});
         list.push_back({{cluster::StartChoice::Kind::Open, "list"}, "i", std::string("Independent instances") + (instances.empty() ? "" : " (" + std::to_string(instances.size()) + ")"),
             instances.empty() ? "start one of its own: its own sessions and global session, nothing shared (no web access)" : "open one of yours, or start a new one"});
-        list.push_back({{cluster::StartChoice::Kind::Supervisor, ""}, "s", "Supervisor", "every " + cluster::display_name() + " of this computer at a glance: sessions, version, update"});
-        list.push_back({{cluster::StartChoice::Kind::Quit, ""}, "q", "Quit", "nothing started"});
+        list.push_back(supervise);
+        list.push_back(quit);
         return list;
     };
-    const std::function<bool(const std::string&)> valid = [](const std::string& name) {
-        return !name.empty() && name.size() <= 32 && std::all_of(name.begin(), name.end(), [](const unsigned char c) {return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.';})
-            && name != "." && name != "..";
-    };
+    const std::function<bool(const std::string&)> valid = [](const std::string& name) {return valid_name_(name);};
     const std::function<std::string(const std::string&)> why = [&valid](const std::string& name) {
         // what is wrong with a name being typed (empty: nothing), checked again at every key (a deleted character included)
         if (name.empty() || valid(name)) return std::string();
@@ -288,7 +415,8 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
         }
         if (first + visible < count) rows.push_back(ftxui::text("   ↓ " + std::to_string(count - first - visible) + " more") | ftxui::dim);
         rows.push_back(ftxui::text(""));
-        rows.push_back(ftxui::text(view == View::Main ? " ↑ ↓ choose · Enter · the letter · Esc quit" : " ↑ ↓ PgUp PgDn choose · Enter open · d delete · n new · Esc back") | ftxui::dim);
+        rows.push_back(ftxui::text(view != View::Main ? " ↑ ↓ PgUp PgDn choose · Enter open · d delete · n new · Esc back"
+            : chooser && !instances.empty() ? " ↑ ↓ choose · Enter · the key · d delete an instance · Esc quit" : " ↑ ↓ choose · Enter · the letter · Esc quit") | ftxui::dim);
         return ftxui::vbox(std::move(rows)) | ftxui::borderRounded | ftxui::size(ftxui::WIDTH, ftxui::GREATER_THAN, 70) | ftxui::center;
     });
     component = ftxui::CatchEvent(component, [&](const ftxui::Event& event) {
@@ -310,16 +438,16 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
                 suggestion = "indep-1";
                 for (int i = 1; taken.contains(suggestion); suggestion = "indep-" + std::to_string(++i)) {}
                 problem.clear();
-                view = View::List;
+                view = back;
             } else if (event == ftxui::Event::Escape || event == ftxui::Event::Character('n')) {
                 problem.clear();
-                view = View::List;
+                view = back;
             }
             return true;
         }
         if (view == View::Name) {
             if (event == ftxui::Event::Escape) {
-                view = View::List;
+                view = back;
                 problem.clear();
             } else if (event == ftxui::Event::Backspace) {
                 if (!typed.empty()) typed.pop_back();
@@ -346,7 +474,8 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
                 view = View::List;
                 focus = 0;
                 first = 0;
-            } else if (view == View::List && entry.choice.instance.empty()) { // the new one: its name
+            } else if (entry.choice.kind == cluster::StartChoice::Kind::Independent && entry.choice.instance.empty()) { // the new one: its name
+                back = view;
                 view = View::Name;
                 typed.clear();
                 problem.clear();
@@ -362,7 +491,9 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
         else if (event == ftxui::Event::Home) focus = 0;
         else if (event == ftxui::Event::End) focus = count - 1;
         else if (event == ftxui::Event::Return) pick(focus);
-        else if (view == View::List && (event == ftxui::Event::Character('d') || event == ftxui::Event::Delete) && !entries[static_cast<std::size_t>(focus)].choice.instance.empty()) {
+        else if ((event == ftxui::Event::Character('d') || event == ftxui::Event::Delete) && entries[static_cast<std::size_t>(focus)].choice.kind == cluster::StartChoice::Kind::Independent
+            && !entries[static_cast<std::size_t>(focus)].choice.instance.empty()) {
+            back = view;
             target = entries[static_cast<std::size_t>(focus)].choice.instance; // an instance (not the new one): asked before it goes
             problem.clear();
             view = View::Delete;
@@ -383,29 +514,45 @@ _cold cluster::StartChoice cluster::start_menu(const std::string& version)
     return picked;
 }
 
-_cold cluster::StartChoice cluster::start_menu_buttons(const std::string& version,
-    const std::function<int(const std::string&, const std::string&, const std::vector<std::string>&)>& choose)
+_cold cluster::StartChoice cluster::start_menu_buttons(const std::string& version, const std::string& restore, const bool chooser,
+    const std::function<int(const std::string&, const std::string&, const std::vector<std::string>&, const int)>& choose)
 {
     // the choices of the terminal menu for the window (its dialog): connect / restore / start new / an independent instance / quit
     const Seen running = look_(cluster::socket_path());
     const std::size_t previous = running.alive ? 0 : previous_(cluster::data_dir());
-    std::vector<Instance> instances;
     std::set<std::string> taken;
-    std::error_code error;
-    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(instances_(), error)) {
-        if (!entry.is_directory(error) || entry.path().filename().string().starts_with(".")) continue; // .supervisor: its web access, not an instance
-        Instance instance{entry.path().filename().string(), look_(entry.path() / "sock"), 0, last_used_(entry.path())};
-        taken.insert(instance.name);
-        if (!instance.seen.alive) {
-            instance.kept = previous_(entry.path());
-            look_inside_(instance, entry.path());
-        }
-        if (instance.seen.alive || instance.kept > 0 || instance.trashed > 0 || instance.damaged || has_log_(entry.path())) instances.push_back(instance);
-    }
-    std::sort(instances.begin(), instances.end(), [](const Instance& a, const Instance& b) {return a.name < b.name;});
+    std::vector<Instance> instances = scan_(false, taken);
     std::vector<std::string> buttons;
     std::vector<cluster::StartChoice> picks;
     std::string text = cluster::display_name() + " " + version + "\n\n";
+    std::string suggestion = "indep-1";
+    for (int i = 1; taken.contains(suggestion); suggestion = "indep-" + std::to_string(++i)) {}
+    const std::function<cluster::StartChoice(const std::string&, const int)> ask = [&](const std::string& title, const int preselected) {
+        const int chosen = choose(title, text, buttons, preselected);
+        return chosen < 0 || chosen >= static_cast<int>(picks.size()) ? cluster::StartChoice{cluster::StartChoice::Kind::Quit, ""} : picks[static_cast<std::size_t>(chosen)];
+    };
+    if (chooser && !instances.empty()) { // the main one first and preselected, then the independent ones, a new one
+        const MenuEntry main = main_entry_(running, previous, restore);
+        buttons.push_back(main.choice.kind == cluster::StartChoice::Kind::Open ? "Main: connect" : main.choice.kind == cluster::StartChoice::Kind::Restore ? "Main: restore" : "Main: start");
+        picks.push_back(main.choice);
+        text += "Main: " + main.detail + "\n";
+        for (const Instance& instance: instances) {
+            buttons.push_back(instance.name);
+            picks.push_back({cluster::StartChoice::Kind::Independent, instance.name});
+            text += instance.name + ": independent · " + describe_(instance) + "\n";
+        }
+        buttons.push_back("New instance (" + suggestion + ")");
+        picks.push_back({cluster::StartChoice::Kind::Independent, suggestion});
+        if (!running.alive && previous > 0) {
+            buttons.push_back("Main: start fresh");
+            picks.push_back({cluster::StartChoice::Kind::New, ""});
+        }
+        buttons.push_back("Supervisor");
+        picks.push_back({cluster::StartChoice::Kind::Supervisor, ""});
+        buttons.push_back("Quit");
+        picks.push_back({cluster::StartChoice::Kind::Quit, ""});
+        return ask(cluster::display_named("xcluster: which instance"), 0);
+    }
     if (running.alive) {
         buttons.push_back("Connect");
         picks.push_back({cluster::StartChoice::Kind::Open, ""});
@@ -428,23 +575,20 @@ _cold cluster::StartChoice cluster::start_menu_buttons(const std::string& versio
     text += "Supervisor: every " + cluster::display_name() + " of this computer at a glance (their sessions, version, update)\n";
     buttons.push_back("Quit");
     picks.push_back({cluster::StartChoice::Kind::Quit, ""});
-    const int chosen = choose(cluster::display_name(), text, buttons);
-    if (chosen < 0 || chosen >= static_cast<int>(picks.size())) return {cluster::StartChoice::Kind::Quit, ""};
-    if (picks[static_cast<std::size_t>(chosen)].instance != "list") return picks[static_cast<std::size_t>(chosen)];
+    const cluster::StartChoice picked = ask(cluster::display_name(), static_cast<int>(buttons.size()) - 1);
+    if (picked.instance != "list") return picked;
     // the independent instances: one of them, or a new one (its name: the next free indep-N)
-    std::string suggestion = "indep-1";
-    for (int i = 1; taken.contains(suggestion); suggestion = "indep-" + std::to_string(++i)) {}
     std::vector<std::string> names;
     std::string list = "Independent instances\n\n";
     for (const Instance& instance: instances) {
         names.push_back(instance.name);
-        list += instance.name + ": " + (instance.seen.alive ? "running · " + count_(instance.seen) : "stopped · " + kept_text_(instance)) + " · " + ago_(instance.last) + "\n";
+        list += instance.name + ": " + describe_(instance) + "\n";
     }
     names.push_back("New (" + suggestion + ")");
     names.push_back("Back");
-    const int which = choose(cluster::display_name() + ": independent instances", list + (instances.empty() ? "none yet\n" : ""), names);
+    const int which = choose(cluster::display_name() + ": independent instances", list + (instances.empty() ? "none yet\n" : ""), names, static_cast<int>(names.size()) - 1);
     if (which < 0) return {cluster::StartChoice::Kind::Quit, ""};
-    if (which == static_cast<int>(names.size()) - 1) return cluster::start_menu_buttons(version, choose);
+    if (which == static_cast<int>(names.size()) - 1) return cluster::start_menu_buttons(version, restore, chooser, choose);
     if (which == static_cast<int>(instances.size())) return {cluster::StartChoice::Kind::Independent, suggestion};
     return {cluster::StartChoice::Kind::Independent, instances[static_cast<std::size_t>(which)].name};
 }

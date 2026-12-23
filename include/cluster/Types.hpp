@@ -508,6 +508,7 @@ struct Snapshot {
     int queued = 0;                     // prompts waiting for the end of the running turn
     std::vector<std::string> queue;     // their text (Esc in the prompt: the last one back to edit)
     int queueGiven = 0;                 // the first ones already given to the agent (taken at its next step): not editable
+    std::vector<std::string> queueFrom; // for each: "" (the user's own) | who sent it, not to be taken back from the prompt line ([sessions] queue_protect)
     std::uint64_t version = 0;          // its version when taken (an interface of another process: sent again when it changed)
     std::string warning;                // a problem of its interfaces (two prompts at once...), shown a minute on it
     std::int64_t warningAt = 0;
@@ -520,6 +521,14 @@ struct Snapshot {
                                         // | warm (a keep-warm wake-up) | compact (/compact) | agent (started by claude itself: its background done)
     std::map<std::string, std::int64_t> turnTools;  // the tokens its tool results brought this turn (~4 characters each, a picture ~1600), by tool
     std::int64_t turnCompacted = 0;     // the context compacted during the turn (its tokens before), 0: none
+
+    // one of the queued prompts may come back to the prompt line (not given to the agent, the user's own)
+    _nodiscard bool takeable(void) const
+    {
+        for (std::size_t i = static_cast<std::size_t>(queueGiven < 0 ? 0 : queueGiven); i < queue.size(); ++i)
+            if (i >= queueFrom.size() || queueFrom[i].empty()) return true;
+        return false;
+    }
 };
 
 //----------------------------------------------------------------//

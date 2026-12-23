@@ -666,12 +666,16 @@ class Manager {
         _cold _nodiscard std::vector<cluster::Schedule> schedules(void) const;
         _cold void cancelSchedule(const std::string& id);
         _cold void cancelTask(const std::string& id);
-        // cancel | delete | archive | unarchive | force (started now) | retry (a failed one again); a reason: told to the session that made it
-        _cold _nodiscard std::string taskAct(const std::string& id, const std::string& action, const std::string& reason = "");
-        // cancel | delete | archive | unarchive | trigger / run (now) | pause | resume | snooze (reason: minutes) | ack
-        _cold _nodiscard std::string scheduleAct(const std::string& id, const std::string& action, const std::string& reason = "");
+        // cancel | delete | archive | unarchive | force (started now) | retry (a failed one again); caller: the session doing it ("": the user);
+        // a cancel / delete: told to the session that made it (another than the caller), with the reason or "no reason given"
+        _cold _nodiscard std::string taskAct(const std::string& id, const std::string& action, const std::string& reason = "", const std::string& caller = "");
+        // cancel | delete | archive | unarchive | trigger / run (now) | pause | resume | snooze (reason: minutes) | ack; caller: as above
+        _cold _nodiscard std::string scheduleAct(const std::string& id, const std::string& action, const std::string& reason = "",
+            const std::string& caller = "");
         _cold void dropFor_(const std::string& session, const bool gone, const std::string& name = ""); // its tasks / schedules: cancelled (closed) or removed
         _cold void tell_(const std::string& by, const std::string& text);    // a session told (a prompt), else a notice
+        // "cancelled by <the user|the global session|the session x>, reason: \"r\"" (or ", no reason given")
+        _cold _nodiscard std::string endedBy_(const std::string& what, const std::string& caller, const std::string& reason) const;
         _cold _nodiscard cluster::Json fanout(const cluster::Json& args);           // several prompts as a group (tasks), woken with their answers
         _cold _nodiscard cluster::Json groupStatus(const std::string& id) const;   // "": every group
         _cold void groupCancel(const std::string& id, const bool interrupt);
@@ -771,7 +775,7 @@ class Manager {
         _cold void showcasePermission(const std::string& id, const cluster::Permission& permission); // the showcase (Showcase.cpp)
         _cold void showcaseState(const std::string& id, const cluster::State state);
         _cold void interrupt(const std::string& id);
-        _cold void sendNext(const std::string& id);   // its next queued prompt now (the running turn interrupted)
+        _cold void sendNext(const std::string& id, const int at = 0); // its next queued prompt (at > 0: that one) now (the running turn interrupted)
         _cold void stopAgent(const std::string& id, const std::string& task);   // one sub-agent of the session stopped (the session goes on)
         // a long operation: its popup in every interface (begin, what it does now, a line of its log, its end)
         _cold std::uint64_t progressBegin(const std::string& title, const std::string& session = "");
@@ -788,7 +792,7 @@ class Manager {
         _cold inline void failureAnswer(const std::string& id, const bool retry) {this->failureAnswer(id, std::string(retry ? "retry" : "ok"));};
         _cold _nodiscard std::optional<cluster::Progress> progress(void) const;    // the one shown (the first of the queue running 0.4 s, or its result)
         _cold _nodiscard std::vector<cluster::Progress> progressAll(void) const;   // this process's ones (running, results < 1.5 s)
-        _cold _nodiscard std::optional<cluster::Queued> unqueue(const std::string& id); // last queued prompt, removed
+        _cold _nodiscard std::optional<cluster::Queued> unqueue(const std::string& id); // last queued prompt (of the user when protected), removed
         _nodiscard std::vector<cluster::UsageRecord> usageLedger(void) const;                               // a copy of the usage ledger
         // a subscription: the weighted tokens (counted_tokens) worth 1 % of its 5 h window, from the account's % and the transcripts of the window
         // (scaleTick_ every 60 s); 0: an API key, no window known yet or too little used to tell - no % shown then

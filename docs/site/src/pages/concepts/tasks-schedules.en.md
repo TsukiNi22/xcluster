@@ -15,7 +15,9 @@ keywords = "task queue schedule cron after on_event priority lane retry timeout 
 - **Scheduled**: reminders and prompts at a time, waiting or run.
 - **Jobs**: the [orchestrator](page:orchestrator) queue, with gauges.
 
-A click on a row opens its actions: start now (past the parallel limit), cancel or delete (a reason is asked and told to the session that made it), archive, open its session. Without the mouse: `↑↓` / `j` `k`, `Tab`, `Enter`. A closed session loses its waiting tasks and schedules.
+A click on a row opens its actions: start now (past the parallel limit), cancel or delete, archive, open its session. Without the mouse: `↑↓` / `j` `k`, `Tab`, `Enter`. A closed session loses its waiting tasks and schedules.
+
+Each popup names what `Enter` and `Escape` do (`cancel w8` / `keep it`, `run it now` / `do not run`); cancel, delete and kill are in the warning colour. When a session made the item, the popup asks `Why cancel it? (optional)` and that session reads `reason: "..."`, or `no reason given`. When nobody would read it, there is no field: a plain confirmation.
 
 ## Tasks {#tasks}
 

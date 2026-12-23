@@ -912,7 +912,7 @@ _cold void cluster::Manager::fireSchedules_(void)
     });
 }
 
-_cold std::string cluster::Manager::scheduleAct(const std::string& id, const std::string& action, const std::string& reason)
+_cold std::string cluster::Manager::scheduleAct(const std::string& id, const std::string& action, const std::string& reason, const std::string& caller)
 {
     if (this->_replica) return this->call({{"cmd", "schedule_act"}, {"id", id}, {"action", action}, {"reason", reason}}).value("done", std::string());
     cluster::Schedule w;
@@ -967,8 +967,8 @@ _cold std::string cluster::Manager::scheduleAct(const std::string& id, const std
     if (action == "trigger" || action == "run") this->fireSchedules_();
     const std::string what = action == "cancel" ? "cancelled" : action == "delete" ? "deleted" : action == "trigger" || action == "run" ? "run now" : action == "pause" ? "paused"
         : action == "resume" ? "resumed" : action == "snooze" ? "snoozed" : action == "ack" ? "acknowledged" : action + "d";
-    if ((action == "cancel" || action == "delete") && !reason.empty())
-        this->tell_(w.by, "[tasks] your schedule " + id + " (\"" + cluster::one_line(w.text, 80) + "\") was " + what + " by the user: " + reason);
+    if ((action == "cancel" || action == "delete") && !w.by.empty() && w.by != caller)
+        this->tell_(w.by, "[tasks] your schedule " + id + " (\"" + cluster::one_line(w.text, 80) + "\") was " + this->endedBy_(what, caller, reason));
     else
         this->notice_("", "schedule " + id + " " + what);
     return "schedule " + id + " " + what;

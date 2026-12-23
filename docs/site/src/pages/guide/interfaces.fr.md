@@ -47,6 +47,15 @@ Tout navigateur de téléphone convient. Sur Android la page propose une **appli
 
 `xcluster --simple` (ou `--ipad-kid`) ouvre une interface plus calme dans chaque interface, en anglais ou en français (`[ui] language`) ; `[ui] mode = "simple"` la garde. L'accueil montre d'abord ce qui vous attend (questions et permissions, à répondre sur place), puis une carte par aide (session) avec ce qu'elle fait en mots simples, son état et son temps ; une carte ouvre sa conversation avec le prompt habituel (`/`, `::`, `@`). Une tuile *Nouvelle tâche* s'adresse à l'assistant, qui décide comment répartir le travail. Ses réglages ont six pages : *Général* (langue, apparence, notifications, retour à l'interface classique), *Compte & fournisseur*, *Assistant* (comment il répartit le travail, quelle intelligence, quoi demander avant, aides en même temps), *Téléphone* (l'accès web et son QR code), *Raccourcis*, *À propos* (version, documentation, tous les réglages). `F10` ouvre les statistiques.
 
+## Instances indépendantes {#instances}
+
+Une instance indépendante est un xcluster à part : ses sessions, sa session globale, son cœur ; rien de partagé avec le principal sauf les réglages (pas d'accès web).
+
+- Dès qu'il en existe une, un `xcluster` nu (terminal ou fenêtre) demande **laquelle** avant de démarrer quoi que ce soit : la principale en premier et présélectionnée (`Entrée`), puis chaque indépendante (`1`-`9`) avec son dossier, lancée ou arrêtée, son mode autonome et sa dernière utilisation, puis `n` pour une nouvelle ; `d` supprime une instance arrêtée. Avec la principale seule, rien n'est demandé.
+- `[ui] start_instance` (page des réglages, *Start: which instance*) : `ask` (par défaut), `main` (jamais demandé), `last` (la dernière ouverte). `[ui] start_menu = false` ne demande rien non plus.
+- `xcluster --instance <nom>` (ou `main`) va directement à celle-là, commandes sans interface comprises (`xcluster list --instance studio`). Le service, les scripts, `serve` et un démarrage sans terminal ne demandent rien et prennent la principale.
+- Depuis une interface lancée : palette (`Ctrl+K`), *Switch instance* ; ce qui tourne sur celle que tu quittes continue en arrière-plan.
+
 ## Superviseur {#supervisor}
 
 `xcluster --supervisor` (ou `s` dans le menu de départ) montre d'un coup d'œil chaque xcluster de cet ordinateur : le principal et chaque instance indépendante, en marche ou arrêtée avec des sessions gardées. Chacun affiche sa version, ses sessions comptées par état (au travail, inactives, en attente de vous, en arrière-plan, en file, en erreur), son accès web et sa mise à jour ; `F2` ajoute le détail (chaque session avec son état, ses prompts en file, ses agents, ♨, son modèle).

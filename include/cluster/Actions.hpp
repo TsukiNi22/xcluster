@@ -160,8 +160,24 @@ struct ActionResult {
     cluster::Json data{};   // ui vision: the projects, their drawn timeline (svg), gists and thumbnails (the window, the web page)
 };
 
+struct ActionPopup {            // what the popup of an action says: the same words in every interface
+    std::string title;          // the verb and the item
+    std::string effect;         // what will happen, in one line ("" not said)
+    std::string label;          // what the field asks ("" with no field)
+    std::string placeholder;    // grey in the empty field
+    std::string receiver;       // who gets the reason ("" not shown)
+    std::string enter;          // what Enter does
+    std::string escape;         // and Escape: the opposite
+    bool field = true;          // false: a confirmation, nothing to type
+    bool danger = false;        // cancel, delete, kill...: in the warning colour
+};
+
 //----------------------------------------------------------------//
 /* FUNCTION */
+
+// The words of the popup of an action (one that asks a text or a confirmation), never a generic "run"
+_cold _nodiscard cluster::ActionPopup action_popup(cluster::Manager& manager, const cluster::Action& action);
+_cold _nodiscard cluster::Json popup_json(const cluster::ActionPopup& popup);
 
 _cold _nodiscard std::vector<cluster::Action> actions(cluster::Manager& manager, const std::string& session);
 _cold _nodiscard std::optional<float> action_score(const cluster::Action& action, const std::string& filter); // lower: closer ([ui] matching)

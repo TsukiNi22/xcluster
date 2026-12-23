@@ -122,20 +122,18 @@ try:
     third = Term()
     third.pump(3)
     shown = third.text()
-    check("the main menu: connect, the instances counted, quit (no list of them)", "Connect to the running" in shown and "Independent instances (2)" in shown and "old-one" not in shown, shown[-700:])
+    check("with instances: the chooser first, the main one then each independent one and a new one", "(main) · connect" in shown and "old-one" in shown and "work" in shown
+          and "New independent instance" in shown and shown.index("(main)") < shown.index("old-one") < shown.index("New independent instance"), shown[-900:])
     check("the empty instance was removed", not os.path.isdir(f"{T}/share/xcluster/instances/empty-one"))
-    third.send(b"i")
-    third.pump(1)
-    shown = third.text()
-    check("the list: running and stopped ones, with their last use", "work" in shown and "old-one" in shown and "last used" in shown and "running" in shown and "stopped" in shown, shown[-900:])
+    check("the chooser: running and stopped ones, their last use, their autonomous mode", "last used" in shown and "running" in shown and "stopped" in shown and "autonomous off" in shown, shown[-900:])
+    third.send(b"\x1b[B")  # the first independent one (by name): old-one
+    third.pump(0.3)
     third.send(b"d")
     third.pump(0.5)
     check("d: asked before the delete", "Delete the independent instance" in third.text(), third.text()[-500:])
     third.send(b"y")
     third.pump(0.8)
     check("y: the stopped instance is deleted", not os.path.isdir(kept))
-    third.send(b"\x1b")
-    third.pump(0.5)
     third.send(b"q")
     third.pump(1)
     check("q: quits (the process ends)", True)
@@ -158,8 +156,6 @@ try:
     check("broken-one: its log kept", os.path.exists(f"{instances}/broken-one/logs/s1.jsonl"))
     for name in ("empty-state", "global-unused"):
         check(f"{name}, nothing in it: removed", not os.path.isdir(f"{instances}/{name}"))
-    fourth.send(b"i")
-    fourth.pump(1)
     fourth.send(b"\x1b[6~")  # the end of the list
     fourth.pump(0.5)
     shown = fourth.text()
@@ -175,8 +171,6 @@ try:
         rows = fourth.text().split("\n")
         at = next((i for i, row in enumerate(rows) if name in row), -1)
         check(f"{name}: listed, why", at >= 0 and said in " ".join(rows[at:at + 3]), f"{line} {fourth.text()[-900:]}")
-    fourth.send(b"\x1b")
-    fourth.pump(0.5)
     fourth.send(b"q")
     fourth.pump(1)
 finally:

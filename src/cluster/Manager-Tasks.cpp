@@ -649,6 +649,17 @@ _cold void cluster::Manager::schedule_(void)
 }
 
 /* the Tasks session: acted on by hand */
+_cold std::string cluster::Manager::endedBy_(const std::string& what, const std::string& caller, const std::string& reason) const
+{
+    std::string who = "the user";
+    if (caller == GLOBAL_ID) who = "the global session";
+    else if (!caller.empty()) {
+        const std::optional<cluster::Snapshot> s = this->snapshot(caller);
+        who = "the session " + (s ? s->spec.name : caller);
+    }
+    return what + " by " + who + (reason.empty() ? std::string(", no reason given") : ", reason: \"" + reason + "\"");
+}
+
 _cold void cluster::Manager::tell_(const std::string& by, const std::string& text)
 {
     // the session that made it: told (a prompt: it may react); you or a session gone: a notice
@@ -706,7 +717,7 @@ _cold std::string cluster::Manager::reportStatus(const std::string& id, const st
     return "told to " + std::to_string(followers.size()) + " session(s)";
 }
 
-_cold std::string cluster::Manager::taskAct(const std::string& id, const std::string& action, const std::string& reason)
+_cold std::string cluster::Manager::taskAct(const std::string& id, const std::string& action, const std::string& reason, const std::string& caller)
 {
     if (this->_replica) return this->call({{"cmd", "task_act"}, {"id", id}, {"action", action}, {"reason", reason}}).value("done", std::string());
     cluster::Task task;
@@ -743,8 +754,8 @@ _cold std::string cluster::Manager::taskAct(const std::string& id, const std::st
     ++this->_version;
     if (action == "force" || action == "retry") this->schedule_(); // started now, past the limit / again
     const std::string what = action == "cancel" ? "cancelled" : action == "delete" ? "deleted" : action == "force" ? "started now" : action == "retry" ? "queued again" : action + "d";
-    if ((action == "cancel" || action == "delete") && !reason.empty())
-        this->tell_(task.by, "[tasks] your task " + id + " (\"" + cluster::one_line(task.prompt, 80) + "\") was " + what + " by the user: " + reason);
+    if ((action == "cancel" || action == "delete") && !task.by.empty() && task.by != caller)
+        this->tell_(task.by, "[tasks] your task " + id + " (\"" + cluster::one_line(task.prompt, 80) + "\") was " + this->endedBy_(what, caller, reason));
     else
         this->notice_("", "task " + id + " " + what);
     return "task " + id + " " + what;

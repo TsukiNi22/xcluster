@@ -226,6 +226,15 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .improve-buttons { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 12px; }
 .info-text { margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .picker > button { margin: 8px 16px 14px; align-self: flex-end; }
+.ask-popup { overflow-y: auto; }
+.ask-popup.danger { border-color: var(--warn); }
+.ask-popup.danger .picker-title { color: var(--warn); }
+.ask-popup:not(.danger) .picker-title { color: var(--accent); }
+.ask-popup .ask-line { padding: 10px 16px 0; overflow-wrap: anywhere; }
+.ask-popup .muted { color: var(--muted); }
+.ask-popup .small { font-size: 12px; padding-top: 4px; }
+.ask-popup input { margin: 6px 16px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.ask-foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 14px 16px; }
 .picker-list { overflow-y: auto; padding: 6px; }
 .picker-row.danger { color: var(--error); }
 .tasks-mark { color: var(--accent); font-weight: 700; }
@@ -2090,7 +2099,7 @@ async function renderTasks() {
             if (t.reason) row.append(el("div", "reason", "↳ " + t.reason));
             if (t.traits) row.append(el("div", "muted", "· " + t.traits));
             if (t.status === "done" && t.result) row.append(el("div", "muted", "= " + t.result.replace(/\s+/g, " ").slice(0, 160)));
-            row.addEventListener("click", () => taskMenu(t, who(t.by)));
+            row.addEventListener("click", () => taskMenu(t));
             keyed(row);
             view.append(row);
         }
@@ -2134,7 +2143,7 @@ async function renderTasks() {
             if (w.reason) row.append(el("div", "reason", "↳ " + w.reason));
             if (w.rule) row.append(el("div", "muted", "· " + w.rule));
             if (w.note && (w.runs || w.skipped)) row.append(el("div", "muted", "↻ " + w.note));
-            row.addEventListener("click", () => schedMenu(w, who(w.by)));
+            row.addEventListener("click", () => schedMenu(w));
             keyed(row);
             view.append(row);
         }
@@ -2168,24 +2177,63 @@ function menuOf(title, items) {
     veil.append(box);
     document.body.append(veil);
 }
-async function taskDo(kind, id, action, told) {
+// the popup of an action, in the words of the core (the same as the terminal and the window): what it is, what happens, what the field asks and who
+// gets it, its two verbs; null: left
+async function askPopup(id, options) {
+    const o = options || {};
+    let p;
+    try { p = await cmd({cmd: "popup", id, title: o.title || "", input: o.input || ""}); }
+    catch (error) { toast(error.message); return null; }
+    return new Promise((answer) => {
+        const veil = el("div", "picker-veil");
+        const box = el("div", "picker ask-popup" + (p.danger ? " danger" : ""));
+        box.setAttribute("role", "dialog");
+        box.append(el("div", "picker-title", p.title));
+        if (p.effect) box.append(el("div", "ask-line", p.effect));
+        let field = null;
+        if (p.field) {
+            field = el("input", "");
+            field.value = o.value || "";
+            field.placeholder = p.placeholder;
+            field.setAttribute("aria-label", p.label);
+            box.append(el("div", "ask-line muted", p.label), field);
+            if (p.receiver) box.append(el("div", "ask-line muted small", p.receiver));
+        }
+        const close = (value) => { veil.remove(); answer(value); };
+        const go = el("button", p.danger ? "danger" : "primary", p.enter);
+        const back = el("button", "", p.escape);
+        go.addEventListener("click", () => close(field ? field.value : ""));
+        back.addEventListener("click", () => close(null));
+        const foot = el("div", "ask-foot");
+        foot.append(back, go);
+        box.append(foot);
+        veil.append(box);
+        veil.addEventListener("click", (e) => { if (e.target === veil) close(null); });
+        veil.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") { e.stopPropagation(); close(null); }
+            else if (e.key === "Enter" && e.target === field && !e.isComposing) { e.preventDefault(); go.click(); }
+        });
+        document.body.append(veil);
+        (field || go).focus();
+    });
+}
+async function taskDo(kind, id, action) {
     let reason = "";
     if (action === "cancel" || action === "delete") {
-        reason = prompt("A reason (optional: told to " + told + ")", "");
+        reason = await askPopup((kind === "task" ? "task_act:" : "sched_act:") + id + ":" + action);
         if (reason === null) return;
-        if (action === "delete" && !confirm("Delete " + id + " for good?")) return;
     }
     await act({cmd: kind === "task" ? "task_act" : "schedule_act", id, action, reason});
     renderTasks();
 }
-function taskMenu(t, told) {
+function taskMenu(t) {
     const items = [];
     if (t.status === "queued") items.push({label: "Start it now (past the limit of parallel sessions)", run: () => taskDo("task", t.id, "force")});
-    if (t.status === "queued" || t.status === "running") items.push({label: "Cancel it…", run: () => taskDo("task", t.id, "cancel", told)});
+    if (t.status === "queued" || t.status === "running") items.push({label: "Cancel it…", run: () => taskDo("task", t.id, "cancel")});
     if (t.status === "failed" || t.status === "cancelled") items.push({label: "Run it again", run: () => taskDo("task", t.id, "retry")});
     if (t.session) items.push({label: "Open its session", run: () => select(t.session)});
     items.push({label: t.archived ? "Back in the list" : "Archive it", run: () => taskDo("task", t.id, t.archived ? "unarchive" : "archive")});
-    items.push({label: "Delete it for good…", danger: true, run: () => taskDo("task", t.id, "delete", told)});
+    items.push({label: "Delete it for good…", danger: true, run: () => taskDo("task", t.id, "delete")});
     menuOf(t.id + " · " + t.prompt.slice(0, 60), items);
 }
 async function jobDo(id, cmdName, extra) {
@@ -2222,7 +2270,7 @@ function jobMenu(j) {
         if (x.state === "running") add("Stop", () => jobDo(x.id, "job_stop"));
         if (x.state === "stopped") add("Resume", () => jobDo(x.id, "job_resume"));
         if (x.session) add("Its session", () => { done(); select(x.session); });
-        if (active) add("Kill…", () => { const reason = prompt("A reason (optional: told to its session)", ""); if (reason !== null) jobDo(x.id, "job_kill", {reason}); }, "danger");
+        if (active) add("Kill…", async () => { const reason = await askPopup("job_act:" + x.id + ":kill"); if (reason !== null) jobDo(x.id, "job_kill", {reason}); }, "danger");
         add("Close", done);
     };
     const tick = async () => {
@@ -2234,31 +2282,31 @@ function jobMenu(j) {
     draw();
     tick();
 }
-function schedMenu(w, told) {
+function schedMenu(w) {
     const items = [];
     if (w.status === "waiting") items.push({label: "Run it now", run: () => taskDo("sched", w.id, "trigger")}, {label: "Pause it", run: () => taskDo("sched", w.id, "pause")});
     if (w.status === "paused") items.push({label: "Resume it", run: () => taskDo("sched", w.id, "resume")});
     if (w.status === "waiting" || w.status === "paused") {
         items.push({label: "Snooze it…", run: async () => {
-            const minutes = prompt("Push it back by how many minutes?", "30");
+            const minutes = await askPopup("sched_act:" + w.id + ":snooze", {value: "30"});
             if (minutes !== null) { await act({cmd: "schedule_act", id: w.id, action: "snooze", minutes}); renderTasks(); }
         }});
         for (const [field, label, hint] of [["when", "Change its time…", "when: +30m, 18:00, 2026-11-02 09:00"], ["text", "Change its text…", "the new text"],
             ["every", "Change its repeat…", "minutes between two (0: once)"], ["cron", "Change its cron…", "min hour day month weekday (empty: none)"]])
             items.push({label, run: async () => {
-                const value = prompt(hint, "");
+                const value = await askPopup("sched_edit:" + w.id + ":" + field, {input: hint});
                 if (value !== null) { await act({cmd: "schedule_edit", id: w.id, [field]: value}); renderTasks(); }
             }});
     }
     if (w.ack && w.ack.pending) items.push({label: "Acknowledge (stop asking)", run: () => taskDo("sched", w.id, "ack")});
-    if (w.status === "waiting" || w.status === "paused") items.push({label: "Cancel it…", run: () => taskDo("sched", w.id, "cancel", told)});
+    if (w.status === "waiting" || w.status === "paused") items.push({label: "Cancel it…", run: () => taskDo("sched", w.id, "cancel")});
     items.push({label: w.archived ? "Back in the list" : "Archive it", run: () => taskDo("sched", w.id, w.archived ? "unarchive" : "archive")});
-    items.push({label: "Delete it for good…", danger: true, run: () => taskDo("sched", w.id, "delete", told)});
+    items.push({label: "Delete it for good…", danger: true, run: () => taskDo("sched", w.id, "delete")});
     menuOf(w.id + " · " + w.text.slice(0, 60), items);
 }
 function archiveMenu(tasks, schedules) {
-    menuOf("Archived", tasks.map((t) => ({label: t.id + " (" + t.status + ") · " + t.prompt.slice(0, 60), run: () => taskMenu(t, "")}))
-        .concat(schedules.map((w) => ({label: w.id + " (" + w.status + ") · " + w.text.slice(0, 60), run: () => schedMenu(w, "")}))));
+    menuOf("Archived", tasks.map((t) => ({label: t.id + " (" + t.status + ") · " + t.prompt.slice(0, 60), run: () => taskMenu(t)}))
+        .concat(schedules.map((w) => ({label: w.id + " (" + w.status + ") · " + w.text.slice(0, 60), run: () => schedMenu(w)}))));
 }
 
 function select(id) {
@@ -3864,8 +3912,8 @@ function sessionMenu(s) {
     const name = s.id === "g" ? "global" : s.name || s.id;
     const items = [{label: "Open " + name, run: () => select(s.id)}];
     if (s.id !== "g") {
-        items.push({label: "Rename", run: async () => { const v = prompt("New name of " + name, name); if (v && v.trim()) await act({cmd: "rename", session: s.id, name: v.trim()}); }});
-        items.push({label: "Describe", run: async () => { const v = prompt("Its short description (empty: written again)", s.summary || ""); if (v !== null) await act({cmd: "describe", session: s.id, text: v}); }});
+        items.push({label: "Rename", run: async () => { const v = await askPopup("rename", {title: "Rename " + name, value: name}); if (v && v.trim()) await act({cmd: "rename", session: s.id, name: v.trim()}); }});
+        items.push({label: "Describe", run: async () => { const v = await askPopup("describe", {value: s.summary || ""}); if (v !== null) await act({cmd: "describe", session: s.id, text: v}); }});
         items.push({label: "Category and tags", run: async () => { const v = prompt("Its category (one word) and tags (#words): bugfix #api #urgent", labelText(s)); if (v === null) return; const words = v.split(/[\s,]+/).filter(Boolean); await act({cmd: "describe", session: s.id, category: words.find((w) => !w.startsWith("#")) || "", tags: words.filter((w) => w.startsWith("#")).map((w) => w.slice(1))}); }});
         items.push({label: "Archive (to the trash, restorable)", run: () => act({cmd: "close", session: s.id})});
         items.push({label: "Delete for good…", danger: true, run: () => deleteSession(s.id, name)});
@@ -3903,7 +3951,7 @@ function pickMenu(name, items) {
 }
 
 async function deleteSession(id, name) {
-    if (!confirm("Delete " + name + " for good?\n\nIts conversation is gone, it is not in the trash (Archive keeps it restorable).")) return;
+    if (await askPopup("delete_session:" + id) === null) return;
     const done = await act({cmd: "delete", session: id, confirmed: true});
     if (done !== null) { toast(name + " deleted for good"); if (current === id) select("g"); }
 }
@@ -4862,7 +4910,7 @@ $("interrupt").addEventListener("click", () => { stopReading(); act({cmd: "inter
 $("resume").addEventListener("click", () => act({cmd: "resume", session: current}).then((d) => { if (d && d.done) toast(d.done); }));
 
 $("closeSession").addEventListener("click", async () => {
-    if (current === "g" || !confirm("Close this session? (it goes to the trash, restorable)")) return;
+    if (current === "g" || await askPopup("close_session", {title: "Archive " + nameOf(current)}) === null) return;
     if (await act({cmd: "close", session: current}) !== null) select("g");
 });
 
@@ -5161,15 +5209,22 @@ for (const input of [$("prompt"), $("newCwd")]) wireComplete(input);
 // stopped, like Claude Code); Esc: a running turn too (it leaves the conversation, its prompt back)
 let armedKey = "";
 let armedAt = 0;
+// one of the queued prompts may come back to the prompt line: not given to the agent yet, and yours (queue_from: who sent the others)
+function ownQueued(s) {
+    const from = s.queue_from || [];
+    for (let i = s.queue_given || 0; i < (s.queued || 0); i++) if (!from[i]) return true;
+    return false;
+}
+
 function queuedNow() {
     const s = lastState && lastState.session;
-    return !!(s && (s.queued || 0) > (s.queue_given || 0));
+    return !!(s && ownQueued(s));
 }
 
 function takeBackable(esc) {
     const s = lastState && lastState.session;
     if (!s || s.id !== current) return false;
-    if ((s.queued || 0) > (s.queue_given || 0)) return true;
+    if (ownQueued(s)) return true;
     if (s.state !== "working") return false;
     const said = (s.messages || []).filter((m) => m.kind !== "system" && m.kind !== "error");
     return esc || (said.length > 0 && said[said.length - 1].kind === "user");
@@ -5180,7 +5235,7 @@ async function takeBack(esc) {
     const box = $("prompt");
     let back = null;
     try {
-        if ((s.queued || 0) > (s.queue_given || 0)) back = await cmd({cmd: "unqueue", session: current});
+        if (ownQueued(s)) back = await cmd({cmd: "unqueue", session: current});
         if (!back || back.text === undefined) back = await cmd({cmd: "rewind", session: current, back: 1});
     } catch (error) {
         // not in the transcript of claude yet (just sent) or not Claude Code: its turn stopped, its text back (it stays in the conversation)

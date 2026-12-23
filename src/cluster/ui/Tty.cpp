@@ -15,6 +15,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/StartMenu.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Usage.hpp"
 #include "cluster/Stats.hpp"
@@ -1318,6 +1319,7 @@ class TtyUi {
                     this->run_({"auth_logout:" + name, "", "", "", false}, "");
                 } else if (provider->auth == cluster::AuthKind::Key) {
                     this->_pending = {"auth_key:" + name, "Provider " + name + ": store the API key", "API key", "", false};
+                    this->_popup = cluster::action_popup(this->_manager, this->_pending);
                     this->_prompt.clear();
                     this->_password = true;
                     this->_promptReturn = Mode::Settings; // over the settings, back to them after
@@ -1520,7 +1522,7 @@ class TtyUi {
             // already given to the agent is taken back by Esc Esc only)
             if (this->_historyAt != -1) return false;
             const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active);
-            if (!snap || snap->queued <= snap->queueGiven) return false;
+            if (!snap || !snap->takeable()) return false; // none of yours waiting: the history
             bool stashed = false;
             if (!cluster::trim(this->_editor.text()).empty()) {
                 if (this->_manager.stashPush(this->_editor.draft(), this->_active) != cluster::StashAdd::Added) {
@@ -1640,6 +1642,7 @@ class TtyUi {
         int _hit = 0;                               // the current one (index in _matches)
         std::string _filter;
         std::string _prompt;
+        cluster::ActionPopup _popup{};  // the words of the popup asking a text for _pending
         std::string _message;
         bool _messageError = false;
         std::string _messageTitle;                  // a text shown as it is (a paste of a prompt sent): its title, else the message is styled
@@ -1820,6 +1823,20 @@ class TtyUi {
                 this->_manager.requestBackground();
             }
             this->_screen.Exit();
+        }
+
+        void switchInstance_(const std::string& name)
+        {
+            // another xcluster: this terminal becomes its interface; what runs here goes on in background
+            if (this->_webTty) {
+                this->status_("switch instance: from the terminal or the window of the computer", true);
+            } else if (!this->_manager.replica() && this->_manager.busy()) {
+                this->status_("not switched: sessions are working and this interface runs them ([ui] shared_core off)", true);
+            } else {
+                if (this->_manager.busy()) this->_manager.requestBackground();
+                cluster::request_instance(name);
+                this->_screen.Exit();
+            }
         }
 
         _nodiscard std::string programRefused_(void) const
@@ -2249,6 +2266,17 @@ class TtyUi {
             }
         }
 
+        void sendQueued_(const int at)
+        {
+            // a click on a queued line: that one sent now, the others keep their order
+            try {
+                this->_manager.sendNext(this->_active, at);
+                this->status_("that queued prompt sent now");
+            } catch (const utils::exception::IException& e) {
+                this->status_(std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info()), true);
+            }
+        }
+
         void status_(const std::string& given, const bool error = false)
         {
             const std::string text = cluster::display_named(given); // the name of xcluster on this computer
@@ -2653,6 +2681,7 @@ class TtyUi {
                     if (!local->focus.empty()) this->_active = local->focus;
                     if (local->ui == "fill") this->_editor.load({local->fill, {}, {}}); // a :s of the last prompt, a :r: in the prompt
                     else if (local->ui == "quit") this->quit_();
+                    else if (local->ui.starts_with("instance:")) this->switchInstance_(local->ui.substr(9));
                     else if (local->ui.starts_with("search:")) {
                         this->_search = local->ui.substr(7);
                         this->_matches.clear();
@@ -3816,6 +3845,7 @@ class TtyUi {
                         }
                         if (result.ui.starts_with("term:")) this->handOver_(result.ui.substr(5));
                         if (result.ui.starts_with("pick:")) this->pick_(result.ui.substr(5)); // a next step to pick (where it applies)
+                        if (result.ui.starts_with("instance:")) this->switchInstance_(result.ui.substr(9));
                     });
                     this->_screen.PostEvent(ftxui::Event::Custom);
                 });
@@ -3831,6 +3861,7 @@ class TtyUi {
                 return;
             }
             this->_pending = action;
+            this->_popup = cluster::action_popup(this->_manager, action);
             this->_prompt = action.fill;
             this->_password = action.id.starts_with("auth_key:");
             this->_promptReturn = Mode::Normal;
@@ -7746,11 +7777,13 @@ class TtyUi {
             for (std::size_t q = 0; q < s.queue.size(); ++q) {
                 // the first one: clicked (or F8), sent now; given to claude already: taken at its next step
                 const bool given = static_cast<int>(q) < s.queueGiven;
-                const std::string now = given ? (compact ? "" : "  (given to claude: taken at its next step)")
-                    : q == 0 && !compact ? "  (" + config.keys.at("send_next") + " / a click: send it now · Esc: edit)" : compact ? "" : "  (Esc: edit)";
+                const std::string from = q < s.queueFrom.size() ? s.queueFrom[q] : std::string(); // not yours: never back to the prompt line
+                const std::string now = given ? (compact ? "" : "  (given to claude: taken at its next step)") : compact ? (from.empty() ? "" : "  (" + from + ")")
+                    : "  (" + (q == 0 ? config.keys.at("send_next") + " / a click" : std::string("a click")) + ": send it now · " + (from.empty() ? "Esc: edit" : from) + ")";
                 Row row{std::string(given ? "↳ given: " : "⧗ queued: ") + cluster::one_line(s.queue[q], static_cast<std::size_t>(std::max(10, width - 60))) + now,
                     ftxui::color(given ? this->_theme.muted : this->_theme.warn), "\n"};
                 if (q == 0) row.hits.emplace_back(0, std::max(10, width), [this]() {(void)this->shortcut_("send_next");});
+                else if (!given) row.hits.emplace_back(0, std::max(10, width), [this, q]() {this->sendQueued_(static_cast<int>(q));});
                 lines.push_back(row);
             }
             // a transcript shorter than its view: blank rows above the live block, pinned just above the prompt instead of under the last entry
@@ -8811,6 +8844,7 @@ class TtyUi {
             buttons.push_back(ftxui::text("  "));
             buttons.push_back(this->tap_(ftxui::text(" ✎ Correct ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent), 0, [this, last]() {
                 this->_pending = {"voice_edit", "Voice: correct the transcription", "text (Enter: sent after the countdown)", last, false};
+                this->_popup = cluster::action_popup(this->_manager, this->_pending);
                 this->_prompt = last;
                 this->_password = false;
                 this->_promptReturn = Mode::Normal;
@@ -9120,12 +9154,25 @@ class TtyUi {
                     + (this->_historyAll ? "this session only" : "every session") + " · Esc: close") | ftxui::dim}), 120);
             }
             if (this->_mode == Mode::Prompt) {
-                // a password: stars, no cursor moves, no clipboard (typed and erased at the end only)
-                const ftxui::Element input = this->_password ? ftxui::hbox({ftxui::text(std::string(static_cast<std::size_t>(width_(this->_prompt)), '*')), ftxui::text("▏") | ftxui::blink})
-                    : this->fieldView_(this->_prompt, 72);
-                return box(ftxui::vbox({ftxui::text(" " + this->_pending.title) | ftxui::bold, ftxui::text(" " + this->_pending.input + ":") | ftxui::color(this->_theme.muted),
-                    ftxui::hbox({ftxui::text(" > ") | ftxui::color(this->_theme.accent), input}),
-                    ftxui::hbox({press(ftxui::text(" Enter: run"), ftxui::Event::Return), ftxui::text(" · "), press(ftxui::text("Escape: cancel"), ftxui::Event::Escape)}) | ftxui::dim}), 80);
+                // the words of the action: what it is, what happens, what the field asks (never a confirmation to type unless said), then the keys apart
+                const cluster::ActionPopup& popup = this->_popup;
+                const ftxui::Color tone = popup.danger ? this->_theme.warn : this->_theme.accent;
+                ftxui::Elements lines = {ftxui::text(" " + popup.title) | ftxui::bold | ftxui::color(tone)};
+                if (!popup.effect.empty()) lines.push_back(ftxui::paragraph(" " + popup.effect) | ftxui::color(this->_theme.text));
+                if (popup.field) {
+                    lines.push_back(ftxui::text(""));
+                    lines.push_back(ftxui::text(" " + popup.label) | ftxui::color(this->_theme.muted));
+                    // a password: stars, no cursor moves, no clipboard (typed and erased at the end only)
+                    ftxui::Element input = this->_password ? ftxui::hbox({ftxui::text(std::string(static_cast<std::size_t>(width_(this->_prompt)), '*')), ftxui::text("▏") | ftxui::blink})
+                        : this->_prompt.empty() && !popup.placeholder.empty() ? ftxui::hbox({ftxui::text("▏") | ftxui::blink, ftxui::text(popup.placeholder) | ftxui::color(this->_theme.muted) | ftxui::dim})
+                        : this->fieldView_(this->_prompt, 72);
+                    lines.push_back(ftxui::hbox({ftxui::text(" > ") | ftxui::color(tone), input}));
+                    if (!popup.receiver.empty()) lines.push_back(ftxui::text("   " + popup.receiver) | ftxui::color(this->_theme.muted) | ftxui::dim);
+                }
+                lines.push_back(ftxui::separatorLight());
+                lines.push_back(ftxui::hbox({press(ftxui::text(" Enter: " + popup.enter) | ftxui::color(tone), ftxui::Event::Return), ftxui::text(" · "),
+                    press(ftxui::text("Escape: " + popup.escape), ftxui::Event::Escape)}));
+                return box(ftxui::vbox(std::move(lines)), 80);
             }
             if (this->_mode == Mode::Plugins) {
                 if (now_ms_() - this->_plugRead > 1000) this->plugLoad_();
@@ -11512,6 +11559,7 @@ class TtyUi {
                         this->_mode = this->_promptReturn; // the settings when asked from them
                         this->_promptReturn = Mode::Normal;
                     } else if (event == ftxui::Event::Return) this->run_(this->_pending, this->_prompt);
+                    else if (!this->_popup.field) return true; // a confirmation: nothing to type
                     else if (this->_password) { // blind: typed and erased at the end only (no cursor moves, no clipboard)
                         if (event == ftxui::Event::Backspace) {
                             while (!this->_prompt.empty() && (static_cast<unsigned char>(this->_prompt.back()) & 0xC0) == 0x80) this->_prompt.pop_back();

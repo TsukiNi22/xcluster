@@ -17,6 +17,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/VoiceEngines.hpp"
 #include "cluster/StartMenu.hpp"
+#include <cstring>
 #include "cluster/Supervisor.hpp"
 #include "cluster/Docs.hpp"
 #include "cluster/Name.hpp"
@@ -181,6 +182,8 @@ _cold void cluster::Core::setup_(void)
     this->_parser.setFlag("ipadkid", {"", "", "ipad-kid", ""}, {}, "The same as --simple");
     this->_parser.setFlag("backend", {"b", "", "backend", "XCLUSTER_BACKEND"}, {{"provider[/model]", true, any}},
         "Backend of the new sessions: claude (default), ollama/<model>, openai/<model>, opencode/<p>/<m>, codex... (auth list)");
+    this->_parser.setFlag("instance", {"", "", "instance", ""}, {{"name", true, any}}, "The xcluster to use: main, or an independent instance (created when new); "
+        "no start menu");
     this->_parser.setFlag("restore", {"", "", "restore", ""}, {}, "Restore the sessions of the previous run without asking");
     this->_parser.setFlag("fresh", {"", "", "fresh", ""}, {}, "Start clean: the previous sessions go to the trash");
     this->_parser.setFlag("noglobal", {"", "", "no-global", ""}, {}, "No global session for this run");
@@ -240,7 +243,7 @@ _cold std::vector<std::string> cluster::Core::extract_(const int argc, char* arg
 {
     // ArgParser has no positional arguments: the command and its words are taken out before the parsing
     static const std::unordered_set<std::string> values = {"b", "backend", "layout", "style", "n", "name", "m", "mode", "p", "profile",
-        "prompt", "target", "after", "completion", "voice", "every", "category", "tag", "state"};
+        "prompt", "target", "after", "completion", "voice", "every", "category", "tag", "state", "instance"};
     std::vector<std::string> arguments = {argc > 0 ? argv[0] : "xcluster"};
     bool rest = false;
 
@@ -292,6 +295,18 @@ _cold void cluster::Core::init(const int argc, char* argv[])
     }
     const char* rtk = std::getenv("XCLUSTER_RTK");
     if (rtk && std::string(rtk) != "0" && std::string(rtk) != "") this->_options.rtk = true;
+    // an instance named: its environment before anything reads a path (the commands too: xcluster list --instance work)
+    if (const auto named = this->_options.values.find("instance"); named != this->_options.values.end() && !cluster::demo_enabled()) {
+        const std::string& name = named->second;
+        if (name.empty() || name.size() > 32 || name == "." || name == ".."
+            || !std::all_of(name.begin(), name.end(), [](const unsigned char c) {return std::isalnum(c) != 0 || c == '-' || c == '_' || c == '.';}))
+            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "--instance " + name + ": main, or letters, digits, - _ . (32 at most)");
+        // named from inside another instance: its environment left first
+        if (std::getenv("XCLUSTER_INSTANCE") != nullptr)
+            for (const char* variable: {"XCLUSTER_SOCKET", "XCLUSTER_DATA_DIR", "XCLUSTER_INSTANCE"})
+                (void)::unsetenv(variable);
+        if (name != "main") cluster::start_instance(name);
+    }
 }
 
 /* the core watched */
@@ -651,40 +666,47 @@ _cold int cluster::Core::ui_(const bool serve)
         return true;
     };
     if (supervise && !supervisor()) return 0;
+    // a bare start of an interface (no instance named, nothing isolated or headless): the instance and what to start may be asked
+    const bool upgraded = std::getenv("XCLUSTER_UPGRADED_FROM") != nullptr;
+    const bool bare = !supervise && !serve && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
+        && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice") && !this->_options.values.contains("instance")
+        && (frontend == "gui" || std::getenv("XCLUSTER_WEB_TTY") == nullptr);
+    if (bare && !upgraded && app.config.startInstance == "last") // the one opened last, no question
+        if (const std::string last = cluster::last_instance(); last != "main") cluster::start_instance(last);
+    const bool menu = bare && app.config.startMenu && std::getenv("XCLUSTER_SOCKET") == nullptr;
+    // independent instances known: which one is asked before anything starts, the main one never picked by itself
+    const bool several = menu && !upgraded && app.config.startInstance == "ask" && cluster::has_instances();
     // the previous run stopped under it (an update, a reboot, a logout, a restart, a crash), not quit by the user: its sessions come back by
     // themselves, as an independent instance's do, never the menu of the start in between (an interface run again by an update: the same)
-    if (!supervise && !serve && this->_options.restore.empty() && app.config.restore != "never"
-        && (std::getenv("XCLUSTER_UPGRADED_FROM") != nullptr || (!cluster::Control::alive() && interrupted_run_()))) {
+    if (!several && !supervise && !serve && this->_options.restore.empty() && app.config.restore != "never"
+        && (upgraded || (!cluster::Control::alive() && interrupted_run_()))) {
         cluster::debug("core", "the previous run stopped without a quit of the user: its sessions restored, no start menu");
         this->_options.restore = "always";
         app.options = this->_options;
     }
-    // the menu of the start (always, in a terminal that is really there): what to open or start; an isolated run (tests, the demo, a web terminal) has none
-    if (!supervise && !serve && frontend == "tty" && app.config.startMenu && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
-        && std::getenv("XCLUSTER_WEB_TTY") == nullptr && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice")) {
-        const cluster::StartChoice choice = cluster::start_menu(CLUSTER_VERSION);
-        if (choice.kind == cluster::StartChoice::Kind::Quit) return 0;
-        if (choice.kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
-        if (choice.kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
-        else if (choice.kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
-        else if (choice.kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice.instance);
-        app.options = this->_options;
-    }
-    #ifdef CLUSTER_GUI
-        // the window: the same choices in its dialog (connect / restore / start new / an independent instance / quit), never opened silently
-        if (!supervise && !serve && frontend == "gui" && app.config.startMenu && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
-            && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice")) {
-            const cluster::StartChoice choice = cluster::start_menu_buttons(CLUSTER_VERSION, [](const std::string& title, const std::string& text, const std::vector<std::string>& buttons) {
-                return cluster::gui_choice(title, text, buttons);
-            });
-            if (choice.kind == cluster::StartChoice::Kind::Quit) return 0;
-            if (choice.kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
-            if (choice.kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
-            else if (choice.kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
-            else if (choice.kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice.instance);
+    // the menu of the start (always, in a terminal that is really there; the window: the same choices in its dialog): what to open or start
+    if (menu && this->_options.restore.empty()) {
+        std::optional<cluster::StartChoice> choice;
+        if (frontend == "tty") choice = cluster::start_menu(CLUSTER_VERSION, app.config.restore, several);
+        #ifdef CLUSTER_GUI
+            if (frontend == "gui") choice = cluster::start_menu_buttons(CLUSTER_VERSION, app.config.restore, several,
+                [](const std::string& title, const std::string& text, const std::vector<std::string>& buttons, const int preselected) {
+                    return cluster::gui_choice(title, text, buttons, preselected);
+                });
+        #endif
+        if (choice) {
+            if (choice->kind == cluster::StartChoice::Kind::Quit) return 0;
+            if (choice->kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
+            if (choice->kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
+            else if (choice->kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
+            else if (choice->kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice->instance);
             app.options = this->_options;
         }
-    #endif
+    }
+    // the instance opened, for [ui] start_instance = last
+    if (!serve && !upgraded && !cluster::demo_enabled() && std::getenv("XCLUSTER_WEB_TTY") == nullptr
+        && (std::getenv("XCLUSTER_SOCKET") == nullptr || std::getenv("XCLUSTER_INSTANCE") != nullptr))
+        cluster::record_instance();
 
     // Core: one per user (control socket), previous sessions, global session. An interface attaches to the core running, or to
     // one started for it (a process of its own: several terminals / windows at once, all in sync; the core goes on until the
@@ -823,6 +845,15 @@ _cold int cluster::Core::ui_(const bool serve)
     app.stop();
     // the demo: its core gone, its folder too (at the very end of the process: the last writes of the core done)
     if (cluster::demo_enabled() && (serve || !attached)) std::atexit([]() {cluster::demo_cleanup(true);});
+    // another instance asked from this interface (the palette): this process becomes its interface
+    if (const std::string to = cluster::requested_instance(); !to.empty() && !serve && !cluster::quit_requested()) {
+        for (const char* name: {"XCLUSTER_SOCKET", "XCLUSTER_DATA_DIR", "XCLUSTER_INSTANCE", "XCLUSTER_UPGRADED_FROM"})
+            (void)::unsetenv(name);
+        const std::string binary = cluster::self_exe().string();
+        const std::string face = frontend == "gui" ? "--gui" : "--tty";
+        (void)::execl(binary.c_str(), binary.c_str(), face.c_str(), "--instance", to.c_str(), static_cast<char*>(nullptr));
+        std::cerr << cluster::display_named("xcluster: not switched to ") << to << ": " << std::strerror(errno) << std::endl;
+    }
     return code;
 }
 

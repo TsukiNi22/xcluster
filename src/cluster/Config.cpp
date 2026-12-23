@@ -197,6 +197,8 @@ _cold void cluster::Config::load(void)
     this->restore = table["ui"]["restore"].value_or(this->restore);
     this->notify = table["ui"]["notify"].value_or(this->notify);
     this->startMenu = table["ui"]["start_menu"].value_or(this->startMenu);
+    this->startInstance = table["ui"]["start_instance"].value_or(this->startInstance);
+    if (this->startInstance != "main" && this->startInstance != "last") this->startInstance = "ask";
     this->notifyGlobal = table["ui"]["notify_global"].value_or(this->notifyGlobal);
     this->notifyDone = table["ui"]["notify_done"].value_or(this->notifyDone);
     this->notifyPermission = table["ui"]["notify_permission"].value_or(this->notifyPermission);
@@ -370,6 +372,7 @@ _cold void cluster::Config::load(void)
     this->keepWarmMargin = std::clamp(static_cast<int>(table["sessions"]["keep_warm_margin"].value_or(this->keepWarmMargin)), 16, 600); // 16 at least: checked every 10 s
     this->keepWarmHours = std::clamp(static_cast<int>(table["sessions"]["keep_warm_hours"].value_or(this->keepWarmHours)), 0, 168);
     this->queueGiven = table["sessions"]["queue_given"].value_or(this->queueGiven);
+    this->queueProtect = table["sessions"]["queue_protect"].value_or(this->queueProtect);
     this->budget = table["sessions"]["budget_usd"].value_or(this->budget);
     this->sessionsPrompt = table["sessions"]["prompt"].value_or((cluster::config_dir() / "sessions.md").string());
     this->globalFork = table["sessions"]["global_fork"].value_or(this->globalFork);

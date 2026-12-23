@@ -394,6 +394,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
     launch.listener = [this](const cluster::Event& event) {this->event_(event);};
     const std::shared_ptr<cluster::Session> session = std::make_shared<cluster::Session>(std::move(launch));
     session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder); // its first prompt already under them (then each second)
+    session->protectQueue(config.queueProtect);
     session->nudges(config.listReminder, config.codeNudge);
     return session;
 }
@@ -872,6 +873,8 @@ _cold void cluster::Manager::deferredTick_(void)
         for (const auto &[id, session]: this->_sessions)
             sessions.push_back(session);
     }
+    for (const std::shared_ptr<cluster::Session>& session: sessions)
+        session->interruptExpired(); // an interrupt no turn ended for, even while an update waits
     // a model claude refused live (an older claude, a model it does not take): a new agent on it instead, the same way
     for (const std::shared_ptr<cluster::Session>& session: sessions)
         for (const cluster::Json& failed: session->liveFailed()) {
@@ -2472,6 +2475,7 @@ _cold void cluster::Manager::tick(void)
         }
         for (const std::shared_ptr<cluster::Session>& session: sessions) {
             session->giveQueued(config.queueGiven == "end" ? -1 : 800, config.queueGiven, config.delegateReminder);
+            session->protectQueue(config.queueProtect);
             session->nudges(config.listReminder, config.codeNudge);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }

@@ -868,7 +868,8 @@ _cold void cluster::Orchestrator::finish_(cluster::Job& job, const std::string& 
         + (job.name.empty() ? cluster::one_line(job.command, 100) : job.name);
     if (state == "done") text += ": exit 0 in " + duration_(job.ended - job.started - job.stoppedMs);
     else if (state == "failed") text += ": exit " + std::to_string(code) + (job.reason.empty() ? "" : " (" + job.reason + ")") + " after " + duration_(job.ended - std::max(job.started, job.created));
-    else text += (job.reason.empty() ? "" : ": " + job.reason) + " after " + duration_(job.ended - std::max(job.started, job.created));
+    else if (state == "killed" && by == "user") // the user's kill: their reason quoted, or said to be none
+        text += (reason.empty() ? std::string(", no reason given") : ", reason: \"" + reason + "\"") + ", after " + duration_(job.ended - std::max(job.started, job.created));
     const std::string tail = cluster::tail_of(job.tail, 1500);
     if (!tail.empty()) text += "\n" + tail;
     if (job.callback && !session.empty() && this->_hooks.tell && by != "archived") this->post_([this, session, text]() {this->_hooks.tell(session, text);});

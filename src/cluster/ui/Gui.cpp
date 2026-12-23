@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/StartMenu.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Attachments.hpp"
 #include "cluster/Settings.hpp"
@@ -1776,6 +1777,19 @@ class Window: public QMainWindow {
             this->historyList.clear();
         }
 
+        void switchInstance(const std::string& name)
+        {
+            // another xcluster: this window becomes its interface; what runs here goes on in background
+            if (!this->manager.replica() && this->manager.busy()) {
+                this->message("not switched: sessions are working and this window runs them ([ui] shared_core off)", true);
+                return;
+            }
+            if (this->manager.busy()) this->manager.requestBackground();
+            cluster::request_instance(name);
+            this->quitDecided = true;
+            this->close();
+        }
+
         void closeEvent(QCloseEvent* event) override
         {
             // sessions running (a turn, prompts queued): keep them in background / stop everything / back ([ui] quit_background)
@@ -3342,6 +3356,8 @@ class Window: public QMainWindow {
                         QTimer::singleShot(0, this, [this]() {this->pluginsDialog();});
                     } else if (result.ui.starts_with("pick:delete:")) { // a session deleted for good: asked here
                         this->confirmDelete(result.ui.substr(12));
+                    } else if (result.ui.starts_with("instance:")) {
+                        this->switchInstance(result.ui.substr(9));
                     } else if (result.ui.starts_with("pick:")) { // a next step to pick (where it applies), once this palette is closed
                         const QString next = q_(result.ui.substr(5));
                         QTimer::singleShot(0, this, [this, next]() {this->palette(next);});
@@ -3451,15 +3467,50 @@ class Window: public QMainWindow {
                 this->run(action, "");
                 return;
             }
-            if (action.input == "type yes to confirm") { // a confirmation: a yes / no popup
-                if (QMessageBox::question(this, q_(cluster::display_name()), q_(action.title + "?"), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
-                    this->run(action, "yes");
-                return;
+            const cluster::ActionPopup popup = cluster::action_popup(this->manager, action);
+            std::string value = action.fill;
+            if (this->askAction(popup, action.input, action.id.starts_with("auth_key:"), value)) this->run(action, value);
+        }
+
+        bool askAction(const cluster::ActionPopup& popup, const std::string& input, const bool password, std::string& value)
+        {
+            // the popup of an action, the same words as in the terminal: what it is, what happens, what the field asks, its two verbs
+            const cluster::Style& st = this->theme();
+            const bool yes = input == "type yes to confirm"; // a click says it here: no word typed, Escape by default
+            QDialog dialog(this);
+            dialog.setWindowTitle(q_(cluster::display_name()));
+            dialog.setMinimumWidth(440);
+            QVBoxLayout* layout = new QVBoxLayout(&dialog);
+            const std::function<QLabel*(const std::string&, const QString&)> line = [&](const std::string& text, const QString& css) {
+                QLabel* label = new QLabel(q_(text), &dialog);
+                label->setTextFormat(Qt::PlainText);
+                label->setWordWrap(true);
+                label->setStyleSheet(css);
+                layout->addWidget(label);
+                return label;
+            };
+            (void)line(popup.title, "font-weight: bold;" + (popup.danger ? " color: " + q_(st.warn) + ";" : " color: " + q_(st.accent) + ";"));
+            if (!popup.effect.empty()) (void)line(popup.effect, "");
+            QLineEdit* field = nullptr;
+            if (popup.field && !yes) {
+                (void)line(popup.label, "color: " + q_(st.muted) + ";");
+                field = new QLineEdit(q_(value), &dialog);
+                field->setPlaceholderText(q_(popup.placeholder));
+                if (password) field->setEchoMode(QLineEdit::Password);
+                layout->addWidget(field);
+                if (!popup.receiver.empty()) (void)line(popup.receiver, "color: " + q_(st.muted) + "; font-size: 11px;");
             }
-            bool ok = false;
-            const QString value = QInputDialog::getText(this, q_(action.title), q_(action.input),
-                action.id.starts_with("auth_key:") ? QLineEdit::Password : QLineEdit::Normal, q_(action.fill), &ok);
-            if (ok) this->run(action, value.toStdString());
+            QDialogButtonBox* buttons = new QDialogButtonBox(&dialog);
+            QPushButton* go = buttons->addButton(q_(popup.enter), popup.danger ? QDialogButtonBox::DestructiveRole : QDialogButtonBox::AcceptRole);
+            QPushButton* back = buttons->addButton(q_(popup.escape), QDialogButtonBox::RejectRole);
+            layout->addWidget(buttons);
+            QObject::connect(go, &QPushButton::clicked, &dialog, &QDialog::accept);
+            QObject::connect(back, &QPushButton::clicked, &dialog, &QDialog::reject);
+            (yes ? back : go)->setDefault(true);
+            if (field != nullptr) field->setFocus();
+            if (dialog.exec() != QDialog::Accepted) return false;
+            value = yes ? std::string("yes") : field != nullptr ? field->text().toStdString() : std::string();
+            return true;
         }
 
         void newSession(void)
@@ -4391,7 +4442,7 @@ class Window: public QMainWindow {
             if (this->historyAt != -1) return false;
             const std::optional<cluster::Snapshot> snap = this->manager.snapshot(this->active);
             if (!snap) return false;
-            if (snap->queued > snap->queueGiven) {
+            if (snap->takeable()) {
                 if (const std::optional<cluster::Queued> queued = this->manager.unqueue(this->active)) {
                     if (!cluster::trim(this->input->text().toStdString()).empty()) this->manager.stashPush(this->input->draft());
                     this->input->reset();
@@ -4535,6 +4586,7 @@ class Window: public QMainWindow {
                         if (!local->focus.empty()) this->active = local->focus;
                         if (local->ui == "fill") this->input->loadDraft({local->fill, {}, {}}); // a :s of the last prompt, a :r: in the prompt
                         else if (local->ui == "quit") this->close();
+                        else if (local->ui.starts_with("instance:")) this->switchInstance(local->ui.substr(9));
                         else if (local->ui.starts_with("search:")) this->message("search: " + local->ui.substr(7) + " (Ctrl+F in the transcript)", false);
                         if (local->focus == TASKS_ID) QTimer::singleShot(0, this, [this]() {this->showTasks();});
                         if (local->ui.starts_with("term:")) this->openProgram(local->ui.substr(5));
@@ -9031,7 +9083,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
 } // namespace
 
 /* entry */
-_cold int cluster::gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices)
+_cold int cluster::gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices, const int preselected)
 {
     // a question before the window (its own application, gone after)
     int argc = 1;
@@ -9044,7 +9096,12 @@ _cold int cluster::gui_choice(const std::string& title, const std::string& text,
     std::vector<QAbstractButton*> buttons;
     for (const std::string& choice: choices)
         buttons.push_back(box.addButton(q_(choice), buttons.empty() ? QMessageBox::AcceptRole : QMessageBox::RejectRole));
-    if (!buttons.empty()) box.setDefaultButton(static_cast<QPushButton*>(buttons.back()));
+    if (!buttons.empty()) {
+        // Enter: the preselected one (else the last: quit); Escape: the last
+        const std::size_t at = preselected >= 0 && preselected < static_cast<int>(buttons.size()) ? static_cast<std::size_t>(preselected) : buttons.size() - 1;
+        box.setDefaultButton(static_cast<QPushButton*>(buttons[at]));
+        box.setEscapeButton(buttons.back());
+    }
     (void)box.exec();
     for (std::size_t i = 0; i < buttons.size(); ++i)
         if (box.clickedButton() == buttons[i]) return static_cast<int>(i);

@@ -18,7 +18,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [pre-release] (empty)
+## [pre-release]
+
+### Added
+- Independent instances: a bare start asks which one, the main one preselected.
+- `[ui] start_instance`: `ask` (default), `main`, `last`.
+- `--instance <name>`: that xcluster, no start menu (headless commands too).
+- Palette: switch to another instance of the computer.
+- Action popups name verb and item on both keys; destructive ones coloured.
+- Reason field asks `Why ... it?`, says who gets it; hidden otherwise.
+- Cancel / delete / kill with no reason: the owner reads `no reason given`.
+- `[sessions] queue_protect` (on): only your queued prompts come back to edit.
+- A click on any queued line sends that prompt now.
+
+### Fixed
+- After a reboot the main one no longer starts by itself over your instances.
+- Question put on hold by an update, answered later: no more stuck `working`.
+- An update no longer waits for a session whose turn is over.
+- Interrupt always ends: no end of turn in 5 s, session idle.
+- Agent deaf to the interrupt: a second one stops it, next prompt restarts.
+- Interrupt key pressed again: one `interrupted` line, not one per press.
 
 ## v3.22.1 - 2026-12-23
 
