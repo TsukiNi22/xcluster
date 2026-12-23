@@ -57,17 +57,24 @@ class Translator {
             std::filesystem::file_time_type changed;
             std::string target;
             std::string out;        // its translation (<data>/translations/<hash>.<target>.md)
+            std::size_t glossary = 0; // the list it was made with (_generation)
         };
 
         cluster::Manager& _manager;
         std::mutex _mutex;
         std::condition_variable _wake;
         std::map<std::string, Known> _known;                // by key (target + text)
-        std::deque<std::pair<std::string, std::string>> _queue; // texts to translate, their part
+        std::deque<std::pair<std::string, std::string>> _queue; // texts to translate, their key when queued
         std::set<std::string> _queued;                      // their keys
         std::set<std::string> _modelDone;                   // the ones the model already did (or tried)
         std::map<std::string, int> _asked;                  // an interface: the texts asked, how many times
         std::map<std::string, Report> _reports;             // the reports translated, by path
+        std::vector<std::pair<std::string, std::string>> _glossary; // the merged list: each term flattened, its line
+        std::map<std::string, std::string> _keys;           // text -> its key with this list and target
+        std::string _keysTarget;
+        std::size_t _generation = 0;                        // of the list: one more at each change
+        std::mutex _listMutex;                              // one writer of <data>/glossary.txt at a time
+        std::atomic<bool> _listed{false};
         std::atomic<bool> _originals{false};                // the originals shown instead (Ctrl+K > Original)
         std::atomic<bool> _stop{false};
         bool _dirty = false;
@@ -81,7 +88,9 @@ class Translator {
         _nodiscard bool capped_(const double usd);                        // the day's spending of the model would pass its cap (else counted)
         void load_(void);
         void save_(void);
-        _nodiscard std::string key_(const std::string& text) const;
+        _cold void list_(const bool names);                                // the glossary: shipped, live names (names), yours; written for the script
+        _nodiscard std::string key_(const std::string& text);             // _mutex held: target, text and the entries found in it
+        _nodiscard std::optional<cluster::Json> run_(const std::string& python, const std::string& command, const std::string& direction, const cluster::Json& input); // translate.py
 
     public:
         // ---------- Pre-Function -------- //

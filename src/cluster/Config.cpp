@@ -241,6 +241,7 @@ _cold void cluster::Config::load(void)
     this->languageWeb = table["language"]["in_web"].value_or(this->languageWeb);
     this->languagePrompts = table["language"]["prompts"].value_or(this->languagePrompts);
     this->languagePromptEngine = word("prompt_engine", "local", {"local", "model"});
+    this->languageGlossary = strings_(table["language"]["glossary"], {});
     this->tokensFormat = table["ui"]["tokens_format"].value_or(this->tokensFormat);
     if (this->tokensFormat != "raw" && this->tokensFormat != "weighted") this->tokensFormat = "both";
     this->tokensWindow = table["ui"]["tokens_window"].value_or(this->tokensWindow);

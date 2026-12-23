@@ -30,8 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancel / delete / kill with no reason: the owner reads `no reason given`.
 - `[sessions] queue_protect` (on): only your queued prompts come back to edit.
 - A click on any queued line sends that prompt now.
+- Glossary of the translated view: terms kept or fixed, every engine, both directions.
+- `[language] glossary`: your terms, over the shipped ones, without restart.
+- Names of sessions, projects, categories, tags, providers and models kept.
 
 ### Fixed
+- The translated view no longer turns `sub-global` into `sous-mondial`.
 - After a reboot the main one no longer starts by itself over your instances.
 - Question put on hold by an update, answered later: no more stuck `working`.
 - An update no longer waits for a session whose turn is over.

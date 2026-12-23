@@ -159,4 +159,22 @@ The Settings > *Language* page ([language] in `config.toml`) sets the language o
 
 A translated text carries a tag `(translated en→fr)`. In the window and the page, click it to see the original; in the terminal, Ctrl+K > *Original*. Code, paths, numbers and tables are never translated. The translations are kept in `<data>/translations.json`.
 
+### Glossary {#glossary}
+
+No engine translates the words of the glossary on its own: the same list applies to every local engine and to the model, to answers shown and to your prompts translated.
+
+| Entry | Effect |
+|---|---|
+| `sub-global` | kept as it is |
+| `parser = analyseur` | written this way in French, and back in your prompts |
+| `tree = arborescence (f)` | feminine: the article before it agreed |
+| `-session` | a shipped term removed |
+
+- Shipped: the words of xcluster, the xsuite apps, common developer terms.
+- Added by itself: names of the open sessions, projects, categories, tags, providers, models. A name that is an ordinary word is kept only next to `session`, `project`, `category`, `tag`, `provider` or `model`.
+- Yours: `[language] glossary` (Settings > *Language*, or `config.toml`), over the shipped ones; read without a restart.
+- Whole words only, any case, hyphen or space alike, English plural included; flags `(f)`, `(exact)`, `(fr2en)`.
+- A sentence whose terms the engine breaks is translated again and repaired, else shown in English: never a broken word.
+- A changed entry translates again only the texts that hold its term.
+
 A **report** (a `.md` file a session shows) gets a translated copy once all its paragraphs are known: *(translated en→fr)* under the file opens it (a click in the terminal, a link in the window, a button in the web page). The copies are kept in `<data>/translations/`.

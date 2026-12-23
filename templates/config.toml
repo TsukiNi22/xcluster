@@ -397,6 +397,8 @@ in_web = true              # in the web page and the phone app
 prompts = false            # your prompts translated to English before the model (the study: Haiku changed the meaning of 15 %
                            # of them, Bergamot 69 %; the gain ~$1 / 4 weeks)
 prompt_engine = "local"    # local | model
+glossary = []              # your terms of the view, over the shipped glossary (templates/glossary.txt): "term" kept as it is,
+                           # "term = french" or "term = french | plural" (flags: (f) feminine, (exact)), "-term" removes one
 
 [keys]
 # action = "key": Ctrl+<letter>, Ctrl+Shift+<letter>, Alt+<letter>, F1..F12, Tab, Escape; alternatives with |

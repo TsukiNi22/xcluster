@@ -2,12 +2,15 @@
 """
 translate.py - the local translator of xcluster's translated view (display only: what the models read is never changed).
 Vendored from the xlate.py pipeline of the language-cost study (2026-12-15): French normalizer, protection of code, paths,
-identifiers, numbers and glossary terms (placeholders), Markdown-aware segmentation, a local engine (Bergamot, OPUS-MT,
+identifiers, numbers and the glossary (placeholders), Markdown-aware segmentation, a local engine (Bergamot, OPUS-MT,
 Argos, NLLB), placeholders restored; tables kept as they are. Cached in <mt>/cache.db.
   translate.py check                                         the engines installed (JSON)
   translate.py batch en2fr|fr2en <in.json> <out.json> [engine]  a JSON list of texts -> a JSON list of translations
+  translate.py mask en2fr|fr2en <in.json> <out.json>          the same protection for the model engine: texts -> {text, held}
+  translate.py unmask en2fr|fr2en <in.json> <out.json>        {held, result, raw} -> the text put back (null: broken)
   translate.py bridge <model dir> [threads]                   the Bergamot engine as a process (its wheel needs Python 3.10)
 XCLUSTER_MT_DIR: the folder with models/, venv/ (CTranslate2) and venv310/ (Bergamot). Written out and run by xcluster.
+XCLUSTER_GLOSSARY: the glossary (format: templates/glossary.txt), else glossary.txt next to this script.
 """
 # pyright: reportMissingImports=false, reportAttributeAccessIssue=false
 
@@ -30,21 +33,11 @@ NLLB_CODES = {"fr": "fra_Latn", "en": "eng_Latn"}
 THREADS = 2
 BRIDGE = pathlib.Path(__file__).resolve()
 PYTHON310 = MT / "venv310" / "bin" / "python"
-DEFAULT_ENGINE = "bergamot"
 VOCABULARY = pathlib.Path(os.environ.get("XCLUSTER_CONFIG_DIR", str(pathlib.Path.home() / ".config" / "xcluster"))) / "vocabulary.txt"
 
 DEFAULT_ENGINE = "bergamot"
 TAG = {"en2fr": " · traduit auto", "fr2en": " · auto-translated"}
-KEEP_TERMS = ["Claude Code", "Claude", "Opus", "Sonnet", "Haiku", "Fable", "xcluster", "xstyle", "libutils", "rtk",
-              "skill", "skills", "worktree", "commit", "push", "pull request", "PR", "CI", "CD", "venv", "token",
-              "tokens", "prompt", "prompts", "build", "debug", "release", "README", "CHANGELOG", "PDF", "Markdown",
-              "QCM", "MCP", "API", "GitHub", "CMake", "GTest", "sudo", "dnf", "zsh", "bash", "Python", "C++"]
-TERMS = {
-    "fr2en": {"session globale": "global session", "sous-session": "sub-session", "sous-sessions": "sub-sessions",
-              "dépôt": "repository", "tâche de fond": "background task", "mise à jour": "update"},
-    "en2fr": {"global session": "session globale", "sub-session": "sous-session", "sub-sessions": "sous-sessions",
-              "background task": "tâche de fond", "repository": "dépôt"},
-}
+VERSION = "g1"  # of the protection: in the keys of the cache
 ABBREV_FR = {"pr": "pour", "ds": "dans", "ts": "tous", "tt": "tout", "tte": "toute", "tjr": "toujours",
              "tjrs": "toujours", "bcp": "beaucoup", "qd": "quand", "pq": "pourquoi", "pk": "pourquoi",
              "jsp": "je ne sais pas", "stp": "s'il te plaît", "svp": "s'il vous plaît", "mm": "même", "dc": "donc",
@@ -85,22 +78,77 @@ PROTECT = re.compile("|".join([
     r"\bv?\d+(?:\.\d+){1,3}\b",                      # versions
     r"\b[0-9a-f]{7,40}\b",                           # hashes
     r"\b[sS]\d{1,3}\b",                              # session ids (s34)
+    r"(?<![\w%])%[A-Za-z_][\w-]*",                    # %name
+    r"XQ\d+",                                        # a text that already holds a mark
 ]), re.S)
 MARK = re.compile(r"^(\s*(?:#{1,6} |[-*+] |\d+[.)] |> )?)(.*)$")
 SENTENCE = re.compile(r"(?<=[.!?;])\s+(?=[\"'(\[A-ZÀ-ÖØ-Þ0-9])")
 LETTERS = re.compile(r"[A-Za-zÀ-ÿ]")
-HOLDER = re.compile(r"XQ(\d+)")
+HOLDER = re.compile(r"(?<![A-Za-z])XQ(\d+)(?![A-Za-z0-9])")  # a mark with a letter glued to it: broken
 WORD_GROUP = re.compile(r"[^\W\d_]+(?:/[^\W\d_]+)+")
+FLAG = re.compile(r"\s*\((f|exact|name|fr2en)\)\s*$")
+NAME_AFTER = ("session ", "project ", "category ", "tag ", "provider ", "model ")  # a name that is an ordinary word: only there
+ARTICLES = {"le": "la", "un": "une", "du": "de la", "au": "à la"}
 
 # ===== Glossary =====
-def keep_terms() -> list[str]:
-    terms = list(KEEP_TERMS)
-    if VOCABULARY.exists():
+class Term:
+    """An entry of the glossary: kept as it is (no french), or written its own way in French."""
+
+    def __init__(self, source: str, french: str = "", plural: str = "", flags: frozenset[str] = frozenset()) -> None:
+        self.source, self.french, self.flags = source, french, flags
+        self.plural = plural or (french if french[-1:] in ("s", "x", "z") else french + "s")
+
+    def pattern(self, direction: str) -> tuple[str, str] | None:
+        """Its (regex, side) to find in a text of this direction; None: not applied there."""
+        if "fr2en" in self.flags and direction != "fr2en":
+            return None
+        if not self.french:
+            return self._regex(self.source, "es|s"), "kept"
+        if direction == "en2fr":
+            return self._regex(self.source, "es|s"), "fixed"
+        if direction != "fr2en":
+            return None
+        forms = sorted({self.french, self.plural}, key=len, reverse=True)
+        return "|".join(self._regex(form, "") for form in forms), "back"
+
+    def _regex(self, word: str, endings: str) -> str:
+        if "name" in self.flags or "exact" in self.flags:
+            return re.escape(word)
+        between = "[- ]?" if "-" in word else "[- ]"
+        body = between.join(re.escape(part) for part in re.split(r"[- ]+", word) if part)
+        return body + (f"(?:{endings})?" if endings else "")
+
+def parse_glossary(lines: list[str]) -> list[Term]:
+    """The entries (the live names, then the longest first); a later line wins ("-term": removed), a live name never over an entry."""
+    terms: dict[str, Term] = {}
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("-"):
+            terms.pop(line[1:].strip().lower(), None)
+            continue
+        flags = set()
+        while found := FLAG.search(line):
+            flags.add(found.group(1))
+            line = line[:found.start()]
+        source, _, value = (part.strip() for part in line.partition("="))
+        french, _, plural = (part.strip() for part in value.partition("|"))
+        if not source or ("name" in flags and source.lower() in terms):
+            continue
+        terms[source.lower()] = Term(source, french, plural, frozenset(flags))
+    return sorted(terms.values(), key=lambda term: ("name" in term.flags, len(term.source)), reverse=True)  # a name: its context unmasked yet
+
+def glossary() -> list[Term]:
+    """The list xcluster wrote (shipped, live names, yours), else the shipped one; then the names of the vocabulary."""
+    path = pathlib.Path(os.environ.get("XCLUSTER_GLOSSARY", "") or BRIDGE.parent / "glossary.txt")
+    lines = path.read_text(errors="ignore").splitlines() if path.is_file() else []
+    if VOCABULARY.is_file():
         for line in VOCABULARY.read_text(errors="ignore").splitlines():
             name = line.split("=", 1)[0].strip()
             if name and not name.startswith("#"):
-                terms.append(name)
-    return sorted(set(terms), key=len, reverse=True)
+                lines.append(f"{name} (name)")
+    return parse_glossary(lines)
 
 # ===== French normalizer =====
 def _plain(word: str) -> str:
@@ -156,25 +204,97 @@ def protected(span: str) -> bool:
     """A span of PROTECT to keep as is; words joined by slashes (noir/gris/blanc) are text, not a path."""
     return not WORD_GROUP.fullmatch(span)
 
-class Masked:
-    """A text with its protected spans replaced by XQn placeholders (restored after translation)."""
+def _cased(value: str, surface: str) -> str:
+    if len(surface) > 1 and surface.isupper():
+        return value.upper()
+    return value[:1].upper() + value[1:] if surface[:1].isupper() else value
 
-    def __init__(self, text: str, direction: str, keep: list[str]) -> None:
-        self.values: list[str] = []
-        masked = PROTECT.sub(lambda m: self.hold(m.group(0)) if protected(m.group(0)) else m.group(0), text)
-        for term in keep:
-            masked = re.sub(r"(?<![\w-])" + re.escape(term) + r"(?![\w-])", lambda m: self.hold(m.group(0)), masked)
-        for source, target in TERMS[direction].items():
-            masked = re.sub(r"(?<![\w-])" + re.escape(source) + r"(?![\w-])", lambda _m, t=target: self.hold(t),
-                            masked, flags=re.I)
+class Masked:
+    """A text with its protected spans and glossary terms replaced by XQn marks (put back after translation)."""
+
+    def __init__(self, text: str, direction: str, terms: list[Term]) -> None:
+        self.held: list[list[str]] = []  # [as written, as shown, flags: c code and co, t a term, f feminine]
+        masked = PROTECT.sub(lambda m: self.hold(m.group(0), m.group(0), "c") if protected(m.group(0)) else m.group(0), text)
+        low = re.sub(r"[- ]", "", text.lower())
+        for term in terms:
+            found = term.pattern(direction)
+            if not found:
+                continue
+            regex, side = found
+            first = re.split(r"[- ]+", term.french if side == "back" else term.source)[0].lower()
+            if first not in low:
+                continue
+            masked = self._term(masked, term, regex, side, direction)
         self.text = masked
 
-    def hold(self, value: str) -> str:
-        self.values.append(value)
-        return f"XQ{len(self.values) - 1}"
+    def _term(self, text: str, term: Term, regex: str, side: str, direction: str) -> str:
+        def hold(match: re.Match[str]) -> str:
+            surface = match.group(0)
+            value = surface
+            if side == "fixed":
+                english = re.sub(r"[- ]", "", term.source.lower())
+                many = re.sub(r"[- ]", "", surface.lower()) != english and "exact" not in term.flags
+                value = _cased(term.plural if many else term.french, surface)
+            elif side == "back":
+                many = surface.lower() == term.plural.lower() and term.plural != term.french
+                value = _cased(term.source + ("s" if many else ""), surface)
+            return self.hold(surface, value, "tf" if "f" in term.flags and direction == "en2fr" else "t")
 
-    def restore(self, text: str) -> str:
-        return HOLDER.sub(lambda m: self.values[int(m.group(1))] if int(m.group(1)) < len(self.values) else "", text)
+        cased = 0 if term.source != term.source.lower() and side != "back" else re.I
+        if "name" in term.flags and re.fullmatch(r"[a-z]+", term.source) and not _hunspell([term.source], "en_US"):
+            before = "|".join(f"(?<={word})" for word in NAME_AFTER)
+            after = "|".join(word.strip() for word in NAME_AFTER)
+            regex = f"(?:{before}){regex}|{regex}(?= (?:{after})\\b)"
+        return re.sub(r"(?<![\w-])(?:" + regex + r")(?![\w-])", hold, text, flags=cased)
+
+    def hold(self, surface: str, value: str, flags: str) -> str:
+        self.held.append([surface, value, flags])
+        return f"XQ{len(self.held) - 1}"
+
+def restore(text: str, held: list[list[str]]) -> str:
+    return HOLDER.sub(lambda m: held[int(m.group(1))][1] if int(m.group(1)) < len(held) else m.group(0), text)
+
+def original(text: str, held: list[list[str]]) -> str:
+    return HOLDER.sub(lambda m: held[int(m.group(1))][0] if int(m.group(1)) < len(held) else m.group(0), text)
+
+def intact(sentence: str, result: str) -> bool:
+    """Every mark of the sentence in the result, once, unchanged."""
+    return sorted(HOLDER.findall(result)) == sorted(HOLDER.findall(sentence)) and result.count("XQ") == sentence.count("XQ")
+
+def agree(text: str, held: list[list[str]]) -> str:
+    """The article before a feminine term (the engine only saw a mark: it writes the masculine)."""
+    def article(match: re.Match[str]) -> str:
+        word, mark, number = match.group(1), match.group(2), int(match.group(3))
+        if number >= len(held) or "f" not in held[number][2]:
+            return match.group(0)
+        low = word.lower()
+        if held[number][1][:1].lower() in "aeiouéè" and low in ("le", "la"):
+            return _cased("l'", word) + mark
+        return _cased(ARTICLES.get(low, low), word) + " " + mark
+
+    return re.sub(r"(?<![\w'])(le|la|un|du|au)\s+(XQ(\d+))", article, text, flags=re.I)
+
+def _word(word: str) -> str:
+    return r"(?<![\w-])" + re.escape(word) + r"(?![\w-])"
+
+def repair(result: str, sentence: str, held: list[list[str]], renderings: dict[str, str]) -> str | None:
+    """A translation made without marks: each term put right (renderings: how the engine writes one alone).
+    None when a span or a term is still missing or changed."""
+    needed: dict[tuple[str, str], int] = {}
+    for number in HOLDER.findall(sentence):
+        surface, value, flags = held[int(number)]
+        needed[(surface, value)] = needed.get((surface, value), 0) + 1
+    for (surface, value), count in sorted(needed.items(), key=lambda item: len(item[0][0]), reverse=True):
+        code = "c" in held[[h[0] for h in held].index(surface)][2]
+        for wrong in (surface, renderings.get(surface, "").rstrip(".")):
+            if not code and wrong and wrong.lower() != value.lower() and len(re.findall(_word(value), result, re.I)) < count:
+                result = re.sub(_word(wrong), lambda _m, v=value: v, result, flags=re.I)
+        if code:
+            if result.count(value) < count:
+                return None
+        elif len(re.findall(_word(value), result, re.I)) < count:
+            return None
+    return result
 
 # ===== Cache =====
 def _db() -> sqlite3.Connection:
@@ -189,13 +309,13 @@ class Translator:
         src, tgt = direction[:2], direction[3:]
         self.direction, self.raw, self.engine_name = direction, raw, engine
         self.engine = make(engine, src, tgt)
-        self.keep = keep_terms()
+        self.terms = glossary()
         self.db = _db() if cache else None
-        self.stats = {"segments": 0, "cached": 0, "fallback": 0, "lost": 0}
+        self.stats = {"segments": 0, "cached": 0, "fallback": 0, "kept": 0}
 
     def _segments(self, segments: list[str]) -> list[str]:
         """Translate plain segments (cache first)."""
-        keys = [hashlib.sha1(f"{self.engine_name}|{self.direction}|{s}".encode()).hexdigest() for s in segments]
+        keys = [hashlib.sha1(f"{VERSION}|{self.engine_name}|{self.direction}|{s}".encode()).hexdigest() for s in segments]
         out: list[str | None] = [None] * len(segments)
         if self.db:
             for i, key in enumerate(keys):
@@ -213,21 +333,27 @@ class Translator:
         self.stats["segments"] += len(segments)
         return [value or "" for value in out]
 
-    def _line(self, masked: str) -> str:
-        """One masked line: sentences translated; a sentence that lost a placeholder is done again by pieces."""
-        sentences = [s for s in SENTENCE.split(masked) if s]
+    def _line(self, line: str, held: list[list[str]]) -> str:
+        """One masked line, sentence by sentence, put back. A sentence that lost, doubled or changed a mark is
+        translated again without them and repaired, else kept in its own words: never a broken word."""
+        sentences = [s for s in SENTENCE.split(line) if s]
         todo = [s for s in sentences if LETTERS.search(HOLDER.sub("", s))]
         done = dict(zip(todo, self._segments(todo)))
         out = []
         for sentence in sentences:
             result = done.get(sentence, sentence)
-            if sorted(HOLDER.findall(result)) != sorted(HOLDER.findall(sentence)):
-                self.stats["fallback"] += 1
-                pieces = re.split(r"(XQ\d+)", sentence)
-                plain = [p for p in pieces if p.strip() and not HOLDER.fullmatch(p) and LETTERS.search(p)]
-                mapped = dict(zip(plain, self._segments(plain)))
-                result = "".join(mapped.get(p, p) if not HOLDER.fullmatch(p) else p for p in pieces)
-            out.append(result)
+            if intact(sentence, result):
+                out.append(restore(agree(result, held), held))
+                continue
+            self.stats["fallback"] += 1
+            spans = [held[int(n)] for n in HOLDER.findall(sentence)]
+            words = sorted({surface for surface, _, flags in spans if "c" not in flags})
+            plain, *alone = self._segments([original(sentence, held), *words])
+            fixed = repair(plain, sentence, held, dict(zip(words, alone)))
+            if fixed is None:
+                self.stats["kept"] += 1
+                fixed = original(sentence, held)
+            out.append(fixed)
         return " ".join(out)
 
     def translate(self, text: str) -> str:
@@ -237,19 +363,38 @@ class Translator:
             done = dict(zip(todo, self._segments(todo)))
             return "\n".join(done.get(line, line) for line in lines)
         if self.direction == "fr2en":
-            text = normalize_fr(text, self.keep)
-        masked = Masked(text, self.direction, self.keep)
+            text = normalize_fr(text, [word for term in self.terms for word in (term.source, term.french, term.plural) if word])
+        masked = Masked(text, self.direction, self.terms)
         out_lines = []
         for line in masked.text.split("\n"):
             head, body = MARK.match(line).groups()  # type: ignore[union-attr]
-            if body.lstrip().startswith("|"):
-                pass  # a row of a table: kept as it is
-            elif LETTERS.search(HOLDER.sub("", body)):
-                body = self._line(body)
+            if not body.lstrip().startswith("|") and LETTERS.search(HOLDER.sub("", body)):
+                body = self._line(body, masked.held)
+            else:
+                body = original(body, masked.held) if body.lstrip().startswith("|") else restore(body, masked.held)
             out_lines.append(head + body)
-        result = masked.restore("\n".join(out_lines))
-        self.stats["lost"] += sum(value not in result for value in masked.values if value.strip())
-        return result
+        return "\n".join(out_lines)
+
+# ===== Model engine =====
+def mask(direction: str, texts: list[str]) -> list[dict[str, object]]:
+    terms = glossary()
+    out = []
+    for text in texts:
+        masked = Masked(text, direction, terms)
+        out.append({"text": masked.text, "held": masked.held})
+    return out
+
+def unmask(items: list[dict]) -> list[str | None]:
+    """The model's translations put back: null when a mark (raw: a term or a span) was lost or changed."""
+    out: list[str | None] = []
+    for item in items:
+        held, result = item["held"], item["result"]
+        every = " ".join(f"XQ{i}" for i in range(len(held)))
+        if item.get("raw"):
+            out.append(repair(result, every, held, {}))
+        else:
+            out.append(restore(agree(result, held), held) if intact(every, result) else None)
+    return out
 
 # ===== Engines =====
 class Engine:
@@ -360,6 +505,11 @@ def main() -> int:
         return 0
     if len(sys.argv) >= 3 and sys.argv[1] == "bridge":
         return bridge(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else THREADS)
+    if len(sys.argv) >= 5 and sys.argv[1] in ("mask", "unmask"):
+        items = json.loads(pathlib.Path(sys.argv[3]).read_text())
+        done = mask(sys.argv[2], items) if sys.argv[1] == "mask" else unmask(items)
+        pathlib.Path(sys.argv[4]).write_text(json.dumps(done, ensure_ascii=False))
+        return 0
     if len(sys.argv) >= 5 and sys.argv[1] == "batch":
         direction, source, target = sys.argv[2], sys.argv[3], sys.argv[4]
         engine = sys.argv[5] if len(sys.argv) > 5 else DEFAULT_ENGINE

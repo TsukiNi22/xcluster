@@ -19,12 +19,14 @@ File Description:
 #include "cluster/Templates.hpp"
 #include "cluster/Manager.hpp"
 #include "cluster/Display.hpp"
+#include "cluster/Machine.hpp"
 #include "cluster/Tools.hpp"
 
 /* type */
 #include <filesystem>
 #include <algorithm>
 #include <cstdlib>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <chrono>
@@ -67,6 +69,57 @@ _cold static std::filesystem::path python_(const cluster::Config& config)
     return mt_dir_(config) / (config.languageEngine == "bergamot" ? "venv310" : "venv") / "bin" / "python";
 }
 
+_cold static std::string flat_(const std::string& text)
+{
+    // for the glossary: any case, hyphen or space alike
+    std::string out;
+    out.reserve(text.size());
+    for (const unsigned char c: text)
+        if (c != ' ' && c != '-') out += static_cast<char>(std::tolower(c));
+    return out;
+}
+
+_cold static std::string term_(const std::string& line)
+{
+    // the term of a line of the glossary ("-term", "term = french | plural (f)"), flattened; empty: a comment
+    std::string term = cluster::trim(line);
+    if (term.empty() || term.starts_with("#")) return "";
+    if (term.starts_with("-")) term = term.substr(1);
+    term = term.substr(0, term.find('='));
+    term = term.substr(0, term.find(" ("));
+    return flat_(cluster::trim(term));
+}
+
+_cold static std::set<std::string> names_(cluster::Manager& manager)
+{
+    // the names of the moment, kept as they are: sessions, categories, tags, providers, models, projects (the xsuite apps among them)
+    std::set<std::string> names;
+    const auto add = [&names](const std::string& name) {
+        if (name.size() >= 3 && name.size() <= 60 && !name.starts_with("-") && name.find_first_of("\n=()#|") == std::string::npos) names.insert(name);
+    };
+    for (const cluster::Snapshot& session: manager.listLight(true)) {
+        add(session.spec.name);
+        add(session.spec.category);
+        add(session.spec.lead);
+        add(session.spec.model);
+        add(session.spec.backend.substr(0, session.spec.backend.find('/')));
+        for (const std::string& tag: session.spec.tags)
+            add(tag);
+    }
+    for (const std::string& node: manager.taxonomy().nodes())
+        add(node);
+    for (const cluster::Project& project: cluster::projects())
+        add(project.name);
+    for (const auto &[name, provider]: manager.config().providers) {
+        add(name);
+        add(provider.model);
+    }
+    std::ifstream vocabulary(cluster::config_dir() / "vocabulary.txt");
+    for (std::string line; std::getline(vocabulary, line);)
+        if (!cluster::trim(line).starts_with("#")) add(cluster::trim(line.substr(0, line.find('='))));
+    return names;
+}
+
 //----------------------------------------------------------------//
 /* CONSTRUCTOR */
 
@@ -85,10 +138,51 @@ cluster::Translator::~Translator()
 //----------------------------------------------------------------//
 /* FUNCTION */
 
-// xstyle: ignore-next CPP-SINGLE-STATEMENT (cluster::Manager is only declared in Translate.hpp)
-std::string cluster::Translator::key_(const std::string& text) const
+void cluster::Translator::list_(const bool names)
 {
-    return cluster::content_hash(this->_manager.config().languageTarget + "\n" + text);
+    // a later line wins (yours), a name never over an entry: the script reads it the same way
+    const std::lock_guard<std::mutex> writing(this->_listMutex);
+    std::string content(cluster::templates::GLOSSARY);
+    content += "\n";
+    if (names)
+        for (const std::string& name: names_(this->_manager))
+            content += name + " (name)\n";
+    for (const std::string& entry: this->_manager.config().languageGlossary)
+        content += entry + "\n";
+    const std::filesystem::path file = cluster::data_dir() / "glossary.txt";
+    std::ifstream in(file, std::ios::binary);
+    if (std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()) != content) {
+        const std::filesystem::path part = file.string() + ".part";
+        std::ofstream(part, std::ios::binary | std::ios::trunc) << content;
+        std::error_code error;
+        std::filesystem::rename(part, file, error);
+    }
+    std::vector<std::pair<std::string, std::string>> glossary;
+    std::istringstream lines(content);
+    for (std::string line; std::getline(lines, line);)
+        if (const std::string term = term_(line); !term.empty()) glossary.emplace_back(term, cluster::trim(line));
+    const std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_listed = true;
+    if (glossary == this->_glossary) return;
+    this->_glossary = std::move(glossary);
+    this->_keys.clear();
+    ++this->_generation;
+}
+
+std::string cluster::Translator::key_(const std::string& text)
+{
+    // an entry added, changed or removed: only the texts that hold its term are translated again (g1: the protection itself)
+    const std::string target = this->_manager.config().languageTarget;
+    if (target != this->_keysTarget || this->_keys.size() > 5000) {
+        this->_keys.clear();
+        this->_keysTarget = target;
+    }
+    if (const auto it = this->_keys.find(text); it != this->_keys.end()) return it->second;
+    const std::string flat = flat_(text);
+    std::string used;
+    for (const auto &[term, line]: this->_glossary)
+        if (flat.find(term) != std::string::npos) used += line + "\n";
+    return this->_keys[text] = cluster::content_hash(target + "\ng1\n" + used + "\n" + text);
 }
 
 bool cluster::Translator::on(const std::string& part)
@@ -129,8 +223,9 @@ std::string cluster::Translator::state(void)
 std::optional<std::string> cluster::Translator::get(const std::string& text, const std::string& part)
 {
     if (!this->on(part) || !cluster::translatable(text, this->_manager.config().languageTarget)) return std::nullopt;
-    const std::string key = this->key_(text);
+    if (!this->_listed) this->list_(false); // the names: added by its thread (never read from here, a caller may hold the sessions)
     std::lock_guard<std::mutex> lock(this->_mutex);
+    const std::string key = this->key_(text);
     if (!this->_thread.joinable()) {
         this->load_();
         this->_thread = std::thread([this]() {this->_manager.replica() ? this->fetch_() : this->work_();});
@@ -139,7 +234,7 @@ std::optional<std::string> cluster::Translator::get(const std::string& text, con
     if (this->_manager.replica()) {
         this->_asked.try_emplace(text, 0);
     } else if (this->_queued.insert(key).second) {
-        this->_queue.emplace_back(text, part);
+        this->_queue.emplace_back(text, key);
         this->_wake.notify_all();
     }
     return std::nullopt;
@@ -177,14 +272,21 @@ std::optional<std::string> cluster::Translator::report(const std::string& path)
     if (error || size > 256 * 1024) return std::nullopt;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        if (const auto it = this->_reports.find(path); it != this->_reports.end() && it->second.changed == changed && it->second.target == config.languageTarget)
+        if (const auto it = this->_reports.find(path); it != this->_reports.end() && it->second.changed == changed && it->second.target == config.languageTarget
+            && it->second.glossary == this->_generation)
             return it->second.out;
     }
     std::ifstream in(path, std::ios::binary);
     std::stringstream read;
     read << in.rdbuf();
     const std::string content = read.str();
-    const std::filesystem::path out = cluster::data_dir() / "translations" / (cluster::content_hash(config.languageTarget + "\n" + content) + "." + config.languageTarget + ".md");
+    if (!this->_listed) this->list_(false);
+    std::string key;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        key = this->key_(content);
+    }
+    const std::filesystem::path out = cluster::data_dir() / "translations" / (key + "." + config.languageTarget + ".md");
     if (!std::filesystem::is_regular_file(out, error)) {
         std::string whole;
         bool ready = true;
@@ -201,7 +303,7 @@ std::optional<std::string> cluster::Translator::report(const std::string& path)
         if (error) return std::nullopt;
     }
     std::lock_guard<std::mutex> lock(this->_mutex);
-    this->_reports[path] = {changed, config.languageTarget, out.string()};
+    this->_reports[path] = {changed, config.languageTarget, out.string(), this->_generation};
     return out.string();
 }
 
@@ -224,22 +326,30 @@ cluster::Json cluster::Translator::lookup(const cluster::Json& texts, const std:
     return out;
 }
 
-std::vector<std::string> cluster::Translator::local_(const std::vector<std::string>& texts, const std::string& direction)
+std::optional<cluster::Json> cluster::Translator::run_(const std::string& python, const std::string& command, const std::string& direction, const cluster::Json& input)
 {
-    // one run of the engine for the whole batch (its model loaded once), through files (a text may hold anything)
+    // one run of translate.py, through files (a text may hold anything)
     const cluster::Config& config = this->_manager.config();
-    std::vector<std::string> out(texts.size());
-    if (texts.empty() || !this->missing().empty()) return out;
+    if (!this->_listed) this->list_(false);
     const std::string stamp = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     const std::filesystem::path in = cluster::data_dir() / ("translate-in-" + stamp + ".json");
     const std::filesystem::path result = cluster::data_dir() / ("translate-out-" + stamp + ".json");
-    cluster::write_json(in, cluster::Json(texts));
-    const cluster::Captured run = cluster::capture_env({python_(config).string(), script_().string(), "batch", direction, in.string(), result.string(), config.languageEngine},
-        {{"XCLUSTER_MT_DIR", mt_dir_(config).string()}}, cluster::data_dir().string(), 300);
-    const std::optional<cluster::Json> done = run.code == 0 ? cluster::read_json(result) : std::nullopt;
+    cluster::write_json(in, input);
+    const cluster::Captured run = cluster::capture_env({python, script_().string(), command, direction, in.string(), result.string(), config.languageEngine},
+        {{"XCLUSTER_MT_DIR", mt_dir_(config).string()}, {"XCLUSTER_GLOSSARY", (cluster::data_dir() / "glossary.txt").string()}}, cluster::data_dir().string(), 300);
+    std::optional<cluster::Json> done = run.code == 0 ? cluster::read_json(result) : std::nullopt;
     std::error_code error;
     std::filesystem::remove(in, error);
     std::filesystem::remove(result, error);
+    return done;
+}
+
+std::vector<std::string> cluster::Translator::local_(const std::vector<std::string>& texts, const std::string& direction)
+{
+    // one run of the engine for the whole batch (its model loaded once)
+    std::vector<std::string> out(texts.size());
+    if (texts.empty() || !this->missing().empty()) return out;
+    const std::optional<cluster::Json> done = this->run_(python_(this->_manager.config()).string(), "batch", direction, cluster::Json(texts));
     if (done && done->is_array() && done->size() == texts.size())
         for (std::size_t i = 0; i < texts.size(); ++i)
             out[i] = (*done)[i].is_string() ? (*done)[i].get<std::string>() : std::string();
@@ -266,20 +376,40 @@ std::string cluster::Translator::model_(const std::string& text, const std::stri
     // its prose only; code, paths, identifiers, numbers, tables and the Markdown kept as they are
     if (text.size() > 6000) return "";
     const double tokens = static_cast<double>(text.size()) / 4.0 + 120.0;
-    if (this->capped_((tokens * 1.0 + tokens * 5.0) / 1000000.0)) return ""; // a small model's price (input $1, output $5 / M tokens)
+    const double price = (tokens * 1.0 + tokens * 5.0) / 1000000.0; // a small model's price (input $1, output $5 / M tokens)
+    if (this->capped_(price)) return "";
     const std::string language = target == "en" ? "English" : target == "fr" ? "French" : target;
-    const std::string prompt = "Translate the text below into " + language + ". Keep code, inline code, paths, identifiers, numbers, commands, tables and "
-        "the Markdown exactly as they are; translate the prose only, its meaning kept whole. Output only the translation.\n\n" + text;
-    try {
-        return this->_manager.oneShotText(this->_manager.config().languageModel, prompt);
-    } catch (const std::exception&) {
-        return "";
-    }
+    const std::string source = target == "en" ? this->_manager.config().languageTarget : std::string("en");
+    const std::string direction = source + "2" + target;
+    // the same protection as the local engines (translate.py, the system's python: nothing to install)
+    const std::optional<cluster::Json> masked = this->run_("python3", "mask", direction, cluster::Json::array({text}));
+    if (!masked || !masked->is_array() || masked->size() != 1 || !(*masked)[0].is_object()) return "";
+    const cluster::Json held = (*masked)[0].value("held", cluster::Json::array());
+    const auto ask = [this, &language](const std::string& body, const std::string& marks) -> std::string {
+        const std::string prompt = "Translate the text below into " + language + ". Keep code, inline code, paths, identifiers, numbers, commands, tables and "
+            "the Markdown exactly as they are; translate the prose only, its meaning kept whole." + marks + " Output only the translation.\n\n" + body;
+        try {
+            return this->_manager.oneShotText(this->_manager.config().languageModel, prompt);
+        } catch (const std::exception&) {
+            return "";
+        }
+    };
+    const auto back = [this, &direction, &held](const std::string& result, const bool raw) -> std::string {
+        const std::optional<cluster::Json> done = this->run_("python3", "unmask", direction, cluster::Json::array({{{"held", held}, {"result", result}, {"raw", raw}}}));
+        return done && done->is_array() && done->size() == 1 && (*done)[0].is_string() ? (*done)[0].get<std::string>() : std::string();
+    };
+    const std::string answer = ask((*masked)[0].value("text", std::string()), held.empty() ? "" : " Keep every mark XQ0, XQ1... exactly as it is, each one once, where its word belongs.");
+    if (answer.empty() || held.empty()) return answer;
+    const std::string restored = back(answer, false);
+    if (!restored.empty() || this->capped_(price)) return restored;
+    const std::string plain = ask(text, ""); // a mark broken: asked again without them, then the terms put right, else the original kept
+    return plain.empty() ? std::string() : back(plain, true);
 }
 
 std::string cluster::Translator::toEnglish(const std::string& text)
 {
     if (cluster::trim(text).empty() || cluster::language_of(text) == "en") return text;
+    this->list_(true);
     if (this->_manager.config().languagePromptEngine == "model") return this->model_(text, "en");
     const std::vector<std::string> done = this->local_({text}, "fr2en");
     return done.empty() ? std::string() : done.front();
@@ -287,7 +417,12 @@ std::string cluster::Translator::toEnglish(const std::string& text)
 
 void cluster::Translator::work_(void)
 {
+    std::chrono::steady_clock::time_point listed{};
     while (!this->_stop) {
+        if (std::chrono::steady_clock::now() - listed > std::chrono::seconds(5)) { // the glossary and the names, read again
+            this->list_(true);
+            listed = std::chrono::steady_clock::now();
+        }
         std::vector<std::pair<std::string, std::string>> batch;
         {
             std::unique_lock<std::mutex> lock(this->_mutex);
@@ -307,7 +442,7 @@ void cluster::Translator::work_(void)
         const bool fallback = config.languageView == "fallback";
         const bool model = config.languageView == "model" || config.languageView == "hybrid" || fallback;
         std::vector<std::string> texts;
-        for (const auto &[text, part]: batch)
+        for (const auto &[text, queued]: batch)
             texts.push_back(text);
         const std::vector<std::string> fast = local ? this->local_(texts, "en2" + target) : std::vector<std::string>(texts.size());
         {
@@ -319,9 +454,10 @@ void cluster::Translator::work_(void)
         if (local) this->_manager.bump(); // drawn at once
         for (std::size_t i = 0; model && i < texts.size() && !this->_stop; ++i) { // the model on what is read: replaces the engine's
             if (fallback && local && !cluster::trim(fast[i]).empty()) continue; // fallback: the model only where the engine failed (or none installed)
-            const std::string key = this->key_(texts[i]);
+            std::string key;
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
+                key = this->key_(texts[i]);
                 if (!this->_modelDone.insert(key).second) continue;
             }
             const std::string better = this->model_(texts[i], target);
@@ -333,10 +469,10 @@ void cluster::Translator::work_(void)
         }
         {
             std::lock_guard<std::mutex> lock(this->_mutex);
-            for (const auto &[text, part]: batch) // a failed one asked again later (not at once: no loop on a broken engine)
+            for (const auto &[text, queued]: batch) // a failed one asked again later (not at once: no loop on a broken engine)
                 if (!this->_known.contains(this->key_(text))) this->_modelDone.insert(this->key_(text));
-            for (const auto &[text, part]: batch)
-                if (this->_known.contains(this->key_(text))) this->_queued.erase(this->key_(text));
+            for (const auto &[text, queued]: batch) // the list changed since it was queued: known under its new key
+                if (this->_known.contains(this->key_(text))) this->_queued.erase(queued);
         }
         this->save_();
         this->_manager.bump();
@@ -346,8 +482,13 @@ void cluster::Translator::work_(void)
 void cluster::Translator::fetch_(void)
 {
     // an interface: what it drew and lacks asked to the core, a few times at most; drawn again once known
+    std::chrono::steady_clock::time_point listed{};
     while (!this->_stop) {
         std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        if (std::chrono::steady_clock::now() - listed > std::chrono::seconds(5)) {
+            this->list_(true);
+            listed = std::chrono::steady_clock::now();
+        }
         cluster::Json texts = cluster::Json::array();
         {
             std::lock_guard<std::mutex> lock(this->_mutex);

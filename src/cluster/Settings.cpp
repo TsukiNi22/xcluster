@@ -974,6 +974,14 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "the meaning of 15 % of prompts, Bergamot 69 %, for a gain of ~$1 / 4 weeks)", false, [](const cluster::Config& cf) {return cf.languagePrompts ? std::string("true") : std::string("false");}},
             {"language", "prompt_engine", "Engine of the prompts", SettingKind::Choice, {"local", "model"}, "local engine or the model of the view", false,
                 [](const cluster::Config& cf) {return cf.languagePromptEngine;}},
+            {"language", "glossary", "Glossary of the view", SettingKind::List, {}, "your terms, over the shipped ones (xcluster's words, the names of your sessions, "
+                "projects, categories, tags, providers: already there), comma separated: term (kept as it is), term = french (| plural) (f), -term (removed)", false,
+                [](const cluster::Config& cf) {
+                    std::string out;
+                    for (const std::string& entry: cf.languageGlossary)
+                        out += (out.empty() ? "" : ", ") + entry;
+                    return out;
+                }},
         }},
         {"autonome", "Autonomous mode", {
             {"autonome", "permissions", "Permissions", SettingKind::Choice, {"global", "deny", "allow", "auto"}, "the tools and commands the sessions ask: global = "

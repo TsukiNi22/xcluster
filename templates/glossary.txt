@@ -1,0 +1,107 @@
+# Glossary of the translated view of xcluster: the words no engine may translate on its own, the same with every engine
+# and in both directions (answers shown, prompts translated). One entry per line:
+#   term                          kept as it is
+#   term = french                 written this way in French (and back to the term in your prompts)
+#   term = french | plural        with its French plural (else: an "s" added)
+# Flags at the end, each in parentheses: (f) feminine in French, (exact) this form only (no plural, no variant),
+# (fr2en) only for your prompts. Matched as whole words, any case (a term written with capitals: that case only),
+# with a hyphen, a space or nothing between its parts, its English plural included.
+# Your own: [language] glossary (Settings > Language), the same entries, "-term" removes one; they win over these.
+
+# xsuite and its apps
+xcluster
+xsuite
+xstyle
+xnote
+xdesk
+xdraft
+xdump
+xmesh
+xmouse
+xscene
+xtty
+libx
+libutils
+rtk
+ai-utils
+
+# names
+Claude Code
+Claude
+Opus
+Sonnet
+Haiku
+Fable
+GitHub
+CMake
+GTest
+Python
+C++
+Markdown
+Remote Control
+README
+CHANGELOG
+PDF
+API
+MCP
+CI
+CD
+PR
+QCM
+sudo
+dnf
+zsh
+bash
+venv
+
+# the words of xcluster
+sub-global
+global
+root
+session
+cluster
+fan-out
+split
+prompt
+token
+commit
+push
+tag
+release
+changelog
+build
+debug
+popup
+badge
+widget
+hook
+skill
+plugin
+worktree
+pull request
+diff
+one-shot
+yolo
+
+sub-session = sous-session (f)
+global session = session globale (f)
+sub-global session = session sub-global (f)
+annex = annexe (f)
+annex session = session annexe (f)
+sub-agent = sous-agent
+background task = tâche de fond | tâches de fond (f)
+repository = dépôt
+branch = branche (f)
+plan mode = mode plan
+auto mode = mode auto
+manual mode = mode manuel
+permission mode = mode de permission
+work method = méthode de travail | méthodes de travail (f)
+translated view = vue traduite (f)
+status line = ligne d'état (f)
+orchestrator = orchestrateur
+spawn = lancer (exact)
+spawns = lance (exact)
+spawned = lancé (exact)
+spawning = lancement (exact)
+update = mise à jour | mises à jour (f) (fr2en)

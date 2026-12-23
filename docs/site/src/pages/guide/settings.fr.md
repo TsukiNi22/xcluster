@@ -159,4 +159,22 @@ La page Réglages > *Language* ([language] dans `config.toml`) règle la langue 
 
 Un texte traduit porte une étiquette `(translated en→fr)`. Dans la fenêtre et la page, cliquez-la pour voir l'original ; dans le terminal, Ctrl+K > *Original*. Le code, les chemins, les nombres et les tableaux ne sont jamais traduits. Les traductions sont gardées dans `<data>/translations.json`.
 
+### Glossaire {#glossary}
+
+Aucun moteur ne traduit de lui-même les mots du glossaire : la même liste vaut pour chaque moteur local et pour le modèle, pour les réponses affichées comme pour vos prompts traduits.
+
+| Entrée | Effet |
+|---|---|
+| `sub-global` | gardé tel quel |
+| `parser = analyseur` | écrit ainsi en français, et retraduit dans vos prompts |
+| `tree = arborescence (f)` | féminin : l'article devant est accordé |
+| `-session` | un terme livré retiré |
+
+- Livrés : les mots de xcluster, les applications xsuite, les termes courants des développeurs.
+- Ajoutés tout seuls : les noms des sessions ouvertes, projets, catégories, étiquettes, fournisseurs, modèles. Un nom qui est un mot ordinaire n'est gardé qu'à côté de `session`, `project`, `category`, `tag`, `provider` ou `model`.
+- Les vôtres : `[language] glossary` (Réglages > *Language*, ou `config.toml`), prioritaires sur les livrés ; lus sans redémarrage.
+- Mots entiers seulement, toute casse, trait d'union ou espace, pluriel anglais compris ; drapeaux `(f)`, `(exact)`, `(fr2en)`.
+- Une phrase dont le moteur casse les termes est retraduite puis réparée, sinon affichée en anglais : jamais un mot cassé.
+- Une entrée modifiée ne retraduit que les textes qui contiennent son terme.
+
 Un **rapport** (un fichier `.md` montré par une session) reçoit une copie traduite une fois tous ses paragraphes connus : *(translated en→fr)* sous le fichier l'ouvre (un clic dans le terminal, un lien dans la fenêtre, un bouton dans la page web). Les copies sont gardées dans `<data>/translations/`.

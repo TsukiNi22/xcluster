@@ -342,6 +342,7 @@ class Config {
         bool languageWeb = true;                        // [language] in_web: the translated view in the web page and the app
         bool languagePrompts = false;                   // [language] prompts: your prompts translated to English before the model (off)
         std::string languagePromptEngine = "local";     // [language] prompt_engine: local | model
+        std::vector<std::string> languageGlossary;              // [language] glossary: your terms of the view (templates/glossary.txt), over the shipped ones
         std::string tokensFormat = "both";      // [ui] tokens_format: the token counts of the sessions - both (raw + weighted), raw, weighted
         std::string tokensWindow = "5h";        // [ui] tokens_window: the % beside them on a subscription - of the 5 h window or the week (7d)
         bool burnRate = true;                   // [ui] burn_rate: the spending per hour and the time a limit runs out (Cost panels, usage, web)
