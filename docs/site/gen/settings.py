@@ -27,8 +27,8 @@ HELPERS = {"flag_": "bool", "count_": "int", "list_": "list"}
 def entries(ctx: object) -> list[dict]:
     root = ROOT / "src" / "cluster"
     out: list[dict] = []
-    for name in ("Settings.cpp", "Orchestrator-Settings.cpp"):
-        text = (root / name).read_text()
+    for name in ("config/settings/Settings.cpp config/settings/Pages.cpp config/settings/Keys.cpp", "orchestrator/Orchestrator-Settings.cpp"):
+        text = "".join((root / part).read_text() for part in name.split())
         for item in _cpp.brace_lists(text):
             kind = item[3][1].split("::")[-1].lower() if isinstance(item[3], tuple) else ""
             if kind not in ("bool", "int", "float", "text", "choice", "list", "action"):
@@ -38,7 +38,7 @@ def entries(ctx: object) -> list[dict]:
             danger = len(item) > 7 and item[7] == ("id", "true") or (len(item) > 6 and item[6] == ("id", "true") and False)
             restart = len(item) > 6 and item[6] == ("id", "true")
             out.append({"section": item[0], "key": item[1], "label": item[2], "kind": kind, "choices": choices, "desc": desc, "restart": restart})
-        if name == "Orchestrator-Settings.cpp":
+        if name.endswith("Orchestrator-Settings.cpp"):
             for fn, kind in HELPERS.items():
                 for call in _cpp.find_calls(text, fn):
                     if len(call) >= 3 and all(isinstance(c, str) for c in call[:3]):

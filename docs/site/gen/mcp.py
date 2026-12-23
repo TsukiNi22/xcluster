@@ -92,8 +92,8 @@ def orchestrator_defs(src: str, defs: dict) -> dict:
 
 def load_tools(ctx: object) -> list[dict]:
     root = ROOT / "src" / "cluster"
-    mcp_src = (root / "Mcp.cpp").read_text()
-    orch_src = (root / "Orchestrator-Control.cpp").read_text()
+    mcp_src = (root / "control" / "Mcp.cpp").read_text()
+    orch_src = (root / "orchestrator" / "Orchestrator-Control.cpp").read_text()
     tools: list[dict] = []
     mcp_defs = _cpp.definitions(mcp_src)
     for call in _cpp.find_calls(mcp_src, "tool_"):

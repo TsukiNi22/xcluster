@@ -3,11 +3,10 @@ Edition:
 ##  @date 09/10/2026 by @author Tsukini
 
 File Name:
-##  @file Settings.cpp
+##  @file Pages.cpp
 
 File Description:
-##  You know, I don t think there are good or bad descriptions,
-##  for me, life is all about functions...
+##  The settings: their pages
 \**************************************************************/
 
 #define _Exception
@@ -46,132 +45,7 @@ File Description:
 #include <iomanip>
 #include <mutex>
 #include <set>
-
-/* tools */
-_cold static std::string join_(const std::vector<std::string>& list)
-{
-    std::string text;
-    for (const std::string& item: list)
-        text += (text.empty() ? "" : ", ") + item;
-    return text;
-}
-
-_cold static std::string number_(const double value)
-{
-    std::ostringstream out;
-    out << std::setprecision(10) << value;
-    return out.str();
-}
-
-_cold static std::string quote_(const std::string& text)
-{
-    // a TOML basic string on one line: a line break in a value (a device of the page, the global session) broke the whole file (its defaults at the next start)
-    std::string out = "\"";
-    for (const char c: text) {
-        if (c == '"' || c == '\\') {
-            out += '\\';
-            out += c;
-        } else if (c == '\n') {
-            out += "\\n";
-        } else if (c == '\r') {
-            out += "\\r";
-        } else if (c == '\t') {
-            out += "\\t";
-        } else if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) {
-            static const char* hex = "0123456789ABCDEF";
-            out += std::string("\\u00") + hex[(static_cast<unsigned char>(c) >> 4) & 15] + hex[static_cast<unsigned char>(c) & 15];
-        } else {
-            out += c;
-        }
-    }
-    return out + "\"";
-}
-
-_cold static std::string encode_(const cluster::Setting& setting, const std::string& value)
-{
-    // The value shown in the page -> its TOML form
-    switch (setting.kind) {
-        case cluster::SettingKind::Bool: return value == "true" ? "true" : "false";
-        case cluster::SettingKind::Int: return std::to_string(std::stol(value));
-        case cluster::SettingKind::Float: {
-            const std::string number = number_(std::stod(value));
-            return number.find_first_of(".e") == std::string::npos ? number + ".0" : number;
-        }
-        case cluster::SettingKind::List: {
-            std::string out = "[";
-            for (const std::string& item: cluster::split(value, ','))
-                out += (out.size() > 1 ? ", " : "") + quote_(item);
-            return out + "]";
-        }
-        default: return quote_(value);
-    }
-}
-
-_cold static std::size_t comment_start_(const std::string& line)
-{
-    // first # outside a string ("..." or '...'), npos when there is none
-    char quote = 0;
-    for (std::size_t i = 0; i < line.size(); ++i) {
-        const char c = line[i];
-        if (quote) {
-            if (c == '\\' && quote == '"') ++i;
-            else if (c == quote) quote = 0;
-        } else if (c == '"' || c == '\'') {
-            quote = c;
-        } else if (c == '#') {
-            return i;
-        }
-    }
-    return std::string::npos;
-}
-
-/* pages */
-_cold const std::vector<cluster::Behaviour>& cluster::behaviour_settings(void)
-{
-    // the settings that change what an agent does: who is told of a change (global | subs | all), taken at the start of an agent only
-    // (its tools, its system prompt: started again once idle), the theme of its row on the Overview page; a default for the sessions to
-    // come (provider, mode, effort, context) is not one: a session running keeps its own
-    static const std::vector<cluster::Behaviour> list = {
-        {"policy.default_model", "global", false, "Models"}, {"policy.model_mode", "global", false, "Models"},
-        {"policy.default_effort", "global", false, "Models"}, {"policy.effort_mode", "global", false, "Models"},
-        {"policy.allowed_models", "global", false, "Models"}, {"policy.allowed_efforts", "global", false, "Models"},
-        {"policy.ask_costly", "global", false, "Models"}, {"policy.costly_models", "global", false, "Models"},
-        {"policy.costly_efforts", "global", false, "Models"}, {"sessions.budget_usd", "global", false, "Models"},
-        {"policy.team", "global", false, "Models"}, {"policy.roles", "global", false, "Models"}, {"policy.cross_review", "all", true, "Models"},
-        {"policy.review_with", "global", false, "Models"},
-        {"agent.orchestration", "global", false, "Orchestration"}, {"sessions.max_parallel", "global", false, "Orchestration"},
-        {"agent.sub_spawn_cap", "all", false, "Orchestration"}, {"sessions.questions_to_global", "global", false, "Orchestration"},
-        {"sessions.global_answers", "global", false, "Orchestration"}, {"sessions.bypass_to_global", "global", false, "Orchestration"},
-        {"sessions.global_fork", "global", false, "Orchestration"}, {"sessions.global_edit", "global", false, "Orchestration"},
-        {"sessions.archive_one_shot", "global", false, "Orchestration"}, {"agent.global_pin", "global", false, "Orchestration"},
-        {"agent.taxonomy_edit", "global", false, "Orchestration"}, {"sessions.rewrite_global_prompt", "global", false, "Orchestration"},
-        {"sessions.rewrite_sessions_prompt", "global", false, "Orchestration"}, {"agent.allow_bypass", "global", false, "Orchestration"},
-        {"agent.work_method", "all", false, "Work method"}, {"agent.work_method_text", "all", false, "Work method"},
-        {"agent.work_method_detect", "global", false, "Work method"},
-        {"agent.questions", "all", true, "Questions"}, {"agent.question_options", "all", false, "Questions"},
-        {"agent.question_count", "all", false, "Questions"}, {"agent.question_categories", "all", false, "Questions"},
-        {"agent.workflow", "all", true, "Agent"}, {"agent.extra_args", "subs", true, "Agent"}, {"tooldup.duplicates", "all", true, "Agent"},
-        {"agent.sub_read", "subs", false, "Sub-sessions"}, {"agent.sub_tasks", "subs", false, "Sub-sessions"},
-        {"agent.sub_schedules", "subs", false, "Sub-sessions"}, {"agent.sub_spawn", "subs", false, "Sub-sessions"},
-        {"agent.sub_pin", "subs", false, "Sub-sessions"},
-        {"sessions.session_policy", "all", false, "Session trees"}, {"sessions.annex_to_global", "all", false, "Session trees"},
-        {"global.prompt", "global", true, "Prompts"}, {"sessions.prompt", "subs", true, "Prompts"},
-        {"file.global_prompt", "global", true, "Prompts"}, {"file.sessions_prompt", "subs", true, "Prompts"},
-        {"mcp.servers", "global", true, "MCP"}, {"mcp.shared", "subs", true, "MCP"}, {"mcp.code_mode", "global", false, "MCP"},
-        {"images.enabled", "all", true, "Images"}, {"images.ask", "all", false, "Images"}, {"images.provider", "all", false, "Images"},
-        {"images.max_per_day", "all", false, "Images"},
-        {"mcp.code_external", "global", true, "MCP"}, {"mcp.direct_servers", "global", true, "MCP"},
-        {"mcp.code_default", "global", true, "MCP"}, {"mcp.code_routing", "global", true, "MCP"},
-    };
-    return list;
-}
-
-_cold const cluster::Behaviour* cluster::setting_behaviour(const std::string& key)
-{
-    for (const cluster::Behaviour& b: cluster::behaviour_settings())
-        if (b.key == key) return &b;
-    return nullptr;
-}
+#include "cluster/config/settings/Shared.hpp"
 
 _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::SettingsPage>& pages)
 {
@@ -264,11 +138,11 @@ _cold static std::vector<cluster::Setting> compaction_(void)
         {"compaction", "one_shot", "One-shot sessions", SettingKind::Text, {}, about("one-shot") + inherit, false, [](const cluster::Config& cf) {return cf.compactOneShot;}},
         {"compaction", "annex", "Annex (scratch) sessions", SettingKind::Text, {}, about("annex") + inherit, false, [](const cluster::Config& cf) {return cf.compactAnnex;}},
         {"compaction", "by_label", "By category or tag", SettingKind::List, {}, "over the type: \"docs=120k, review=400k\" (the first that matches)", false,
-            [](const cluster::Config& cf) {return join_(cf.compactByLabel);}},
+            [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.compactByLabel);}},
         {"compaction", "by_project", "By project folder", SettingKind::List, {}, "over the model and the type: \"xcluster=300k, ~/work=200k\" (a folder name, or a path and what is under it)",
-            false, [](const cluster::Config& cf) {return join_(cf.compactByProject);}},
+            false, [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.compactByProject);}},
         {"compaction", "by_model", "By provider or model", SettingKind::List, {}, "over the type: \"opus=400k, ollama=100k, anthropic/claude-haiku-5-5=150k\"", false,
-            [](const cluster::Config& cf) {return join_(cf.compactByModel);}},
+            [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.compactByModel);}},
     };
     return settings;
 }
@@ -345,7 +219,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.promptColorTask;}},
             {"ui", "panels", "Panels of a new session", SettingKind::List, {}, "skills, tokens, context, cost, git, diff, tools, files: the panels of a kind of "
                 "session (global, sub-global, sub-session, annex) until one is shown or hidden on a session of it (Ctrl+K), then every session of that kind shares them", false,
-                [](const cluster::Config& cf) {return join_(cf.panels);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.panels);}},
             {"ui", "restore", "Previous sessions at start", SettingKind::Choice, {"ask", "always", "never"}, "ask at every start (default, like Firefox: r restore, n new, q quit), always restore, never (to the trash)", true,
                 [](const cluster::Config& cf) {return cf.restore;}},
             {"ui", "vim", "Vim mode of the prompt", SettingKind::Bool, {}, "Esc: Normal mode (hjkl w b e 0 $ x dd dw cw yy p u v V...), i / a / o: Insert", false,
@@ -567,7 +441,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "may have waiting or open at once (past it a new one is refused); the global session has no cap", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.subSpawnCap);}},
             {"agent", "extra_args", "Extra arguments (claude)", SettingKind::List, {}, "added to every claude session, comma separated", true,
-                [](const cluster::Config& cf) {return join_(cf.extraArgs);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.extraArgs);}},
         }},
         {"commands", "Commands", {}},
         {"global", "Global session", {
@@ -684,7 +558,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "task_result_chars", "Task result size", SettingKind::Int, {}, "the answer kept in a task (its result, chained into the prompt of the "
                 "next one with {{tN.result}}): its first characters, at most", false, [](const cluster::Config& cf) {return std::to_string(cf.taskResultChars);}},
             {"sessions", "budget_usd", "Budget per session (USD)", SettingKind::Float, {}, "0: none; reached: the session refuses new prompts", false,
-                [](const cluster::Config& cf) {return number_(cf.budget);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.budget);}},
             {"sessions", "questions_to_global", "Questions on the global session", SettingKind::Bool, {}, "a question of the agent of a "
                 "sub-session (AskUserQuestion) shown on the global session, its own one greyed while it waits; answered with the keys, the mouse "
                 "or the voice (a number or an option, valide / suivant, retour, autre <answer>, annule); off: on its own session only", false,
@@ -763,7 +637,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"voice", "listen_language", "Language spoken", SettingKind::Text, {}, "for whisper / groq / deepgram: fr, en...; empty: found by the model (deepgram: multi, languages mixed)", false,
                 [](const cluster::Config& cf) {return cf.voice.listenLanguage;}},
             {"voice", "end_silence", "End of a sentence (seconds)", SettingKind::Float, {}, "the silence that ends a sentence (0: 1.0); a short pause goes on the same one", false,
-                [](const cluster::Config& cf) {return number_(cf.voice.endSilence);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.voice.endSilence);}},
             {"voice", "words", "Voice words file", SettingKind::Text, {}, "the cancel / send words said alone while a transcription waits; empty: voice-words.txt", false,
                 [](const cluster::Config& cf) {return cf.voice.words;}},
             {"voice", "edit_words", "Voice words (edit)", SettingKind::Action, {}, "opens it in the editor: one word per line under [cancel] / [send]", false,
@@ -885,7 +759,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "• a site: name: https://url (HTTP)\n"
                 "• its tools: mcp__<name>__*, on / off one by one in this MCP page\n"
                 "Applied at the next start of the global session", true,
-                [](const cluster::Config& cf) {return join_(cf.mcpServers);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.mcpServers);}},
             {"mcp", "shared", "Shared connectors", SettingKind::Choice, {"off", "custom", "all"}, "the MCP servers given to the sub-sessions of every "
                 "agent too (Claude Code, codex, opencode, qwen), at their next start:\n"
                 "• off: the global session only\n"
@@ -906,7 +780,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.mcpCodeExternal ? std::string("true") : std::string("false");}},
             {"mcp", "direct_servers", "Custom servers kept direct", SettingKind::List, {}, "a custom server whose name contains one of these "
                 "words keeps its tools in the list (its own tools already run code - Blender, Roblox Studio: nothing to gain)", false,
-                [](const cluster::Config& cf) {return join_(cf.mcpDirectServers);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.mcpDirectServers);}},
             {"mcp", "code_mode_profile", "Code mode: what it learned", SettingKind::Action, {}, "the profile of its calls: the mode and why, what "
                 "the scripts saved, the heavy turns, each tool (calls, size, called alone); Enter: the whole profile (palette: code_mode_reset "
                 "forgets it)", false,
@@ -978,7 +852,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "(installed in the folder of the engines; missing: the view uses the model only, said here)", false, [](const cluster::Config& cf) {return cf.languageEngine;}},
             {"language", "model", "Model of the view", SettingKind::Choice, {"haiku", "sonnet", "opus"}, "haiku advised (the cheapest); sonnet / opus: better, dearer (the cap holds)", false, [](const cluster::Config& cf) {return cf.languageModel;}},
             {"language", "daily_cap_usd", "Daily cap of the model ($)", SettingKind::Float, {}, "the model's spending a day at most, then local only", false,
-                [](const cluster::Config& cf) {return number_(cf.languageCapUsd);}},
+                [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.languageCapUsd);}},
             {"language", "mt_dir", "Folder of the engines", SettingKind::Text, {}, "models/, venv/ (CTranslate2), venv310/ (Bergamot); empty: <data>/mt",
                 false, [](const cluster::Config& cf) {return cf.languageMtDir;}},
             {"language", "translate_answers", "Translate the answers", SettingKind::Bool, {}, "the answers of the global session and the sessions", false,
@@ -1223,13 +1097,13 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         page.settings.push_back({"plugins", "skill_links", "Skills · linked for", SettingKind::List, {}, "the agents that get them (a link in their skills folder): "
             "claude (~/.claude/skills; opencode reads it too), codex (~/.codex/skills), opencode (~/.config/opencode/skill), qwen, gemini, agents (~/.agents/skills), "
             "or a folder; an agent not installed is left out. A name already taken there is left alone (told)", false,
-            [](const cluster::Config& cf) {return join_(cf.pluginSkillLinks);}});
+            [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.pluginSkillLinks);}});
         const std::map<std::string, std::filesystem::path> targets = cluster::skill_targets(config);
         for (const cluster::SkillInfo& skill: cluster::skills_list(config, "")) {
             if (!skill.managed) continue;
             const cluster::Json check = cluster::skill_check(skill.path);
             const cluster::Json audit = cluster::skill_audit(skill.path, skill.name);
-            std::string help = skill.description + "\n\n" + skill.path.string() + "\nlinked for: " + (skill.linked.empty() ? std::string("none") : join_(skill.linked))
+            std::string help = skill.description + "\n\n" + skill.path.string() + "\nlinked for: " + (skill.linked.empty() ? std::string("none") : cluster::settings_detail::join_(skill.linked))
                 + "\ncheck: " + (check.value("ok", false) ? "ok" : "errors");
             for (const char* group: {"errors", "warnings"})
                 for (const cluster::Json& line: check.value(group, cluster::Json::array()))
@@ -1288,15 +1162,15 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                     [](const cluster::Config&) {return std::string("remove");}});
         }
         page.settings.push_back({"limits", "daily_usd", "Limit per day (USD)", SettingKind::Float, {}, "what all the sessions may spend since the local midnight; 0: none. Reached: the prompts "
-            "are refused (Block) and you are notified; warned at the share of Warn at", false, [](const cluster::Config& cf) {return number_(cf.limits.dailyUsd);}});
+            "are refused (Block) and you are notified; warned at the share of Warn at", false, [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.limits.dailyUsd);}});
         page.settings.push_back({"accounts", "spent_day", "  spent today", SettingKind::Action, {}, "the spending of today (the usage ledger, the scope below)", false,
             [spent](const cluster::Config& cf) {return spent("day", cf.limits.dailyUsd);}});
         page.settings.push_back({"limits", "weekly_usd", "Limit per week (USD)", SettingKind::Float, {}, "the last 7 days; 0: none", false,
-            [](const cluster::Config& cf) {return number_(cf.limits.weeklyUsd);}});
+            [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.limits.weeklyUsd);}});
         page.settings.push_back({"accounts", "spent_week", "  spent this week", SettingKind::Action, {}, "the last 7 days", false,
             [spent](const cluster::Config& cf) {return spent("week", cf.limits.weeklyUsd);}});
         page.settings.push_back({"limits", "monthly_usd", "Limit per month (USD)", SettingKind::Float, {}, "since the 1st of the local month; 0: none", false,
-            [](const cluster::Config& cf) {return number_(cf.limits.monthlyUsd);}});
+            [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.limits.monthlyUsd);}});
         page.settings.push_back({"accounts", "spent_month", "  spent this month", SettingKind::Action, {}, "since the 1st of the month", false,
             [spent](const cluster::Config& cf) {return spent("month", cf.limits.monthlyUsd);}});
         page.settings.push_back({"limits", "scope", "Counted", SettingKind::Choice, {"keys", "all"}, "what the limits count.\n• keys: only the turns billed through an API key "
@@ -1307,7 +1181,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         page.settings.push_back({"limits", "warn_percent", "Warn at (%)", SettingKind::Int, {}, "warned (a notice and a notification) at this share of a limit; 0: only when it is reached",
             false, [](const cluster::Config& cf) {return std::to_string(cf.limits.warnPercent);}});
         page.settings.push_back({"sessions", "budget_usd", "Budget per session (USD)", SettingKind::Float, {}, "0: none; reached: the session refuses new prompts (also in Sessions)",
-            false, [](const cluster::Config& cf) {return number_(cf.budget);}});
+            false, [](const cluster::Config& cf) {return cluster::settings_detail::number_(cf.budget);}});
         const auto usage = std::find_if(pages.begin(), pages.end(), [](const cluster::SettingsPage& p) {return p.section == "usage";});
         pages.insert(usage == pages.end() ? pages.end() : usage + 1, page);
     }
@@ -1335,21 +1209,21 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         page.settings.push_back({"policy", "effort_mode", "Thinking: how the default applies", SettingKind::Choice, policyModes, "free | advise | force, like the model", false,
             [](const cluster::Config& cf) {return cf.policy.effortMode;}, modeHelp});
         page.settings.push_back({"policy", "allowed_models", "Allowed models", SettingKind::List, {}, "the only models the global session may choose, comma separated (a name or a "
-            "part: haiku, sonnet); empty: every one", false, [](const cluster::Config& cf) {return join_(cf.policy.allowedModels);}});
+            "part: haiku, sonnet); empty: every one", false, [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.policy.allowedModels);}});
         page.settings.push_back({"policy", "allowed_efforts", "Allowed thinking efforts", SettingKind::List, {}, "the only efforts it may choose, comma separated; empty: every one",
-            false, [](const cluster::Config& cf) {return join_(cf.policy.allowedEfforts);}});
+            false, [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.policy.allowedEfforts);}});
         page.settings.push_back({"policy", "ask_costly", "Ask before a costly choice", SettingKind::Bool, {}, "true: the global session asks you (a popup: Allow / Deny, on every "
             "interface and a notification) before running a session on a costly model or thinking effort (below); false: it chooses alone inside the limits above", false,
             [](const cluster::Config& cf) {return cf.policy.askCostly ? std::string("true") : std::string("false");}});
         page.settings.push_back({"policy", "costly_models", "Costly models", SettingKind::List, {}, "models that cost as much or more than these (a name or a part: opus, fable)", false,
-            [](const cluster::Config& cf) {return join_(cf.policy.costlyModels);}});
+            [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.policy.costlyModels);}});
         page.settings.push_back({"policy", "costly_efforts", "Costly thinking efforts", SettingKind::List, {}, "efforts of this level or above (xhigh, max)", false,
-            [](const cluster::Config& cf) {return join_(cf.policy.costlyEfforts);}});
+            [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.policy.costlyEfforts);}});
         page.settings.push_back({"policy", "team", "Team of providers", SettingKind::Bool, {}, "the global session splits a task by roles (plan, code, review, cheap...), "
             "each part on the provider of its role (session_spawn role, the roles below); off: one provider as it chooses", false,
             [](const cluster::Config& cf) {return cf.policy.team ? std::string("true") : std::string("false");}});
         page.settings.push_back({"policy", "roles", "Roles", SettingKind::List, {}, "role=<provider>[/<model>], comma separated: plan=anthropic/opus, code=codex, "
-            "review=anthropic/sonnet, cheap=ollama/qwen3 (any role name)", false, [](const cluster::Config& cf) {return join_(cf.policy.roles);}});
+            "review=anthropic/sonnet, cheap=ollama/qwen3 (any role name)", false, [](const cluster::Config& cf) {return cluster::settings_detail::join_(cf.policy.roles);}});
         page.settings.push_back({"policy", "cross_review", "Cross review", SettingKind::Choice, {"off", "on_demand", "auto"}, "the changes of a session read by an agent of "
             "another provider, its answer told to the session: off | on_demand (review_request of the sessions) | auto (also after each turn that changed its git "
             "repository; the fixes that follow are not reviewed again)", false, [](const cluster::Config& cf) {return cf.policy.crossReview;}});
@@ -1385,492 +1259,4 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
         }
     }
     return pages;
-}
-
-/* editing */
-_cold std::string cluster::setting_next(const cluster::Setting& setting, const std::string& value, const int step)
-{
-    switch (setting.kind) {
-        case cluster::SettingKind::Bool: return value == "true" ? "false" : "true";
-        case cluster::SettingKind::Choice: {
-            if (setting.choices.empty()) return value;
-            auto it = std::find(setting.choices.begin(), setting.choices.end(), value);
-            const long size = static_cast<long>(setting.choices.size());
-            const long index = it == setting.choices.end() ? 0 : ((it - setting.choices.begin()) + step % size + size) % size;
-            return setting.choices[static_cast<std::size_t>(index)];
-        }
-        case cluster::SettingKind::Int:
-            try {
-                return std::to_string(std::max(0L, std::stol(value) + step));
-            } catch (const std::exception&) {
-                return value;
-            }
-        case cluster::SettingKind::Float:
-            try {
-                return number_(std::max(0.0, std::stod(value) + step * 0.5));
-            } catch (const std::exception&) {
-                return value;
-            }
-        default: return value;
-    }
-}
-
-_cold std::string cluster::setting_check(const cluster::Setting& setting, const std::string& value)
-{
-    try {
-        std::size_t used = 0;
-        if (setting.kind == cluster::SettingKind::Int) {
-            const long number = std::stol(value, &used);
-            if (used != cluster::trim(value).size()) return "not an integer";
-            if (setting.key.ends_with("port") && (number < 0 || number > 65535)) return "a port: 0 to 65535";
-            if (number < 0) return "0 or more";
-        } else if (setting.kind == cluster::SettingKind::Float) {
-            (void)std::stod(value, &used);
-            if (used != cluster::trim(value).size()) return "not a number";
-        }
-    } catch (const std::exception&) {
-        return "not a number";
-    }
-    if (setting.kind == cluster::SettingKind::Choice && std::find(setting.choices.begin(), setting.choices.end(), value) == setting.choices.end())
-        return "one of the choices only";
-    if (setting.section == "ui" && setting.key == "name") return cluster::name_check(cluster::trim(value));
-    if (setting.key == "context" && (setting.section == "global" || setting.section == "sessions"))
-        return cluster::Config::contextWindow(value) ? "" : "auto, or 100k to 1M tokens (180k, 500000, 1M)";
-    if (setting.section == "compaction" && setting.kind == cluster::SettingKind::Text)
-        return cluster::context_choice(value) ? "" : "auto, 100k to 1M tokens, or same as <" + join_(cluster::context_types()) + ">";
-    if (setting.section == "compaction" && setting.kind == cluster::SettingKind::List)
-        for (const std::string& entry: cluster::split(value, ','))
-            if (!cluster::trim(entry).empty() && !cluster::context_override(entry)) return "name=size, comma separated (docs=120k): " + cluster::trim(entry);
-    return "";
-}
-
-_cold bool cluster::settings_set(const cluster::Config& config, const std::string& section, const std::string& key, const std::string& value)
-{
-    // one option of the settings page by its section / key: written; true when applied at the next start only
-    for (const cluster::SettingsPage& page: cluster::settings_pages(config))
-        for (const cluster::Setting& setting: page.settings)
-            if (setting.section == section && setting.key == key && setting.kind != cluster::SettingKind::Action) {
-                if (const std::string why = cluster::setting_check(setting, value); !why.empty())
-                    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, section + "." + key + ": " + why);
-                cluster::settings_write(config, {{{section, key}, {setting, value}}});
-                return setting.restart;
-            }
-    if (section == "sessions" && key == "keep_warm_ttl") // hidden while keep warm is off
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "sessions.keep_warm_ttl: keep warm is off (sessions.keep_warm first)");
-    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "no option " + section + "." + key);
-}
-
-_cold std::vector<cluster::SettingHit> cluster::settings_search(const std::vector<cluster::SettingsPage>& pages, const std::string& query)
-{
-    // the name: its label (every word typed close to one of its words), its key, section.key; the description: the same,
-    // 6 further (a word of a description never before a name close to it). Overview and Debug left out: their lines are the settings of the other
-    // pages again (found there), or no setting (a session, a note, a showcase, a sound)
-    constexpr float DESCRIPTION = 6.0F;
-    std::vector<cluster::SettingHit> hits;
-    if (cluster::trim(query).empty()) return hits;
-    for (std::size_t p = 0; p < pages.size(); ++p) {
-        if (pages[p].section == "overview" || pages[p].section == "debug") continue;
-        for (std::size_t i = 0; i < pages[p].settings.size(); ++i) {
-            const cluster::Setting& s = pages[p].settings[i];
-            std::optional<float> name = cluster::match_words(query, s.label);
-            for (const std::string& key: {s.key, s.section + "." + s.key}) {
-                if (const std::optional<float> k = cluster::match_score(cluster::trim(query), key); k && (!name || *k < *name)) name = k;
-                std::string spaced = key; // "shell_context" found by "shell context"
-                std::replace_if(spaced.begin(), spaced.end(), [](const char c) {return c == '_' || c == '.';}, ' ');
-                if (const std::optional<float> k = cluster::match_words(query, spaced); k && (!name || *k < *name)) name = k;
-            }
-            const std::optional<float> about = cluster::match_words(query, s.description);
-            if (!name && !about) continue;
-            const float described = about ? *about + DESCRIPTION : 1e9F;
-            hits.push_back({p, i, name ? std::min(*name, described) : described, name && *name <= described});
-        }
-    }
-    std::stable_sort(hits.begin(), hits.end(), [](const cluster::SettingHit& a, const cluster::SettingHit& b) {return a.score < b.score;});
-    if (hits.size() > 50) hits.resize(50);
-    return hits;
-}
-
-_cold void cluster::settings_write(const cluster::Config& config,
-    const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes)
-{
-    if (cluster::demo_enabled()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the demo: the settings are shown, not changed");
-    // the settings of the code-mode skill: its own config.json (never config.toml)
-    bool others = false;
-    for (const auto &[where, change]: changes) {
-        if (where.first == "codemode") cluster::codemode_setting_set(where.second, change.second);
-        else if (where.first == "toolstate") cluster::tools_state_set(where.second, change.second); // <config>/tools.json, never config.toml
-        else if (where.first == "tooldup") cluster::tools_duplicate_set(where.second, change.second); // the same file
-        else others = true;
-    }
-    if (!others) return;
-    // Line edit of config.toml: the value of "key = value" in its [section] is replaced (comment kept), a missing key
-    // is added at the end of its section, a missing section at the end of the file; one writer at a time (a change read and written back: never lost)
-    static std::mutex writing;
-    const std::lock_guard<std::mutex> lock(writing);
-    std::vector<std::string> lines;
-    {
-        std::ifstream in(config.path());
-        std::string line;
-        while (std::getline(in, line))
-            lines.push_back(line);
-    }
-    for (const auto &[where, change]: changes) {
-        const auto &[section, key] = where;
-        if (section == "codemode" || section == "toolstate" || section == "tooldup") continue;
-        const std::string value = encode_(change.first, change.second);
-        std::size_t start = lines.size();
-        std::size_t end = lines.size();
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            const std::string line = cluster::trim(lines[i]);
-            if (line == "[" + section + "]") start = i;
-            else if (start != lines.size() && i > start && line.starts_with("[")) {
-                end = i;
-                break;
-            }
-        }
-        if (start == lines.size()) {
-            lines.push_back("");
-            lines.push_back("[" + section + "]");
-            lines.push_back(key + " = " + value);
-            continue;
-        }
-        bool done = false;
-        for (std::size_t i = start + 1; i < end && !done; ++i) {
-            const std::string line = cluster::trim(lines[i]);
-            if (line.starts_with("#") || line.find('=') == std::string::npos) continue;
-            if (cluster::trim(line.substr(0, line.find('='))) != key) continue;
-            const std::size_t comment = comment_start_(lines[i]);
-            const std::string before = key + " = " + value;
-            if (comment == std::string::npos) lines[i] = before;
-            else lines[i] = before + std::string(before.size() < comment ? comment - before.size() : 1, ' ') + lines[i].substr(comment);
-            done = true;
-        }
-        if (!done) {
-            std::size_t at = end;
-            while (at > start + 1 && cluster::trim(lines[at - 1]).empty()) --at;
-            lines.insert(lines.begin() + static_cast<long>(at), key + " = " + value);
-        }
-    }
-    std::string text;
-    for (const std::string& line: lines)
-        text += line + "\n";
-    // never a file it could not read at its next start: every other setting back to its default
-    if (const std::string why = cluster::Config::check(text); !why.empty())
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "config.toml not written: " + why);
-    cluster::write_text(config.path(), text);
-}
-
-/* the overview */
-static std::mutex overview_mutex_;     // NOLINT: the state the core computed
-static cluster::Json overview_json_;   // NOLINT
-
-_cold void cluster::overview_status_set(const cluster::Json& status)
-{
-    std::lock_guard<std::mutex> lock(overview_mutex_);
-    overview_json_ = status;
-}
-
-_cold cluster::Json cluster::overview_status_get(void)
-{
-    std::lock_guard<std::mutex> lock(overview_mutex_);
-    return overview_json_.is_object() ? overview_json_ : cluster::Json::object();
-}
-
-/* the accounts */
-static std::mutex accounts_mutex_;     // NOLINT: the cache of the core's answer
-static cluster::Json accounts_json_;   // NOLINT
-
-_cold void cluster::accounts_status_set(const cluster::Json& status)
-{
-    std::lock_guard<std::mutex> lock(accounts_mutex_);
-    accounts_json_ = status;
-}
-
-_cold cluster::Json cluster::accounts_status_get(void)
-{
-    std::lock_guard<std::mutex> lock(accounts_mutex_);
-    return accounts_json_.is_object() ? accounts_json_ : cluster::Json::object(); // nothing yet: no state
-}
-
-/* the keys */
-_cold static const std::vector<std::string>& key_names_(void)
-{
-    static const std::vector<std::string> names = {"Enter", "Tab", "Escape", "Space", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Up", "Down", "Left", "Right",
-        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
-    return names;
-}
-
-_cold static bool key_valid_(const std::string& key)
-{
-    // modifiers (Ctrl, Alt, Shift, each once) joined by +, then a key: one character (a letter, a digit, a sign, the plus itself: "+", "Ctrl++"), or a name of the list
-    std::string modifiers;
-    std::string last;
-    if (key == "+") return true;
-    if (key.size() >= 2 && key.back() == '+' && key[key.size() - 2] == '+') { // "Ctrl++": the plus is the key
-        modifiers = key.substr(0, key.size() - 2);
-        last = "+";
-    } else {
-        const std::size_t plus = key.rfind('+');
-        modifiers = plus == std::string::npos ? std::string() : key.substr(0, plus);
-        last = plus == std::string::npos ? key : key.substr(plus + 1);
-    }
-    std::set<std::string> used;
-    if (!modifiers.empty() || key.find('+') != std::string::npos) {
-        for (const std::string& m: cluster::split(modifiers, '+')) {
-            if ((m != "Ctrl" && m != "Alt" && m != "Shift") || !used.insert(m).second) return false;
-        }
-    }
-    if (last.size() == 1 && static_cast<unsigned char>(last[0]) > 32) return true;
-    return std::find(key_names_().begin(), key_names_().end(), last) != key_names_().end();
-}
-
-_cold std::vector<std::string> cluster::setting_invalid_parts(const cluster::Setting& setting, const std::string& value)
-{
-    std::vector<std::string> bad;
-    if (setting.section != "keys") return bad;
-    for (const std::string& part: cluster::split(value, '|')) {
-        const std::string key = cluster::trim(part);
-        if (!key.empty() && !key_valid_(key)) bad.push_back(key);
-    }
-    return bad;
-}
-
-_cold static std::string key_canon_(const std::string& key)
-{
-    // a key in one spelling: its modifiers in the order Ctrl, Alt, Shift, its key in lower case (Return / Enter, Esc / Escape: one key)
-    std::string modifiers;
-    std::string last;
-    if (key == "+") return "+";
-    if (key.size() >= 2 && key.back() == '+' && key[key.size() - 2] == '+') {
-        modifiers = key.substr(0, key.size() - 2);
-        last = "+";
-    } else {
-        const std::size_t plus = key.rfind('+');
-        modifiers = plus == std::string::npos ? std::string() : key.substr(0, plus);
-        last = plus == std::string::npos ? key : key.substr(plus + 1);
-    }
-    std::set<std::string> held;
-    for (const std::string& m: cluster::split(modifiers, '+'))
-        if (!cluster::trim(m).empty()) held.insert(cluster::lower(cluster::trim(m)));
-    last = cluster::lower(cluster::trim(last));
-    if (last == "return") last = "enter";
-    if (last == "esc") last = "escape";
-    return (held.contains("ctrl") ? "ctrl+" : "") + std::string(held.contains("alt") ? "alt+" : "") + (held.contains("shift") ? "shift+" : "") + last;
-}
-
-_cold std::vector<std::pair<std::string, std::vector<std::string>>> cluster::setting_key_clashes(const std::map<std::string, std::string>& keys,
-    const std::string& action)
-{
-    std::vector<std::pair<std::string, std::vector<std::string>>> clashes;
-    const auto mine = keys.find(action);
-    if (mine == keys.end()) return clashes;
-    const std::function<bool(const std::string&)> graph = [](const std::string& name) {return name.starts_with("graph_");}; // the keys of the graph view: its own
-    for (const std::string& part: cluster::split(mine->second, '|')) {
-        const std::string key = cluster::trim(part);
-        if (key.empty()) continue;
-        const std::string canon = key_canon_(key);
-        std::vector<std::string> others;
-        for (const auto &[other, value]: keys) {
-            if (other == action || graph(other) != graph(action)) continue;
-            for (const std::string& theirs: cluster::split(value, '|'))
-                if (!cluster::trim(theirs).empty() && key_canon_(cluster::trim(theirs)) == canon) {
-                    others.push_back(other);
-                    break;
-                }
-        }
-        if (!others.empty()) clashes.emplace_back(key, others);
-    }
-    return clashes;
-}
-
-/* the suggestions of a text value */
-_cold std::vector<std::string> cluster::setting_suggestions(const cluster::Config& config, const cluster::Setting& setting, const std::string& typed, const bool local)
-{
-    if (setting.kind != SettingKind::Text && setting.kind != SettingKind::List) return {};
-    if (setting.section == "compaction" || (setting.key == "context" && (setting.section == "global" || setting.section == "sessions"))) {
-        // the sizes offered (any other typed), "same as" for the types that have no key of before; a list: the size of the entry typed
-        const std::size_t comma = setting.kind == SettingKind::List ? typed.rfind(',') : std::string::npos;
-        const std::size_t equal = typed.rfind('=');
-        const bool list = setting.kind == SettingKind::List;
-        if (list && (equal == std::string::npos || (comma != std::string::npos && equal < comma))) return {};
-        const std::string head = list ? typed.substr(0, equal + 1) : std::string();
-        const std::string word = cluster::lower(cluster::trim(list ? typed.substr(equal + 1) : typed));
-        std::vector<std::string> pool = cluster::context_sizes();
-        if (setting.section == "compaction" && !list)
-            for (const std::string& type: cluster::context_types())
-                pool.push_back("same as " + type);
-        std::vector<std::string> out;
-        const bool whole = std::find(pool.begin(), pool.end(), cluster::trim(typed)) != pool.end(); // a value picked: the others offered again
-        for (const std::string& choice: pool)
-            if (whole || cluster::lower(choice).find(word) != std::string::npos) out.push_back(head + choice);
-        return out;
-    }
-    // a list: the item being typed is the one completed, the others kept
-    std::string head;
-    std::string word = typed;
-    if (setting.kind == SettingKind::List) {
-        const std::size_t comma = typed.rfind(',');
-        if (comma != std::string::npos) {
-            head = typed.substr(0, comma + 1) + (typed.size() > comma + 1 && typed[comma + 1] == ' ' ? " " : "");
-            word = cluster::trim(typed.substr(comma + 1));
-        }
-    }
-    if (setting.section == "keys") { // the last alternative: its modifiers kept, then the modifiers left and the keys
-        const std::size_t bar = typed.rfind('|');
-        const std::string before = bar == std::string::npos ? std::string() : typed.substr(0, bar + 1);
-        const std::string alternative = cluster::trim(bar == std::string::npos ? typed : typed.substr(bar + 1));
-        const std::size_t plus = alternative.rfind('+');
-        const std::string modifiers = plus == std::string::npos ? std::string() : alternative.substr(0, plus + 1);
-        const std::string last = plus == std::string::npos ? alternative : alternative.substr(plus + 1);
-        std::vector<std::string> pool;
-        for (const char* modifier: {"Ctrl", "Alt", "Shift"})
-            if (modifiers.find(std::string(modifier) + "+") == std::string::npos) pool.push_back(modifier);
-        for (const std::string& name: key_names_())
-            pool.push_back(name);
-        std::vector<std::pair<float, std::string>> found;
-        for (const std::string& name: pool) {
-            if (last.empty()) found.emplace_back(0.0F, name);
-            else if (const std::optional<float> score = cluster::match_score(last, name)) found.emplace_back(*score, name);
-        }
-        std::stable_sort(found.begin(), found.end(), [](const std::pair<float, std::string>& a, const std::pair<float, std::string>& b) {return a.first < b.first;});
-        std::vector<std::string> out;
-        for (std::size_t i = 0; i < found.size() && out.size() < 8; ++i) {
-            const bool modifier = found[i].second == "Ctrl" || found[i].second == "Alt" || found[i].second == "Shift";
-            const std::string whole = before + (before.empty() || before.back() != '|' ? "" : "") + modifiers + found[i].second + (modifier ? "+" : "");
-            if (whole != typed) out.push_back(whole);
-        }
-        return out;
-    }
-    const std::string key = setting.key;
-    const std::string lowered = [&key]() {std::string s = key; std::transform(s.begin(), s.end(), s.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));}); return s;}();
-    const std::function<bool(const char*)> ends = [&lowered](const char* tail) {return lowered.size() >= std::string(tail).size() && lowered.compare(lowered.size() - std::string(tail).size(), std::string::npos, tail) == 0;};
-    std::vector<std::string> pool;
-    bool names = true; // ranked by the matching; a path or a program: the entries of the folder / PATH starting with the word
-    if (ends("cwd") || ends("dir") || ends("folder") || ends("path") || ends("file") || ends("editor") || setting.section == "commands" || ends("command") || ends("terminal")) {
-        if (!local) return {};
-        const bool program = setting.section == "commands" || ends("command") || ends("editor") || ends("terminal");
-        const bool pathy = word.find('/') != std::string::npos || word.starts_with("~") || word.starts_with(".");
-        if (!program || pathy) { // a path: the folder typed, its entries
-            std::string dirPart = word.substr(0, word.rfind('/') == std::string::npos ? 0 : word.rfind('/') + 1);
-            const std::string base = word.substr(dirPart.size());
-            std::error_code error;
-            const std::filesystem::path folder = dirPart.empty() ? std::filesystem::path(".") : cluster::expand_home(dirPart);
-            for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, error)) {
-                const std::string name = entry.path().filename().string();
-                if (!base.starts_with(".") && name.starts_with(".")) continue;
-                if (name.compare(0, base.size(), base) != 0) continue;
-                const bool directory = entry.is_directory(error);
-                if (!directory && (ends("cwd") || ends("dir") || ends("folder"))) continue; // a folder wanted
-                pool.push_back(dirPart + name + (directory ? "/" : ""));
-                if (pool.size() >= 200) break;
-            }
-            std::sort(pool.begin(), pool.end());
-            names = false;
-        } else { // a program: the executables of the PATH
-            const char* path = std::getenv("PATH");
-            std::set<std::string> seen;
-            for (const std::string& dir: cluster::split(path != nullptr ? path : "", ':')) {
-                std::error_code error;
-                for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(dir, std::filesystem::directory_options::skip_permission_denied, error))
-                    if (seen.size() < 6000 && entry.is_regular_file(error) && ::access(entry.path().c_str(), X_OK) == 0) seen.insert(entry.path().filename().string());
-            }
-            pool.assign(seen.begin(), seen.end());
-        }
-    } else if (lowered.find("model") != std::string::npos) {
-        pool.clear(); // Claude's, as Claude Code last told them (else the known ones)
-        if (const std::optional<cluster::Provider> claude = cluster::Auth(config).find("anthropic"))
-            for (const auto &[model, description]: cluster::model_choices(config, *claude))
-                pool.push_back(model);
-    } else if (lowered.find("provider") != std::string::npos || lowered.find("backend") != std::string::npos) {
-        pool = {"claude"}; // the drivers, then every provider known: the logins and the API ones (anthropic-api, openrouter, deepseek...), the own ones of config.toml too
-        for (const cluster::Provider& provider: cluster::Auth(config).providers())
-            if (provider.driver != "voice" && provider.driver != "image" && std::find(pool.begin(), pool.end(), provider.name) == pool.end()) pool.push_back(provider.name);
-    } else if (ends("effort") || ends("efforts")) {
-        pool = {"low", "medium", "high", "xhigh", "max"};
-    } else if (ends("shell") || ends("frontend")) {
-        pool = {"tty", "gui", "web"};
-    }
-    if (pool.empty()) return {};
-    std::vector<std::pair<float, std::string>> ranked;
-    for (const std::string& item: pool) {
-        if (word.empty()) {
-            ranked.emplace_back(0.0f, item);
-        } else if (!names) {
-            ranked.emplace_back(0.0f, item);
-        } else if (const std::optional<float> score = cluster::match_score(word, item)) {
-            ranked.emplace_back(*score, item);
-        }
-    }
-    std::stable_sort(ranked.begin(), ranked.end(), [](const std::pair<float, std::string>& a, const std::pair<float, std::string>& b) {return a.first < b.first;});
-    std::vector<std::string> out;
-    for (std::size_t i = 0; i < ranked.size() && i < 8; ++i)
-        if (head + ranked[i].second != typed) out.push_back(head + ranked[i].second);
-    return out;
-}
-
-/* the protected settings */
-_cold bool cluster::setting_protected(const std::string& section, const std::string& key)
-{
-    // a shell / a program run as the user, the web opened wider, the permissions of the agents, the tools of the global session
-    static const std::set<std::string> keys = {"web.shell", "web.settings", "web.tty_port", "web.tty_remote_port", "web.discovery", "web.app", "usage.transcripts", "web.remote", "web.remote_host", "web.remote_port", "web.approve", "web.https", "web.enabled", "web.port",
-        "agent.permission_mode", "agent.allow_bypass", "agent.extra_args", "agent.work_method", "agent.orchestration", "agent.workflow", "agent.work_method_text", "agent.work_method_detect", "agent.work_method_every", "global.permission_mode", "sessions.bypass_to_global", "sessions.global_prompts", "sessions.rewrite_global_prompt", "sessions.rewrite_sessions_prompt", "sessions.global_answers", "sessions.global_fork", "sessions.global_edit", "agent.global_pin", "agent.taxonomy_edit", "agent.sub_read", "agent.sub_tasks", "agent.sub_schedules", "agent.sub_spawn", "agent.sub_spawn_cap", "agent.sub_pin", "global.leads", "global.max_leads", "sessions.session_policy", "sessions.annex_to_global",
-        "mcp.servers", "mcp.shared", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
-        // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
-        "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
-        "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
-    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "tooldup" || section == "limits" || section == "policy" || section == "attachments" || section == "images"
-        || (section == "sessions" && key == "budget_usd") || keys.contains(section + "." + key);
-}
-
-_cold std::vector<std::string> cluster::protected_changes(const std::string& oldToml, const std::string& newToml)
-{
-    // the protected settings whose value differs between two config.toml texts (unparsable: everything counts as changed)
-    std::vector<std::string> changed;
-    toml::table before;
-    toml::table after;
-    try {
-        before = toml::parse(oldToml);
-        after = toml::parse(newToml);
-    } catch (const toml::parse_error&) {
-        return {"config.toml (unreadable)"};
-    }
-    const std::function<std::string(const toml::table&, const std::string&, const std::string&)> value = [](const toml::table& table, const std::string& section, const std::string& key) {
-        const toml::node* node = table.at_path(section + "." + key).node();
-        if (node == nullptr) return std::string();
-        std::ostringstream out;
-        out << toml::node_view<const toml::node>(node);
-        return out.str();
-    };
-    std::set<std::string> keys;
-    for (const char* section: {"web", "agent", "global", "sessions", "mcp", "ui", "user", "service", "voice", "usage", "limits", "policy", "orchestrator", "attachments"})
-        for (const toml::table* table: {before.at_path(section).as_table(), after.at_path(section).as_table()})
-            if (table != nullptr)
-                for (const auto &[key, node]: *table)
-                    if (cluster::setting_protected(section, std::string(key.str()))) keys.insert(std::string(section) + "." + std::string(key.str()));
-    for (const char* section: {"commands", "mcp_tools"})
-        for (const toml::table* table: {before.at_path(section).as_table(), after.at_path(section).as_table()})
-            if (table != nullptr)
-                for (const auto &[key, node]: *table)
-                    keys.insert(std::string(section) + "." + std::string(key.str()));
-    {
-        // the plugins: code of repositories run as the user (their links, their ticks)
-        std::ostringstream a;
-        std::ostringstream b;
-        if (const toml::table* t = before.at_path("plugins").as_table()) a << *t;
-        if (const toml::table* t = after.at_path("plugins").as_table()) b << *t;
-        if (a.str() != b.str()) changed.push_back("plugins");
-    }
-    for (const std::string& path: keys) {
-        const std::size_t dot = path.find('.');
-        if (value(before, path.substr(0, dot), path.substr(dot + 1)) != value(after, path.substr(0, dot), path.substr(dot + 1))) changed.push_back(path);
-    }
-    return changed;
-}
-
-_cold bool cluster::web_may(const cluster::Config& config, const std::string& section)
-{
-    // a device of the web page: the sections it may change ([web] settings: "all", or the sections)
-    for (const std::string& s: config.web.settings)
-        if (s == "all" || s == section) return true;
-    return false;
 }

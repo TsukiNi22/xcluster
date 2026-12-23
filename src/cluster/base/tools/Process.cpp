@@ -1,0 +1,407 @@
+/**************************************************************\
+Edition:
+##  @date 09/10/2026 by @author Tsukini
+
+File Name:
+##  @file Process.cpp
+
+File Description:
+##  Common tools: programs run and captured
+\**************************************************************/
+
+#define _Exception
+#define _Attribute
+#define _Encapsulation
+#include <utils/utils.hpp>
+#include "cluster/base/Tools.hpp"
+#include <ftxui/screen/string.hpp>
+#include <sys/utsname.h>
+#include <sys/socket.h>
+#include <sys/epoll.h>
+#include <sys/wait.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <algorithm>
+#include <string_view>
+#include <sys/un.h>
+#include <unistd.h>
+#include <csignal>
+#include <cerrno>
+#include <fcntl.h>
+#include <iomanip>
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
+#include <cctype>
+#include <atomic>
+#include <thread>
+#include <chrono>
+#include <mutex>
+#include <array>
+#include <ctime>
+#include <set>
+#include <map>
+#include <regex>
+#include <functional>
+#include "cluster/base/ToolsShared.hpp"
+
+// the commands running (their pid): stopped at the quit, waited for (no process, pipe or poll left at the end)
+static std::mutex captures_mutex_;
+
+static std::set<pid_t> captures_;
+
+static std::atomic<int> captures_running_{0};
+
+_cold void cluster::end_captures(const int ms)
+{
+    {
+        std::lock_guard<std::mutex> lock(captures_mutex_);
+        for (const pid_t pid: captures_)
+            cluster::stop_group(pid, false);
+    }
+    const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (captures_running_ > 0 && std::chrono::steady_clock::now() < end)
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+}
+
+_cold void cluster::stop_group(const int pid, const bool force)
+{
+    // the session of a command (setsid): the group leader is the command, its children are in the group
+    if (pid <= 0) return;
+    (void)::kill(-pid, force ? SIGKILL : SIGTERM);
+    (void)::kill(pid, force ? SIGKILL : SIGTERM);
+}
+
+_cold static cluster::Captured capture_(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut, const std::size_t limit = 0,
+    const std::function<void(std::size_t)>* told = nullptr)
+{
+    cluster::Captured result;
+    ++captures_running_;
+    struct Running {
+        pid_t pid = 0;
+        ~Running()
+        {
+            if (this->pid > 0) {
+                std::lock_guard<std::mutex> lock(captures_mutex_);
+                captures_.erase(this->pid);
+            }
+            --captures_running_;
+        }
+    } running;
+    utils::encapsulation::Pipe out;
+    utils::encapsulation::Process process;
+
+    // stdout + stderr of the child into the pipe, stdin from /dev/null; env -C for the folder (only dup2 + exec in the child)
+    out.trigger();
+    for (const int fd: {out.getRead(), out.getWrite()})
+        ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+    const int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+    process.dup(out.getWrite(), STDOUT_FILENO);
+    process.dup(out.getWrite(), STDERR_FILENO);
+    if (null != -1) process.dup(null, STDIN_FILENO);
+    std::vector<std::string> envArgs;
+    if (!cwd.empty()) envArgs = {"-C", cwd};
+    envArgs.insert(envArgs.end(), args.begin(), args.end());
+    // setsid: no controlling terminal for the child (an interactive shell asked for its aliases would take the terminal
+    // of the interface - tcsetpgrp - and its keyboard would be lost); the output is a pipe anyway
+    static const bool setsid = cluster::has_command("setsid");
+    if (setsid) {
+        envArgs.insert(envArgs.begin(), "env");
+        envArgs.insert(envArgs.begin(), "-w"); // waited for: its exit code kept whatever setsid does (a fork when it leads a group)
+        running.pid = process.spawn("setsid", envArgs);
+    } else {
+        running.pid = process.spawn("env", envArgs);
+    }
+    {
+        std::lock_guard<std::mutex> lock(captures_mutex_);
+        captures_.insert(running.pid);
+    }
+    if (pidOut != nullptr) *pidOut = running.pid;
+    out.closeWrite();
+    if (null != -1) ::close(null);
+
+    // Read until the end of the output or the timeout (the child is then killed)
+    utils::encapsulation::Poll poll;
+    poll.link(out.getRead(), EPOLLIN);
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout);
+    std::array<char, 65536> buffer{};
+    std::chrono::steady_clock::time_point toldAt = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() < deadline) {
+        const int left = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count());
+        if (poll.wait(std::max(left, 1)).empty()) break;
+        const ssize_t size = ::read(out.getRead(), buffer.data(), buffer.size());
+        if (size <= 0) break;
+        result.out.append(buffer.data(), static_cast<std::size_t>(size));
+        if (limit > 0 && result.out.size() > limit) { // more than what it is read for (a clipboard of gigabytes)
+            cluster::stop_group(running.pid, true);
+            process.kill();
+            result.code = -2;
+            return result;
+        }
+        // its end only past 64 MB (a !yes running for hours: never the memory of the computer, the core killed by it)
+        if (limit == 0 && result.out.size() > 64 * 1024 * 1024) result.out.erase(0, result.out.size() - 32 * 1024 * 1024);
+        if (told != nullptr && std::chrono::steady_clock::now() - toldAt >= std::chrono::milliseconds(100)) {
+            toldAt = std::chrono::steady_clock::now();
+            (*told)(result.out.size());
+        }
+    }
+    // its outputs closed: its end waited for within its time too (a program closing them and going on: never a thread stuck here)
+    while (process.is() && std::chrono::steady_clock::now() < deadline) {
+        siginfo_t ended{};
+        if (::waitid(P_PID, static_cast<id_t>(running.pid), &ended, WEXITED | WNOHANG | WNOWAIT) != 0 || ended.si_pid != 0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    if (process.is() && std::chrono::steady_clock::now() >= deadline) {
+        cluster::stop_group(running.pid, true); // the command and what it started: nothing left spinning
+        process.kill();
+        result.code = -1;
+        return result;
+    }
+    const utils::encapsulation::Status status = process.wait();
+    result.code = status.exited ? status.code : -1;
+    return result;
+}
+
+_cold cluster::Captured cluster::capture(const std::vector<std::string>& args, const std::string& cwd, const int timeout, std::atomic<int>* pidOut)
+{
+    // run from detached threads everywhere: a fork refused, a child reaped elsewhere (wait) or gone (kill) is a failed command,
+    // never an exception out of the thread (the core ended by it)
+    if (args.empty()) return {};
+    try {
+        return capture_(args, cwd, timeout, pidOut);
+    } catch (const std::exception& e) {
+        cluster::debug("platform", "capture of " + args[0] + " failed: " + e.what());
+        return {}; // code -1
+    }
+}
+
+_cold cluster::Captured cluster::capture_big(const std::vector<std::string>& args, const int timeout, const std::size_t limit, const std::function<void(std::size_t)>& told)
+{
+    if (args.empty()) return {};
+    try {
+        return capture_(args, "", timeout, nullptr, limit, &told);
+    } catch (const std::exception& e) {
+        cluster::debug("platform", "capture of " + args[0] + " failed: " + e.what());
+        return {}; // code -1
+    }
+}
+
+_cold cluster::Captured cluster::capture_env(const std::vector<std::string>& args, const std::vector<std::pair<std::string, std::string>>& env, const std::string& cwd, const int timeout)
+{
+    // its variables (an API key) in a file of this user alone, read and removed by the shell before the command runs: never on a command line
+    // (/proc/<pid>/cmdline is readable by every user of the computer)
+    static std::atomic<std::uint64_t> counter{0};
+    std::string variables;
+    for (const auto &[name, value]: env)
+        if (name.find('\n') == std::string::npos && value.find('\n') == std::string::npos) variables += name + "=" + value + "\n";
+    if (variables.empty()) return cluster::capture(args, cwd, timeout);
+    const std::filesystem::path file = cluster::private_temp("env-" + std::to_string(::getpid()) + "-" + std::to_string(++counter));
+    try {
+        cluster::write_text(file, variables);
+    } catch (const utils::exception::IException& e) {
+        cluster::debug("platform", std::string("the variables of a command not written: ") + e.info());
+        return {}; // code -1
+    }
+    std::vector<std::string> command = {"sh", "-c", "while IFS= read -r v; do export \"$v\"; done < \"$0\"; rm -f \"$0\"; exec \"$@\"", file.string()};
+    command.insert(command.end(), args.begin(), args.end());
+    const cluster::Captured result = cluster::capture(command, cwd, timeout);
+    std::error_code error;
+    std::filesystem::remove(file, error);
+    return result;
+}
+
+_cold void cluster::keep_awake(const bool want)
+{
+    // an inhibitor of 120 s renewed every 100 s while wanted: nothing to stop (it ends alone, even when this process dies)
+    static std::mutex lock;
+    static std::int64_t last = 0;
+    const std::lock_guard<std::mutex> guard(lock);
+    if (!want || cluster::now() - last < 100) return;
+    last = cluster::now();
+    cluster::guarded([]() {
+        (void)std::system("systemd-inhibit --what=idle --who=xcluster --why='sessions working' --mode=block sleep 120 >/dev/null 2>&1");
+    }).detach();
+}
+
+_cold void cluster::stay_awake(const bool want)
+{
+    // run while asleep: an inhibitor of the idle suspend, the sleep menu and the lid of 120 s renewed every 100 s while wanted (it ends alone)
+    static std::mutex lock;
+    static std::int64_t last = 0;
+    const std::lock_guard<std::mutex> guard(lock);
+    if (!want || cluster::now() - last < 100) return;
+    last = cluster::now();
+    cluster::guarded([]() {
+        (void)std::system("systemd-inhibit --what=idle:sleep:handle-lid-switch --who=xcluster --why='run while asleep: sessions working' --mode=block sleep 120 >/dev/null 2>&1");
+    }).detach();
+}
+
+_cold std::string cluster::battery_low(const int below)
+{
+    // a battery discharging under below %: the computer let sleep (said once by the caller)
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator("/sys/class/power_supply", error)) {
+        const std::function<std::string(const char*)> read = [&entry](const char* name) {
+            std::ifstream in(entry.path() / name);
+            std::string value;
+            std::getline(in, value);
+            return cluster::trim(value);
+        };
+        if (read("type") != "Battery" || read("status") != "Discharging") continue;
+        const int capacity = std::atoi(read("capacity").c_str());
+        if (capacity < below) return "on battery, " + std::to_string(capacity) + " %";
+    }
+    return "";
+}
+
+namespace cluster::tools_detail { // namespace start
+
+// the model asked serves the one that runs: "sonnet" claude-sonnet-5-6, opus[1m] claude-opus-5-6 (another shape of name: never told apart)
+_cold bool served_(const std::string& asked, const std::string& used)
+{
+    const std::string wanted = cluster::lower(asked.substr(0, asked.find('[')));
+    const std::string ran = cluster::lower(used);
+    return wanted.empty() || wanted == "default" || wanted == "opusplan" || !ran.starts_with("claude-") || ran.find(wanted) != std::string::npos;
+}
+
+_cold void detach_(const std::vector<std::string>& args, const int input)
+{
+    // started and left alone (a viewer, a file manager, a notification): its own session (never killed with a group of ours, never
+    // waited for), /dev/null for its input (or the one given) and outputs, none of our descriptors (a socket of the core never held by a
+    // viewer); the middle child ends at once and is reaped here, the program itself is a child of init
+    if (args.empty() || !cluster::has_command(args[0])) return;
+    std::vector<char*> argv;
+    for (const std::string& arg: args)
+        argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
+    const pid_t middle = ::fork(); // only async-signal-safe calls in the children (fork of a threaded process)
+    if (middle < 0) return;
+    if (middle == 0) {
+        (void)::setsid();
+        if (::fork() != 0) ::_exit(0);
+        const int null = ::open("/dev/null", O_RDWR);
+        if (null >= 0) {
+            (void)::dup2(input >= 0 ? input : null, STDIN_FILENO);
+            (void)::dup2(null, STDOUT_FILENO);
+            (void)::dup2(null, STDERR_FILENO);
+        }
+        (void)::close_range(3, ~0U, 0);
+        ::execvp(argv[0], argv.data());
+        ::_exit(127);
+    }
+    int status = 0;
+    while (::waitpid(middle, &status, 0) < 0 && errno == EINTR) {}
+}
+
+} // namespace end
+
+_cold void cluster::detach(const std::vector<std::string>& args)
+{
+    cluster::tools_detail::detach_(args, -1);
+}
+
+namespace cluster::tools_detail { // namespace start
+
+_cold bool detach_fed_(const std::vector<std::string>& args, const std::string& text)
+{
+    // the same, the text on its input: never on its command line (read by anyone in ps, and past 128 KB refused by exec without a word)
+    const int fd = ::memfd_create("xcluster-copy", MFD_CLOEXEC);
+    if (fd < 0) return false;
+    bool written = true;
+    for (std::size_t at = 0; written && at < text.size();) {
+        const ssize_t size = ::write(fd, text.data() + at, text.size() - at);
+        written = size > 0;
+        at += written ? static_cast<std::size_t>(size) : 0;
+    }
+    if (written && ::lseek(fd, 0, SEEK_SET) == 0) detach_(args, fd);
+    ::close(fd);
+    return written;
+}
+
+} // namespace end
+
+/* limits of the files that grow */
+_cold bool cluster::keep_newest(const std::filesystem::path& path, const std::size_t maxLines, const std::uintmax_t maxBytes)
+{
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error || (maxBytes > 0 && size <= maxBytes && maxLines == 0)) return false;
+    std::ifstream in(path, std::ios::binary);
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(in, line))
+        if (!line.empty()) lines.push_back(line);
+    in.close();
+    std::size_t first = maxLines > 0 && lines.size() > maxLines ? lines.size() - maxLines : 0;
+    if (maxBytes > 0) {
+        std::uintmax_t kept = 0;
+        for (std::size_t i = lines.size(); i-- > first;) {
+            kept += lines[i].size() + 1;
+            if (kept > maxBytes) {
+                first = i + 1;
+                break;
+            }
+        }
+    }
+    if (first == 0) return false;
+    const std::filesystem::path temporary = path.string() + ".cut";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        for (std::size_t i = first; i < lines.size(); ++i)
+            out << lines[i] << "\n";
+    }
+    std::filesystem::rename(temporary, path, error);
+    return !error;
+}
+
+_cold std::string cluster::interactive_program(const std::string& command)
+{
+    // the first program of each part of a shell command (; && || |) that needs a terminal: an editor, a pager, a monitor, a client
+    // that talks to you, a REPL without a script; empty: nothing that could not run without one
+    static const std::set<std::string> always = {"vim", "vi", "nvim", "view", "vimdiff", "ex", "nano", "pico", "emacs", "micro", "hx", "helix", "kak", "joe", "mcedit",
+        "less", "more", "most", "man", "info", "top", "htop", "btop", "atop", "nmon", "glances", "iotop", "iftop", "nethogs", "watch", "tmux", "screen", "byobu", "zellij",
+        "mc", "ranger", "nnn", "lf", "vifm", "fzf", "lazygit", "tig", "gitui", "k9s", "lazydocker", "ncdu", "cmatrix", "telnet", "ftp", "sftp", "mysql", "psql", "sqlite3",
+        "redis-cli", "mongosh", "mongo", "gdb", "lldb", "irb", "pry", "ipython", "bpython", "cfdisk", "alsamixer", "pulsemixer", "newsboat", "mutt", "neomutt", "weechat", "irssi"};
+    static const std::set<std::string> repl = {"python", "python3", "node", "ruby", "php", "lua", "luajit", "julia", "R", "ghci", "bash", "zsh", "sh", "fish", "dash", "ksh", "nu"};
+    static const std::set<std::string> skip = {"sudo", "doas", "exec", "env", "time", "nice", "command", "nohup", "stdbuf", "xargs"};
+    std::string part;
+    std::vector<std::string> parts;
+    for (std::size_t i = 0; i < command.size(); ++i) {
+        const char c = command[i];
+        if (c == ';' || c == '|' || c == '&' || c == '\n') {
+            parts.push_back(part);
+            part.clear();
+            if ((c == '|' || c == '&') && i + 1 < command.size() && command[i + 1] == c) ++i;
+        } else {
+            part += c;
+        }
+    }
+    parts.push_back(part);
+    for (const std::string& each: parts) {
+        std::vector<std::string> words;
+        for (const std::string& w: cluster::split(cluster::trim(each), ' '))
+            if (!w.empty()) words.push_back(w);
+        std::size_t k = 0;
+        while (k < words.size() && (skip.contains(std::filesystem::path(words[k]).filename().string()) || words[k].find('=') != std::string::npos || (k > 0 && words[k].starts_with("-"))))
+            ++k;
+        if (k >= words.size()) continue;
+        const std::string program = std::filesystem::path(words[k]).filename().string();
+        std::size_t arguments = 0; // the words after it that are not options
+        for (std::size_t j = k + 1; j < words.size(); ++j)
+            if (!words[j].starts_with("-")) ++arguments;
+        if (always.contains(program)) return program;
+        if (repl.contains(program) && arguments == 0 && std::none_of(words.begin() + static_cast<long>(k) + 1, words.end(), [](const std::string& w) {return w == "-c" || w == "-e" || w == "--version" || w == "-V" || w == "-h" || w == "--help";}))
+            return program; // a REPL (a script, -c, -e, a version: not)
+        if (program == "ssh" && arguments == 1) return program; // a login (a command after the host: not)
+        if (program == "docker" || program == "podman" || program == "kubectl")
+            for (const std::string& w: words)
+                if (w == "-it" || w == "-ti" || w == "-i" || w == "-t") return program; // an interactive container
+    }
+    return "";
+}
+
+_cold void cluster::thread_failed(const char* why)
+{
+    std::cerr << "xcluster: a thread ended on: " << why << std::endl; // the log of the core (core.log), debug or not
+    cluster::debug("thread", std::string("ended on: ") + why);
+}

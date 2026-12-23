@@ -109,19 +109,46 @@ set(SRC
     src/cluster/app/main.cpp
 
     # Core
-    src/cluster/app/Core.cpp
+    src/cluster/app/core/Core.cpp
+    src/cluster/app/core/Front.cpp
+    src/cluster/app/core/Commands.cpp
     src/cluster/app/Core-Completion.cpp
     src/cluster/config/Config.cpp
     src/cluster/session/Context.cpp
     src/cluster/agent/Auth.cpp
-    src/cluster/base/Tools.cpp
+    src/cluster/base/tools/Paths.cpp
+    src/cluster/base/tools/Text.cpp
+    src/cluster/base/tools/Paste.cpp
+    src/cluster/base/tools/Format.cpp
+    src/cluster/base/tools/Process.cpp
+    src/cluster/base/tools/Models.cpp
+    src/cluster/base/tools/Upgrade.cpp
+    src/cluster/base/tools/Files.cpp
+    src/cluster/base/tools/Debug.cpp
+    src/cluster/base/tools/Regex.cpp
     src/cluster/app/Docs.cpp
     src/cluster/app/Name.cpp
     src/cluster/app/Apk.cpp
 
     # Core (sub-part: sessions)
-    src/cluster/session/Session.cpp
-    src/cluster/manager/Manager.cpp
+    src/cluster/session/live/Session.cpp
+    src/cluster/session/live/Claude.cpp
+    src/cluster/session/live/Process.cpp
+    src/cluster/session/live/Backends.cpp
+    src/cluster/session/live/Transcript.cpp
+    src/cluster/session/live/Agents.cpp
+    src/cluster/session/live/Send.cpp
+    src/cluster/session/live/Answer.cpp
+    src/cluster/session/live/Settings.cpp
+    src/cluster/session/live/History.cpp
+    src/cluster/manager/core/Spawn.cpp
+    src/cluster/manager/core/Manager.cpp
+    src/cluster/manager/core/Events.cpp
+    src/cluster/manager/core/Turns.cpp
+    src/cluster/manager/core/Sessions.cpp
+    src/cluster/manager/core/Warm.cpp
+    src/cluster/manager/core/Global.cpp
+    src/cluster/manager/core/Notify.cpp
     src/cluster/manager/Manager-Tasks.cpp
     src/cluster/manager/Manager-Schedules.cpp
     src/cluster/base/Cron.cpp
@@ -163,7 +190,9 @@ set(SRC
     src/cluster/app/Demo.cpp
     src/cluster/ui/Simple.cpp
     src/cluster/app/StartMenu.cpp
-    src/cluster/app/Supervisor.cpp
+    src/cluster/app/supervisor/Tty.cpp
+    src/cluster/app/supervisor/Supervisor.cpp
+    src/cluster/app/supervisor/Agents.cpp
     src/cluster/config/Profiles.cpp
     src/cluster/usage/Stats.cpp
     src/cluster/usage/TokenStats.cpp
@@ -184,7 +213,11 @@ set(SRC
     src/cluster/web/WebTty.cpp
     src/cluster/term/Vt.cpp
     src/cluster/manager/Manager-External.cpp
-    src/cluster/ask/Asking.cpp
+    src/cluster/ask/asking/Moves.cpp
+    src/cluster/ask/asking/Fill.cpp
+    src/cluster/ask/asking/Asking.cpp
+    src/cluster/ask/asking/Chat.cpp
+    src/cluster/ask/asking/Answers.cpp
     src/cluster/ask/AskLayout.cpp
     src/cluster/session/Display.cpp
     src/cluster/session/Attachments.cpp
@@ -196,14 +229,33 @@ set(SRC
     src/cluster/voice/Voice.cpp
     src/cluster/voice/Vocabulary.cpp
     src/cluster/voice/VoiceEngines.cpp
-    src/cluster/web/Web.cpp
+    src/cluster/web/server/Io.cpp
+    src/cluster/web/server/Trust.cpp
+    src/cluster/web/server/Requests.cpp
+    src/cluster/web/server/Network.cpp
+    src/cluster/web/server/Socket.cpp
+    src/cluster/web/server/Web.cpp
+    src/cluster/web/server/Tls.cpp
     src/cluster/voice/WebVoice.cpp
 
     # Core (sub-part: control)
-    src/cluster/control/Control.cpp
+    src/cluster/control/server/Control.cpp
+    src/cluster/control/server/Gate.cpp
+    src/cluster/control/server/Jobs.cpp
+    src/cluster/control/server/Commands.cpp
+    src/cluster/control/server/Handle.cpp
     src/cluster/control/Mcp.cpp
-    src/cluster/ui/Actions.cpp
-    src/cluster/config/Settings.cpp
+    src/cluster/ui/actions/Actions.cpp
+    src/cluster/ui/actions/Refs.cpp
+    src/cluster/ui/actions/Slash.cpp
+    src/cluster/ui/actions/Markdown.cpp
+    src/cluster/ui/actions/Marks.cpp
+    src/cluster/ui/actions/Completion.cpp
+    src/cluster/ui/actions/Info.cpp
+    src/cluster/ui/actions/Popup.cpp
+    src/cluster/config/settings/Settings.cpp
+    src/cluster/config/settings/Pages.cpp
+    src/cluster/config/settings/Keys.cpp
     src/cluster/ui/Editor.cpp
     src/cluster/session/Reveal.cpp
     src/cluster/desktop/Service.cpp
