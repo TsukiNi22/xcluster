@@ -49,6 +49,8 @@ ftxui::Element cluster::tty_ui::TtyUi::voice_(void)
         label = voice.armed() ? " ◉ armed: say the command " : " ○ waiting for \"" + (wake.empty() ? std::string("?") : wake.front()) + "\" ";
     if (voice.listening() && !voice.ready()) label = " … loading the speech model (~10 s) ";
     ftxui::Elements row = {ftxui::text(label) | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(voice.armed() || (voice.listening() && conf.mode != "wake") ? this->_theme.ok : this->_theme.muted)};
+    if (const std::string silent = voice.silent(); !silent.empty()) // muted or at volume 0: said as long as it stays
+        row.push_back(ftxui::text(" ⚠ " + silent + " ") | ftxui::bold | ftxui::color(this->_theme.error));
     std::string last;       // the last sentence waiting (to correct)
     int waiting = 0;
     for (const cluster::Pending& p: voice.pending()) {
@@ -60,7 +62,8 @@ ftxui::Element cluster::tty_ui::TtyUi::voice_(void)
         }
         ++waiting;
         last = p.text;
-        const std::string target = p.target == GLOBAL_ID ? "global" : p.target;
+        const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(p.target);
+        const std::string target = p.target == GLOBAL_ID ? std::string("global") : snap && !snap->spec.name.empty() ? snap->spec.name : p.target;
         const std::string when = p.paused ? " (paused while you speak)" : left >= 0 ? " (sent in " + std::to_string(left) + "s)" : " (F5 to end)";
         row.push_back(ftxui::text(" → " + target + ": ") | ftxui::color(this->_theme.accent));
         row.push_back(ftxui::text("\"" + cluster::one_line(p.text, 90) + "\"") | ftxui::bold | ftxui::color(this->_theme.text));

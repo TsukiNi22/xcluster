@@ -22,6 +22,14 @@ target_compile_definitions(marks_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(marks_tests PRIVATE ${XCLUSTER_LIBS})
 target_link_options(marks_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
 
+# voice_tests: the decisions of the voice and of Ctrl+C (voice_logic.cpp), built like unit_tests
+add_executable(voice_tests voice/voice_logic.cpp ${TEST_SRC})
+target_include_directories(voice_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
+target_compile_options(voice_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
+target_compile_definitions(voice_tests PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(voice_tests PRIVATE ${XCLUSTER_LIBS})
+target_link_options(voice_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
+
 # tree_tests: the session trees and their policies (session_tree.cpp), with the only source they need
 add_executable(tree_tests session/session_tree.cpp ${CMAKE_SOURCE_DIR}/src/cluster/session/Tree.cpp)
 target_include_directories(tree_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
@@ -56,6 +64,7 @@ add_test(NAME line_editor COMMAND unit_tests)
 add_test(NAME session_tree COMMAND tree_tests)
 add_test(NAME ask_layout COMMAND layout_tests)
 add_test(NAME prompt_marks COMMAND marks_tests)
+add_test(NAME voice_logic COMMAND voice_tests)
 foreach(check session/name app/docs)
     get_filename_component(script ${check} NAME)
     add_test(NAME ${script} COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/${check}.sh $<TARGET_FILE:${TARGET}>)

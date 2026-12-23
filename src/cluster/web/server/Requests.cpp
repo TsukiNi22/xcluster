@@ -526,7 +526,8 @@ self.addEventListener("notificationclick", (e) => {
                 return cluster::Json{{"version", offer.version}, {"started", offer.started}, {"upgrading", offer.upgrading}, {"target", offer.target}, {"waiting", offer.waiting},
                     {"jump", offer.jump}, {"notes", offer.notes}};
             }()}, {"voice", {{"available", this->_speech != nullptr}, {"confirm", voice.confirmSeconds},
-                {"end_silence", voice.endSilence > 0.0 ? voice.endSilence : 1.0}, {"listen", voice.listenModel}, {"say", voice.sayEngine}}}});
+                {"end_silence", voice.endSilence > 0.0 ? voice.endSilence : 1.0}, {"listen", voice.listenModel}, {"say", voice.sayEngine},
+                {"silent", this->_voice == nullptr ? std::string() : this->_voice->silent()}}}});
     } else if (request.method == "GET" && request.path == "/api/file") {
         // a file of a file display of this session (never another path): sent to download
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(request.query.contains("session") ? request.query.at("session") : GLOBAL_ID);
@@ -669,8 +670,26 @@ self.addEventListener("notificationclick", (e) => {
             cluster::web_detail::json_(conn, 200, {{"text", text}, {"word", ""}, {"question", done}});
             return;
         }
-        const std::string word = this->_voice->voiceWord(text);
-        cluster::web_detail::json_(conn, 200, {{"text", word.empty() ? this->_voice->correct(text) : text}, {"word", word}});
+        // the words tolerate a near miss only while the page holds a transcription (?waiting=1)
+        const cluster::VoiceMatch match = this->_voice->voiceWord(text, request.query.contains("waiting"));
+        if (!match.action.empty() || cluster::voice_noise(text)) {
+            cluster::web_detail::json_(conn, 200, {{"text", match.action.empty() ? std::string() : text}, {"word", match.action}, {"heard", match.exact ? std::string() : text}});
+            return;
+        }
+        const cluster::VoiceRoute route = this->_voice->route(this->_voice->correct(text)); // target "": the session of the page
+        std::string name;
+        if (!route.target.empty())
+            if (const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(route.target)) name = snap->spec.name;
+        cluster::web_detail::json_(conn, 200, {{"text", route.text}, {"word", ""}, {"target", route.target}, {"name", name}});
+    } else if (post && request.path == "/api/front") {
+        // the page in front of the user: the session it shows, its focus, a key or a tap (the target of the voice)
+        const std::string tab = field("tab");
+        if (tab.empty() || tab.size() > 64) {
+            cluster::web_detail::json_(conn, 400, {{"error", "no tab"}});
+            return;
+        }
+        this->_manager.frontNote("web:" + tab, field("session").substr(0, 64), body.value("focused", false) ? 1 : 0, body.value("input", false));
+        cluster::web_detail::json_(conn, 200, {{"ok", true}});
     } else if (post && request.path == "/api/say") {
         // the last answer of a session (or a text) as its spoken summary: a wav made by voice-say, or the text and its
         // language (the voice of the browser)

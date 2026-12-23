@@ -1,6 +1,6 @@
 +++
 title = "Commande vocale"
-summary = "Parler à la session globale : modes d'écoute, confirmation, mots, vocabulaire, moteurs et phrase de réveil."
+summary = "Parler à vos sessions : modes d'écoute, confirmation, cible, mots, vocabulaire, moteurs et phrase de réveil."
 section = "guide"
 order = 50
 keywords = "voix micro appuyer pour parler mot de réveil ok claude parole écoute piper kokoro whisper parakeet moteurs vocabulaire"
@@ -20,9 +20,30 @@ La voix est optionnelle et locale par défaut : `[voice] enabled = true`. Elle u
 
 ## Confirmation {#confirm}
 
-Ce qui est entendu s'affiche en direct dans la barre de voix, puis attend `confirm_seconds` (3) avec sa cible et un compte à rebours, avec les boutons **Send now**, **Drop**, **Correct** (ou Entrée, Échap, Ctrl+C). Dites seul un **mot d'envoi** (*envoie*, *valide*, *go*, *send*) ou un **mot d'annulation** (*annule*, *stop*, *cancel*) et il agit aussitôt. Les mots sont dans `voice-words.txt` du dossier de config (réglages *Voice > Voice words*), un par ligne sous `[cancel]` et `[send]`. `<session>: ...` s'adresse à une session par son nom exact.
+Ce qui est entendu s'affiche en direct dans la barre de voix, puis attend `confirm_seconds` (3) avec sa cible et un compte à rebours, avec les boutons **Send now**, **Drop**, **Correct** (ou Entrée, Échap, Ctrl+C). Une phrase sans lettre ni chiffre (`. ...`, le bruit d'un micro coupé) est ignorée : jamais affichée, jamais envoyée.
 
-La session globale reçoit le texte marqué `[voice]` et redemande quand un mot semble mal entendu ou que la demande est ambiguë.
+## Où elle va {#target}
+
+Une transcription va à la session à l'écran **au moment de l'envoi** (mot d'envoi, touche ou fin du délai), pas au début de la parole : changez de session pendant l'attente et sa cible suit, affichée en direct. Plusieurs interfaces ouvertes (terminal, fenêtre, page web, téléphone) : la dernière utilisée. Aucune ouverte ou au premier plan (phrase de réveil depuis ailleurs) : la session globale.
+
+Une session nommée dans la phrase l'emporte et ne change plus : `<session>: ...` (nom exact ou id) ou `session <nom> ...`. Avec `[voice] target = "global"` (réglages *Voice > Transcription goes to*), tout le reste va à la session globale. La session globale reçoit le texte marqué `[voice]`, redemande quand un mot semble mal entendu ou que la demande est ambiguë, et seules ses réponses sont lues à voix haute.
+
+## Mots d'envoi et d'annulation {#words}
+
+Dites seul un **mot d'envoi** (*envoie*, *valide*, *go*, *send*) ou un **mot d'annulation** (*annule*, *stop*, *cancel*) pendant qu'une transcription attend et il agit aussitôt. Casse, accents, ponctuation, traits d'union et espaces ne comptent pas (*vas y*, *vas-y*, *vasy*). Un mot assez proche est pris aussi :
+
+| Accepté | Exemple |
+|---|---|
+| le même son en français | *envoi*, *envoyez*, *on voit*, *en voie* pour *envoie* ; *a nul*, *annulez* pour *annule* |
+| mots de 4 à 7 lettres | 1 lettre fausse, en moins, en trop ou inversée |
+| mots de 8 lettres et plus | 2 |
+| mots de 3 lettres et moins | exact seulement |
+
+La notification dit ce qui a été pris (`heard "on voit": send`). Le mot le plus proche l'emporte ; aussi proche d'un mot d'envoi que d'un mot d'annulation, ce n'est ni l'un ni l'autre et cela reste du texte. Un mot dans une phrase plus longue n'agit jamais. Sans rien en attente, seuls les mots exacts agissent. Les mots sont dans `voice-words.txt` du dossier de config (réglages *Voice > Voice words*), un par ligne sous `[cancel]` et `[send]`.
+
+## Micro coupé {#muted}
+
+`F5` avec le micro par défaut coupé ou au volume 0 affiche une erreur dans la session à l'écran avec la commande qui répare, et la barre de voix garde l'avertissement tant que cela dure (aussi quand il est coupé pendant l'écoute). L'état est lu avec `wpctl`, sinon `pactl` ; sans les deux, pas de vérification. xcluster ne réactive jamais le micro de lui-même.
 
 ## Vocabulaire {#vocabulary}
 

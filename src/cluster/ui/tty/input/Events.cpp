@@ -82,6 +82,9 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
         this->draftKeep_(false);
         return true;
     }
+    // a key or a click: this front-end is the one the user is on (the target of the voice)
+    if (event.input() != "\x1b[I" && event.input() != "\x1b[O" && (!event.is_mouse() || (event.mouse().motion == ftxui::Mouse::Pressed && event.mouse().button != ftxui::Mouse::None))) // xstyle: ignore LU-ANSI (focus in / out)
+        this->_manager.noteInput();
     // a failure shown: answered first (Enter / Esc / o: OK, r: Retry); the mouse: its buttons
     if (!event.is_mouse() && event.input() != "\x1b[I" && event.input() != "\x1b[O") // xstyle: ignore LU-ANSI (focus in / out)
         if (const std::vector<cluster::Failure> failed = this->_manager.failures();
@@ -719,7 +722,8 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
         this->_panelScroll = std::max(0, this->_panelScroll + (event == ftxui::Event::ArrowDownCtrl ? 3 : -3));
         return true;
     }
-    if (event == ftxui::Event::Escape && !this->_app.voice->pending().empty()) {
+    if (event == ftxui::Event::Escape && this->_app.voice->waiting() && cluster::voice_droppable(this->_interrupt, cluster::now_ms())) {
+        this->_interrupt.dropped = cluster::now_ms(); // the next Esc goes on: never two eaten in a row
         this->_app.voice->cancelLast();
         this->status_("voice prompt dropped (Ctrl+C: all of them)");
         return true;

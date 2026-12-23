@@ -235,6 +235,7 @@ set(SRC
     src/cluster/agent/Models.cpp
     src/cluster/voice/Voice.cpp
     src/cluster/voice/Vocabulary.cpp
+    src/cluster/voice/VoiceLogic.cpp
     src/cluster/voice/VoiceEngines.cpp
     src/cluster/web/server/Io.cpp
     src/cluster/web/server/Trust.cpp

@@ -37,6 +37,7 @@ File Description:
     #include "../base/Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "../agent/Auth.hpp"            // cluster::Auth
     #include <condition_variable>           // std::condition_variable
+    #include "cluster/voice/VoiceLogic.hpp"       // cluster::Front
     #include <functional>                   // std::function
     #include <optional>                     // std::optional
     #include <memory>                       // std::shared_ptr
@@ -400,6 +401,8 @@ class Manager {
         std::atomic<cluster::Voice*> _voice{nullptr};               // the voice of this core (its actions run here)
         std::map<std::string, std::int64_t> _clients;   // the interfaces of other processes: last seen (sync)
         std::map<std::string, bool> _clientFocus;       // their focus (one in front: no notification)
+        std::map<std::string, cluster::Front> _fronts;  // by interface ("": the core's own): session shown, focus, last input (_activeMutex)
+        std::atomic<std::int64_t> _inputTold{0};        // a replica: the last input told to the core, ms
         std::atomic<bool> _hadClients{false};
         std::atomic<bool> _quitByUser{false};           // the last interface left by its quit key / close button (not a signal, not an update)
         bool _previousQuit = false;
@@ -783,6 +786,10 @@ class Manager {
         _cold void restartGlobal(void);                     // its system prompt read again, the same conversation
         _cold void setFocused(const bool focused);          // the window / terminal has the focus (a replica: told to the core)
         _cold void noteActive(const std::string& id);       // the session shown (ui_state; a replica: told to the core when it changes)
+        _cold void noteInput(void);                         // a key / a click of the user here: this front-end is the one used
+        _cold void clientActive(const std::string& client, const std::string& id);                                   // the core: an interface shows it
+        _cold void frontNote(const std::string& client, const std::string& session, const int focused, const bool input);   // session "" / focused -1: kept
+        _nodiscard std::string frontSession(void) const;    // the session of the front-end the user is on ("": none)
         _nodiscard std::pair<std::uint64_t, std::string> focusRequest(void) const;
         _nodiscard std::uint64_t raiseRequest(void) const;  // a notification clicked: to the front
         _nodiscard std::string raiseToken(void) const;      // its activation token (Wayland: the window may take the focus with it; empty: none)

@@ -94,31 +94,40 @@ bool cluster::tty_ui::TtyUi::shortcut_(const std::string& action)
         const std::string text = this->_editor.expand(this->_editor.cut());
         if (!text.empty()) (void)this->copy_(text);
     } else if (action == "interrupt") {
-        // voice prompts waiting: dropped; else a selection: copied; else a prompt written: cleared (the turn running goes on);
-        // else a turn runs: stopped; else nothing: twice quits
+        // cluster::interrupt_step: a voice prompt dropped (once, never twice in a row), else a selection copied, a prompt cleared
+        // (the turn goes on), an answer read stopped, the turn stopped, else twice quits
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active);
         const bool working = snap && (snap->state == cluster::State::Working || snap->state == cluster::State::Waiting);
-        if (!this->_app.voice->pending().empty()) {
-            this->_app.voice->cancel();
-            this->status_("voice prompts dropped");
-        } else if (!this->_editor.selected().empty()) {
-            (void)this->copy_(this->_editor.expand(this->_editor.selected()));
-            this->status_("copied");
-        } else if (!this->_editor.text().empty()) {
-            this->_editor.clear();
-            this->historyReset_();
-            if (working) this->status_("prompt cleared (" + this->_manager.config().keys.at("interrupt") + " again: stop the turn)");
-        } else if (this->_app.voice->speaking() && !working) {
-            this->_app.voice->mute(); // an answer read after its turn: stopped like a running one
-            this->status_("reading stopped");
-        } else if (working) {
-            this->run_({"interrupt", "", "", "", false}, "");
-        } else {
-            // nothing to stop or clear: twice within 2 s quits (like Claude Code)
-            const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            if (now - this->_lastInterrupt < 2000) this->_screen.Exit();
-            else this->status_(this->_manager.config().keys.at("interrupt") + " again to quit");
-            this->_lastInterrupt = now;
+        const std::string key = this->_manager.config().keys.at("interrupt");
+        const cluster::InterruptState state{this->_app.voice->waiting(), !this->_editor.selected().empty(), !this->_editor.text().empty(),
+            this->_app.voice->speaking(), working};
+        switch (cluster::interrupt_step(state, this->_interrupt, cluster::now_ms())) {
+            case cluster::InterruptStep::DropVoice:
+                this->_app.voice->cancel();
+                this->status_(working ? "voice prompts dropped (" + key + " again: stop the turn)" : std::string("voice prompts dropped"));
+                break;
+            case cluster::InterruptStep::Copy:
+                (void)this->copy_(this->_editor.expand(this->_editor.selected()));
+                this->status_("copied");
+                break;
+            case cluster::InterruptStep::Clear:
+                this->_editor.clear();
+                this->historyReset_();
+                if (working) this->status_("prompt cleared (" + key + " again: stop the turn)");
+                break;
+            case cluster::InterruptStep::StopReading: // an answer read after its turn: stopped like a running one
+                this->_app.voice->mute();
+                this->status_("reading stopped");
+                break;
+            case cluster::InterruptStep::StopTurn:
+                this->run_({"interrupt", "", "", "", false}, "");
+                break;
+            case cluster::InterruptStep::AskQuit: // like Claude Code
+                this->status_(key + " again to quit");
+                break;
+            case cluster::InterruptStep::Quit:
+                this->_screen.Exit();
+                break;
         }
     } else if (action == "mode_cycle") {
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active);

@@ -32,7 +32,7 @@ xcluster lance `claude` (ou `qwen`, `opencode`, `codex`) par les noms de `[comma
 
 ## La voix ne marche pas {#voice}
 
-Lancez l'action de palette *Voice: what is missing*. Le micro demande https dans un navigateur. `xcluster engines` dit quels moteurs sont prêts. Voir [Voix](page:voice).
+Lancez l'action de palette *Voice: what is missing*. Le micro demande https dans un navigateur. `xcluster engines` dit quels moteurs sont prêts. Voir [Voix](page:voice). Rien n'est entendu : le micro est peut-être coupé ou au volume 0 (la barre de voix le dit, avec la commande : [Micro coupé](page:voice#muted)).
 
 ## L'application téléphone {#apk}
 

@@ -25,6 +25,8 @@ The core listens on a unix socket, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`XC
 
 Special commands: `hello` returns the version, build id, pid and binary of the core (an interface asks before attaching); `sync` is a long poll: it returns the whole state of the interface once its version `v` changes (up to 10 s), and is refused when the build id differs.
 
+An interface tells what it shows for the [target of the voice](page:voice#target): `sync` carries `session` and `focused`, `input` (at most one a second) says a key or a click happened there.
+
 A request never stops the core: anything it throws is answered as `{"ok": false, "error": "bad request: ..."}`.
 
 ## xcluster-run {#run}
@@ -55,7 +57,8 @@ The web access serves a single page and a small JSON API over https, only after 
 | `/api/attach`, `/api/attach/file`, `/api/attach/link`, `/api/attach/list`, `/api/attach/remove` | attachments |
 | `/api/display`, `/api/file` | a display picture; a file of a display |
 | `/api/notify?since=N` | the notification log (long poll, the Android app) |
-| `/api/listen`, `/api/say` | the voice of the page |
+| `/api/listen`, `/api/say` | the voice of the page (`?waiting=1`: a transcription waits, close command words count) |
+| `/api/front` | the session a tab shows, its focus, a key or click: where a transcription goes |
 | `/api/tty/*` (`open`, `read`, `write`, `resize`, `close`, `ws`) | the terminal mode, on its own port (`[web] tty_port`) |
 | `/ca.crt`, `/app.apk` | served to anyone: the authority certificate and the Android app |
 | `/docs/*` | this documentation, served without login |

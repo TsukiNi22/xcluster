@@ -1,5 +1,6 @@
 # Voice words of xcluster: said alone while a transcription waits (before it is sent), or while a question of an
-# agent is shown. Compared without case, accents nor punctuation; one word or phrase per line, under its section. Used
+# agent is shown. Compared without case, accents, punctuation, hyphens nor spaces; while one of them waits, a near miss
+# counts too (same sound, a letter or two off) and is said on screen. One word or phrase per line, under its section. Used
 # from the next sentence heard. A question: say a number ("deux", "option 3") or the label of an option to choose it.
 
 [cancel]

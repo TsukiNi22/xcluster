@@ -193,6 +193,8 @@ wake_seconds = 8           # wake mode: the phrase alone arms the listening this
 wake_reply = ""            # wake mode: spoken when armed (ex: "Oui ?"), empty: silent
 only_me = true             # voice-listen --only-me (needs voice-enroll)
 confirm_seconds = 3        # the transcription is shown this long before it is sent (0: sent at once)
+target = "current"         # where it goes: current (the session on screen when it is sent: terminal, window, web or phone, the
+                           # one used last; none in front: the global session) | global; "<name>: ..." wins
 speak = true               # spoken summary of the answers of the global session
 summary_chars = 220
 # The engines (settings page > Voice: what each one handles, its limits, its free use, its link; xcluster engines)

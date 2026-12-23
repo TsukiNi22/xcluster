@@ -742,7 +742,7 @@ class Window: public QMainWindow {
         std::optional<QString> fieldDialog(QWidget* parent, const QString& title, const QString& label, const QString& text, const std::string& who);
 
         void askQuestions(const cluster::Ask& ask);
-        std::int64_t lastInterrupt = 0;     // Ctrl+C Ctrl+C on an empty prompt, nothing running: quit
+        cluster::InterruptMemory interruptMemory;    // Ctrl+C / Esc: the voice prompt just dropped, "again to quit" asked
 
         QMessageBox* linkBox = nullptr;   // the core lost: Reconnecting (Retry now / Quit), closed once it is back
         std::string upgradeAsked;         // the newer version already offered in this window

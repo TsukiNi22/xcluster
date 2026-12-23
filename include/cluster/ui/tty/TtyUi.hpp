@@ -490,7 +490,7 @@ class TtyUi {
         bool _improveTranslate = false;
         bool _improveWaiting = false;               // its doubt asked in a question popup: the panel back once it is done
         int _improveScroll = 0;
-        std::int64_t _lastInterrupt = 0;            // Ctrl+C Ctrl+C on an empty prompt, nothing running: quit
+        cluster::InterruptMemory _interrupt;        // Ctrl+C / Esc: the voice prompt just dropped, "again to quit" asked
         std::uint64_t _machineSeen = 0;             // the map of this computer asked by the global session (its question shown)
         std::atomic<bool> _sendPending{false};      // Enter waits a few ms: a key right after it is a pasted line break
         std::string _draftSeen;                     // the prompt as last seen by the draft keeper, and when it changed

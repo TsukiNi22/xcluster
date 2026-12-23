@@ -132,25 +132,36 @@ void cluster::gui_ui::Window::shortcut(const std::string& action)
     } else if (action == "settings") this->settings();
     else if (action == "restore") this->openRestore();
     else if (action == "interrupt") {
-        // voice prompts waiting: dropped; else a prompt written: cleared (the turn running goes on); else a turn runs: stopped;
-        // else nothing: twice quits
+        // cluster::interrupt_step: a voice prompt dropped (once, never twice in a row), else a prompt cleared (the turn goes on),
+        // an answer read stopped, the turn stopped, else twice quits
         const std::optional<cluster::Snapshot> snap = this->manager.snapshot(this->active);
         const bool working = snap && (snap->state == cluster::State::Working || snap->state == cluster::State::Waiting);
-        if (!this->app.voice->pending().empty()) this->app.voice->cancel();
-        else if (!this->input->text().isEmpty()) {
-            this->input->reset();
-            this->historyReset();
-            if (working) this->message("prompt cleared (" + this->manager.config().keys.at("interrupt") + " again: stop the turn)", false);
-        } else if (this->app.voice->speaking() && !working) {
-            this->app.voice->mute(); // an answer read after its turn: stopped like a running one
-            this->message("reading stopped", false);
-        } else if (working) this->run({"interrupt", "", "", "", false}, "");
-        else {
-            // nothing to stop or clear: twice within 2 s quits (like Claude Code)
-            const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            if (now - this->lastInterrupt < 2000) this->close();
-            else this->message(this->manager.config().keys.at("interrupt") + " again to quit", false);
-            this->lastInterrupt = now;
+        const std::string key = this->manager.config().keys.at("interrupt");
+        const cluster::InterruptState state{this->app.voice->waiting(), false, !this->input->text().isEmpty(), this->app.voice->speaking(), working};
+        switch (cluster::interrupt_step(state, this->interruptMemory, cluster::now_ms())) {
+            case cluster::InterruptStep::DropVoice:
+                this->app.voice->cancel();
+                this->message(working ? "voice prompts dropped (" + key + " again: stop the turn)" : std::string("voice prompts dropped"), false);
+                break;
+            case cluster::InterruptStep::Copy: break; // a selection: copied by the prompt itself
+            case cluster::InterruptStep::Clear:
+                this->input->reset();
+                this->historyReset();
+                if (working) this->message("prompt cleared (" + key + " again: stop the turn)", false);
+                break;
+            case cluster::InterruptStep::StopReading: // an answer read after its turn: stopped like a running one
+                this->app.voice->mute();
+                this->message("reading stopped", false);
+                break;
+            case cluster::InterruptStep::StopTurn:
+                this->run({"interrupt", "", "", "", false}, "");
+                break;
+            case cluster::InterruptStep::AskQuit: // like Claude Code
+                this->message(key + " again to quit", false);
+                break;
+            case cluster::InterruptStep::Quit:
+                this->close();
+                break;
         }
     } else if (action == "mode_cycle") {
         const std::optional<cluster::Snapshot> snap = this->manager.snapshot(this->active);
@@ -232,8 +243,10 @@ void cluster::gui_ui::Window::escape(void)
         this->message("reading stopped", false);
         return;
     }
-    if (!this->app.voice->pending().empty()) {
+    if (this->app.voice->waiting() && cluster::voice_droppable(this->interruptMemory, cluster::now_ms())) {
+        this->interruptMemory.dropped = cluster::now_ms(); // the next Esc goes on: never two eaten in a row
         this->app.voice->cancelLast(); // the last voice prompt waiting (Ctrl+C: all of them)
+        this->message("voice prompt dropped", false);
         return;
     }
     // a queued prompt of the session: back in the prompt to edit it (removed from the queue); else Esc Esc clears

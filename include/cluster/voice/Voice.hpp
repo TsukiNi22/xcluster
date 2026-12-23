@@ -21,6 +21,7 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>             // _cold, _nodiscard
     #include "../manager/Manager.hpp"      // cluster::Manager
+    #include "VoiceLogic.hpp"              // cluster::VoiceMatch
     #include "Vocabulary.hpp"              // cluster::Term
     #include <filesystem>                  // std::filesystem::file_time_type
     #include <atomic>                      // std::atomic
@@ -38,6 +39,7 @@ struct Pending {
     std::string target;             // session id
     std::int64_t deadline = 0;      // unix ms: sent at this time
     bool paused = false;            // the user speaks: its countdown stopped (full again after the new text)
+    bool follow = false;            // no session named: the one on screen when it is sent ([voice] target = current)
 };
 
 //----------------------------------------------------------------//
@@ -75,6 +77,12 @@ class Voice {
         std::string _language;                      // and the language spoken ([voice] listen_language)
         std::string _askSpoken;                     // the question of an agent read aloud (request:index)
         std::atomic<std::int64_t> _lastSound{0};    // unix ms of the last "…" / live text: the user speaks (nothing sent)
+        std::string _shown;                         // the session a transcription without a name goes to (a change: redrawn)
+        std::thread _checker;                       // the microphone asked to wpctl / pactl, never on an interface
+        std::atomic<bool> _checking{false};
+        std::atomic<bool> _micTell{false};          // the listening just opened by the key: a muted microphone told again
+        std::atomic<std::int64_t> _micChecked{0};
+        std::string _silent;                        // the microphone muted / at volume 0: the warning (_mutex)
 
         // ---------- Pre-Function -------- //
         _cold void listen_(void);
@@ -83,6 +91,8 @@ class Voice {
         _cold void say_(const std::string& text);
         _cold _nodiscard std::string clickAction_(const std::string& text);    // an action shown, said by its label: clicked (what it did)
         _cold _nodiscard bool command_(const std::string& text);    // cancel / send words said alone: done (true)
+        _cold _nodiscard std::string screen_(void) const;           // the session on screen, the global one without any
+        _cold void checkMicrophone_(void);                          // muted / volume 0: told and kept (its own thread)
         _cold _nodiscard std::vector<cluster::Term> terms_(void);   // the vocabulary now (file, projects, sessions, user)
         _cold _nodiscard cluster::Json remote_(void) const;         // an interface of the core: the state of its voice (last sync)
         _cold bool forward_(const std::string& action, const std::string& text = "");    // an interface: run by the voice of its core (true)
@@ -99,9 +109,13 @@ class Voice {
         _cold void edit(const std::string& text);
         _cold void speak(const std::string& text);
         _cold void mute(void);
-        // the web access: a sentence recorded by the browser - the voice word it is (cancel / send / empty), its proper
-        // names written back; voice-say and its arguments for a text (engine, voice of its language, Piper fallback)
-        _cold _nodiscard std::string voiceWord(const std::string& text) const;
+        // the web access: a sentence recorded by the browser - the voice word it is (cancel / send / none; waiting: a
+        // transcription waits there, a close word taken too), where it goes; voice-say and its arguments for a text
+        // (engine, voice of its language, Piper fallback)
+        _cold _nodiscard cluster::VoiceMatch voiceWord(const std::string& text, const bool waiting) const;
+        _cold _nodiscard cluster::VoiceRoute route(const std::string& text) const;
+        _cold _nodiscard bool waiting(void) const;          // a transcription waits to be sent (never the live text)
+        _nodiscard std::string silent(void) const;          // the warning of a muted microphone, empty: fine
         _cold _nodiscard std::vector<std::string> sayArgs(const std::string& text) const;
         _nodiscard bool armed(void) const;                 // wake mode: the wake phrase was just heard
         _nodiscard std::vector<cluster::Pending> pending(void) const;

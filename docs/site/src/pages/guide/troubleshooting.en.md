@@ -32,7 +32,7 @@ xcluster launches `claude` (or `qwen`, `opencode`, `codex`) by the names in `[co
 
 ## The voice does not work {#voice}
 
-Run the palette action *Voice: what is missing*. The microphone needs https in a browser. `xcluster engines` tells which engines are ready. See [Voice](page:voice).
+Run the palette action *Voice: what is missing*. The microphone needs https in a browser. `xcluster engines` tells which engines are ready. Nothing heard: the microphone may be muted or at volume 0 (the voice bar says it, with the command: [Muted microphone](page:voice#muted)). See [Voice](page:voice).
 
 ## The phone app {#apk}
 

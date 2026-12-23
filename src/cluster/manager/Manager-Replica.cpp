@@ -44,6 +44,9 @@ struct cluster::ReplicaState {
     std::atomic<bool> retryNow{false};          // Retry now asked (the popup)
     std::atomic<bool> starting{false};          // the core being started again (in a thread of its own)
     std::atomic<std::int64_t> follow{0};        // unix ms: the core said it is being updated (this interface follows it)
+    std::mutex frontMutex;                      // session
+    std::string session;                        // the session shown, sent with each sync (a core started again knows it)
+    std::atomic<int> focused{-1};               // and its focus (-1: not known)
 };
 
 _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& replica, const bool wait)
@@ -58,8 +61,13 @@ _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& repli
             known[snap.spec.id] = snap.version;
         seen = wait ? replica->seen : 0;
     }
+    std::string session;
+    {
+        std::lock_guard<std::mutex> lock(replica->frontMutex);
+        session = replica->session;
+    }
     const cluster::Json response = cluster::Control::request({{"cmd", "sync"}, {"client", replica->client}, {"v", seen}, {"known", known},
-        {"build", cluster::build_id()}}, &replica->fd);
+        {"session", session}, {"focused", replica->focused.load()}, {"build", cluster::build_id()}}, &replica->fd);
     if (!response.value("ok", false)) {
         cluster::debug("interfaces", "sync failed: " + response.value("error", std::string("sync")));
         throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, response.value("error", std::string("sync")));
@@ -446,12 +454,21 @@ _cold void cluster::Manager::clientSeen(const std::string& client)
         this->_hadClients = true;
         this->_quitByUser = false;
     }
+    {
+        std::lock_guard<std::mutex> lock(this->_activeMutex);
+        const std::map<std::string, cluster::Front>::iterator front = this->_fronts.find(client);
+        if (front != this->_fronts.end()) front->second.seen = cluster::now_ms();
+    }
     if (webBack && this->_web != nullptr) this->_web.load()->setOn(true); // the web access closed by the background: open again (outside the lock)
 }
 
 _cold void cluster::Manager::clientGone(const std::string& client, const bool quit)
 {
     cluster::debug("interfaces", "detached: " + client + (quit ? " (quit by the user)" : ""));
+    {
+        std::lock_guard<std::mutex> front(this->_activeMutex);
+        this->_fronts.erase(client);
+    }
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_clients.erase(client);
     this->_quitByUser = quit && this->_clients.empty(); // the last one: the core stops by the user's quit
@@ -462,6 +479,7 @@ _cold void cluster::Manager::clientGone(const std::string& client, const bool qu
 _cold void cluster::Manager::clientFocus(const std::string& client, const bool focused)
 {
     // the focus of xcluster: one of its interfaces in front (the notifications are for the others)
+    this->frontNote(client, "", focused ? 1 : 0, false);
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_clientFocus[client] = focused;
     this->_focused = std::any_of(this->_clientFocus.begin(), this->_clientFocus.end(), [](const std::pair<const std::string, bool>& f) {return f.second;}) ? 1 : 0;
@@ -574,10 +592,12 @@ _cold void cluster::Manager::setFocused(const bool focused)
 {
     if (!this->_replica) {
         this->_focused = focused ? 1 : 0;
+        this->frontNote("", "", focused ? 1 : 0, false);
         return;
     }
     if (this->_focused == (focused ? 1 : 0)) return;
     this->_focused = focused ? 1 : 0;
+    this->_replica->focused = focused ? 1 : 0;
     try {
         (void)this->call({{"cmd", "client_focus"}, {"focused", focused}});
     } catch (const utils::exception::IException&) {}
@@ -588,12 +608,62 @@ _cold void cluster::Manager::noteActive(const std::string& id)
     {
         std::lock_guard<std::mutex> lock(this->_activeMutex);
         this->_active = id;
+        if (!this->_replica) {
+            cluster::Front& front = this->_fronts[""];
+            front.session = id;
+            front.seen = cluster::now_ms();
+        }
     }
     if (!this->_replica || id == this->_lastActive) return;
     this->_lastActive = id;
+    {
+        std::lock_guard<std::mutex> lock(this->_replica->frontMutex);
+        this->_replica->session = id;
+    }
     try {
         (void)this->call({{"cmd", "active"}, {"session", id}});
     } catch (const utils::exception::IException&) {}
+}
+
+_cold void cluster::Manager::noteInput(void)
+{
+    if (!this->_replica) {
+        this->frontNote("", "", -1, true);
+        return;
+    }
+    const std::int64_t now = cluster::now_ms();
+    if (now - this->_inputTold.load() < 1000) return; // once a second is enough to know which front-end is used
+    this->_inputTold = now;
+    try {
+        (void)this->call({{"cmd", "input"}});
+    } catch (const utils::exception::IException&) {}
+}
+
+_cold void cluster::Manager::clientActive(const std::string& client, const std::string& id)
+{
+    {
+        std::lock_guard<std::mutex> lock(this->_activeMutex);
+        this->_active = id;
+    }
+    this->frontNote(client, id, -1, false);
+}
+
+_cold void cluster::Manager::frontNote(const std::string& client, const std::string& session, const int focused, const bool input)
+{
+    std::lock_guard<std::mutex> lock(this->_activeMutex);
+    const std::int64_t now = cluster::now_ms();
+    std::erase_if(this->_fronts, [now](const std::pair<const std::string, cluster::Front>& f) {return !f.first.empty() && now - f.second.seen > 600000;}); // pages closed
+    cluster::Front& front = this->_fronts[client];
+    if (!session.empty()) front.session = session;
+    if (focused >= 0) front.focused = focused;
+    front.seen = now;
+    if (input) front.input = now;
+}
+
+std::string cluster::Manager::frontSession(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_activeMutex);
+    return cluster::front_session(this->_fronts, cluster::now_ms());
 }
 
 std::pair<std::uint64_t, std::string> cluster::Manager::focusRequest(void) const

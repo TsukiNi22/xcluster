@@ -404,6 +404,7 @@ _cold void cluster::Config::load(void)
     this->voice.wakeReply = v["wake_reply"].value_or(this->voice.wakeReply);
     this->voice.onlyMe = v["only_me"].value_or(this->voice.onlyMe);
     this->voice.confirmSeconds = v["confirm_seconds"].value_or(this->voice.confirmSeconds);
+    this->voice.target = v["target"].value_or(this->voice.target) == "global" ? "global" : "current";
     this->voice.speak = v["speak"].value_or(this->voice.speak);
     this->voice.summaryChars = v["summary_chars"].value_or(this->voice.summaryChars);
     this->voice.listenCommand = v["listen_command"].value_or(this->voice.listenCommand);

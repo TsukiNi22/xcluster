@@ -476,6 +476,21 @@ _cold int cluster::supervisor_gui(std::string& open)
     return 0;
 }
 
+/* a key or a click in this window: it is the front-end the user is on (the target of the voice) */
+class InputWatch: public QObject {
+    private:
+        cluster::Manager& _manager;
+
+    public:
+        InputWatch(cluster::Manager& manager, QObject* parent): QObject(parent), _manager(manager) {}
+
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (event->type() == QEvent::KeyPress || event->type() == QEvent::MouseButtonPress) this->_manager.noteInput();
+            return QObject::eventFilter(watched, event);
+        }
+};
+
 // what a handler of the window throws: in the debug log, the window goes on (through the loop of Qt: std::terminate, its prompt lost)
 class GuardedApplication: public QApplication {
     public:
@@ -537,6 +552,7 @@ _cold int cluster::run_gui(cluster::App& app)
     QObject::connect(&application, &QGuiApplication::applicationStateChanged, [&app](const Qt::ApplicationState state) {
         app.manager->setFocused(state == Qt::ApplicationActive);
     });
+    application.installEventFilter(new InputWatch(*app.manager, &application));
     if (app.askRestore) {
         const std::vector<cluster::SessionSpec> previous = app.manager->previous();
         std::string list;

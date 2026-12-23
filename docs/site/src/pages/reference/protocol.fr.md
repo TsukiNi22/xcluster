@@ -25,6 +25,8 @@ Le cœur écoute sur un socket unix, `$XDG_RUNTIME_DIR/xcluster/control.sock` (`
 
 Commandes spéciales : `hello` rend la version, l'identifiant de build, le pid et le binaire du cœur (une interface le demande avant de s'attacher) ; `sync` est une longue interrogation : elle rend tout l'état de l'interface dès que sa version `v` change (jusqu'à 10 s), et est refusée quand l'identifiant de build diffère.
 
+Une interface dit ce qu'elle affiche pour la [cible de la voix](page:voice#target) : `sync` porte `session` et `focused`, `input` (une par seconde au plus) signale une touche ou un clic.
+
 Une requête n'arrête jamais le cœur : tout ce qu'elle lève est rendu en `{"ok": false, "error": "bad request: ..."}`.
 
 ## xcluster-run {#run}
@@ -55,7 +57,8 @@ L'accès web sert une page unique et une petite API JSON en https, seulement apr
 | `/api/attach`, `/api/attach/file`, `/api/attach/link`, `/api/attach/list`, `/api/attach/remove` | pièces jointes |
 | `/api/display`, `/api/file` | l'image d'un affichage ; un fichier d'un affichage |
 | `/api/notify?since=N` | le journal des notifications (longue interrogation, l'application Android) |
-| `/api/listen`, `/api/say` | la voix de la page |
+| `/api/listen`, `/api/say` | la voix de la page (`?waiting=1` : une transcription attend, les mots de commande proches comptent) |
+| `/api/front` | la session qu'un onglet affiche, son focus, une touche ou un clic : où va une transcription |
 | `/api/tty/*` (`open`, `read`, `write`, `resize`, `close`, `ws`) | le mode terminal, sur son propre port (`[web] tty_port`) |
 | `/ca.crt`, `/app.apk` | servis à tous : le certificat de l'autorité et l'application Android |
 | `/docs/*` | cette documentation, servie sans connexion |

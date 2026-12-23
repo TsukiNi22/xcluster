@@ -113,6 +113,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         if (cmd == "sync" && request.value("build", std::string()) != cluster::build_id()) // an interface of another build: not mixed
             return {{"ok", false}, {"error", "another version of xcluster runs the core (" + cluster::build_id() + "): close this one and open it again"}};
         if (cmd == "sync") {
+            const std::string client = cluster::control_detail::arg_(request, "client");
+            if (!client.empty()) manager.frontNote(client, cluster::control_detail::arg_(request, "session"), request.value("focused", -1), false);
             // its state, waited for up to 10 s until something changes
             const std::uint64_t seen = request.value("v", std::uint64_t{0});
             const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -127,7 +129,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "client_focus") {
             manager.clientFocus(cluster::control_detail::arg_(request, "client"), request.value("focused", false));
         } else if (cmd == "active") {
-            manager.noteActive(cluster::control_detail::arg_(request, "session"));
+            manager.clientActive(cluster::control_detail::arg_(request, "client"), cluster::control_detail::arg_(request, "session"));
+        } else if (cmd == "input") {
+            manager.frontNote(cluster::control_detail::arg_(request, "client"), "", -1, true);
         } else if (cmd == "simple_words") { // the words of the simple mode, once per language (the page)
             const std::string lang = cluster::control_detail::arg_(request, "lang");
             data = cluster::simple_words(lang.empty() ? cluster::simple_lang(manager) : lang);

@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ask/asking/AskingShared.hpp"
 #include "cluster/voice/Vocabulary.hpp"
+#include "cluster/voice/VoiceLogic.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/ask/Asking.hpp"
@@ -468,21 +469,26 @@ _cold std::string cluster::Asking::spoken(const std::string& sentence)
     words.send.insert(words.send.end(), conf.sendWords.begin(), conf.sendWords.end());
     const std::string key = cluster::vocabulary_key(sentence);
     if (key.empty()) return "";
-    if (cluster::asking_detail::is_(key, words.cancel)) {
-        this->decline();
-        return "question declined";
-    }
-    if (cluster::asking_detail::is_(key, words.send) || cluster::asking_detail::is_(key, words.next)) {
+    // the command words of an action, taken as said: decline, validate, back
+    const std::function<std::string(const std::string&)> act = [&](const std::string& action) -> std::string {
+        if (action == "cancel") {
+            this->decline();
+            return "question declined";
+        }
+        if (action == "back") {
+            this->back();
+            return "previous question";
+        }
         const cluster::Json& shown = cluster::asking_detail::question_at_(ask->questions, ask->index);
         if (!ask->review && !ask->menu && !shown.value("multiSelect", false) && !ask->touched && !ask->answers.contains(shown.value("question", std::string())))
             return "choose an option first (a number, or its name)"; // the cursor alone is not an answer
         const std::string why = this->next();
         return why.empty() ? (this->current() ? "next question" : "answered") : why;
-    }
-    if (cluster::asking_detail::is_(key, words.back)) {
-        this->back();
-        return "previous question";
-    }
+    };
+    std::vector<std::string> validate = words.send;
+    validate.insert(validate.end(), words.next.begin(), words.next.end());
+    const std::vector<std::pair<std::string, std::vector<std::string>>> actions = {{"cancel", words.cancel}, {"send", validate}, {"back", words.back}};
+    if (const cluster::VoiceMatch match = cluster::voice_match(sentence, actions, false); !match.action.empty()) return act(match.action);
     if (cluster::asking_detail::is_(key, words.global)) return this->toGlobal();
     // "<other word> <the answer>"
     const std::string text = cluster::trim(sentence);
@@ -505,5 +511,8 @@ _cold std::string cluster::Asking::spoken(const std::string& sentence)
             return "option " + std::to_string(i + 1) + ": " + options[i].value("label", std::string());
         }
     }
+    // neither a number nor a label: a command word heard a little wrong
+    if (const cluster::VoiceMatch match = cluster::voice_match(sentence, actions, true); !match.action.empty())
+        return "taken as \"" + match.word + "\": " + act(match.action);
     return "";
 }

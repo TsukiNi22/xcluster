@@ -75,6 +75,7 @@ struct VoiceConf {
     std::string wakeReply;      // wake mode: spoken when armed (ex: "Oui ?"), empty: nothing
     bool onlyMe = true;
     int confirmSeconds = 3;
+    std::string target = "current"; // a transcription: the session on screen when it is sent | global
     bool speak = true;
     std::size_t summaryChars = 220;
     std::string listenCommand = "voice-listen";

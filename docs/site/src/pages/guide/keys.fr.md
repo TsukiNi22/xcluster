@@ -21,7 +21,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | <kbd>Ctrl+B</kbd> puis une flèche | la session de ce côté (grille : lignes et colonnes) |
 | <kbd>Alt+Y</kbd> / <kbd>Alt+A</kbd> / <kbd>Alt+D</kbd> | autoriser / toujours autoriser / refuser une permission |
 | <kbd>Shift+Tab</kbd> | mode de permission suivant |
-| <kbd>Ctrl+C</kbd> | un prompt écrit : le vider (le tour en cours continue ; copier si du texte est sélectionné) ; un prompt vide : arrêter le tour en cours ; aucun en cours : deux fois quitte |
+| <kbd>Ctrl+C</kbd> | un prompt écrit : le vider (le tour en cours continue ; copier si du texte est sélectionné) ; un prompt vide : arrêter le tour en cours ; aucun en cours : deux fois quitte. Un prompt vocal en attente est d'abord jeté, une fois : l'appui suivant continue |
 | <kbd>Ctrl+Q</kbd> | quitter |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | disposition / vue graphe |
 | <kbd>Alt+V</kbd> | vue vision : tous les projets d'un coup d'œil (3.5.0) ; dedans, les flèches choisissent une carte, <kbd>Entrée</kbd> son détail puis la session, <kbd>t</kbd> la frise, <kbd>Échap</kbd> revient ou ferme |

@@ -602,6 +602,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.voice.enabled ? std::string("true") : std::string("false");}},
             {"voice", "mode", "Listening", SettingKind::Choice, {"push", "auto", "wake"}, "push-to-talk key, always, or after the wake phrase", true,
                 [](const cluster::Config& cf) {return cf.voice.mode;}},
+            {"voice", "target", "Transcription goes to", SettingKind::Choice, {"current", "global"}, "current: the session on screen (the front-end you "
+                "used last) when it is sent; global: the global session; \"<name>: ...\" always goes to that session", false,
+                [](const cluster::Config& cf) {return cf.voice.target;}},
             {"voice", "source", "Microphone", SettingKind::Text, {}, "PulseAudio / PipeWire source of the wake phrase heard while xcluster is closed "
                 "(Services > Service), empty: the default one", false,
                 [](const cluster::Config& cf) {return cf.service.source;}},

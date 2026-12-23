@@ -79,24 +79,6 @@ _cold static std::optional<std::string> wake_rest_(const std::string& text, cons
     return std::nullopt;
 }
 
-_cold static bool only_punctuation_(const std::string& text)
-{
-    // ".", "…", "?!" heard alone (a breath, a noise): no letter nor digit, nothing to send
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (c < 0x80) {
-            if (std::isalnum(c)) return false;
-        } else if (c == 0xE2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0x80) {
-            i += 2; // general punctuation: … – — ’ “ ”
-        } else if (c == 0xC2 && i + 1 < text.size()) {
-            i += 1; // « » ¡ ¿, the no-break space
-        } else {
-            return false; // a letter (é, ç...)
-        }
-    }
-    return true;
-}
-
 /* constructor */
 _cold cluster::Voice::Voice(cluster::Manager& manager)
     : _manager(manager)
@@ -114,6 +96,7 @@ _cold cluster::Voice::~Voice()
 _cold void cluster::Voice::halt(void)
 {
     this->_manager.onGlobalAnswer = nullptr;
+    if (this->_checker.joinable()) this->_checker.join();
     this->stop();
     this->mute();
 }
@@ -166,7 +149,37 @@ _cold cluster::Json cluster::Voice::json(void) const
     for (const cluster::Pending& p: this->pending())
         pending.push_back({{"text", p.text}, {"target", p.target}, {"deadline", p.deadline}, {"paused", p.paused}});
     return {{"listening", this->listening()}, {"ready", this->ready()}, {"running", this->running()}, {"speaking", this->speaking()},
-        {"armed", this->armed()}, {"version", this->version()}, {"pending", pending}};
+        {"armed", this->armed()}, {"version", this->version()}, {"pending", pending}, {"silent", this->silent()}};
+}
+
+/* the microphone */
+std::string cluster::Voice::silent(void) const
+{
+    if (this->_manager.replica()) return this->remote_().value("silent", std::string());
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_silent;
+}
+
+_cold void cluster::Voice::checkMicrophone_(void)
+{
+    if (this->_checking.exchange(true)) return; // one at a time: the one running tells it
+    if (this->_checker.joinable()) this->_checker.join();
+    this->_micChecked = now_ms_();
+    this->_checker = cluster::guarded([this]() {
+        const std::string warning = this->listening() ? cluster::microphone_warning() : std::string();
+        const bool asked = this->_micTell.exchange(false);
+        bool appeared = false;
+        bool changed = false;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            appeared = this->_silent.empty() && !warning.empty();
+            changed = this->_silent != warning;
+            this->_silent = warning;
+        }
+        if (!warning.empty() && (asked || appeared)) this->_manager.notice(this->screen_(), "voice: " + warning, true);
+        if (changed) ++this->_version;
+        this->_checking = false;
+    });
 }
 
 bool cluster::Voice::listening(void) const
@@ -192,11 +205,14 @@ _cold void cluster::Voice::toggle(void)
                 if (pending.deadline == 0) pending.deadline = this->_graceUntil + conf.confirmSeconds * 1000;
         }
         ++this->_version;
-        return;
+    } else {
+        this->_paused = this->_listening.load();
+        if (this->_listening) this->stop();
+        else this->start();
     }
-    this->_paused = this->_listening.load();
-    if (this->_listening) this->stop();
-    else this->start();
+    if (!this->listening()) return;
+    this->_micTell = true;
+    this->checkMicrophone_(); // never unmuted: told
 }
 
 _cold void cluster::Voice::listen_(void)
@@ -279,11 +295,12 @@ _cold void cluster::Voice::listen_(void)
                 const std::size_t cr = errBuffer.rfind('\r');
                 std::string partial = cr == std::string::npos ? errBuffer : errBuffer.substr(cr + 1);
                 partial = std::regex_replace(partial, std::regex("\x1b\\[[0-9;]*[A-Za-z]"), "");
+                if (cluster::voice_noise(partial)) partial.clear(); // ".": nobody speaks
                 {
                     std::lock_guard<std::mutex> lock(this->_mutex);
                     this->_partial = cluster::tail_utf8(cluster::one_line(partial, 100000), 300); // its end: what is being said
                 }
-                if (!cluster::trim(partial).empty()) this->_lastSound = now_ms_(); // the user speaks: what waits is held
+                if (!partial.empty()) this->_lastSound = now_ms_(); // the user speaks: what waits is held
                 if (errBuffer.size() > 8192) errBuffer.erase(0, errBuffer.size() - 1024);
                 ++this->_version;
             }
@@ -304,7 +321,13 @@ _cold void cluster::Voice::heard_(const std::string& heard)
 {
     const cluster::VoiceConf& conf = this->_manager.config().voice;
     std::string text = cluster::trim(heard);
-    if (text.empty() || only_punctuation_(text)) return; // "." alone: ignored
+    {
+        // the end of a sentence: its live text over, whatever becomes of it (kept, it stayed for ever)
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_partial.clear();
+    }
+    ++this->_version;
+    if (cluster::voice_noise(text)) return; // "." alone: ignored
     if (conf.mode == "push" && !this->_open && now_ms_() > this->_graceUntil) return; // push-to-talk closed
     if (const std::string done = this->_manager.asking().spoken(text); !done.empty()) { // a question shown: its words
         this->_manager.notice(GLOBAL_ID, "voice: \"" + text + "\": " + done);
@@ -341,34 +364,15 @@ _cold void cluster::Voice::heard_(const std::string& heard)
         this->_armedUntil = 0;
     }
 
-    // "session <name> ..." / "<name>: ..." goes straight to that session, the rest to the global one; push mode: sent
-    // when F5 closes the listening (deadline 0 until then)
+    // push mode: sent when F5 closes the listening (deadline 0 until then)
     const bool holding = conf.mode == "push" && this->_open;
-    cluster::Pending pending{text, GLOBAL_ID, holding ? 0 : now_ms_() + conf.confirmSeconds * 1000};
-    static const std::regex keyword(R"(^session\s+([\w.-]+)[\s:,]+(.+)$)", std::regex::icase);
-    static const std::regex target(R"(^([\w.-]+)\s*:\s*(.+)$)", std::regex::icase);
-    std::smatch match;
-    if (std::regex_match(text, match, keyword)) {
-        try {
-            pending.target = this->_manager.resolve(match[1].str());
-            pending.text = match[2].str();
-        } catch (const utils::exception::IException&) {} // not a session name: the whole sentence to the global session
-    } else if (std::regex_match(text, match, target)) {
-        // "<name>: ..." only for the exact id / name of a session (a first word of the sentence is not one)
-        const std::string word = cluster::lower(match[1].str());
-        try {
-            const std::string id = this->_manager.resolve(word);
-            const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(id);
-            if (snap && (id == word || cluster::lower(snap->spec.name) == word)) {
-                pending.target = id;
-                pending.text = match[2].str();
-            }
-        } catch (const utils::exception::IException&) {}
-    }
+    const cluster::VoiceRoute route = this->route(text);
+    cluster::Pending pending{route.text, route.target, holding ? 0 : now_ms_() + conf.confirmSeconds * 1000};
+    pending.follow = route.target.empty();
     {
         // the next sentences of the same utterance (still waiting, same target) go in the same prompt
         std::lock_guard<std::mutex> lock(this->_mutex);
-        if (!this->_pending.empty() && this->_pending.back().target == pending.target) {
+        if (!this->_pending.empty() && this->_pending.back().follow == pending.follow && this->_pending.back().target == pending.target) {
             this->_pending.back().text += " " + pending.text;
             if (!late) this->_pending.back().deadline = pending.deadline; // its countdown full again
             this->_pending.back().paused = false;
@@ -381,20 +385,38 @@ _cold void cluster::Voice::heard_(const std::string& heard)
     if (conf.confirmSeconds <= 0 && !holding) this->confirm();
 }
 
-/* voice commands and vocabulary */
-_cold std::string cluster::Voice::voiceWord(const std::string& text) const
+/* where a sentence goes */
+_cold cluster::VoiceRoute cluster::Voice::route(const std::string& text) const
 {
-    // a sentence that is only a cancel / send word (no case, accent nor punctuation): "cancel" / "send", else empty
+    // the session named goes first; the rest to the one on screen (target = current, an empty target until sent) or to the
+    // global one
+    const std::string rest = this->_manager.config().voice.target == "global" ? std::string(GLOBAL_ID) : std::string();
+    return cluster::voice_route(text, rest, [this](const std::string& word) -> std::pair<std::string, std::string> {
+        try {
+            const std::string id = this->_manager.resolve(word);
+            const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(id);
+            return {id, snap ? snap->spec.name : std::string()};
+        } catch (const utils::exception::IException&) {
+            return {};
+        }
+    });
+}
+
+_cold std::string cluster::Voice::screen_(void) const
+{
+    const std::string id = this->_manager.frontSession();
+    return !id.empty() && id != TASKS_ID && this->_manager.snapshot(id) ? id : std::string(GLOBAL_ID);
+}
+
+/* voice commands and vocabulary */
+_cold cluster::VoiceMatch cluster::Voice::voiceWord(const std::string& text, const bool waiting) const
+{
+    // a sentence that is only a cancel / send word: exact, or close to one while a transcription waits
     const cluster::VoiceConf& conf = this->_manager.config().voice;
-    const std::string said = cluster::vocabulary_key(text);
     cluster::VoiceWords words = cluster::voice_words(cluster::voice_words_path(conf.words)); // edited: taken at once
     words.cancel.insert(words.cancel.end(), conf.cancelWords.begin(), conf.cancelWords.end());
     words.send.insert(words.send.end(), conf.sendWords.begin(), conf.sendWords.end());
-    const std::function<bool(const std::vector<std::string>&)> is = [&](const std::vector<std::string>& list) {
-        return std::any_of(list.begin(), list.end(), [&](const std::string& word) {return cluster::vocabulary_key(word) == said;});
-    };
-    if (said.empty()) return "";
-    return is(words.cancel) ? "cancel" : is(words.send) ? "send" : "";
+    return cluster::voice_match(text, {{"cancel", words.cancel}, {"send", words.send}}, waiting);
 }
 
 _cold std::string cluster::Voice::clickAction_(const std::string& text)
@@ -402,7 +424,7 @@ _cold std::string cluster::Voice::clickAction_(const std::string& text)
     // the buttons of the actions displays (the session shown, the global one): the one whose label is said, clicked
     const std::string said = cluster::vocabulary_key(text);
     if (said.size() < 3) return "";
-    for (const std::string& id: {this->_manager.active(), std::string(GLOBAL_ID)}) {
+    for (const std::string& id: {this->screen_(), std::string(GLOBAL_ID)}) {
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(id);
         if (!snap) continue;
         std::size_t seen = 0;
@@ -426,17 +448,18 @@ _cold std::string cluster::Voice::clickAction_(const std::string& text)
 
 _cold bool cluster::Voice::command_(const std::string& text)
 {
-    // a sentence that is only a cancel / send word: on the transcriptions waiting; cancel with nothing waiting stops the
-    // answer being read and the turn of the global session
-    const std::string word = this->voiceWord(text);
-    if (word.empty()) return false;
+    // a sentence that is only a cancel / send word: on the transcriptions waiting (a close word taken too); cancel with
+    // nothing waiting (exact only) stops the answer being read and the turn of the global session
     bool waiting = false;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         waiting = !this->_pending.empty();
     }
+    const cluster::VoiceMatch match = this->voiceWord(text, waiting);
+    const std::string& word = match.action;
+    if (word.empty()) return false;
     const std::function<void(const std::string&)> notice = [&](const std::string& what) {
-        this->_manager.notice(GLOBAL_ID, "voice: \"" + text + "\": " + what);
+        this->_manager.notice(this->screen_(), match.exact ? "voice: \"" + text + "\": " + what : "voice: heard \"" + text + "\": " + word);
     };
     if (word == "cancel") {
         if (waiting) {
@@ -515,10 +538,29 @@ _cold void cluster::Voice::tick(void)
         this->stop();
         this->start();
     }
+    // a microphone muted while it listens: seen within a few seconds, its warning kept while it lasts
+    if (this->listening()) {
+        if (now_ms_() - this->_micChecked >= 3000) this->checkMicrophone_();
+    } else {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_silent.empty()) {
+            this->_silent.clear();
+            ++this->_version;
+        }
+    }
+    // the session on screen changed: the transcription waiting for it shown again
+    if (const std::string shown = this->screen_(); shown != this->_shown) {
+        this->_shown = shown;
+        ++this->_version;
+    }
     std::vector<cluster::Pending> ready;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         const std::int64_t now = now_ms_();
+        if (!this->_partial.empty() && now - this->_lastSound > 10000) { // a live text no sentence ever ended
+            this->_partial.clear();
+            ++this->_version;
+        }
         // the user speaks ("…" / live text), or stopped less than 2 s ago (the end of the sentence still decoded): its
         // countdown stopped and full again (confirm_seconds) once the new text is added - or sent / dropped by a word
         const bool speaking = !cluster::trim(this->_partial).empty() || now - this->_lastSound < 2000;
@@ -544,12 +586,13 @@ _cold void cluster::Voice::tick(void)
 
 _cold void cluster::Voice::dispatch_(const cluster::Pending& pending)
 {
+    const std::string target = pending.follow ? this->screen_() : pending.target; // the session on screen now
     try {
         // The global session knows a voice message can hold misheard words (global.md)
-        this->_manager.send(pending.target, pending.target == GLOBAL_ID ? "[voice] " + pending.text : pending.text);
-        this->_manager.addHistory({pending.text, {}, {}}, pending.target); // said by the user: in the history
+        this->_manager.send(target, target == GLOBAL_ID ? "[voice] " + pending.text : pending.text);
+        this->_manager.addHistory({pending.text, {}, {}}, target); // said by the user: in the history
     } catch (const utils::exception::IException& e) {
-        this->_manager.notice(pending.target, std::string("voice: ") + e.info(), true);
+        this->_manager.notice(target, std::string("voice: ") + e.info(), true);
     }
 }
 
@@ -710,8 +753,21 @@ std::vector<cluster::Pending> cluster::Voice::pending(void) const
             list.push_back({p.value("text", std::string()), p.value("target", std::string()), p.value("deadline", std::int64_t{0}), p.value("paused", false)});
         return list;
     }
-    std::lock_guard<std::mutex> lock(this->_mutex);
-    std::vector<cluster::Pending> list = this->_pending;
-    if (!this->_partial.empty()) list.push_back({this->_partial + " ...", "", 0});
+    std::vector<cluster::Pending> list;
+    std::string live;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        list = this->_pending;
+        live = this->_partial;
+    }
+    for (cluster::Pending& p: list)
+        if (p.follow) p.target = this->screen_(); // never under _mutex: the manager locks its own
+    if (!live.empty()) list.push_back({live + " ...", "", 0});
     return list;
+}
+
+_cold bool cluster::Voice::waiting(void) const
+{
+    const std::vector<cluster::Pending> list = this->pending();
+    return std::any_of(list.begin(), list.end(), [](const cluster::Pending& p) {return !p.target.empty();}); // the live text has none
 }

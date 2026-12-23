@@ -1043,6 +1043,7 @@ const store = {
     set: (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } },
 };
 let current = "g";
+const front = {tab: Math.random().toString(36).slice(2, 12), told: "", at: 0};    // this page, as told to the computer (the target of its voice)
 let version = 0;
 let loop = 0;           // the loop of the state: a new one replaces the previous
 let shownAsk = "";      // the permission shown (not rebuilt while it stays the same)
@@ -1612,7 +1613,7 @@ async function run(id) {
             version = state.version;
             $("who").textContent = "from " + state.client;
             renderUpdate(state.update);
-            if (state.voice) voiceInfo = state.voice;
+            if (state.voice) { voiceInfo = state.voice; pcMicrophone(); }
             if (state.supervisor) { // the supervisor: its own view, no session (the app still told of a newer one)
                 if (window.ClusterApp) checkAppUpdate(state.version_app || state.supervisor.supervisor || "");
                 renderSupervisor(state.supervisor);
@@ -2377,6 +2378,7 @@ function select(id) {
     store.set("xc-last-chat", id); // the Chat tab of a phone: back to it
     if (id !== current) scrollMemo[current] = viewSpot($("transcript")); // each session keeps its own place (and whether it follows the end)
     current = id;
+    tellFront(false);
     $("newOutput").classList.add("hidden");
     shownAsk = "";
     lastKey = -1;
@@ -5333,6 +5335,34 @@ const pending = {text: "", deadline: 0, paused: false, timer: 0};
 
 function micState(text) { $("micState").textContent = text || ""; }
 
+function micListening() { return mic.warn || (store.get("micMode", "push") === "auto" ? "listening: speak, each sentence is taken" : "listening: tap 🎤 again when done"); }
+
+// the microphone of the computer muted or at volume 0 (F5 there, wake word): said here too, as long as it stays
+let pcWarned = false;
+function pcMicrophone() {
+    const silent = voiceInfo.silent || "";
+    if (mic.on || (!silent && !pcWarned)) return;
+    pcWarned = !!silent;
+    micState(silent ? "⚠ computer: " + silent : "");
+}
+
+// this page in front of the user, and the session it shows: told to the computer (the target of its voice)
+function tellFront(input) {
+    const focused = !document.hidden && document.hasFocus();
+    const state = current + " " + focused;
+    const now = Date.now();
+    if (state === front.told && now - front.at < (input ? 1000 : 9000)) return;
+    front.told = state;
+    front.at = now;
+    api("/api/front", {tab: front.tab, session: current, focused: focused, input: input}).catch(() => {});
+}
+window.addEventListener("focus", () => tellFront(false));
+window.addEventListener("blur", () => tellFront(false));
+document.addEventListener("visibilitychange", () => tellFront(false));
+document.addEventListener("keydown", () => tellFront(true), true);
+document.addEventListener("pointerdown", () => tellFront(true), true);
+setInterval(() => tellFront(false), 10000);
+
 async function startMic() {
     if (!window.isSecureContext) { toast("The microphone needs https (settings page > Web > HTTPS)"); return; }
     if (!voiceInfo.available) { toast("No voice in this @@XC_NAME@@"); return; }
@@ -5350,9 +5380,14 @@ async function startMic() {
     mic.node.onaudioprocess = (e) => onAudio(new Float32Array(e.inputBuffer.getChannelData(0)));
     source.connect(mic.node);
     mic.node.connect(mic.context.destination);
-    Object.assign(mic, {on: true, chunks: [], speaking: false, silent: 0, voiced: 0, before: []});
+    Object.assign(mic, {on: true, chunks: [], speaking: false, silent: 0, voiced: 0, before: [], zero: 0, warn: ""});
     $("mic").classList.add("on");
-    micState(store.get("micMode", "push") === "auto" ? "listening: speak, each sentence is taken" : "listening: tap 🎤 again when done");
+    // muted by the system (never unmuted from here): said instead of a plain "listening"
+    const track = mic.stream.getAudioTracks()[0];
+    const muted = (on) => { mic.warn = on ? "⚠ the microphone of this device is muted: nothing can be heard" : ""; if (mic.on) micState(micListening()); };
+    track.onmute = () => muted(true);
+    track.onunmute = () => muted(false);
+    muted(track.muted);
 }
 
 function stopMic(keep) {
@@ -5373,6 +5408,11 @@ function onAudio(samples) {
     for (const s of samples) sum += s * s;
     const level = Math.sqrt(sum / samples.length);
     const seconds = samples.length / mic.rate;
+    // nothing but zeros for 3 s: muted or at volume 0 (a quiet room still gives noise)
+    mic.zero = level === 0 ? mic.zero + seconds : 0;
+    const zeros = "⚠ the microphone of this device gives no sound: muted or at volume 0";
+    if (mic.zero >= 3 && !mic.warn) { mic.warn = zeros; micState(mic.warn); }
+    else if (level > 0 && mic.warn === zeros) { mic.warn = ""; micState(micListening()); }
     if (store.get("micMode", "push") === "push") { mic.chunks.push(samples); return; }
     // hands-free: a sentence from a little before the voice to end_silence of silence after it
     const voice = level > Math.max(mic.noise * 3, 0.012);
@@ -5434,28 +5474,36 @@ function utterance(chunks) {
     // one after the other: the texts in the order they were said
     mic.queue = mic.queue.then(async () => {
         try {
-            const response = await fetch("/api/listen", {method: "POST", credentials: "same-origin", headers: {"Content-Type": "audio/wav"}, body: body});
+            const response = await fetch("/api/listen" + (pending.text ? "?waiting=1" : ""), {method: "POST", credentials: "same-origin", headers: {"Content-Type": "audio/wav"}, body: body});
             const data = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(data.error || response.statusText);
             if (data.question) { toast(data.question); refresh(); }
-            else heard(data.text || "", data.word || "");
+            else heard(data);
         } catch (error) {
             toast("Not recognized: " + error.message);
             pausePending(false);
         }
-        micState(mic.on ? (store.get("micMode", "push") === "auto" ? "listening: speak, each sentence is taken" : "listening") : "");
+        micState(mic.on ? micListening() : "");
     });
 }
 
-function heard(text, word) {
+function heard(data) {
     // a cancel / send word said alone acts on what waits; the rest waits confirm seconds (paused while you speak)
+    const word = data.word || "", text = data.text || "";
+    const near = word && data.heard ? 'heard "' + data.heard + '": ' + word : ""; // a word taken for another one: said
     if (word === "cancel") {
-        if (pending.text) { clearPending(); toast("Dropped"); }
+        if (pending.text) { clearPending(); toast(near || "Dropped"); }
         else { stopReading(); act({cmd: "interrupt", session: current}); toast("Stopped"); }
         return;
     }
-    if (word === "send") { if (pending.text) sendPending(); return; }
-    if (!text.replace(/[.,!?…\s]/g, "")) { pausePending(false); return; }
+    if (word === "send") {
+        if (pending.text) { if (near) toast(near); sendPending(); }
+        return;
+    }
+    if (!/[\p{L}\p{N}]/u.test(text)) { pausePending(false); return; } // noise (". ...", "♪"): never kept
+    if (pending.text && (data.target || "") !== pending.target) sendPending(); // another session named: the one waiting goes first
+    pending.target = data.target || ""; // "": the session on screen when it is sent
+    pending.name = data.name || "";
     pending.text = pending.text ? pending.text + " " + text : text;
     if (!voiceInfo.confirm) { sendPending(); return; }
     pending.deadline = Date.now() + voiceInfo.confirm * 1000;
@@ -5479,7 +5527,8 @@ function drawPending() {
         if (pending.paused) { $("pendingWhen").textContent = "paused while you speak"; return; }
         const left = Math.ceil((pending.deadline - Date.now()) / 1000);
         if (left <= 0) { sendPending(); return; }
-        $("pendingWhen").textContent = "sent to " + ($("sessionName").textContent || "global") + " in " + left + " s";
+        const to = pending.target ? pending.name || pending.target : $("sessionName").textContent || "global";
+        $("pendingWhen").textContent = "sent to " + to + " in " + left + " s";
     };
     tick();
     pending.timer = setInterval(tick, 250);
@@ -5493,8 +5542,10 @@ function clearPending() {
 
 function sendPending() {
     const text = pending.text;
+    const target = pending.target || (current === "tasks" ? "g" : "");
     clearPending();
-    send(text);
+    if (target && target !== current) act({cmd: "send", session: target, text: text.trim(), images: []}); // the prompt box and its files stay here
+    else send(text);
 }
 
 $("pendingSend").addEventListener("click", sendPending);
