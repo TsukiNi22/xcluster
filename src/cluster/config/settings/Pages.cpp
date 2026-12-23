@@ -45,7 +45,7 @@ File Description:
 #include <iomanip>
 #include <mutex>
 #include <set>
-#include "cluster/config/settings/Shared.hpp"
+#include "cluster/config/settings/SettingsShared.hpp"
 
 _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::SettingsPage>& pages)
 {

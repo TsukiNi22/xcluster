@@ -57,7 +57,7 @@ File Description:
 #include <chrono>
 #include <thread>
 #include <array>
-#include "cluster/control/server/Shared.hpp"
+#include "cluster/control/server/ControlShared.hpp"
 
 _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cluster::Json& request)
 {

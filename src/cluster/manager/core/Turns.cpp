@@ -50,7 +50,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <cmath>
-#include "cluster/manager/core/Shared.hpp"
+#include "cluster/manager/core/ManagerShared.hpp"
 
 _cold void cluster::Manager::send(const std::string& id, const std::string& tagged, const bool force, const std::vector<std::string>& images, const std::string& origin)
 {

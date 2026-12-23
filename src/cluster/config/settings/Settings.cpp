@@ -45,7 +45,7 @@ File Description:
 #include <iomanip>
 #include <mutex>
 #include <set>
-#include "cluster/config/settings/Shared.hpp"
+#include "cluster/config/settings/SettingsShared.hpp"
 
 namespace cluster::settings_detail { // namespace start
 

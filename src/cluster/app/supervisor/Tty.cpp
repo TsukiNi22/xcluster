@@ -51,7 +51,7 @@ File Description:
 #include <mutex>
 #include <set>
 #include <map>
-#include "cluster/app/supervisor/Shared.hpp"
+#include "cluster/app/supervisor/SupervisorShared.hpp"
 
 namespace {
 

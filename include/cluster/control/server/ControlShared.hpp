@@ -3,7 +3,7 @@ Edition:
 ##  @date 09/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file ControlShared.hpp
 
 File Description:
 ##  The control socket: what its .cpp files share (private)

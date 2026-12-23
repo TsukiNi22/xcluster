@@ -3,7 +3,7 @@ Edition:
 ##  @date 09/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file SessionShared.hpp
 
 File Description:
 ##  A live session: what its .cpp files share (private)

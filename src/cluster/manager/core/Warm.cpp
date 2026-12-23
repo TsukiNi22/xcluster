@@ -50,7 +50,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <cmath>
-#include "cluster/manager/core/Shared.hpp"
+#include "cluster/manager/core/ManagerShared.hpp"
 
 /* the prompt cache */
 _nodiscard static std::int64_t cache_at_(const cluster::Snapshot& s)

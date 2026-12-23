@@ -50,7 +50,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <cmath>
-#include "cluster/manager/core/Shared.hpp"
+#include "cluster/manager/core/ManagerShared.hpp"
 
 bool cluster::Manager::notifyDesktop(const std::string& title, const std::string& text, const bool urgent)
 {

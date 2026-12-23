@@ -65,7 +65,7 @@ File Description:
 #include <set>
 #include <map>
 #include <mutex>
-#include "cluster/web/server/Shared.hpp"
+#include "cluster/web/server/WebShared.hpp"
 
 /* constructor */
 _cold cluster::Web::Web(cluster::Manager& manager, cluster::Voice* voice, const std::optional<bool> force)

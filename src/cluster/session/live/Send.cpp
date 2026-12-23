@@ -44,7 +44,7 @@ File Description:
 #include <set>
 #include <cmath>
 #include <map>
-#include "cluster/session/live/Shared.hpp"
+#include "cluster/session/live/SessionShared.hpp"
 
 _cold static bool agent_command_(const std::string& text)
 {

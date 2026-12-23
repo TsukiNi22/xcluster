@@ -65,7 +65,7 @@ File Description:
 #include <set>
 #include <map>
 #include <mutex>
-#include "cluster/web/server/Shared.hpp"
+#include "cluster/web/server/WebShared.hpp"
 
 namespace cluster::web_detail { // namespace start
 

@@ -45,7 +45,7 @@ File Description:
 #include <iomanip>
 #include <mutex>
 #include <set>
-#include "cluster/config/settings/Shared.hpp"
+#include "cluster/config/settings/SettingsShared.hpp"
 
 /* the keys */
 _cold static const std::vector<std::string>& key_names_(void)

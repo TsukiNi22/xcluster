@@ -3,7 +3,7 @@ Edition:
 ##  @date 13/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file AskingShared.hpp
 
 File Description:
 ##  A question asked: what its .cpp files share (private)

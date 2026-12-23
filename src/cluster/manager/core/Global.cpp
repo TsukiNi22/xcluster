@@ -50,7 +50,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <cmath>
-#include "cluster/manager/core/Shared.hpp"
+#include "cluster/manager/core/ManagerShared.hpp"
 
 /* global session */
 _cold std::vector<std::string> cluster::Manager::globalArgs_(void) const

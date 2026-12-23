@@ -50,7 +50,7 @@ File Description:
 #include <chrono>
 #include <regex>
 #include <cmath>
-#include "cluster/manager/core/Shared.hpp"
+#include "cluster/manager/core/ManagerShared.hpp"
 
 _cold static std::filesystem::path state_file_(void)
 {

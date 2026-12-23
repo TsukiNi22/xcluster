@@ -44,7 +44,7 @@ File Description:
 #include <set>
 #include <cmath>
 #include <map>
-#include "cluster/session/live/Shared.hpp"
+#include "cluster/session/live/SessionShared.hpp"
 
 // a transcript in memory keeps at least its last entries (a screen of them and more) past its budget, while they stay under a size: a few
 // heavy ones (the pictures of file cards) never leave the screen almost empty

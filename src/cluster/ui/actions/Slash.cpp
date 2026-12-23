@@ -42,7 +42,7 @@ File Description:
 #include <chrono>
 #include <mutex>
 #include <set>
-#include "cluster/ui/actions/Shared.hpp"
+#include "cluster/ui/actions/ActionsShared.hpp"
 
 /* prompt: completion and local /commands */
 _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_commands(void)

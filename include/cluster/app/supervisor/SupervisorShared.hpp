@@ -11,7 +11,7 @@ Edition:
 ##  @date 25/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file SupervisorShared.hpp
 
 File Description:
 ##  The supervisor of the instances: what its .cpp files share (private)

@@ -44,7 +44,7 @@ File Description:
 #include <set>
 #include <cmath>
 #include <map>
-#include "cluster/session/live/Shared.hpp"
+#include "cluster/session/live/SessionShared.hpp"
 
 _cold static bool wake_content_(const cluster::Json& content)
 {

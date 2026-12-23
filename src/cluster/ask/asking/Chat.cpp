@@ -24,7 +24,7 @@ File Description:
 #include <thread>
 #include <regex>
 #include <map>
-#include "cluster/ask/asking/Shared.hpp"
+#include "cluster/ask/asking/AskingShared.hpp"
 
 _cold std::string cluster::Asking::chat(const std::string& text)
 {

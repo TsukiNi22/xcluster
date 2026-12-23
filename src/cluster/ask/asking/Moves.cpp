@@ -24,7 +24,7 @@ File Description:
 #include <thread>
 #include <regex>
 #include <map>
-#include "cluster/ask/asking/Shared.hpp"
+#include "cluster/ask/asking/AskingShared.hpp"
 
 static constexpr std::size_t OTHER_MAX = 256 * 1024; // the answer typed on Other: a long paste kept whole (never megabytes)
 

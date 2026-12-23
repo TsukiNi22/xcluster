@@ -3,7 +3,7 @@ Edition:
 ##  @date 09/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file SettingsShared.hpp
 
 File Description:
 ##  The settings: what its .cpp files share (private)

@@ -3,7 +3,7 @@ Edition:
 ##  @date 13/10/2026 by @author Tsukini
 
 File Name:
-##  @file Shared.hpp
+##  @file WebShared.hpp
 
 File Description:
 ##  The web access: what its .cpp files share (private)

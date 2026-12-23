@@ -42,7 +42,7 @@ File Description:
 #include <chrono>
 #include <mutex>
 #include <set>
-#include "cluster/ui/actions/Shared.hpp"
+#include "cluster/ui/actions/ActionsShared.hpp"
 
 _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager& manager, std::function<std::string(void)> session)
 {
