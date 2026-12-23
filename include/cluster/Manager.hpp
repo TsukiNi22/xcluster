@@ -122,6 +122,7 @@ struct SpawnRequest {
     std::string parent{};       // the session it is under: the one that spawned it (a sub-session's own: its parent's); empty: none
     bool scratch = false;       // a neutral session: no folder given, a new one of its own (<data dir>/scratch/<id>, kept when it closes)
     std::vector<std::string> connectors{}; // the claude.ai connectors it may use ("*": all); a sub-session has none else ([agent] sub_connectors)
+    bool oneTask = false;       // asked for one task (one_shot), whether archived or not: its context at most is the one of the one-shots
 };
 
 struct TreeSplitPart {
@@ -332,6 +333,9 @@ class Manager {
         std::int64_t _mcpTick = 0;                           // the last check (ms): a gap (suspend) gives the server time to poll again
         std::map<std::string, std::string> _compactLine;    // a costly /compact waiting for its popup (Compact now sends it)
         std::map<std::string, std::int64_t> _compactAsked;  // a costly /compact held once (ms): sent again within 2 min, it goes
+        std::map<std::string, std::string> _contextTried;   // the context at most last applied to a session by contextTick_ (tried once)
+        std::map<std::string, std::string> _contextClamped; // ... last told over the window of its model (told once)
+        std::int64_t _contextAt = 0;                        // the last contextTick_
         std::map<std::string, std::set<std::string>> _toolLift; // the hidden tools / skills a prompt named: given that session until its turn ends
         std::int64_t _toolsAt = 0;                      // the last check of the tool states (toolsTick_)
         std::pair<cluster::Face, std::int64_t> _moment{cluster::Face::Idle, 0};   // a finished turn / a global answer: shown a moment
@@ -493,6 +497,7 @@ class Manager {
         // what: the change as told ("model sonnet"); its answer: what was done
         _cold std::string agentChange_(const std::string& id, const std::string& what, const std::function<void(cluster::SessionSpec&)>& change);
         _cold void deferredTick_(void);                     // each second: the changes waiting for the end of a turn, applied once it ended
+        _cold void contextTick_(void);                      // the context at most changed for a session: applied once idle
         // a session replaced by a new object: its spec changed once its agent stopped; resend: its running turn and queue given to the new one. What is sent meanwhile is kept for it
         _cold std::shared_ptr<cluster::Session> replace_(const std::string& id, const std::function<void(cluster::SessionSpec&)>& change, const bool resend);
         _cold void deliver_(std::shared_ptr<cluster::Session> session, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // given to it, or to the object replacing it
@@ -648,6 +653,7 @@ class Manager {
         _cold void pinFold(const std::string& id, const bool folded);              // the pinned item folded: for every session of its kind
         _cold cluster::Json loadOlder(const std::string& id, const std::size_t count); // older entries of its transcript loaded again from its log ({loaded, older})
         _cold std::string setKeepWarm(const std::string& id, const std::string& value); // on | off | toggle: the session kept warm (the mode chosen if off)
+        _cold std::string setContext(const std::string& id, const std::string& value); // its own context at most (200k; default / auto: the settings)
         _cold _nodiscard bool warmExpired(const std::string& id, const std::string& value);  // turned on by it while its prompt cache already expired (asked first)
         _cold std::string warmNow(const std::string& id);                                    // kept warm anyway: one wake-up now, its context cached again
         _cold void setRemote(const bool on);

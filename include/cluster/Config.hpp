@@ -416,6 +416,15 @@ class Config {
         std::string globalMode = "bypassPermissions"; // never asked (empty: the mode of [agent])
         std::string globalEffort;               // empty: the one of [agent]
         std::string globalContext = "auto";     // its context at most: auto (the window of the model) | 100k..1M, compacted past it (claude: CLAUDE_CODE_AUTO_COMPACT_WINDOW)
+
+        /* compaction, by type of session: root [global] context, sub-session [sessions] context, the others here ("same as <type>") */
+        std::string compactGlobal = "same as sub-session";    // [compaction] global: a global that is not the root
+        std::string compactSubGlobal = "same as sub-session"; // [compaction] sub_global
+        std::string compactOneShot = "same as sub-session";   // [compaction] one_shot
+        std::string compactAnnex = "same as sub-session";     // [compaction] annex (scratch)
+        std::vector<std::string> compactByLabel;              // [compaction] by_label: "<category or tag>=<size>", over the type
+        std::vector<std::string> compactByProject;            // [compaction] by_project: "<folder name or path>=<size>"
+        std::vector<std::string> compactByModel;              // [compaction] by_model: "<provider, model or family>=<size>"
         std::string globalLeads = "ask";        // sub-globals (a lead per category): ask (the user decides each one) | auto (within maxLeads) | off
         int maxLeads = 3;                       // sub-globals alive at once at most
         std::string globalPrompt{};              // empty here, <config dir>/global.md when load() finds no [global] prompt (never a path built from HOME)

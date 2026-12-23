@@ -120,6 +120,7 @@ struct UsageRecord {
     std::int64_t compacted = 0;     // the context compacted in it (its tokens before)
     std::string account{};          // the account logged in when it ran (its id; empty: an API key, another vendor, a record of before)
     std::string accountName{};      // its name then
+    std::string type{};             // the type of the session then (root, sub-session...: its compaction figures)
 };
 
 struct UsageSum {
@@ -243,6 +244,7 @@ struct SessionSpec {
     cluster::Json pin;              // the pinned item (null: none): {kind: display | message, id, title, by, at, role, text}
     bool keepWarm = false;          // chosen to be kept warm ([sessions] keep_warm = chosen): woken up before its prompt cache expires
     std::string context;            // its context at most, asked when it was started (the global session sizes it to the task: 200k); "": [global] / [sessions] context
+    bool oneShot = false;           // started for one task (session_spawn one_shot): its type for the context at most
     std::int64_t cachedAt = 0;      // the last request of its agent (each message it gets back): its prompt cache counted from it, kept over a rewind (the cut prefix stays cached)
     int cacheTtl = 0;               // minutes its prompt cache lives, as its last turns wrote it (5 / 60: ephemeral_5m / ephemeral_1h); 0: not seen
     std::int64_t usedAt = 0;        // its last real use (a prompt that is not a keep-warm wake-up, a take-back of the user, /keepwarm on): keep_warm_hours counts from it

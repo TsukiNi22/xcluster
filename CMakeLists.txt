@@ -112,6 +112,7 @@ set(SRC
     src/cluster/Core.cpp
     src/cluster/Core-Completion.cpp
     src/cluster/Config.cpp
+    src/cluster/Context.cpp
     src/cluster/Auth.cpp
     src/cluster/Tools.cpp
     src/cluster/Docs.cpp

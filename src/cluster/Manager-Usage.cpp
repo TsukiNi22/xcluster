@@ -15,6 +15,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/Manager.hpp"
 #include "cluster/Usage.hpp"
+#include "cluster/Context.hpp"      // cluster::context_type
 #include "cluster/Tools.hpp"
 #include "cluster/Stats.hpp"
 #define _Exception
@@ -189,6 +190,7 @@ _cold void cluster::Manager::loadUsage_(void)
         record.compacted = json.value("compacted", std::int64_t{0});
         record.account = json.value("account", std::string());
         record.accountName = json.value("account_name", std::string());
+        record.type = json.value("type", std::string());
     }
     std::stable_sort(records.begin(), records.end(), [](const cluster::UsageRecord& a, const cluster::UsageRecord& b) {return a.time < b.time;});
     std::map<std::string, cluster::UsageReport> limits;
@@ -259,6 +261,7 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         if (part.kind == "used" && part.tokens > 0) record.parts[part.id] = part.tokens;
     record.tools = snap->turnTools;
     record.compacted = snap->turnCompacted;
+    record.type = cluster::context_type(snap->spec);
     if (vendor == "anthropic") { // h: the account it ran on (a switch of login: the turns after it on the new one)
         const std::pair<std::string, std::string> account = cluster::account_active();
         record.account = account.first;
@@ -308,7 +311,7 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         {"session", record.session}, {"tokens", record.tokens}, {"cache", record.cache}, {"cost", record.cost}, {"cost_known", record.costKnown},
         {"input", record.input}, {"cache_write", record.cacheWrite}, {"cache_write_1h", record.cacheWrite1h}, {"cache_read", record.cacheRead},
         {"output", record.output}, {"thinking", record.thinking}, {"dur_ms", record.durMs}, {"origin", record.origin}, {"ctx", record.parts}, {"tools", record.tools},
-        {"compacted", record.compacted}, {"account", record.account}, {"account_name", record.accountName}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        {"compacted", record.compacted}, {"account", record.account}, {"account_name", record.accountName}, {"type", record.type}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
 }
 
 /* statistics */

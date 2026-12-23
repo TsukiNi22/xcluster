@@ -376,6 +376,15 @@ global_questions = "wait"  # the global session's own questions: wait (for you) 
 retries = 0                # a stopped session started again after 30 s to 30 min: that many times at most (0: no limit)
 idle_minutes = 60          # on by itself after so long without a prompt of yours while sessions work (0: never)
 
+[compaction]               # the context a session holds at most, by its type (root: [global] context, sub-session: [sessions] context)
+global = "same as sub-session"     # the other globals (a size, auto, or "same as <root | global | sub-global | sub-session>")
+sub_global = "same as sub-session" # the sub-globals
+one_shot = "same as sub-session"   # the sessions started for one task (session_spawn one_shot)
+annex = "same as sub-session"      # the annex (scratch) sessions
+by_label = []              # over the type: ["docs=120k", "review=400k"] (category or tag, the first that matches)
+by_project = []            # over the model and the type: ["xcluster=300k", "~/work=200k"] (a folder name, or a path and what is under it)
+by_model = []              # over the type: ["opus=400k", "ollama=100k"] (provider, model or family)
+
 [language]                 # the language of the answers and the translated view (display only: the models read the originals)
 answers = "english"        # english: every session writes English (telegraphic on Sonnet / Opus, plain on Haiku), you read the
                            # translated view | user: the language of your message

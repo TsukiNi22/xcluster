@@ -24,6 +24,7 @@ File Description:
 #include "cluster/Showcase.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Actions.hpp"
+#include "cluster/Context.hpp"      // cluster::context_cap
 #include "cluster/Docs.hpp"
 #include "cluster/Session.hpp"
 #include "cluster/Machine.hpp"
@@ -8979,6 +8980,8 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             p += cell(std::max<std::int64_t>(0, window - used - buffer), st.border) + cell(buffer, st.warn) + "</tr></table><table width=\"100%\">"
                 + (s.context.threshold > 0 ? line("auto-compact at", cluster::human_tokens(s.context.threshold) + " (" + std::to_string(s.context.threshold * 100 / window) + "%)")
                     : line("auto-compact", "off"))
+                + (cluster::context_cap(manager.config(), s.spec).size == "auto" ? QString() : line("at most " + cluster::context_cap(manager.config(), s.spec).size,
+                    "from: " + cluster::context_cap(manager.config(), s.spec).from))
                 + legend + line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))) + "</table>";
         }
     }

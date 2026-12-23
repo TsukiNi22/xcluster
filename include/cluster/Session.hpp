@@ -86,6 +86,7 @@ struct Launch {
     std::size_t memoryEntries = 0;          // and at most this number of them (0: no count)
     std::function<void(const cluster::Event&)> listener;
     std::string remoteName;                 // claude: Remote Control on at every start under this name (empty: off)
+    std::string contextCap = "auto";        // claude: the context at most its agent was started with (Context.hpp)
 };
 
 //----------------------------------------------------------------//
@@ -299,6 +300,8 @@ class Session {
         _cold void remoteControl(const bool on, const std::string& name); // claude: Remote Control of this session (claude.ai)
         _cold bool setView(const std::set<std::string>& panels, const bool pinFolded);  // the view of its kind (its panels, its pin folded): changed or not
         _cold void setKeepWarm(const bool on);
+        _cold void setContext(const std::string& size);                    // its own context at most ("": the settings)
+        _cold _nodiscard std::string contextCap(void) const;               // the one its agent runs with
         _cold void setPlace(const std::string& kind, const std::string& parent); // its place in the trees (Tree.hpp)
         _cold void tellPlace(const std::string& text, const std::string& line, const std::string& show); // told with its next prompt or at a step (hidden; added to the ones not given yet)
         _cold _nodiscard bool placePending(void) const;

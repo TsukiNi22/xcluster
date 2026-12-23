@@ -33,6 +33,8 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
   fal, bfl, a local comfyui / ollama), for you or a session that needs one; `ask` (the default): the user decides, the path
   comes back as a `[reply]` message; at most `max_per_day`. Each image may cost: one when it is needed.
 - `session_set_mode`: permission mode (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`).
+- `session_set_context`: the context a session holds at most (compacted past it): `200k`, any 100k to 1M, `default` =
+  the settings (by type, category, project, model). Yours to do without asking.
 - `session_set_model`: model and / or thinking effort of a session (same conversation); none given: its current ones
   and the choices of its backend.
 - `work_method`: the user's work method (a task list then a review until good, one task at a time, plan first, free): it is

@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Display.hpp"
 #include "cluster/Tree.hpp"
 #include "cluster/Manager.hpp"
+#include "cluster/Context.hpp"      // cluster::context_cap, context_text
 #include "cluster/Usage.hpp"
 #include "cluster/Tools.hpp"
 #include <algorithm>
@@ -325,6 +326,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
             {"label", this->tokensLabel(snap, false)}, {"label_narrow", this->tokensLabel(snap, true)}, {"tooltip", this->tokensTooltip(snap)},
             {"detail", {{"last", usage_json_(m.last)}, {"current", usage_json_(m.current)}, {"total", usage_json_(cluster::live_total(m))}}}}},
         {"context", context_json_(snap)},
+        {"context_at_most", snap.context.at != 0 ? cluster::Json(cluster::context_text(cluster::context_cap(this->config(), snap.spec))) : cluster::Json()}, // size, rule
         {"cost_usd", m.costKnown ? cluster::Json(cluster::live_cost(this->config(), snap)) : cluster::Json("local / unknown")},
         {"turn_cost", turn_cost_json_(this->config(), snap)},
     };

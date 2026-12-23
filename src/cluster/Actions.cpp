@@ -18,6 +18,7 @@ File Description:
 #include "cluster/Settings.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Actions.hpp"
+#include "cluster/Context.hpp"      // cluster::context_cap, context_text
 #include "cluster/Machine.hpp"
 #include "cluster/Plugins.hpp"
 #include "cluster/Models.hpp"
@@ -170,6 +171,8 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
             for (const auto &[model, description]: info.models)
                 list.push_back({"model:" + model, "Model: " + model + (info.model == model ? " (current)" : "") + (info.defaultModel == model ? " (default)" : "") + " - " + description, "", "", false});
             list.push_back({"model", "Model: another one (any id of the provider)", "model", info.model, false});
+            if (info.driver == "claude") list.push_back({"context_size", "Context at most (now " + cluster::context_text(cluster::context_cap(manager.config(), snap->spec))
+                + "): 100k to 1M, default: the settings", "size", snap->spec.context, false});
             if (!info.efforts.empty()) list.push_back({"effort:default", std::string("Effort (thinking): default of the agent") + (info.effort.empty() || info.effort == "default" ? " (current)" : "") + (info.defaultEffort.empty() ? " (default)" : ""), "", "", false});
             for (const std::string& level: info.efforts)
                 list.push_back({"effort:" + level, "Effort (thinking): " + level + (info.effort == level ? " (current)" : "") + (info.defaultEffort == level ? " (default)" : ""), "", "", false});
@@ -480,6 +483,8 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
         } else if (base == "backend") {
             manager.setBackend(session, arg);
             result.message = "billing: " + manager.authKind(arg);
+        } else if (base == "context_size") {
+            result.message = manager.setContext(session, arg.empty() ? input : arg);
         } else if (base == "mode" || base == "model" || base == "effort") {
             // the value picked: where it applies is asked next (Enter at once: this session)
             const std::string value = arg.empty() ? cluster::trim(input) : arg;
@@ -922,7 +927,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"model", "[model]: the session on this model (opus, sonnet, an id, an Ollama model...), same conversation; none: pick it"},
         {"effort", "[level]: thinking / reasoning effort (default, low, medium, high, xhigh, max: per agent), same conversation; none: pick it"},
         {"cost", "cost and tokens of the session"},
-        {"context", "[all|<session>]: the context of the session in a popup - its gauge, what fills it, its tokens and cost; all: every session of this instance"},
+        {"context", "[all|<session>|<size>]: the context of the session in a popup - its gauge, what fills it, its tokens and cost; all: every session of this instance; a size (200k, default): its own context at most"},
         {"usage", "the usage of the account (5 h / 7 d windows) and of this session: a popup, nothing asked to the agent"},
         {"skills", "the skills and plugins loaded for the sessions (yours, the project's, the plugins): a popup"},
         {"info", "everything about the session in focus: agent, model, thinking, api / login, cost, limits (a popup)"},
@@ -2267,6 +2272,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(cluster::live_turns(m)) + " turn(s)");
     put("tokens", manager.tokensLabel(*snap, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(cluster::live_total(m).cacheRead)
         + ", thinking " + cluster::human_tokens(cluster::live_total(m).thinking) + ")");
+    if (snap->context.at != 0) put("context at most", cluster::context_text(cluster::context_cap(manager.config(), spec)));
     put("context", cluster::human_tokens(m.contextUsed) + " / " + (m.contextWindow > 0 ? cluster::human_tokens(m.contextWindow) : std::string("window not available"))
         + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
     const cluster::Config& config = manager.config();
@@ -2399,8 +2405,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 result.message = "effort " + arg + " (same conversation)";
             }
         } else if (name == "context") {
-            result.message = context_text_(manager, session, arg);
-            result.ui = "message";
+            // a size: its own context at most; else the popup (all, a session)
+            const std::string text = cluster::lower(cluster::trim(arg));
+            if (text == "default" || text == "auto" || (cluster::Config::contextWindow(text) && !text.empty())) result.message = manager.setContext(session, text);
+            else {
+                result.message = context_text_(manager, session, arg);
+                result.ui = "message";
+            }
         } else if (name == "cost") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session");
@@ -3471,6 +3482,8 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
         text += "\nauto-compact: at " + cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%) · "
             + cluster::human_tokens(std::max<std::int64_t>(0, c.threshold - used)) + " before it";
     else if (parts) text += "\nauto-compact: off";
+    if (s.spec.backend.starts_with("anthropic") || s.spec.backend.starts_with("claude") || parts)
+        text += "\nat most: " + cluster::context_text(cluster::context_cap(manager.config(), s.spec)) + " (/context <size>: this session's own)";
     text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_name(s.state);
     if (parts) {
         // what fills it, as claude tells it (its /context): the parts in it - what came since counted in its messages (~: guessed until it tells

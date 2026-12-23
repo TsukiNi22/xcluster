@@ -24,6 +24,7 @@ File Description:
 #include "cluster/Plugins.hpp"
 #include "cluster/Skills.hpp"
 #include "cluster/Manager.hpp"
+#include "cluster/Context.hpp"      // cluster::context_cap
 #include "cluster/Tree.hpp"
 #include "cluster/Showcase.hpp"
 #include "cluster/Stats.hpp"
@@ -76,7 +77,7 @@ _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens}, {"usage", spec.usage},
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"labels_auto", spec.labelsAuto}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
-        {"pin", spec.pin}, {"context", spec.context}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
+        {"pin", spec.pin}, {"context", spec.context}, {"one_shot", spec.oneShot}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
         {"pin_folded", spec.pinFolded}, // the view of its kind (3.1.0: state.json views)
@@ -121,6 +122,7 @@ _cold static cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.turns = json.value("turns", std::int64_t{0});
     spec.pin = json.value("pin", cluster::Json());
     spec.context = json.value("context", std::string());
+    spec.oneShot = json.value("one_shot", false);
     spec.cachedAt = json.value("cached_at", std::int64_t{0});
     spec.cacheTtl = json.value("cache_ttl", 0);
     spec.usedAt = std::max(json.value("used_at", std::int64_t{0}), json.value("rewound_at", std::int64_t{0}));
@@ -364,10 +366,6 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         }
         if (taken.size() > 1) launch.extraArgs.insert(launch.extraArgs.end(), taken.begin(), taken.end());
         if (const std::string settings = this->sessionSettings_(spec); !settings.empty()) launch.extraArgs.insert(launch.extraArgs.end(), {"--settings", settings});
-        // its context at most (compacted past it): the one asked at its start, else the setting of its kind; auto: the window of the model
-        const std::string window = cluster::Config::contextWindow(spec.context).value_or("auto") != "auto" ? *cluster::Config::contextWindow(spec.context)
-            : spec.global ? config.globalContext : config.sessionsContext;
-        if (window != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", window});
         if (!spec.global) {
             std::vector<std::string> prompt = prompt_args_(config.sessionsPrompt, false, cluster::method_text(config, false), config.orchestration, config.workflow,
                 questions_text_(config), language_text_(config, spec.model.empty() ? spec.backend : spec.model));
@@ -386,6 +384,10 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         if (this->remote() && launch.backend.provider.driver == "claude") launch.remoteName = config.remoteName; // on again
     }
     spec.model = launch.backend.model;
+    if (launch.backend.provider.driver == "claude") { // its context at most (compacted past it): the rule winning for it (Context.hpp)
+        launch.contextCap = cluster::context_cap(config, spec).size;
+        if (launch.contextCap != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", launch.contextCap});
+    }
     launch.spec = spec;
     launch.log = log_file_(spec.id);
     launch.transcriptLimitMb = config.transcriptLimitMb;
@@ -454,6 +456,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.lead = req.lead;
     spec.role = cluster::clean_label(req.role);
     spec.connectors = req.connectors;
+    spec.oneShot = req.oneShot || req.oneTask;
     if (!req.lead.empty()) spec.category = req.lead; // a sub-global is of the category it leads
     if (config.autoLabel && spec.category.empty() && spec.tags.empty() && !req.scratch && cluster::kind_of(spec) != cluster::SessionKind::Global) {
         // no labels given: a category from the words of its prompt, its folder as tag (no model; the global session or the user change them any time)
@@ -846,6 +849,84 @@ _cold void cluster::Manager::setEffort(const std::string& id, const std::string&
     const std::string done = this->agentChange_(id, "effort " + effort, [effort](cluster::SessionSpec& now) {now.effort = effort;});
     this->save();
     this->notice_(id, spec.name + ": effort " + effort + done);
+}
+
+_cold std::string cluster::Manager::setContext(const std::string& id, const std::string& value)
+{
+    // the context of one session at most, over every setting; "", default, auto: back to the settings. Applied by contextTick_
+    if (this->_replica) return this->call({{"cmd", "set_context"}, {"session", id}, {"value", value}}).value("message", std::string());
+    const std::string session = this->resolve(id);
+    const std::shared_ptr<cluster::Session> target = this->get_(session);
+    const std::string text = cluster::lower(cluster::trim(value));
+    std::string size;
+    if (!text.empty() && text != "default" && text != "auto") {
+        const std::optional<std::string> window = cluster::Config::contextWindow(text);
+        if (!window) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: default, or 100k to 1M tokens (180k, 500000, 1M)");
+        size = *window;
+    }
+    target->setContext(size);
+    this->save();
+    const cluster::SessionSpec spec = target->spec();
+    const cluster::ContextCap cap = cluster::context_cap(this->config(), spec);
+    std::string done = "context at most " + cluster::context_text(cap);
+    if (this->_auth.resolve(spec.backend).provider.driver != "claude") done += " (only Claude Code sessions are compacted at a size)";
+    else if (cap.size != target->contextCap()) done += target->busy() ? " - applied at the end of its turn" : " - applied now (same conversation)";
+    this->notice_(session, spec.name + ": " + done);
+    return done;
+}
+
+_cold void cluster::Manager::contextTick_(void)
+{
+    // the context at most as the rules give it now (a setting, a label, its type changed) against the one its agent runs with: a new agent on the
+    // same conversation once it is idle, never while a background task of its own is about to wake it; already past the new size: compacted then
+    if (cluster::now() - this->_contextAt < 2) return;
+    this->_contextAt = cluster::now();
+    const cluster::Config& config = this->config();
+    std::vector<std::shared_ptr<cluster::Session>> sessions;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[id, session]: this->_sessions)
+            sessions.push_back(session);
+    }
+    for (const std::shared_ptr<cluster::Session>& session: sessions) {
+        const cluster::SessionSpec spec = session->spec();
+        const cluster::ContextCap cap = cluster::context_cap(config, spec);
+        const std::int64_t tokens = cluster::context_tokens(cap.size);
+        const bool changed = cap.size != session->contextCap();
+        if (!changed && tokens <= 200000) continue; // nothing to apply, and under every window
+        try {
+            if (this->_auth.resolve(spec.backend).provider.driver != "claude") continue;
+            const cluster::Snapshot snap = session->snapshotLight();
+            // the window its agent tells holds the cap it was started with: told only once that one is the cap of now
+            if (!changed && snap.context.window > 0 && tokens > snap.context.window && this->_contextClamped[spec.id] != cap.size) {
+                this->_contextClamped[spec.id] = cap.size;
+                this->notice_(spec.id, spec.name + ": context at most " + cluster::context_text(cap) + " is over the window of its model: kept at "
+                    + cluster::human_tokens(snap.context.window));
+            }
+            if (!changed || snap.state != cluster::State::Idle || session->busy() || !snap.permissions.empty() || cluster::background_busy(snap)) continue;
+            {
+                std::lock_guard<std::mutex> lock(this->_mutex);
+                if (this->_deferred.contains(spec.id) || this->_deferring.contains(spec.id) || this->_contextTried[spec.id] == cap.size) continue;
+                this->_contextTried[spec.id] = cap.size;
+            }
+            session->hold(true); // no prompt for the old agent from here: the new one takes them
+            {
+                std::lock_guard<std::mutex> lock(this->_mutex);
+                this->_deferred[spec.id].emplace_back("context at most " + cluster::context_text(cap), [](cluster::SessionSpec&) {});
+            }
+            if (tokens > 0 && std::max(snap.metrics.contextUsed, snap.context.total) > tokens) {
+                {
+                    std::lock_guard<std::mutex> lock(this->_mutex);
+                    this->_compactAsked[spec.id] = cluster::now_ms(); // asked by a setting of the user: no cost popup
+                }
+                this->send(spec.id, "/compact", false, {}, "mcp");
+            }
+        } catch (const utils::exception::IException& e) {
+            this->notice_(spec.id, spec.name + ": context at most not applied (" + e.info() + ")", true);
+        } catch (const std::exception& e) {
+            this->notice_(spec.id, spec.name + ": context at most not applied (" + std::string(e.what()) + ")", true);
+        }
+    }
 }
 
 _cold std::string cluster::Manager::agentChange_(const std::string& id, const std::string& what, const std::function<void(cluster::SessionSpec&)>& change)
@@ -2410,6 +2491,7 @@ _cold void cluster::Manager::tick(void)
     this->scaleTick_(); // the % of a 5 h window the token counts show (A.k)
     this->toolsTick_(); // the tool / skill states (Settings > Tools) given the claude agents, live
     this->deferredTick_(); // a model / effort / billing asked during a turn: applied at its end
+    if (!this->_holding && !this->_restoreAsk) this->contextTick_(); // the context at most of a session changed: applied once idle
     this->treeTick_(); // a change of place asked during a turn: done at its end; the splits suggested
     this->viewsApply_(); // a session whose kind changed (promoted, demoted), restored, started: the view of its kind
     if (!this->_nameApplied) this->_nameApplied = cluster::name_installed();

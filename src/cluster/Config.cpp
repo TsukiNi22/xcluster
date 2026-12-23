@@ -16,6 +16,7 @@ File Description:
 #include "cluster/Templates.hpp"
 #include "cluster/CodeExternal.hpp"
 #include "cluster/Config.hpp"
+#include "cluster/Context.hpp"      // cluster::context_choice
 #include "cluster/Tree.hpp"
 #include "cluster/Origin.hpp"
 #include "cluster/Match.hpp"
@@ -332,6 +333,13 @@ _cold void cluster::Config::load(void)
     if (this->globalLeads != "ask" && this->globalLeads != "auto" && this->globalLeads != "off") this->globalLeads = "ask";
     this->maxLeads = std::clamp(table["global"]["max_leads"].value_or(this->maxLeads), 1, 20);
     this->sessionsContext = contextWindow(table["sessions"]["context"].value_or(std::string("auto"))).value_or("auto");
+    const std::pair<const char*, std::string*> byType[] = {{"global", &this->compactGlobal}, {"sub_global", &this->compactSubGlobal},
+        {"one_shot", &this->compactOneShot}, {"annex", &this->compactAnnex}};
+    for (const auto &[key, value]: byType)
+        *value = cluster::context_choice(table["compaction"][key].value_or(*value)).value_or(*value);
+    this->compactByLabel = strings_(table["compaction"]["by_label"], {});
+    this->compactByProject = strings_(table["compaction"]["by_project"], {});
+    this->compactByModel = strings_(table["compaction"]["by_model"], {});
     this->globalPrompt = table["global"]["prompt"].value_or((cluster::config_dir() / "global.md").string()); // the config dir of this process (XCLUSTER_CONFIG_DIR), not the one of HOME
     this->remoteName = table["global"]["remote_name"].value_or(this->remoteName);
 

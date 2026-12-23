@@ -241,7 +241,7 @@ _cold static std::string web_action_refused_(const cluster::Config& config, cons
     // a key of the terminal page (the palette, a click): what the API of the page lets a device do (Web.cpp), under the same gates, and the moves of its interface.
     // Never the web access itself, the voice, the keys of the providers, the desktop of this computer, an update, the trash emptied. Why, "" allowed
     static const std::set<std::string> open = {"new_session", "new", "profile", "send", "close_session", "delete_ask", "delete_session", "restore", "rename", "describe", "category", "tags", "cd", "fork",
-        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper", "improve",
+        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "context_size", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper", "improve",
         "task_add", "task_act", "task_menu", "sched_new", "sched_pick", "sched_when", "sched_text", "sched_make", "sched_act", "sched_edit", "sched_menu", "job_act",
         "display_tick", "display_click", "display_form", "display_play", "pin_display", "pin_entry", "pin_last", "unpin", "import", "importer", "importer_agent",
         "focus", "tasks_view", "cancel", "trash_view", "trash_item", "panel", "stats", "jobs", "shells", "info", "group", "vim"};
@@ -1136,7 +1136,7 @@ _cold static void treeGate_(cluster::Manager& manager, const std::string& asker,
     // answers relayed by the core never pass here
     static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
         "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "transcript", "messages", "older",
-        "export", "context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
+        "export", "context", "set_context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
         "background", "edit", "compact_ask", "compact_go"};
     if (asker.empty() || !acting.contains(cmd)) return;
     if (cmd == "allow" && asker == GLOBAL_ID && request.contains("answers") && manager.asking().givenToGlobal(arg_(request, "request_id")))
@@ -1504,6 +1504,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             cluster::SpawnRequest made{arg_(request, "cwd"), arg_(request, "name"), backend, arg_(request, "mode"), arg_(request, "profile"), arg_(request, "prompt"), effort, false, "", false, {}, "", from_global && request.value("reply", true), from_global && request.value("one_shot", false) && manager.config().archiveOneShot};
             made.origin = "mcp";
             made.context = arg_(request, "context");
+            made.oneTask = request.value("one_shot", false);
             made.role = arg_(request, "role");
             made.kind = arg_(request, "kind");
             if (request.contains("connectors") && request["connectors"].is_array()) // the claude.ai connectors it may use (a sub-session: none else)
@@ -2232,6 +2233,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const cluster::Json whole = manager.transcript(session(), 0, 1000000);
             const cluster::Json part = narrow_(whole.value("entries", cluster::Json::array()), request, "kind", from_global || from_sub, 50);
             data = {{"session", whole.value("session", std::string())}, {"total", part["total"]}, {"matched", part["matched"]}, {"from", part["from"]}, {"entries", part["items"]}};
+        } else if (cmd == "set_context") { // a session's context at most (200k; default: the settings), applied without a new conversation
+            data = {{"message", manager.setContext(session(), arg_(request, request.contains("context") ? "context" : "value"))}};
         } else if (cmd == "context") {
             // the global session: never a hidden file (keys, credentials, configs) given to a session (and to its API)
             // (what loadContext reads as a file: everything but a session and a conversation of an agent)

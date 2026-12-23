@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [pre-release]
 
 ### Added
+- "Compaction, by type of session": one context size per type of session.
+- Overrides per category or tag, project folder, provider or model.
+- `/context 200k`, Ctrl+K and MCP `session_set_context` for one session.
+- Sizes 120k, 175k, 250k, 400k, 750k and any value from 100k to 1M.
+- The size is shown with the rule that gave it.
+- A changed size applies to open sessions once idle, same conversation.
 - Independent instances: a bare start asks which one, the main one preselected.
 - `[ui] start_instance`: `ask` (default), `main`, `last`.
 - `--instance <name>`: that xcluster, no start menu (headless commands too).

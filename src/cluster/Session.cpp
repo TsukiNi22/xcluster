@@ -3225,6 +3225,18 @@ _cold void cluster::Session::setKeepWarm(const bool on)
     this->touch_();
 }
 
+_cold void cluster::Session::setContext(const std::string& size)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_data.spec.context = size;
+    this->touch_();
+}
+
+_cold std::string cluster::Session::contextCap(void) const
+{
+    return this->_launch.contextCap; // never changed once it runs
+}
+
 _cold void cluster::Session::setPlace(const std::string& kind, const std::string& parent)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

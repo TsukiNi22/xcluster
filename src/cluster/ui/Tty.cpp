@@ -33,6 +33,7 @@ File Description:
 #include "cluster/Plugins.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Actions.hpp"
+#include "cluster/Context.hpp"      // cluster::context_cap
 #include "cluster/Docs.hpp"
 #include "cluster/Session.hpp"
 #include "cluster/Machine.hpp"
@@ -8148,6 +8149,8 @@ class TtyUi {
                     if (c.threshold > 0)
                         put(body, "auto-compact at", cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%)");
                     else put(body, "auto-compact", "off");
+                    if (const cluster::ContextCap cap = cluster::context_cap(this->_manager.config(), s.spec); cap.size != "auto") // the rule that set it
+                        put(body, "at most " + cap.size, "from: " + cap.from);
                     // what came since claude told them (the turn running, the last answer) counted in its messages, ~: guessed until it tells them again
                     std::int64_t since = std::max<std::int64_t>(0, used - told);
                     for (const cluster::ContextPart& part: c.parts) {

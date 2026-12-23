@@ -19,6 +19,7 @@ File Description:
 #include "cluster/Vocabulary.hpp"
 #include "cluster/CodeMode.hpp"
 #include "cluster/Settings.hpp"
+#include "cluster/Context.hpp"      // cluster::context_choice, context_override, context_measured
 #include "cluster/CodeExternal.hpp"
 #include "cluster/Name.hpp"
 #include "cluster/Profiles.hpp"
@@ -244,12 +245,39 @@ _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::Set
     return page;
 }
 
+// the context a session holds at most, by its type, then the overrides (Context.hpp)
+_cold static std::vector<cluster::Setting> compaction_(void)
+{
+    using cluster::SettingKind;
+    const std::string meaning = "compacted past it: smaller = cheaper at each step but forgets sooner, bigger = the reverse (100k to 1M, any value like 180k; "
+        "auto: the window of the model)";
+    const std::function<std::string(const std::string&)> about = [&meaning](const std::string& type) {
+        const std::string measured = cluster::context_measured(type);
+        return meaning + (measured.empty() ? std::string() : " · " + measured);
+    };
+    const std::string inherit = "; \"same as <type>\": the value of that type";
+    std::vector<cluster::Setting> settings = {
+        {"global", "context", "Root global session", SettingKind::Text, {}, about("root"), false, [](const cluster::Config& cf) {return cf.globalContext;}},
+        {"compaction", "global", "Other globals", SettingKind::Text, {}, about("global") + inherit, false, [](const cluster::Config& cf) {return cf.compactGlobal;}},
+        {"compaction", "sub_global", "Sub-globals", SettingKind::Text, {}, about("sub-global") + inherit, false, [](const cluster::Config& cf) {return cf.compactSubGlobal;}},
+        {"sessions", "context", "Sub-sessions", SettingKind::Text, {}, about("sub-session"), false, [](const cluster::Config& cf) {return cf.sessionsContext;}},
+        {"compaction", "one_shot", "One-shot sessions", SettingKind::Text, {}, about("one-shot") + inherit, false, [](const cluster::Config& cf) {return cf.compactOneShot;}},
+        {"compaction", "annex", "Annex (scratch) sessions", SettingKind::Text, {}, about("annex") + inherit, false, [](const cluster::Config& cf) {return cf.compactAnnex;}},
+        {"compaction", "by_label", "By category or tag", SettingKind::List, {}, "over the type: \"docs=120k, review=400k\" (the first that matches)", false,
+            [](const cluster::Config& cf) {return join_(cf.compactByLabel);}},
+        {"compaction", "by_project", "By project folder", SettingKind::List, {}, "over the model and the type: \"xcluster=300k, ~/work=200k\" (a folder name, or a path and what is under it)",
+            false, [](const cluster::Config& cf) {return join_(cf.compactByProject);}},
+        {"compaction", "by_model", "By provider or model", SettingKind::List, {}, "over the type: \"opus=400k, ollama=100k, anthropic/claude-haiku-5-5=150k\"", false,
+            [](const cluster::Config& cf) {return join_(cf.compactByModel);}},
+    };
+    return settings;
+}
+
 _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::Config& config)
 {
     using cluster::SettingKind;
     std::vector<std::string> modes = {""};
     const std::vector<std::string> efforts = {"", "low", "medium", "high", "xhigh", "max", "minimal"}; // claude; codex / opencode: minimal...
-    const std::vector<std::string> contexts = {"auto", "100k", "150k", "200k", "300k", "500k", "1M"};  // the auto-compact window of claude
     for (const auto &[mode, description]: cluster::permission_modes())
         modes.push_back(mode);
     std::vector<std::string> styles;
@@ -551,9 +579,6 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return cf.globalMode;}},
             {"global", "effort", "Thinking effort", SettingKind::Choice, efforts, "applied at every start (empty: its own, /effort, else the one of [agent])", true,
                 [](const cluster::Config& cf) {return cf.globalEffort;}},
-            {"global", "context", "Context at most", SettingKind::Choice, contexts, "its conversation compacted once it reaches this size (Claude Code: "
-                "CLAUDE_CODE_AUTO_COMPACT_WINDOW): a smaller context costs less at every turn and a wake-up after its cache expired reloads less "
-                "(not 1M tokens); auto: the window of the model. 100k to 1M", true, [](const cluster::Config& cf) {return cf.globalContext;}},
             {"global", "cwd", "Folder", SettingKind::Text, {}, "working folder of the global session", true,
                 [](const cluster::Config& cf) {return cf.globalCwd;}},
             {"global", "prompt", "System prompt file", SettingKind::Text, {}, "its own system prompt, added to CLAUDE.md", true,
@@ -630,9 +655,6 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return std::to_string(cf.memoryTotalMb);}},
             {"sessions", "memory_entries", "Transcript in memory (entries)", SettingKind::Int, {}, "also at most this number of entries in memory per "
                 "conversation; 0: off (the size only, the default)", false, [](const cluster::Config& cf) {return std::to_string(cf.memoryEntries);}},
-            {"sessions", "context", "Context at most", SettingKind::Choice, contexts, "the conversation of every other session compacted once it reaches "
-                "this size, like [global] context (the global session may give a sub-session its own when it starts it: smaller for a small task); "
-                "auto: the window of the model. 100k to 1M", true, [](const cluster::Config& cf) {return cf.sessionsContext;}},
             {"sessions", "session_policy", "Session policy", SettingKind::Choice, {"parent-child-strict", "parent-child", "siblings", "all-levels", "cross-tree"},
                 "which session may act on which other one (send, read, spawn, close, its model, mode, tasks, pins...: the MCP tools and the xcluster CLI run in "
                 "a session's shell; you are never limited). Each global session and the sessions under it make a tree; the strictest first, each level adds "
@@ -696,6 +718,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 false,
                 [](const cluster::Config& cf) {return cluster::short_path(cluster::expand_home(cf.sessionsPrompt).string());}},
         }},
+        {"compaction", "Compaction, by type of session", compaction_()},
         {"voice", "Voice", {
             {"voice", "enabled", "Enabled", SettingKind::Bool, {}, "voice of the global session (voice-listen / voice-say)", true,
                 [](const cluster::Config& cf) {return cf.voice.enabled ? std::string("true") : std::string("false");}},
@@ -1411,6 +1434,13 @@ _cold std::string cluster::setting_check(const cluster::Setting& setting, const 
     if (setting.kind == cluster::SettingKind::Choice && std::find(setting.choices.begin(), setting.choices.end(), value) == setting.choices.end())
         return "one of the choices only";
     if (setting.section == "ui" && setting.key == "name") return cluster::name_check(cluster::trim(value));
+    if (setting.key == "context" && (setting.section == "global" || setting.section == "sessions"))
+        return cluster::Config::contextWindow(value) ? "" : "auto, or 100k to 1M tokens (180k, 500000, 1M)";
+    if (setting.section == "compaction" && setting.kind == cluster::SettingKind::Text)
+        return cluster::context_choice(value) ? "" : "auto, 100k to 1M tokens, or same as <" + join_(cluster::context_types()) + ">";
+    if (setting.section == "compaction" && setting.kind == cluster::SettingKind::List)
+        for (const std::string& entry: cluster::split(value, ','))
+            if (!cluster::trim(entry).empty() && !cluster::context_override(entry)) return "name=size, comma separated (docs=120k): " + cluster::trim(entry);
     return "";
 }
 
@@ -1657,6 +1687,24 @@ _cold std::vector<std::pair<std::string, std::vector<std::string>>> cluster::set
 _cold std::vector<std::string> cluster::setting_suggestions(const cluster::Config& config, const cluster::Setting& setting, const std::string& typed, const bool local)
 {
     if (setting.kind != SettingKind::Text && setting.kind != SettingKind::List) return {};
+    if (setting.section == "compaction" || (setting.key == "context" && (setting.section == "global" || setting.section == "sessions"))) {
+        // the sizes offered (any other typed), "same as" for the types that have no key of before; a list: the size of the entry typed
+        const std::size_t comma = setting.kind == SettingKind::List ? typed.rfind(',') : std::string::npos;
+        const std::size_t equal = typed.rfind('=');
+        const bool list = setting.kind == SettingKind::List;
+        if (list && (equal == std::string::npos || (comma != std::string::npos && equal < comma))) return {};
+        const std::string head = list ? typed.substr(0, equal + 1) : std::string();
+        const std::string word = cluster::lower(cluster::trim(list ? typed.substr(equal + 1) : typed));
+        std::vector<std::string> pool = cluster::context_sizes();
+        if (setting.section == "compaction" && !list)
+            for (const std::string& type: cluster::context_types())
+                pool.push_back("same as " + type);
+        std::vector<std::string> out;
+        const bool whole = std::find(pool.begin(), pool.end(), cluster::trim(typed)) != pool.end(); // a value picked: the others offered again
+        for (const std::string& choice: pool)
+            if (whole || cluster::lower(choice).find(word) != std::string::npos) out.push_back(head + choice);
+        return out;
+    }
     // a list: the item being typed is the one completed, the others kept
     std::string head;
     std::string word = typed;
