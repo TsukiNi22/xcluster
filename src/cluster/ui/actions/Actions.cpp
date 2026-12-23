@@ -888,3 +888,18 @@ _cold cluster::ActionResult cluster::run_action(cluster::Manager& manager, clust
     });
     return result;
 }
+
+_cold int cluster::grid_step(const int index, const int cells, const int columns, const int dx, const int dy)
+{
+    const int rows = (cells + columns - 1) / columns;
+    int row = index / columns;
+    int column = index % columns;
+    if (dx != 0) {
+        const int width = std::min(columns, cells - row * columns);
+        column = (column + dx + width) % width;
+    } else {
+        row = (row + dy + rows) % rows;
+        column = std::min(column, cells - row * columns - 1);
+    }
+    return row * columns + column;
+}

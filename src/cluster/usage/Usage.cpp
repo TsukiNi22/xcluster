@@ -77,7 +77,7 @@ _cold static const ListPrice* list_price_(const std::string& model)
     return nullptr;
 }
 
-_cold static std::int64_t iso_time_(const std::string& text)
+_cold std::int64_t cluster::iso_time(const std::string& text)
 {
     // "2026-10-11T21:02:04.502Z" -> unix seconds (0: not a date)
     int year = 0;
@@ -861,7 +861,7 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
             const std::string model = message.value("model", std::string());
             if (cluster::vendor_of_model(model).empty()) continue;
             const std::string key = message.value("id", std::string()) + "|" + json.value("requestId", std::string());
-            const std::int64_t time = iso_time_(json.value("timestamp", std::string()));
+            const std::int64_t time = cluster::iso_time(json.value("timestamp", std::string()));
             const std::string day = cluster::day_of(time > 0 ? time : cluster::now());
             if (key != "|" && recent.contains(key)) continue;
             recent[key] = day;

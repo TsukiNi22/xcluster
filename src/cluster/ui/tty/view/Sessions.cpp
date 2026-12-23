@@ -131,17 +131,7 @@ void cluster::tty_ui::TtyUi::moveDir_(const int dx, const int dy)
     const int cellCount = count + 1;
     auto it = std::find_if(list.begin(), list.end(), [&](const cluster::Snapshot& s) {return s.spec.id == this->_active;});
     const int index = this->_active == TASKS_ID ? count : it == list.end() ? 0 : static_cast<int>(it - list.begin());
-    const int rows = (cellCount + columns - 1) / columns;
-    int row = index / columns;
-    int column = index % columns;
-    if (dx != 0) {
-        const int cells = std::min(columns, cellCount - row * columns);
-        column = (column + dx + cells) % cells;
-    } else {
-        row = (row + dy + rows) % rows;
-        column = std::min(column, cellCount - row * columns - 1);
-    }
-    const int target = row * columns + column;
+    const int target = cluster::grid_step(index, cellCount, columns, dx, dy);
     this->_active = target == count ? std::string(TASKS_ID) : list[static_cast<std::size_t>(target)].spec.id;
 }
 

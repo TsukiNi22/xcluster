@@ -245,19 +245,8 @@ void cluster::gui_ui::Window::fillTasks(QTextBrowser* browser)
         if (jobs.value("jobs", cluster::Json::array()).empty()) html += "<p class=m>none: heavy commands go through xcluster-run / heavy_run and wait here for a slot</p>";
     }
     // the schedules
-    std::vector<cluster::Schedule> planned;
     int waiting = 0;
-    for (const cluster::Schedule& w: this->manager.schedules()) {
-        if (w.archived) {
-            ++archived;
-            continue;
-        }
-        waiting += w.status == "waiting" ? 1 : 0;
-        planned.push_back(w);
-    }
-    std::stable_sort(planned.begin(), planned.end(), [](const cluster::Schedule& a, const cluster::Schedule& b) {
-        return (a.status == "waiting") != (b.status == "waiting") ? a.status == "waiting" : a.status == "waiting" ? a.at < b.at : a.last > b.last;
-    });
+    const std::vector<cluster::Schedule> planned = cluster::planned_schedules(this->manager.schedules(), archived, waiting);
     html += "<h3>Scheduled</h3><p class=m>" + QString::number(waiting) + " waiting · " + QString::number(planned.size() - static_cast<std::size_t>(waiting)) + " run / cancelled</p><table width=100%>";
     for (std::size_t i = 0; i < planned.size() && i < 12; ++i) {
         const cluster::Schedule& w = planned[i];

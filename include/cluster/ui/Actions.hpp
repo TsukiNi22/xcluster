@@ -265,6 +265,9 @@ _cold _nodiscard std::string next_mode(const std::string& mode);    // Shift+Tab
 _cold _nodiscard std::string help_text(const cluster::Config& config);   // F1: every key
 _cold _nodiscard cluster::ModelInfo model_info(cluster::Manager& manager, const std::string& session); // throws: no session
 
+// a grid of cells (the last row may be short): left / right turn inside the row, up / down inside the column
+_cold _nodiscard int grid_step(const int index, const int cells, const int columns, const int dx, const int dy);
+
 } // namespace end
 
 #endif /* CLUSTER_ACTIONS_H */

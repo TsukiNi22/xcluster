@@ -354,6 +354,23 @@ _cold std::int64_t cluster::zone_parse(const std::string& when, const std::strin
 }
 
 /* descriptions */
+_cold std::vector<cluster::Schedule> cluster::planned_schedules(const std::vector<cluster::Schedule>& schedules, std::size_t& archived, int& waiting)
+{
+    std::vector<cluster::Schedule> planned;
+    for (const cluster::Schedule& w: schedules) {
+        if (w.archived) {
+            ++archived;
+            continue;
+        }
+        waiting += w.status == "waiting" ? 1 : 0;
+        planned.push_back(w);
+    }
+    std::stable_sort(planned.begin(), planned.end(), [](const cluster::Schedule& a, const cluster::Schedule& b) {
+        return (a.status == "waiting") != (b.status == "waiting") ? a.status == "waiting" : a.status == "waiting" ? a.at < b.at : a.last > b.last;
+    });
+    return planned;
+}
+
 _cold std::string cluster::schedule_rule(const cluster::Schedule& w)
 {
     std::vector<std::string> parts;

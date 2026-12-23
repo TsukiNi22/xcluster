@@ -54,17 +54,7 @@ void cluster::gui_ui::Window::moveDir(const int dx, const int dy)
     const int cellCount = count + 1;
     const auto it = std::find_if(sessions.begin(), sessions.end(), [&](const cluster::Snapshot& s) {return s.spec.id == this->active;});
     const int index = this->active == TASKS_ID ? count : it == sessions.end() ? 0 : static_cast<int>(it - sessions.begin());
-    const int rows = (cellCount + columns - 1) / columns;
-    int row = index / columns;
-    int column = index % columns;
-    if (dx != 0) {
-        const int cells = std::min(columns, cellCount - row * columns);
-        column = (column + dx + cells) % cells;
-    } else {
-        row = (row + dy + rows) % rows;
-        column = std::min(column, cellCount - row * columns - 1);
-    }
-    const int chosen = row * columns + column;
+    const int chosen = cluster::grid_step(index, cellCount, columns, dx, dy);
     this->active = chosen == count ? std::string(TASKS_ID) : sessions[static_cast<std::size_t>(chosen)].spec.id;
     this->refresh(true);
     QWidget* shown = this->active == TASKS_ID ? static_cast<QWidget*>(this->tasksView) : this->views.contains(this->active) ? this->views[this->active] : nullptr;

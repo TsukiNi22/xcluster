@@ -373,19 +373,8 @@ ftxui::Element cluster::tty_ui::TtyUi::tasksView_(const int width, const int hei
         }
     }
     // the schedules: the waiting ones by their time, then the ones run / cancelled
-    std::vector<cluster::Schedule> planned;
     int waiting = 0;
-    for (const cluster::Schedule& w: schedules) {
-        if (w.archived) {
-            ++archived;
-            continue;
-        }
-        waiting += w.status == "waiting" ? 1 : 0;
-        planned.push_back(w);
-    }
-    std::stable_sort(planned.begin(), planned.end(), [](const cluster::Schedule& a, const cluster::Schedule& b) {
-        return (a.status == "waiting") != (b.status == "waiting") ? a.status == "waiting" : a.status == "waiting" ? a.at < b.at : a.last > b.last;
-    });
+    const std::vector<cluster::Schedule> planned = cluster::planned_schedules(schedules, archived, waiting);
     title("Scheduled", std::to_string(waiting) + " waiting · " + std::to_string(planned.size() - static_cast<std::size_t>(waiting)) + " run / cancelled");
     if (planned.empty()) out.push_back(ftxui::text("   none: +30m <text> or 18:00 <text> below (a prompt to the global session), or ask the global session") | ftxui::color(t.muted) | ftxui::dim);
     for (std::size_t i = 0; i < planned.size() && i < 10; ++i) {

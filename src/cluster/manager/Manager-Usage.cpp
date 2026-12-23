@@ -962,21 +962,7 @@ _cold void cluster::Manager::refreshAccount_(void)
             if (!window.contains("resets_at")) return 0;
             if (window["resets_at"].is_number()) return window["resets_at"].get<std::int64_t>();
             if (!window["resets_at"].is_string()) return 0;
-            int year = 0;
-            int month = 0;
-            int day = 0;
-            int hour = 0;
-            int minute = 0;
-            int second = 0;
-            if (std::sscanf(window["resets_at"].get<std::string>().c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &year, &month, &day, &hour, &minute, &second) != 6) return 0;
-            std::tm tm{};
-            tm.tm_year = year - 1900;
-            tm.tm_mon = month - 1;
-            tm.tm_mday = day;
-            tm.tm_hour = hour;
-            tm.tm_min = minute;
-            tm.tm_sec = second;
-            return static_cast<std::int64_t>(::timegm(&tm));
+            return cluster::iso_time(window["resets_at"].get<std::string>());
         };
         std::vector<cluster::UsageWindow> windows;
         for (const auto &[key, name]: std::vector<std::pair<std::string, std::string>>{{"five_hour", "5h"}, {"seven_day", "7d"}, {"seven_day_opus", "7d opus"},

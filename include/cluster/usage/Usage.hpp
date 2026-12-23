@@ -118,6 +118,7 @@ _cold _nodiscard std::vector<cluster::UsageWindow> windows_merge(std::vector<clu
     const std::vector<cluster::UsageWindow>& before, const std::int64_t now);
 _cold void windows_expire(std::vector<cluster::UsageWindow>& windows, const std::int64_t now);  // past its reset: 0 used, no reset (never live)
 _cold _nodiscard std::int64_t window_length(const std::string& name);     // seconds: 5h, 7d, 7d <model>; else 0
+_cold _nodiscard std::int64_t iso_time(const std::string& text);    // "2026-10-11T21:02:04.502Z" -> unix seconds (0: not a date)
 _cold _nodiscard bool window_counts(const std::string& window, const std::string& model);  // "7d opus": the opus models only
 // the window the % are of: the wanted one when it is live and has a scale, else 5h, 7d, 7d opus, 7d sonnet; -1: none
 _cold _nodiscard int window_pick(const std::vector<cluster::BurnWindow>& windows, const std::string& wanted, const std::int64_t now);

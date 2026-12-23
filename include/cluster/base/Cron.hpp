@@ -50,6 +50,8 @@ _cold _nodiscard std::int64_t zone_parse(const std::string& when, const std::str
 // What a schedule / a task holds besides its text, in a few words for the interfaces: "cron */15 9-17 * * mon-fri · Europe/Paris · until 2026-11-01 11:00",
 // "priority 2 · after t1 · event git_push · own session · retry 1/3 · timeout 30m · budget $1.50"
 _cold _nodiscard std::string schedule_rule(const cluster::Schedule& w);
+// the schedules shown: the waiting ones first (soonest first), then the others (last run first); the archived ones counted apart
+_cold _nodiscard std::vector<cluster::Schedule> planned_schedules(const std::vector<cluster::Schedule>& schedules, std::size_t& archived, int& waiting);
 _cold _nodiscard std::string task_traits(const cluster::Task& t);
 
 } // namespace end

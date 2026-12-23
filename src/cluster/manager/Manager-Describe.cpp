@@ -145,11 +145,11 @@ _cold static OneShot one_shot_(const cluster::Config& config, const cluster::Aut
     return {args, auth.env(backend), system + "\n\n" + prompt};
 }
 
-_cold static std::string answer_(const OneShot& command, const std::filesystem::path& answer)
+_cold static std::optional<std::string> said_(const OneShot& command, const std::filesystem::path& answer, const int seconds)
 {
-    // its whole answer: the file it wrote (codex), else its output, its colors out ("" failed)
-    const cluster::Captured out = cluster::capture_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), 120);
-    if (out.code != 0) return "";
+    // the file it wrote (codex), else its output, its colors out; none: it failed
+    const cluster::Captured out = cluster::capture_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), seconds);
+    if (out.code != 0) return std::nullopt;
     std::error_code error;
     std::string text = out.out;
     if (std::filesystem::is_regular_file(answer, error)) {
@@ -157,7 +157,13 @@ _cold static std::string answer_(const OneShot& command, const std::filesystem::
         text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         std::filesystem::remove(answer, error);
     }
-    return cluster::trim(std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), ""));
+    return std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), "");
+}
+
+_cold static std::string answer_(const OneShot& command, const std::filesystem::path& answer)
+{
+    // its whole answer ("" failed)
+    return cluster::trim(said_(command, answer, 120).value_or(""));
 }
 
 _cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120)
@@ -203,17 +209,8 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
 
 _cold static std::string written_(const OneShot& command, const std::filesystem::path& answer)
 {
-    // its answer: the file it wrote (codex), else the last line of its output (a warning may come before it), its colors out
-    const cluster::Captured out = cluster::capture_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), 90);
-    if (out.code != 0) return "";
-    std::error_code error;
-    std::string text = out.out;
-    if (std::filesystem::is_regular_file(answer, error)) {
-        std::ifstream in(answer);
-        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        std::filesystem::remove(answer, error);
-    }
-    text = std::regex_replace(text, std::regex("\x1b\\[[0-9;?]*[A-Za-z]"), "");
+    // its answer: the last line (a warning may come before it)
+    const std::string text = said_(command, answer, 90).value_or("");
     std::string last;
     for (const std::string& line: cluster::split(text, '\n'))
         if (!cluster::trim(line).empty()) last = cluster::trim(line);
