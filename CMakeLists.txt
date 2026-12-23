@@ -39,7 +39,7 @@ find_package(utils ${LIBUTILS_VERSION} CONFIG REQUIRED) # Check utils dependenci
 find_package(nlohmann_json 3.10 CONFIG REQUIRED) # stream-json of claude, MCP, state files
 find_package(tomlplusplus 3.0 CONFIG REQUIRED) # config.toml
 find_package(Threads REQUIRED)
-find_package(Python3 REQUIRED COMPONENTS Interpreter) # the release notes (CHANGELOG.md) and the map of the help (docs/site) generated
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter) # the release notes (CHANGELOG.md) and the map of the help (docs/site) generated; 3.11: tomllib
 find_package(OpenSSL QUIET) # https of the web access (the microphone of the page needs it), optional
 if(XCLUSTER_GUI)
     find_package(Qt6 6.2 COMPONENTS Widgets QUIET) # window front-end, optional

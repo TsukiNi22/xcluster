@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Question popup: the hint line wraps inside its frame at every width.
 - Translated view: a question and its options translated together or not at all.
 - Translated view: a broken sentence of the engine is kept in its own words.
+- Build: a Python older than 3.11 first in the `PATH` no longer breaks the configure step.
 
 ## v3.22.1 - 2026-12-23
 
