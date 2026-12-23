@@ -16,7 +16,7 @@ La voix est optionnelle et locale par défaut : `[voice] enabled = true`. Elle u
 | `auto` | toujours ; `F5` met en pause / reprend | chaque phrase entendue |
 | `wake` | toujours | seulement après la phrase de réveil (`wake_word = "ok claude"`) : *ok claude, liste les sessions* l'envoie ; la phrase seule arme l'écoute pendant `wake_seconds` |
 
-`--voice auto|wake|push` le fixe pour une exécution. Le modèle de parole se charge au démarrage (environ 10 s) ; `only_me = true` n'accepte que votre voix enrôlée (`voice-enroll`).
+`--voice auto|wake|push` le fixe pour une exécution. Le modèle de parole se charge au démarrage (environ 10 s). En mode `push` il se charge au premier `F5`, et 20 s après la fermeture par `F5` l'écoute s'arrête et le micro est libéré : le `F5` suivant le recharge. `only_me = true` n'accepte que votre voix enrôlée (`voice-enroll`).
 
 ## Confirmation {#confirm}
 

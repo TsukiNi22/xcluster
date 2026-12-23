@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Voice: noise with no letter nor digit is never pending, shown or sent.
+- Voice: `F5` closing, `Ctrl+C` / `Esc`, a stop or `enabled = false` remove the live line at once (it stayed for ever).
+- Voice: push mode releases the microphone 20 s after `F5` closes (every instance recorded for ever).
 - `Ctrl+C` with an empty prompt stops the turn when the voice heard noise.
 - Voice: a send word missed by one letter was sent as text.
 - Voice: `F5` with the microphone muted or at volume 0 shows an error and the command to fix it.

@@ -16,7 +16,7 @@ The voice is optional and local by default: `[voice] enabled = true`. It uses th
 | `auto` | always; `F5` pauses / resumes | every sentence heard |
 | `wake` | always | only after the wake phrase (`wake_word = "ok claude"`): *ok claude, list the sessions* sends it; the phrase alone arms the listening for `wake_seconds` |
 
-`--voice auto|wake|push` sets it for one run. The speech model loads at start (about 10 s); `only_me = true` accepts only your enrolled voice (`voice-enroll`).
+`--voice auto|wake|push` sets it for one run. The speech model loads at start (about 10 s). In `push` mode it loads at the first `F5`, and 20 s after `F5` closes the listening stops and the microphone is released: the next `F5` loads it again. `only_me = true` accepts only your enrolled voice (`voice-enroll`).
 
 ## Confirmation {#confirm}
 

@@ -30,6 +30,11 @@ File Description:
     #include <vector>                      // std::vector
     #include <mutex>                       // std::mutex
 
+    //----------------------------------------------------------------//
+    /* DEFINE */
+
+    #define VOICE_RELEASE_MS 20000 // push mode closed that long: voice-listen stopped, the microphone released
+
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
 /* STRUCT */
@@ -55,7 +60,10 @@ class Voice {
     private:
         cluster::Manager& _manager;
         mutable std::mutex _mutex;
+        std::recursive_mutex _lifecycle;            // start / stop / toggle: the key, the tick, an action (never the listener)
         std::thread _listener;
+        std::atomic<std::thread::id> _listenThread{};  // its thread: an action said aloud never joins itself
+        std::atomic<std::int64_t> _idleSince{0};    // unix ms: started or closed (push mode: released after VOICE_RELEASE_MS)
         std::atomic<bool> _listening{false};       // voice-listen runs (its model is loaded once: ~10 s)
         std::atomic<bool> _ready{false};           // its model is loaded ("voice-listen: ready")
         std::int64_t _loadStart = cluster::now();   // voice-listen started: its model loading since
@@ -96,6 +104,9 @@ class Voice {
         _cold _nodiscard std::vector<cluster::Term> terms_(void);   // the vocabulary now (file, projects, sessions, user)
         _cold _nodiscard cluster::Json remote_(void) const;         // an interface of the core: the state of its voice (last sync)
         _cold bool forward_(const std::string& action, const std::string& text = "");    // an interface: run by the voice of its core (true)
+
+        // ---------- Function -------- //
+        _cold _nodiscard inline bool onListener_(void) const {return std::this_thread::get_id() == this->_listenThread.load();};
 
     public:
         // ---------- Pre-Function -------- //

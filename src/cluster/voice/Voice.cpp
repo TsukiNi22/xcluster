@@ -85,7 +85,8 @@ _cold cluster::Voice::Voice(cluster::Manager& manager)
 {
     if (!this->_manager.replica()) this->_manager.onGlobalAnswer = [this](const std::string& text) {this->speak(text);}; // an interface: its core reads them
     const cluster::VoiceConf& conf = this->_manager.config().voice;
-    if (conf.enabled && !this->_manager.replica()) this->start(); // loaded now: its model takes ~10 s; a replica: the voice of its core
+    // loaded now: its model takes ~10 s; push mode: at the first press (nothing records before); a replica: the voice of its core
+    if (conf.enabled && conf.mode != "push" && !this->_manager.replica()) this->start();
 }
 
 _cold cluster::Voice::~Voice()
@@ -104,12 +105,15 @@ _cold void cluster::Voice::halt(void)
 /* listening */
 _cold void cluster::Voice::start(void)
 {
+    if (this->onListener_()) return; // said aloud: it runs
+    std::lock_guard<std::recursive_mutex> lifecycle(this->_lifecycle);
     if (this->_listening || !this->_manager.config().voice.enabled || this->_manager.replica()) return;
     if (this->_listener.joinable()) this->_listener.join();
     this->_listening = true;
     this->_ready = false;
     this->_loadStart = cluster::now();
     this->_lastStart = now_ms_();
+    this->_idleSince = now_ms_();
     this->_listener = cluster::guarded(&cluster::Voice::listen_, this);
     cluster::debug("voice", "listening started (" + this->_manager.config().voice.listenCommand + ")");
     ++this->_version;
@@ -117,11 +121,20 @@ _cold void cluster::Voice::start(void)
 
 _cold void cluster::Voice::stop(void)
 {
+    const bool own = this->onListener_(); // said aloud: the listener ends by itself, never joined from its own thread
+    std::unique_lock<std::recursive_mutex> lifecycle(this->_lifecycle, std::defer_lock);
+    if (!own) lifecycle.lock();
     if (this->_listening) cluster::debug("voice", "listening stopped");
     this->_listening = false;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_open = false; // stopped by the user: the tick starts nothing again in push mode
+        this->_partial.clear(); // its live line gone at once
+    }
+    ++this->_version;
     const pid_t pid = this->_listenPid;
     if (pid > 0) ::kill(pid, SIGTERM);
-    if (this->_listener.joinable()) this->_listener.join();
+    if (!own && this->_listener.joinable()) this->_listener.join();
     ++this->_version;
 }
 
@@ -190,19 +203,26 @@ bool cluster::Voice::listening(void) const
 
 _cold void cluster::Voice::toggle(void)
 {
-    // push mode: voice-listen stays loaded, the key opens / closes what is taken; other modes: pause / resume
+    // push mode: the key opens / closes what is taken, voice-listen kept a while after it closes; other modes: pause / resume
     if (this->forward_("toggle")) return;
     const cluster::VoiceConf& conf = this->_manager.config().voice;
     if (!conf.enabled) return;
+    std::unique_lock<std::recursive_mutex> lifecycle(this->_lifecycle, std::defer_lock);
+    if (!this->onListener_()) lifecycle.lock();
     if (conf.mode == "push") {
-        if (!this->_listening) this->start();
-        this->_open = !this->_open;
-        if (!this->_open) {
-            // closed: what was said is sent after the end of the last sentence (grace) and the confirmation
-            this->_graceUntil = now_ms_() + 2500;
+        const bool open = !(this->_open && this->_listening); // stopped under it: opened again, never closed twice
+        if (open) this->start();
+        {
             std::lock_guard<std::mutex> lock(this->_mutex);
-            for (cluster::Pending& pending: this->_pending)
-                if (pending.deadline == 0) pending.deadline = this->_graceUntil + conf.confirmSeconds * 1000;
+            this->_open = open;
+            if (!open) {
+                // closed: the live line gone; what was said is sent after the end of the last sentence (grace) and the confirmation
+                this->_partial.clear();
+                this->_idleSince = now_ms_();
+                this->_graceUntil = now_ms_() + 2500;
+                for (cluster::Pending& pending: this->_pending)
+                    if (pending.deadline == 0) pending.deadline = this->_graceUntil + conf.confirmSeconds * 1000;
+            }
         }
         ++this->_version;
     } else {
@@ -218,6 +238,7 @@ _cold void cluster::Voice::toggle(void)
 _cold void cluster::Voice::listen_(void)
 {
     const cluster::VoiceConf& conf = this->_manager.config().voice;
+    this->_listenThread = std::this_thread::get_id();
     std::vector<std::string> args = {"--json", "--partial"};
     if (conf.onlyMe) args.push_back("--only-me");
     if (!conf.listenModel.empty()) args.insert(args.end(), {"--model", conf.listenModel}); // else its own choice (voice-models)
@@ -245,6 +266,7 @@ _cold void cluster::Voice::listen_(void)
     }
     out.closeWrite();
     err.closeWrite();
+    if (!this->_listening) ::kill(this->_listenPid, SIGTERM); // stopped while it started
 
     utils::encapsulation::Poll poll;
     poll.link(out.getRead(), EPOLLIN);
@@ -298,6 +320,8 @@ _cold void cluster::Voice::listen_(void)
                 if (cluster::voice_noise(partial)) partial.clear(); // ".": nobody speaks
                 {
                     std::lock_guard<std::mutex> lock(this->_mutex);
+                    // closed or stopped meanwhile (same lock): a late chunk never brings the live line back
+                    if (!this->_listening || (conf.mode == "push" && !this->_open)) {errBuffer.clear(); continue;}
                     this->_partial = cluster::tail_utf8(cluster::one_line(partial, 100000), 300); // its end: what is being said
                 }
                 if (!partial.empty()) this->_lastSound = now_ms_(); // the user speaks: what waits is held
@@ -531,11 +555,19 @@ _cold void cluster::Voice::tick(void)
         this->mute();
         this->say_(said);
     }
-    if (conf.enabled && !this->_listening && !this->_paused && now_ms_() - this->_lastStart > 10000) this->start();
-    else if (!conf.enabled && this->_listening) this->stop();
-    else if (this->_listening && (conf.listenModel != this->_model || conf.endSilence != this->_endSilence || conf.listenLanguage != this->_language)) {
-        // voice-listen again on them
+    // push mode closed: nothing records after a while (voice-listen has no pause), loaded again at the next press
+    const bool idle = conf.mode == "push" && !this->_open;
+    if (!conf.enabled) {
+        if (this->_listening || this->_open) this->stop();
+    } else if (idle && this->_listening && now_ms_() - this->_idleSince > VOICE_RELEASE_MS) {
         this->stop();
+    } else if (!idle && !this->_listening && !this->_paused && now_ms_() - this->_lastStart > 10000) {
+        this->start();
+    } else if (this->_listening && (conf.listenModel != this->_model || conf.endSilence != this->_endSilence || conf.listenLanguage != this->_language)) {
+        // voice-listen again on them, the key as it was
+        const bool open = this->_open;
+        this->stop();
+        this->_open = open;
         this->start();
     }
     // a microphone muted while it listens: seen within a few seconds, its warning kept while it lasts
@@ -614,6 +646,7 @@ _cold void cluster::Voice::cancel(void)
     if (this->forward_("cancel")) return;
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_pending.clear();
+    this->_partial.clear(); // the live line too
     ++this->_version;
 }
 
