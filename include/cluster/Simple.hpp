@@ -82,7 +82,7 @@ _cold _nodiscard std::string simple_fill(std::string text, const std::map<std::s
 _cold _nodiscard cluster::Json simple_words(const std::string& lang);                                   // every word, for the page
 _cold _nodiscard cluster::SimpleCard simple_card(const cluster::Snapshot& snap, const std::string& lang);
 _cold _nodiscard std::vector<cluster::SimpleAsk> simple_asks(const std::vector<cluster::Snapshot>& sessions, const std::string& lang);
-_cold _nodiscard std::string simple_greeting(const cluster::Config& config, const std::string& lang);   // "Good evening, Tsukini"
+_cold _nodiscard std::string simple_greeting(const cluster::Config& config, const std::string& lang);   // "Good evening, TsukiNi"
 _cold _nodiscard std::string simple_ago(const std::int64_t since, const std::string& lang);             // "12 min ago"
 _cold _nodiscard cluster::Json simple_json(cluster::Manager& manager);                            // cards, asks, greeting, counts: the page
 
