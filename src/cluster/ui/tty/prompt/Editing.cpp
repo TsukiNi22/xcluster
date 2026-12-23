@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 bool cluster::tty_ui::TtyUi::historyStep_(const int delta)
 {

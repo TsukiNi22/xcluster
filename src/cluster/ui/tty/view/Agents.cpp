@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 std::string cluster::tty_ui::TtyUi::agents_mark_(const cluster::Snapshot& s)
 {

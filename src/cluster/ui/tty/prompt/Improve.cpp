@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 void cluster::tty_ui::TtyUi::openHelper_(const std::string& question)
 {

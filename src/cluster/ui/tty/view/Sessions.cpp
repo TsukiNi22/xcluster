@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 // the bar over the first session of a tree (the name of its global) or of the annexes, as wide as given
 ftxui::Element cluster::tty_ui::TtyUi::groupBar_(const std::string& head, const int width) const

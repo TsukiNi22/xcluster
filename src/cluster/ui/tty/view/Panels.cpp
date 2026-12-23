@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 ftxui::Element cluster::tty_ui::TtyUi::barText_(const std::string& text, const ftxui::Color base) const
 {

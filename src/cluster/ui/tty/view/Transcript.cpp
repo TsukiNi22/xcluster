@@ -14,7 +14,7 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/ui/tty/app/TtyUi.hpp"
+#include "cluster/ui/tty/TtyUi.hpp"
 
 ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, const int width, const int height, const bool compact, const std::string& owner)
 {
