@@ -245,10 +245,37 @@ set(SRC
     src/cluster/ui/tty/RewindChooser.cpp
     src/cluster/ui/tty/StashPopup.cpp
 )
+set(SRC_GUI
+    src/cluster/ui/gui/Gui.cpp
+    src/cluster/ui/gui/app/Helpers.cpp
+    src/cluster/ui/gui/app/Rebuild.cpp
+    src/cluster/ui/gui/app/Tick.cpp
+    src/cluster/ui/gui/app/Window.cpp
+    src/cluster/ui/gui/hub/HubView.cpp
+    src/cluster/ui/gui/input/Shortcuts.cpp
+    src/cluster/ui/gui/page/Settings.cpp
+    src/cluster/ui/gui/popup/Ask.cpp
+    src/cluster/ui/gui/popup/Dialogs.cpp
+    src/cluster/ui/gui/popup/Menus.cpp
+    src/cluster/ui/gui/popup/Plugins.cpp
+    src/cluster/ui/gui/popup/Tasks.cpp
+    src/cluster/ui/gui/popup/Web.cpp
+    src/cluster/ui/gui/prompt/FieldEdit.cpp
+    src/cluster/ui/gui/prompt/Improve.cpp
+    src/cluster/ui/gui/prompt/PromptEdit.cpp
+    src/cluster/ui/gui/view/Agents.cpp
+    src/cluster/ui/gui/view/Charts.cpp
+    src/cluster/ui/gui/view/Html.cpp
+    src/cluster/ui/gui/view/SessionView.cpp
+    src/cluster/ui/gui/view/Simple.cpp
+    src/cluster/ui/gui/view/TermView.cpp
+    src/cluster/ui/gui/view/Transcript.cpp
+    src/cluster/ui/gui/view/Widgets.cpp
+)
 set(XCLUSTER_WITH_GUI OFF)
 if(XCLUSTER_GUI AND Qt6Widgets_FOUND)
     set(XCLUSTER_WITH_GUI ON)
-    list(APPEND SRC src/cluster/ui/gui/Gui.cpp)
+    list(APPEND SRC ${SRC_GUI})
 endif()
 
 # Helper: the wrapper of a heavy command (resource orchestrator), a small binary of its own installed next to xcluster
@@ -490,7 +517,7 @@ endif()
 # Utils
 # =========================
 add_custom_target(get_unregistered_files
-    COMMAND bash ${CMAKE_SOURCE_DIR}/cmake/scripts/check_files.sh unregistered ${SRC} ${SRC_RUN} src/cluster/ui/gui/Gui.cpp
+    COMMAND bash ${CMAKE_SOURCE_DIR}/cmake/scripts/check_files.sh unregistered ${SRC} ${SRC_RUN} ${SRC_GUI}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 
