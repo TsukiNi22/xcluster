@@ -19,12 +19,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -40,7 +38,6 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def windows() -> list:
     # the sessions only (stream-json): not the one-shot calls of xcluster (the description of a session, haiku)
     out, session = [], False
@@ -52,13 +49,11 @@ def windows() -> list:
                 out.append(line.split()[1])
     return out
 
-
 def started(count: int) -> list:
     deadline = time.time() + 15
     while time.time() < deadline and len(windows()) < count:
         time.sleep(0.2)
     return windows()
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")

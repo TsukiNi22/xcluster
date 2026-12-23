@@ -20,8 +20,8 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>             // _cold, _nodiscard
     #include "../manager/Manager.hpp"      // cluster::Manager
-    #include "Editor.hpp"                  // cluster::CompletionProvider
     #include "../voice/Voice.hpp"          // cluster::Voice
+    #include "Editor.hpp"                  // cluster::CompletionProvider
     #include <utility>                     // std::pair
     #include <string>                      // std::string
     #include <vector>                      // std::vector

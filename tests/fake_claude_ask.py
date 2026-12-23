@@ -5,16 +5,13 @@ import json, os, select, sys
 log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 SID = "00000000-0000-0000-0000-000000000003"
 
-
 def out(event):
     print(json.dumps(event), flush=True)
-
 
 def end(text):
     out({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": text}], "usage": {"input_tokens": 1, "output_tokens": 1}}})
     out({"type": "result", "subtype": "success", "is_error": False, "result": text, "session_id": SID, "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1,
          "usage": {"input_tokens": 1, "output_tokens": 1}})
-
 
 out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd()})
 for line in sys.stdin:

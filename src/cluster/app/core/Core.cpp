@@ -15,27 +15,27 @@ File Description:
 #define _IOManip
 #include <utils/utils.hpp>
 #include "cluster/voice/VoiceEngines.hpp"
-#include "cluster/app/StartMenu.hpp"
-#include <cstring>
-#include "cluster/app/Supervisor.hpp"
-#include "cluster/app/Docs.hpp"
-#include "cluster/app/Name.hpp"
-#include "cluster/app/Apk.hpp"
-#include "cluster/web/Web.hpp"
-#include "cluster/config/Settings.hpp"
 #include "cluster/manager/Services.hpp"
+#include "cluster/config/Settings.hpp"
 #include "cluster/desktop/Service.hpp"
 #include "cluster/desktop/Machine.hpp"
-#include "cluster/base/Tools.hpp"
+#include "cluster/app/Supervisor.hpp"
+#include "cluster/app/StartMenu.hpp"
 #include "cluster/desktop/Icons.hpp"
+#include "cluster/control/Mcp.hpp"
+#include "cluster/base/Tools.hpp"
+#include "cluster/app/Docs.hpp"
+#include "cluster/app/Name.hpp"
 #include "cluster/app/Demo.hpp"
 #include "cluster/app/Core.hpp"
-#include "cluster/control/Mcp.hpp"
+#include "cluster/app/Apk.hpp"
+#include "cluster/web/Web.hpp"
 #include <unordered_map>
 #include <unordered_set>
-#include <iostream>
 #include <sys/wait.h>
+#include <iostream>
 #include <unistd.h>
+#include <cstring>
 #include <csignal>
 #include <fstream>
 #include <iomanip>
@@ -377,8 +377,7 @@ _cold void cluster::Core::run(void)
             return;
         }
         this->_exit = this->ui_(true);
-    }
-    else if (cmd == "auth") this->_exit = this->auth_();
+    } else if (cmd == "auth") this->_exit = this->auth_();
     else if (cmd == "engines") this->_exit = this->engines_();
     else if (cmd == "docs") this->_exit = this->docs_();
     else if (cmd == "app") this->_exit = this->app_();
@@ -390,8 +389,7 @@ _cold void cluster::Core::run(void)
         #else
             this->_exit = 1;
         #endif
-    }
-    else if (cmd == "icon") this->_exit = this->icon_();
+    } else if (cmd == "icon") this->_exit = this->icon_();
     else if (cmd == "web" && this->_words.size() > 1 && (this->_words[1] == "trust-ca" || this->_words[1] == "untrust-ca")) this->_exit = this->trustCa_();
     else if (cmd == "machine") this->_exit = this->machine_();
     else if (cmd == "service") this->_exit = cluster::service_command(this->_words, {this->_options.values.contains("verbose"),

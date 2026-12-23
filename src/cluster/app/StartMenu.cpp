@@ -17,9 +17,9 @@ File Description:
 ##  The menu of the start of a terminal
 \**************************************************************/
 
-#include "cluster/app/StartMenu.hpp"
-#include "cluster/app/Supervisor.hpp"
 #include "cluster/control/Control.hpp"
+#include "cluster/app/Supervisor.hpp"
+#include "cluster/app/StartMenu.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/app/Name.hpp"
 #include <ftxui/component/screen_interactive.hpp>
@@ -29,13 +29,13 @@ File Description:
 #include <ftxui/dom/elements.hpp>
 #include <filesystem>
 #include <functional>
-#include <fstream>
-#include <map>
 #include <sys/stat.h>
 #include <algorithm>
+#include <fstream>
 #include <cstdlib>
 #include <cctype>
 #include <vector>
+#include <map>
 #include <set>
 
 //----------------------------------------------------------------//

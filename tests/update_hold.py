@@ -19,12 +19,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="4", XCLUSTER_TEST="1")
 failed = False
 
-
 def check(name, ok, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request):
     s = socket.socket(socket.AF_UNIX)
@@ -40,15 +38,12 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-
 def worker():
     return next((s for s in ask({"cmd": "list"}).get("data", []) if s.get("name") == "worker"), {})
-
 
 def prompts():
     with open(f"{T}/fake.log", encoding="utf-8") as log:
         return [line for line in log.read().split("\n") if line.startswith("PROMPT ") and "HOLD-" in line]
-
 
 for folder in ("cfg", "data", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")

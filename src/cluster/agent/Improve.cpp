@@ -26,8 +26,8 @@ File Description:
 #include <utils/utils.hpp>
 
 /* cluster */
-#include "cluster/agent/Improve.hpp"
 #include "cluster/manager/Manager.hpp"
+#include "cluster/agent/Improve.hpp"
 #include "cluster/base/Tools.hpp"
 
 /* std */

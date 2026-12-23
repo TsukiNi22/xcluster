@@ -43,12 +43,10 @@ elif "serve" in sys.argv:
 '''
 failed = False
 
-
 def check(name, ok, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request):
     s = socket.socket(socket.AF_UNIX)
@@ -64,7 +62,6 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-
 def install(version):
     # a newer binary put in place of the running one (renamed over it, like an install)
     path = f"{T}/bin/new"
@@ -72,7 +69,6 @@ def install(version):
         file.write(FAKE_BINARY.replace("VERSION", version))
     os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
     os.rename(path, BIN)
-
 
 class Term:
     def __init__(self):
@@ -107,7 +103,6 @@ class Term:
         while time.time() < end and text not in self.text():
             self.pump(0.3)
         return text in self.text()
-
 
 for folder in ("cfg", "data", "run", "cache", "work", "bin"):
     os.makedirs(f"{T}/{folder}")

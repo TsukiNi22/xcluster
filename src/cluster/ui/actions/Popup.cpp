@@ -12,37 +12,37 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/app/StartMenu.hpp"
+#include "cluster/ui/actions/ActionsShared.hpp"
 #include "cluster/session/External.hpp"
+#include "cluster/usage/TokenStats.hpp"
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Display.hpp"
-#include "cluster/ui/Actions.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_cap, context_text
 #include "cluster/desktop/Machine.hpp"
+#include "cluster/app/StartMenu.hpp"
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/agent/Models.hpp"
 #include "cluster/usage/Stats.hpp"
-#include "cluster/usage/TokenStats.hpp"
+#include "cluster/usage/Usage.hpp"
+#include "cluster/ui/Actions.hpp"
 #include "cluster/base/Match.hpp"
 #include "cluster/base/Paths.hpp"
 #include "cluster/base/Tools.hpp"
-#include "cluster/usage/Usage.hpp"
 #include "cluster/ui/Vision.hpp"
-#include "cluster/app/Docs.hpp"
 #include "cluster/base/Cron.hpp"
+#include "cluster/app/Docs.hpp"
 #include "cluster/web/Web.hpp"
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <cstdlib>
-#include <ctime>
 #include <cctype>
-#include <regex>
 #include <chrono>
+#include <ctime>
+#include <regex>
 #include <mutex>
 #include <set>
-#include "cluster/ui/actions/ActionsShared.hpp"
 
 _cold static std::vector<cluster::Action> generated_(cluster::Manager& manager, const std::string& wanted)
 {

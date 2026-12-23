@@ -17,9 +17,9 @@ File Description:
 #include <utils/utils.hpp>                    // _cold, utils::exception::*
 
 /* project */
-#include "cluster/Templates.hpp"              // cluster::templates::IMAGES_SCRIPT
 #include "cluster/manager/Manager.hpp"        // cluster::Manager
 #include "cluster/base/Tools.hpp"             // cluster::capture_env, cluster::data_dir, cluster::expand_home, cluster::json_parse
+#include "cluster/Templates.hpp"              // cluster::templates::IMAGES_SCRIPT
 
 /* type */
 #include <filesystem>                         // std::filesystem

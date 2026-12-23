@@ -15,33 +15,33 @@ File Description:
     #define _Exception
     #define _Attribute
     #include <utils/utils.hpp>
-    #include "cluster/app/StartMenu.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/ui/Simple.hpp"
     #include "cluster/orchestrator/RunProfile.hpp"
+    #include "cluster/session/Attachments.hpp"
     #include "cluster/manager/Services.hpp"
-    #include "cluster/app/Showcase.hpp"
+    #include "cluster/config/Settings.hpp"
     #include "cluster/session/Display.hpp"
-    #include "cluster/ui/Actions.hpp"
     #include "cluster/session/Context.hpp"      // cluster::context_cap
-    #include "cluster/app/Docs.hpp"
     #include "cluster/session/Session.hpp"
     #include "cluster/desktop/Machine.hpp"
     #include "cluster/session/Origin.hpp"
-    #include "cluster/web/WebTty.hpp"
-    #include "cluster/base/Worker.hpp"
-    #include "cluster/ui/Editor.hpp"
     #include "cluster/session/Reveal.hpp"
-    #include "cluster/usage/Usage.hpp"
+    #include "cluster/app/Supervisor.hpp"
+    #include "cluster/app/StartMenu.hpp"
     #include "cluster/desktop/Icons.hpp"
+    #include "cluster/app/Showcase.hpp"
+    #include "cluster/usage/Stats.hpp"
+    #include "cluster/base/Worker.hpp"
+    #include "cluster/usage/Usage.hpp"
+    #include "cluster/ui/Actions.hpp"
+    #include "cluster/web/WebTty.hpp"
     #include "cluster/base/Tools.hpp"
     #include "cluster/base/Paths.hpp"
+    #include "cluster/ui/Simple.hpp"
+    #include "cluster/ui/Editor.hpp"
     #include "cluster/base/Cron.hpp"
+    #include "cluster/app/Name.hpp"
+    #include "cluster/app/Docs.hpp"
     #include "cluster/app/Core.hpp"
-    #include "cluster/app/Supervisor.hpp"
     #include "cluster/base/Git.hpp"
     #include "cluster/term/Vt.hpp"
     #include <QAbstractTextDocumentLayout>
@@ -49,6 +49,7 @@ File Description:
     #include <QGraphicsEllipseItem>
     #include <QSyntaxHighlighter>
     #include <QRegularExpression>
+    #include <QStandardItemModel>
     #include <QGraphicsLineItem>
     #include <QContextMenuEvent>
     #include <QGraphicsPathItem>
@@ -61,20 +62,19 @@ File Description:
     #include <QGraphicsScene>
     #include <QFontDatabase>
     #include <QTextDocument>
-    #include <QPdfWriter>
-    #include <QPageSize>
     #include <QGestureEvent>
     #include <QFontMetricsF>
     #include <QGraphicsView>
     #include <QPainterPath>
     #include <QApplication>
     #include <QTextBrowser>
-    #include <QEventLoop>
     #include <QKeySequence>
     #include <QInputDialog>
     #include <QProgressBar>
     #include <QRadioButton>
     #include <QButtonGroup>
+    #include <QTableWidget>
+    #include <QImageReader>
     #include <QMainWindow>
     #include <QListWidget>
     #include <QPushButton>
@@ -90,20 +90,23 @@ File Description:
     #include <QWheelEvent>
     #include <string_view>
     #include <QToolButton>
+    #include <QTreeWidget>
+    #include <QHeaderView>
+    #include <QPdfWriter>
+    #include <QEventLoop>
     #include <QScrollBar>
     #include <QTextBlock>
     #include <functional>
     #include <QTabWidget>
-    #include <QTreeWidget>
     #include <QClipboard>
     #include <QCompleter>
+    #include <QPageSize>
     #include <QFileInfo>
     #include <QLineEdit>
     #include <QSplitter>
     #include <QShortcut>
     #include <QCheckBox>
     #include <QComboBox>
-    #include <QStandardItemModel>
     #include <QKeyEvent>
     #include <QMimeData>
     #include <QPainter>
@@ -119,11 +122,8 @@ File Description:
     #include <QTabBar>
     #include <QDialog>
     #include <QScreen>
-    #include <QHeaderView>
-    #include <QTableWidget>
     #include <cstdlib>
     #include <QImage>
-    #include <QImageReader>
     #include <chrono>
     #include <thread>
     #include <QFrame>
@@ -151,7 +151,6 @@ _cold std::string mix_(const std::string& a, const std::string& b, const double 
 
 inline const QSize GRID_CELL(320, 190);    // a cell of the grid: its smallest size (the rows that do not fit scroll, the window never made larger)
 
-// xstyle: ignore-next CPP-SINGLE-STATEMENT (helper of this file only)
 _cold inline QString q_(const std::string& text)
 {
     return QString::fromStdString(text);
@@ -169,7 +168,6 @@ _cold QString paths_html_(const std::string& text, const std::string& cwd, const
 
 _cold QString preview_html_(const std::string& source, const cluster::Style& st, const std::string& cwd);
 
-// xstyle: ignore-next CPP-SINGLE-STATEMENT (helper of this file only)
 _cold inline QString esc_(const std::string& text)
 {
     return QString::fromStdString(text).toHtmlEscaped().replace("\n", "<br>");
@@ -183,7 +181,6 @@ _cold QString breakable_(const QString& text);
 
 _cold QString engine_html_(const std::string& help);
 
-// xstyle: ignore-next CPP-SINGLE-STATEMENT (helper of this file only)
 _cold inline QString span_(const std::string& color, const QString& text, const bool bold = false)
 {
     return "<span style=\"color:" + q_(color) + (bold ? ";font-weight:600" : "") + "\">" + text + "</span>";

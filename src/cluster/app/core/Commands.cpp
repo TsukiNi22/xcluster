@@ -15,27 +15,27 @@ File Description:
 #define _IOManip
 #include <utils/utils.hpp>
 #include "cluster/voice/VoiceEngines.hpp"
-#include "cluster/app/StartMenu.hpp"
-#include <cstring>
-#include "cluster/app/Supervisor.hpp"
-#include "cluster/app/Docs.hpp"
-#include "cluster/app/Name.hpp"
-#include "cluster/app/Apk.hpp"
-#include "cluster/web/Web.hpp"
-#include "cluster/config/Settings.hpp"
 #include "cluster/manager/Services.hpp"
+#include "cluster/config/Settings.hpp"
 #include "cluster/desktop/Service.hpp"
 #include "cluster/desktop/Machine.hpp"
-#include "cluster/base/Tools.hpp"
+#include "cluster/app/Supervisor.hpp"
+#include "cluster/app/StartMenu.hpp"
 #include "cluster/desktop/Icons.hpp"
+#include "cluster/control/Mcp.hpp"
+#include "cluster/base/Tools.hpp"
+#include "cluster/app/Docs.hpp"
+#include "cluster/app/Name.hpp"
 #include "cluster/app/Demo.hpp"
 #include "cluster/app/Core.hpp"
-#include "cluster/control/Mcp.hpp"
+#include "cluster/app/Apk.hpp"
+#include "cluster/web/Web.hpp"
 #include <unordered_map>
 #include <unordered_set>
-#include <iostream>
 #include <sys/wait.h>
+#include <iostream>
 #include <unistd.h>
+#include <cstring>
 #include <csignal>
 #include <fstream>
 #include <iomanip>
@@ -145,7 +145,7 @@ _cold int cluster::Core::docs_(void)
     const std::string sub = this->_words.size() > 1 ? this->_words[1] : "open";
     const bool known = sub == "open" || sub == "search" || sub == "url";
     std::string rest;
-    for (std::size_t i = known ? 2 : 1; i < this->_words.size(); ++i)
+    for (std::size_t i = known ? 2: 1; i < this->_words.size(); ++i)
         rest += (rest.empty() ? "" : " ") + this->_words[i];
     if (sub == "search" || !known) {
         const std::string lang = std::getenv("LANG") != nullptr && std::string(std::getenv("LANG")).starts_with("fr") ? "fr" : "en";

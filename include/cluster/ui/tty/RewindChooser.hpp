@@ -22,8 +22,8 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>               // _cold, _nodiscard
     #include "../../session/Rewind.hpp"      // cluster::RewindPoint
-    #include "Popup.hpp"                     // cluster::PopupColors, cluster::PopupPress
     #include "../../base/Types.hpp"          // cluster::Entry
+    #include "Popup.hpp"                     // cluster::PopupColors, cluster::PopupPress
     #include <vector>                        // std::vector
     #include <string>                        // std::string
 

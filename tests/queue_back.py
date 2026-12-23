@@ -87,11 +87,9 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n')
 term = None
 
-
 def typed(text):
     for c in text.encode():
         term.send(bytes([c]), 0.03)
-
 
 try:
     term = Term()

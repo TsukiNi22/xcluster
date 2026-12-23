@@ -18,12 +18,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", XCLUSTER_TEST="1")
 failed = False
 
-
 def check(name, ok, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request):
     s = socket.socket(socket.AF_UNIX)
@@ -39,7 +37,6 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-
 def core(env):
     proc = subprocess.Popen([BIN, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
@@ -49,7 +46,6 @@ def core(env):
         except OSError:
             time.sleep(0.2)
     return proc
-
 
 def stop(proc):
     proc.terminate()
@@ -62,10 +58,8 @@ def stop(proc):
             break
         time.sleep(0.1)
 
-
 def web_on():
     return bool((ask({"cmd": "web"}).get("data") or {}).get("on"))
-
 
 for folder in ("cfg", "data", "run", "cache"):
     os.makedirs(f"{T}/{folder}")

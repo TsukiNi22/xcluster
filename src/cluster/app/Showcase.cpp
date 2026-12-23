@@ -17,9 +17,9 @@ File Description:
 ##  The Debug page: every popup, display block, notification and state, shown for real on the interface asking
 \**************************************************************/
 
-#include "cluster/app/Showcase.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/session/Display.hpp"
+#include "cluster/app/Showcase.hpp"
 #include "cluster/base/Tools.hpp"
 #include <filesystem>
 #include <fstream>

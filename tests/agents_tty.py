@@ -92,16 +92,13 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n')
 term = None
 
-
 def typed(text):
     for c in text.encode():
         term.send(bytes([c]), 0.03)
 
-
 def shell_time(text):
     found = re.search(r"\$ shell in the background · ⏱ (\d+) s", text)
     return int(found.group(1)) if found else -1
-
 
 try:
     term = Term()

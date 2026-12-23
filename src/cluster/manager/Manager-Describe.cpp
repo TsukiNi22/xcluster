@@ -13,9 +13,9 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/app/Showcase.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/manager/Manager.hpp"
+#include "cluster/app/Showcase.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/base/Tools.hpp"
 #include <functional>

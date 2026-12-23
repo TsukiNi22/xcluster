@@ -23,14 +23,12 @@ FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude.py"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIME_DIR=f"{T}/run", XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/log", TERM="xterm-256color")
 
-
 failed = False
 
 def check(name, ok, detail=""):
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 class Term:
     def __init__(self):
@@ -61,7 +59,6 @@ class Term:
             os.kill(self.pid, signal.SIGKILL)
         except OSError:
             pass
-
 
 for folder in ("config/xcluster", "share", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")

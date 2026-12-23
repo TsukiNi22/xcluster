@@ -32,7 +32,6 @@ def quit_by_user(T: str) -> None:
     with open(f"{T}/data/state.json", "w", encoding="utf-8") as f:
         json.dump(state, f)
 
-
 class Core:
     def __init__(self, name: str, config: str, agent: str, env: dict | None = None, enabled: bool = False):
         self.T = tempfile.mkdtemp(prefix=f"xc-{name}-")

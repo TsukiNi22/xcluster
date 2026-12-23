@@ -14,32 +14,32 @@ File Description:
     #define _Exception
     #define _Attribute
     #include <utils/utils.hpp>
-    #include "cluster/tools/CodeExternal.hpp"
     #include "cluster/orchestrator/Orchestrator.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/session/Display.hpp"
     #include "cluster/session/Attachments.hpp"
-    #include "cluster/Templates.hpp"
+    #include "cluster/tools/CodeExternal.hpp"
+    #include "cluster/session/Display.hpp"
     #include "cluster/config/Settings.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/tools/Plugins.hpp"
-    #include "cluster/tools/Skills.hpp"
     #include "cluster/manager/Manager.hpp"
     #include "cluster/session/Context.hpp"      // cluster::context_cap
+    #include "cluster/desktop/Machine.hpp"
+    #include "cluster/manager/Method.hpp"
+    #include "cluster/tools/Plugins.hpp"
+    #include "cluster/tools/Skills.hpp"
     #include "cluster/session/Tree.hpp"
     #include "cluster/app/Showcase.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/desktop/Machine.hpp"
     #include "cluster/agent/Models.hpp"
-    #include "cluster/manager/Method.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Wire.hpp"
+    #include "cluster/usage/Stats.hpp"
     #include "cluster/control/Mcp.hpp"
     #include "cluster/usage/Usage.hpp"
-    #include <filesystem>
-    #include <algorithm>
+    #include "cluster/ui/Actions.hpp"
+    #include "cluster/base/Tools.hpp"
+    #include "cluster/Templates.hpp"
+    #include "cluster/base/Wire.hpp"
+    #include "cluster/app/Name.hpp"
     #include <sys/prctl.h>
+    #include <filesystem>
     #include <sys/wait.h>
+    #include <algorithm>
     #include <malloc.h>
     #include <unistd.h>
     #include <fcntl.h>

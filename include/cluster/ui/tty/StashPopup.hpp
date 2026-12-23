@@ -21,15 +21,15 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>                    // _cold, _nodiscard
     #include "../../session/PromptStash.hpp"      // cluster::StashEntry
+    #include "../../base/Types.hpp"               // cluster::Draft
     #include "../Editor.hpp"                      // cluster::Editor
     #include "Popup.hpp"                          // cluster::PopupColors, cluster::PopupPress
-    #include "../../base/Types.hpp"               // cluster::Draft
     #include <optional>                           // std::optional
-    #include <map>                                // std::map
     #include <cstddef>                            // std::size_t
     #include <utility>                            // std::pair
     #include <string>                             // std::string
     #include <vector>                             // std::vector
+    #include <map>                                // std::map
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//

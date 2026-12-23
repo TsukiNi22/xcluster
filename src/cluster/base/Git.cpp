@@ -12,9 +12,9 @@ File Description:
 
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/session/Display.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Git.hpp"
-#include "cluster/session/Display.hpp"
 #include <sstream>
 #include <thread>
 

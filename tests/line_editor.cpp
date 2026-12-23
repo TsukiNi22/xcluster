@@ -17,17 +17,17 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/LineEditor.hpp"
+#include "cluster/session/Display.hpp"
+#include "cluster/agent/Improve.hpp"
+#include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/ui/Actions.hpp"
-#include "cluster/session/Display.hpp"
-#include "cluster/usage/Usage.hpp"
-#include "cluster/agent/Improve.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/string.hpp>
-#include <cmath>
 #include <functional>
 #include <iostream>
 #include <string>
+#include <cmath>
 
 static int failures = 0;
 

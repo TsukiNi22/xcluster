@@ -19,12 +19,10 @@ PORT = 18799
 FIND = 18789
 failed = False
 
-
 def check(name, ok, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(text, wait: float = 1.5):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -36,7 +34,6 @@ def ask(text, wait: float = 1.5):
         return None
     finally:
         s.close()
-
 
 def core(folder, discovery):
     for name in ("cfg", "data", "run", "cache"):
@@ -55,7 +52,6 @@ def core(folder, discovery):
     time.sleep(2)
     return process
 
-
 def stop(process, folder):
     process.terminate()
     try:
@@ -63,7 +59,6 @@ def stop(process, folder):
     except subprocess.TimeoutExpired:
         process.kill()
     os.system(f"pkill -f {folder} > /dev/null 2>&1")
-
 
 T = tempfile.mkdtemp(prefix="xc-discovery-")
 one = core(f"{T}/on", True)

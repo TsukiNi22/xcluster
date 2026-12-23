@@ -21,14 +21,15 @@ File Description:
 #define _Attribute
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/app/Name.hpp"
-#include "cluster/app/Supervisor.hpp"
-#include "cluster/app/StartMenu.hpp"
-#include "cluster/config/Settings.hpp"
+#include "cluster/app/supervisor/SupervisorShared.hpp"
 #include "cluster/session/External.hpp"
+#include "cluster/config/Settings.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/control/Control.hpp"
+#include "cluster/app/Supervisor.hpp"
+#include "cluster/app/StartMenu.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/app/Name.hpp"
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
@@ -51,7 +52,6 @@ File Description:
 #include <mutex>
 #include <set>
 #include <map>
-#include "cluster/app/supervisor/SupervisorShared.hpp"
 
 namespace {
 

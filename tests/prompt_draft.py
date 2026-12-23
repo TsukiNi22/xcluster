@@ -26,12 +26,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
 DRAFT = "a long prompt I did not send yet"
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def drafts() -> dict:
     try:
@@ -39,7 +37,6 @@ def drafts() -> dict:
             return json.load(f)
     except (OSError, ValueError):
         return {}
-
 
 class Term:
     def __init__(self) -> None:
@@ -73,14 +70,12 @@ class Term:
         except OSError:
             pass
 
-
 def start() -> Term:
     term = Term()
     term.pump(5)
     if "asked again at the next start" in term.text():
         term.send(b"n", 1.5)
     return term
-
 
 for folder in ("cfg", "data", "run", "cache"):
     os.makedirs(f"{T}/{folder}")

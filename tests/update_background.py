@@ -16,12 +16,10 @@ BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_claude_agents.py")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(t: str, request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -36,7 +34,6 @@ def ask(t: str, request: dict) -> dict:
         data += chunk
     s.close()
     return json.loads(data)
-
 
 def run(description: str) -> tuple:
     # a session whose turn leaves an agent in the background described so; the update held: what was stopped, what was held
@@ -78,7 +75,6 @@ def run(description: str) -> tuple:
         except subprocess.TimeoutExpired:
             core.kill()
         os.system(f"pkill -f {t} > /dev/null 2>&1")
-
 
 label, done, log, kept = run("Watch the tests")
 check("a background agent labelled at its start: safe", label == "safe", str(label))

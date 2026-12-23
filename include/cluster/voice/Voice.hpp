@@ -20,8 +20,8 @@ File Description:
     /* type */
     #define _Attribute
     #include <utils/utils.hpp>             // _cold, _nodiscard
-    #include "Vocabulary.hpp"              // cluster::Term
     #include "../manager/Manager.hpp"      // cluster::Manager
+    #include "Vocabulary.hpp"              // cluster::Term
     #include <filesystem>                  // std::filesystem::file_time_type
     #include <atomic>                      // std::atomic
     #include <thread>                      // std::thread

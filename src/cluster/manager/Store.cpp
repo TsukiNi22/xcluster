@@ -14,9 +14,9 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/session/Display.hpp"
-#include "cluster/session/Tree.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_cap, context_text
+#include "cluster/session/Tree.hpp"
 #include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"
 #include <algorithm>

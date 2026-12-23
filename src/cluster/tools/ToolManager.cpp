@@ -39,8 +39,8 @@ File Description:
 static std::mutex lock_;           // the files of the manager and the view cached
 static long generation_ = 0;       // a state / the catalog changed: the view made again
 
-_cold static std::filesystem::path states_file_(void)  {return cluster::config_dir() / "tools.json";}
-_cold static std::filesystem::path catalog_file_(void) {return cluster::data_dir() / "tools-catalog.json";}
+_cold static std::filesystem::path states_file_(void)   {return cluster::config_dir() / "tools.json";}
+_cold static std::filesystem::path catalog_file_(void)  {return cluster::data_dir() / "tools-catalog.json";}
 _cold static std::filesystem::path rotation_file_(void) {return cluster::data_dir() / "tools-rotation.json";} // auto: when each was hidden, its trial
 
 _cold static std::string server_of_(const std::string& tool)

@@ -12,10 +12,8 @@ from fake_harness import Core, check
 c = Core("compact", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude_stream.py",
          {"FAKE_CHUNKS": "1", "FAKE_EVERY": "0", "FAKE_PAUSE": "0"}, enabled=True)
 
-
 def compacts() -> list:
     return [p for p in c.prompts() if "/compact" in p]
-
 
 try:
     c.start()

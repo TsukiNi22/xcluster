@@ -122,8 +122,7 @@ void cluster::gui_ui::Window::shortcut(const std::string& action)
     else if (action == "helper") this->openHelper("");
     else if (action == "improve") {
         if (!this->improveTyped()) this->improveStart("");
-    }
-    else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
+    } else if (action == "push_to_talk") this->run({"voice_toggle", "", "", "", false}, "");
     else if (action == "resume") this->run({"resume", "", "", "", false}, "");
     else if (action == "send_next") this->run({"send_next", "", "", "", false}, "");
     else if (action == "question") this->askBack();

@@ -25,7 +25,6 @@ if os.environ.get("FAKE_CLAUDE_TRANSCRIPT"):
         with open(transcript, encoding="utf-8") as old:
             leaf = ([json.loads(x)["uuid"] for x in old if x.strip()] or [None])[-1]
 
-
 def record(kind: str, content: str | list) -> str:
     global leaf
     me = str(uuid.uuid4())
@@ -47,7 +46,6 @@ def control(msg: dict) -> bool:
     else:
         print(json.dumps({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"), "response": {"model": model}}}), flush=True)
     return True
-
 
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "00000000-0000-0000-0000-000000000001", "model": "claude-sonnet-5-5", "tools": [x for x in os.environ.get("FAKE_CLAUDE_TOOLS", "").split(",") if x], "cwd": os.getcwd(),
     "skills": [x for x in os.environ.get("FAKE_CLAUDE_SKILLS", "").split(",") if x], "slash_commands": [x for x in os.environ.get("FAKE_CLAUDE_COMMANDS", "").split(",") if x],

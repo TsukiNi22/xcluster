@@ -24,12 +24,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", TERM="xterm-256color")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 class Term:
     def __init__(self) -> None:
@@ -61,7 +59,6 @@ class Term:
             os.kill(self.pid, signal.SIGKILL)
         except OSError:
             pass
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "skills/hello"):
     os.makedirs(f"{T}/{folder}")

@@ -126,8 +126,7 @@ void cluster::tty_ui::TtyUi::submit_(void)
             else if (local->ui == "vision") {
                 this->textOpen_("Vision", local->message);
                 return;
-            }
-            else if (local->ui.starts_with("term:")) {
+            } else if (local->ui.starts_with("term:")) {
                 this->handOver_(local->ui.substr(5));
                 return;
             } else if (local->ui == "message") { // a local command shown (/usage, /skills...): never in the conversation

@@ -18,9 +18,9 @@ File Description:
 ##  thinking of a session under the policy of the global session
 \**************************************************************/
 
-#include "cluster/app/Showcase.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/manager/Policy.hpp"
+#include "cluster/app/Showcase.hpp"
 #include "cluster/agent/Models.hpp"
 #include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"

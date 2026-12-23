@@ -16,19 +16,19 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/voice/Translate.hpp"
-#include "cluster/Templates.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/Templates.hpp"
 
 /* type */
 #include <filesystem>
 #include <algorithm>
 #include <cstdlib>
-#include <cctype>
 #include <fstream>
 #include <sstream>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 

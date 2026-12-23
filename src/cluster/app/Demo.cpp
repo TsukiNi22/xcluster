@@ -29,11 +29,11 @@ File Description:
 #include <optional>
 #include <unistd.h>
 #include <fstream>
+#include <csignal>
 #include <thread>
 #include <chrono>
 #include <vector>
 #include <poll.h>
-#include <csignal>
 #include <cctype>
 #include <deque>
 #include <map>

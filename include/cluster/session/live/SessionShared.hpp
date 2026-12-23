@@ -16,18 +16,17 @@ File Description:
     #define _Encapsulation
     #define _SManip
     #include <utils/utils.hpp>
-    #include "cluster/app/Showcase.hpp"
     #include "cluster/tools/ToolManager.hpp"
-    #include "cluster/tools/Plugins.hpp"
     #include "cluster/session/Session.hpp"
     #include "cluster/session/Display.hpp"
+    #include "cluster/tools/Plugins.hpp"
+    #include "cluster/app/Showcase.hpp"
     #include "cluster/agent/Models.hpp"
     #include "cluster/usage/Usage.hpp"
     #include "cluster/base/Tools.hpp"
     #include "cluster/base/Wire.hpp"
     #include <sys/epoll.h>
     #include <filesystem>
-    #include <chrono>
     #include <functional>
     #include <algorithm>
     #include <unistd.h>
@@ -35,16 +34,17 @@ File Description:
     #include <fstream>
     #include <sstream>
     #include <fcntl.h>
+    #include <cstring>
+    #include <chrono>
     #include <poll.h>
     #include <cstdio>
-    #include <cstring>
     #include <cctype>
     #include <random>
     #include <regex>
     #include <tuple>
     #include <array>
-    #include <set>
     #include <cmath>
+    #include <set>
     #include <map>
 
 namespace cluster::session_detail { // namespace start

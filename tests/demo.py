@@ -16,7 +16,6 @@ CACHE = tempfile.mkdtemp(prefix="xc-demo-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "xcluster")
 import glob
 
-
 def sock_():
     found = glob.glob(CACHE + "/xcluster-demo/*/sock")
     return found[0] if found else CACHE + "/none"
@@ -26,10 +25,8 @@ ENV = dict(os.environ, XDG_CACHE_HOME=CACHE)
 for name in ("XCLUSTER_CONFIG_DIR", "XCLUSTER_DATA_DIR", "XCLUSTER_SOCKET", "XCLUSTER_DEMO"):
     ENV.pop(name, None)
 
-
 def check(name, ok, detail=""):
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""))
-
 
 def ask(request):
     sock = socket.socket(socket.AF_UNIX)
@@ -41,7 +38,6 @@ def ask(request):
         data += sock.recv(1 << 20)
     sock.close()
     return json.loads(data)
-
 
 def https(method, path, body="", cookie=""):
     context = ssl.create_default_context()
@@ -72,7 +68,6 @@ def https(method, path, body="", cookie=""):
     except ValueError:
         parsed = {}
     return int(head.split(b" ")[1]), parsed, cookies
-
 
 DECOYS = os.path.join(CACHE, "decoys")
 LOG = os.path.join(CACHE, "decoy.log")

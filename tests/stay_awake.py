@@ -10,15 +10,12 @@ from fake_harness import Core, check
 
 c = Core("awake", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py", enabled=True)
 
-
 def titles() -> list:
     return [a.get("title", "") for a in (c.ask({"cmd": "actions", "session": "g"}).get("data") or []) if a.get("id") == "awake"]
-
 
 def is_on() -> bool:
     found = titles()
     return bool(found) and "ON" in found[0]
-
 
 try:
     c.start()

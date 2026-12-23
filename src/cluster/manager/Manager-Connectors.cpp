@@ -17,23 +17,23 @@ File Description:
 #include <utils/utils.hpp>                           // _cold, utils::exception::IException
 
 /* project */
-#include "cluster/manager/Manager.hpp"               // cluster::Manager
-#include "cluster/base/Tools.hpp"                    // cluster::self_exe, cluster::socket_path, cluster::read_json, cluster::write_json
-#include "cluster/control/Mcp.hpp"                   // cluster::mcp_servers
 #include "cluster/orchestrator/Orchestrator.hpp"     // cluster::orchestrator_bin_dir
 #include "cluster/tools/ToolManager.hpp"             // cluster::tools_view, cluster::tools_flags, cluster::tools_named
+#include "cluster/manager/Manager.hpp"               // cluster::Manager
+#include "cluster/control/Mcp.hpp"                   // cluster::mcp_servers
+#include "cluster/base/Tools.hpp"                    // cluster::self_exe, cluster::socket_path, cluster::read_json, cluster::write_json
 
 /* type */
 #include <filesystem>                                // std::filesystem
 #include <functional>                                // std::function
 #include <algorithm>                                 // std::all_of, std::find
-#include <utility>                                   // std::pair
-#include <vector>                                    // std::vector
-#include <set>                                       // std::set
 #include <optional>                                  // std::optional
+#include <utility>                                   // std::pair
 #include <cstdlib>                                   // std::getenv
+#include <vector>                                    // std::vector
 #include <cctype>                                    // std::isalnum
 #include <string>                                    // std::string
+#include <set>                                       // std::set
 
 /* tools */
 _cold static bool codex_name_(const std::string& name)

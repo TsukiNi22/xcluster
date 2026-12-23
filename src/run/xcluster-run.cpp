@@ -35,10 +35,10 @@ File Description:
 #include <cerrno>
 #include <chrono>
 #include <cctype>
-#include <ctime>
-#include <regex>
 #include <string>
 #include <vector>
+#include <ctime>
+#include <regex>
 
 extern char** environ;
 
@@ -56,14 +56,14 @@ void on_signal_(const int signal)
     g_signal = signal;
 }
 
-void say_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+void say_(const std::string& text)
 {
     if (g_quiet) return;
     const std::string line = "xcluster-run: " + text + "\n";
     (void)!::write(STDERR_FILENO, line.c_str(), line.size());
 }
 
-void warn_(const std::string& text) // xstyle: ignore CPP-SINGLE-STATEMENT (helper of this file)
+void warn_(const std::string& text)
 {
     const std::string line = "xcluster-run: " + text + "\n";
     (void)!::write(STDERR_FILENO, line.c_str(), line.size());
@@ -546,7 +546,7 @@ int main(int argc, char* argv[])
     const char* off = std::getenv("CLUSTER_RUN_OFF");
     int i = 1;
     for (; !shim && i < argc; ++i) {
-        const std::string arg = argv[i]; // xstyle: ignore LU-ARGS (standalone binary)
+        const std::string arg = argv[i];
         const std::function<std::string(void)> value = [&]() {
             if (i + 1 >= argc) {
                 usage_();

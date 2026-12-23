@@ -21,10 +21,10 @@ File Description:
     /* type */
     #define _Attribute
     #include <utils/utils.hpp>          // _cold, _nodiscard
-    #include "Hardware.hpp"             // cluster::Hardware, cluster::Host
     #include "../config/Settings.hpp"   // cluster::SettingsPage
     #include "../config/Config.hpp"     // cluster::Config, cluster::OrchConf
     #include "../base/Types.hpp"        // cluster::Json
+    #include "Hardware.hpp"             // cluster::Hardware, cluster::Host
     #include <condition_variable>       // std::condition_variable
     #include <functional>               // std::function
     #include <filesystem>               // std::filesystem::path

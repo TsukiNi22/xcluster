@@ -18,8 +18,8 @@ File Description:
 #include "cluster/manager/Manager.hpp"
 #include "cluster/voice/Voice.hpp"
 #include "cluster/base/Tools.hpp"
-#include "cluster/app/Demo.hpp"
 #include "cluster/base/Wire.hpp"
+#include "cluster/app/Demo.hpp"
 #include "cluster/web/Web.hpp"
 #include <sys/socket.h>
 #include <unistd.h>

@@ -14,16 +14,13 @@ from fake_harness import Core, check
 c = Core("mcp-reconnect", '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py", {"XCLUSTER_MCP_LOST_SECONDS": "4"},
          enabled=True)
 
-
 def told() -> str:
     # the notices of the core (its popups / status line)
     return "\n".join(n.get("text", "") for n in c.ask({"cmd": "notices"}).get("data") or [])
 
-
 def starts() -> int:
     # the starts of the global session (the only session here): its streamed agent, not a helper run once (a title, a summary)
     return sum(1 for line in c.log().splitlines() if line.startswith("ARGV ") and "--input-format" in line)
-
 
 try:
     c.start()

@@ -13,51 +13,51 @@ File Description:
 #define _Attribute
 #define _Encapsulation
 #include <utils/utils.hpp>
-#include "cluster/tools/CodeExternal.hpp"
-#include "cluster/tools/Skills.hpp"
-#include "cluster/control/Mcp.hpp"
-#include "cluster/voice/VoiceEngines.hpp"
+#include "cluster/control/server/ControlShared.hpp"
 #include "cluster/orchestrator/Orchestrator.hpp"
 #include "cluster/session/Attachments.hpp"
+#include "cluster/tools/CodeExternal.hpp"
+#include "cluster/voice/VoiceEngines.hpp"
 #include "cluster/session/External.hpp"
-#include "cluster/config/Settings.hpp"
 #include "cluster/manager/Services.hpp"
-#include "cluster/app/Showcase.hpp"
-#include "cluster/ui/Actions.hpp"
+#include "cluster/usage/TokenStats.hpp"
+#include "cluster/config/Settings.hpp"
 #include "cluster/control/Control.hpp"
-#include "cluster/session/Tree.hpp"
-#include "cluster/app/Supervisor.hpp"
 #include "cluster/config/Profiles.hpp"
-#include "cluster/app/Docs.hpp"
-#include "cluster/ui/Actions.hpp"
 #include "cluster/desktop/Service.hpp"
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/session/Display.hpp"
+#include "cluster/app/Supervisor.hpp"
 #include "cluster/manager/Policy.hpp"
-#include "cluster/ui/Editor.hpp"
+#include "cluster/tools/Skills.hpp"
+#include "cluster/app/Showcase.hpp"
+#include "cluster/session/Tree.hpp"
+#include "cluster/control/Mcp.hpp"
 #include "cluster/usage/Stats.hpp"
-#include "cluster/usage/TokenStats.hpp"
+#include "cluster/ui/Actions.hpp"
+#include "cluster/ui/Actions.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/ui/Editor.hpp"
 #include "cluster/base/Wire.hpp"
-#include "cluster/web/Web.hpp"
 #include "cluster/ui/Simple.hpp"
+#include "cluster/app/Docs.hpp"
+#include "cluster/web/Web.hpp"
 #include <sys/socket.h>
 #include <sys/epoll.h>
 #include <sys/stat.h>
 #include <algorithm>
-#include <sstream>
-#include <cstdlib>
-#include <limits>
-#include <set>
 #include <sys/un.h>
 #include <unistd.h>
 #include <iterator>
+#include <sstream>
+#include <cstdlib>
 #include <fstream>
 #include <cstring>
+#include <limits>
 #include <chrono>
 #include <thread>
 #include <array>
-#include "cluster/control/server/ControlShared.hpp"
+#include <set>
 
 /* tools */
 _cold static sockaddr_un address_(const std::filesystem::path& path)
@@ -172,7 +172,7 @@ _cold void cluster::Control::start(void)
             "xcluster is already running (" + this->_path.string() + "): use the headless commands (xcluster list...)");
     std::filesystem::remove(this->_path, error); // left by a crash
 
-    this->_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0); // xstyle: ignore LU-SOCKET (unix socket: libutils only has TCP)
+    this->_fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (this->_fd == -1) throw utils::exception::ErrorException(utils::exception::InternalCode::Socket, std::strerror(errno));
     const sockaddr_un addr = address_(this->_path);
     if (::bind(this->_fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1 || ::listen(this->_fd, 16) == -1) {

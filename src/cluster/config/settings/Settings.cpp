@@ -12,30 +12,30 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/app/Demo.hpp"
+#include "cluster/config/settings/SettingsShared.hpp"
 #include "cluster/orchestrator/Orchestrator.hpp"
 #include "cluster/voice/VoiceEngines.hpp"
+#include "cluster/tools/CodeExternal.hpp"
+#include "cluster/tools/ToolManager.hpp"
 #include "cluster/voice/Vocabulary.hpp"
-#include "cluster/tools/CodeMode.hpp"
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_choice, context_override, context_measured
-#include "cluster/tools/CodeExternal.hpp"
-#include "cluster/app/Name.hpp"
 #include "cluster/config/Profiles.hpp"
-#include "cluster/agent/Models.hpp"
-#include "cluster/tools/Plugins.hpp"
-#include "cluster/tools/Skills.hpp"
-#include <memory>
 #include "cluster/session/Display.hpp"
 #include "cluster/desktop/Machine.hpp"
+#include "cluster/tools/CodeMode.hpp"
 #include "cluster/manager/Method.hpp"
+#include "cluster/tools/Plugins.hpp"
+#include "cluster/agent/Models.hpp"
+#include "cluster/tools/Skills.hpp"
+#include "cluster/usage/Usage.hpp"
+#include "cluster/control/Mcp.hpp"
 #include "cluster/base/Match.hpp"
-#include "cluster/tools/ToolManager.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Types.hpp"
-#include "cluster/usage/Usage.hpp"
 #include "cluster/agent/Auth.hpp"
-#include "cluster/control/Mcp.hpp"
+#include "cluster/app/Demo.hpp"
+#include "cluster/app/Name.hpp"
 #include <toml++/toml.hpp>
 #include <filesystem>
 #include <algorithm>
@@ -43,9 +43,9 @@ File Description:
 #include <fstream>
 #include <sstream>
 #include <iomanip>
+#include <memory>
 #include <mutex>
 #include <set>
-#include "cluster/config/settings/SettingsShared.hpp"
 
 namespace cluster::settings_detail { // namespace start
 

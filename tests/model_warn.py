@@ -22,12 +22,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_CONTEXT="84000")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -43,7 +41,6 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def models() -> list:
     # the --model of every start of a session (stream-json), in order
     out = []
@@ -53,7 +50,6 @@ def models() -> list:
                 argv = json.loads(line[5:])
                 out.append(argv[argv.index("--model") + 1] if "--model" in argv else "")
     return out
-
 
 def set_models() -> list:
     # the models asked live to the running agent (set_model), in order
@@ -71,7 +67,6 @@ def wait_starts(count: int) -> list:
     while time.time() < deadline and len(models()) < count:
         time.sleep(0.2)
     return models()
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")

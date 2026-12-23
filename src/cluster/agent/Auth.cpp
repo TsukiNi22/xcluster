@@ -15,8 +15,8 @@ File Description:
 #define _Encapsulation
 #include <utils/utils.hpp>
 #include "cluster/base/Tools.hpp"
-#include "cluster/app/Demo.hpp"
 #include "cluster/agent/Auth.hpp"
+#include "cluster/app/Demo.hpp"
 #include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>

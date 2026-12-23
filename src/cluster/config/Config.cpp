@@ -13,20 +13,20 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/Templates.hpp"
 #include "cluster/tools/CodeExternal.hpp"
-#include "cluster/config/Config.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_choice
-#include "cluster/session/Tree.hpp"
 #include "cluster/session/Origin.hpp"
+#include "cluster/config/Config.hpp"
+#include "cluster/session/Tree.hpp"
 #include "cluster/base/Match.hpp"
-#include "cluster/app/Name.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/Templates.hpp"
+#include "cluster/app/Name.hpp"
 #include "cluster/app/Demo.hpp"
 #include <toml++/toml.hpp>
 #include <type_traits>
-#include <algorithm>
 #include <functional>
+#include <algorithm>
 #include <optional>
 #include <fstream>
 #include <memory>

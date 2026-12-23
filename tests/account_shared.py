@@ -20,7 +20,6 @@ hits = []
 failed = False
 answer = {"five": 42, "error": False}  # what the fake account answers (a switch of login gives other figures)
 
-
 class Usage(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         hits.append(time.time())
@@ -40,12 +39,10 @@ class Usage(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args) -> None:
         pass
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(sock: str, request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -60,7 +57,6 @@ def ask(sock: str, request: dict) -> dict:
         data += chunk
     s.close()
     return json.loads(data)
-
 
 def core(name: str, port: int) -> subprocess.Popen:
     base = f"{T}/{name}"
@@ -82,24 +78,20 @@ def core(name: str, port: int) -> subprocess.Popen:
         time.sleep(0.1)
     return process
 
-
 def windows(name: str) -> dict:
     for item in ask(f"{T}/{name}/sock", {"cmd": "usage", "vendor": "anthropic"}).get("data") or []:
         return {w.get("name"): w.get("used_percent") for w in item.get("windows", [])}
     return {}
-
 
 def login(uuid: str, name: str) -> None:
     # the account Claude Code is logged in with (~/.claude.json, written by claude /login)
     with open(f"{T}/home/.claude.json", "w", encoding="utf-8") as state:
         json.dump({"oauthAccount": {"accountUuid": uuid, "displayName": name, "planDisplayName": "Max"}}, state)
 
-
 def account(name: str) -> str:
     for item in ask(f"{T}/{name}/sock", {"cmd": "usage", "vendor": "anthropic"}).get("data") or []:
         return item.get("account", "")
     return ""
-
 
 os.makedirs(f"{T}/home/.claude")
 login("acc-1", "One")

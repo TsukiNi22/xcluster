@@ -696,7 +696,6 @@ _cold std::vector<std::string> cluster::voice_missing(const cluster::Config& con
     return missing;
 }
 
-// xstyle: ignore-next CPP-SINGLE-STATEMENT (uses now_ms_, a helper of this file)
 bool cluster::Voice::armed(void) const
 {
     if (this->_manager.replica()) return this->remote_().value("armed", false);

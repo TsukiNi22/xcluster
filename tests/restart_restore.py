@@ -12,11 +12,9 @@ from fake_harness import Core, check
 
 CONFIG = '[ui]\nnotify = false\nmachine_days = 0\nrestore = "ask"\n[commands]\nclaude = "{AGENT}"\n'
 
-
 def saved() -> dict:
     with open(f"{c.T}/data/state.json", encoding="utf-8") as state:
         return json.load(state)
-
 
 c = Core("restart-restore", CONFIG, "fake_claude.py", enabled=True)
 try:

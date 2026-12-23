@@ -17,38 +17,38 @@ File Description:
     #define _Encapsulation
     #define _SManip
     #include <utils/utils.hpp>
-    #include "cluster/app/StartMenu.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/ask/AskLayout.hpp"
     #include "cluster/ui/tty/RewindChooser.hpp"
     #include "cluster/session/Attachments.hpp"
     #include "cluster/ui/tty/LineEditor.hpp"
     #include "cluster/ui/tty/StashPopup.hpp"
     #include "cluster/session/PromptNav.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/ui/Simple.hpp"
+    #include "cluster/desktop/Clipboard.hpp"
     #include "cluster/manager/Services.hpp"
-    #include "cluster/app/Showcase.hpp"
+    #include "cluster/config/Settings.hpp"
     #include "cluster/ui/tty/TtyGraph.hpp"
-    #include "cluster/tools/Plugins.hpp"
     #include "cluster/session/Display.hpp"
-    #include "cluster/ui/Actions.hpp"
     #include "cluster/session/Context.hpp"      // cluster::context_cap
-    #include "cluster/app/Docs.hpp"
     #include "cluster/session/Session.hpp"
     #include "cluster/desktop/Machine.hpp"
     #include "cluster/session/Origin.hpp"
-    #include "cluster/base/Worker.hpp"
-    #include "cluster/ui/Editor.hpp"
     #include "cluster/session/Reveal.hpp"
+    #include "cluster/app/StartMenu.hpp"
+    #include "cluster/ask/AskLayout.hpp"
+    #include "cluster/tools/Plugins.hpp"
     #include "cluster/desktop/Icons.hpp"
+    #include "cluster/app/Showcase.hpp"
+    #include "cluster/usage/Usage.hpp"
+    #include "cluster/usage/Stats.hpp"
+    #include "cluster/base/Worker.hpp"
+    #include "cluster/ui/Actions.hpp"
     #include "cluster/base/Tools.hpp"
-    #include "cluster/desktop/Clipboard.hpp"
     #include "cluster/base/Paths.hpp"
-    #include "cluster/app/Demo.hpp"
+    #include "cluster/ui/Simple.hpp"
+    #include "cluster/ui/Editor.hpp"
     #include "cluster/base/Cron.hpp"
+    #include "cluster/app/Name.hpp"
+    #include "cluster/app/Docs.hpp"
+    #include "cluster/app/Demo.hpp"
     #include "cluster/app/Core.hpp"
     #include "cluster/base/Git.hpp"
     #include <ftxui/component/screen_interactive.hpp>
@@ -64,12 +64,12 @@ File Description:
     #include <unistd.h>
     #include <optional>
     #include <iostream>
-    #include <memory>
-    #include <thread>
     #include <csignal>
     #include <fstream>
     #include <sstream>
     #include <numeric>
+    #include <memory>
+    #include <thread>
     #include <cerrno>
     #include <atomic>
     #include <chrono>
@@ -286,7 +286,7 @@ void terminal_fatal_(const int signal);
 
 void terminal_fatal_install_(void);
 
-_nodiscard inline bool cards_page_(const std::string& section) {return section == "services" || section == "profiles";} // a settings page of cards
+_nodiscard inline bool cards_page_(const std::string& section) {return section == "services" || section == "profiles";}; // a settings page of cards
 
 _cold inline std::string ask_text_(const cluster::Json& value)
 {
@@ -699,7 +699,7 @@ class TtyUi {
         struct ShownHold { // a frame / a key running: the list stays the same under it
             int& depth;
             explicit ShownHold(int& d): depth(d) {++this->depth;};
-            ~ShownHold() {--this->depth;};
+            ~ShownHold()                         {--this->depth;};
             ShownHold(const ShownHold&) = delete;
             ShownHold& operator=(const ShownHold&) = delete;
         };
@@ -707,10 +707,7 @@ class TtyUi {
         // a chip of a label: a color made from its text (the same label, the same color everywhere)
         _nodiscard static ftxui::Color chip_color_(const std::string& label);
 
-        std::string draftKey_(void) const
-        {
-            return this->_webTty ? "tty-web" : "tty";
-        }
+        std::string draftKey_(void) const {return this->_webTty ? "tty-web" : "tty";};
 
         void draftKeep_(const bool now);
 
@@ -990,10 +987,7 @@ class TtyUi {
         _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0,
             std::size_t* body = nullptr) const;
 
-        _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows)
-        {
-            return this->askScrolled_(this->askPreviewRows_(source, width, maxRows), maxRows);
-        }
+        _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows) {return this->askScrolled_(this->askPreviewRows_(source, width, maxRows), maxRows);};
 
         _nodiscard ftxui::Element askScrolled_(ftxui::Elements rows, const int maxRows);
 

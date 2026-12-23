@@ -19,12 +19,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", HOME=f"{T}/home")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -40,7 +38,6 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def serve(*extra: str) -> subprocess.Popen:
     core = subprocess.Popen([BIN, "serve", "--no-global", *extra], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(80):
@@ -53,7 +50,6 @@ def serve(*extra: str) -> subprocess.Popen:
         time.sleep(0.1)
     return core
 
-
 def stop(core: subprocess.Popen) -> None:
     core.terminate()
     try:
@@ -61,11 +57,9 @@ def stop(core: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         core.kill()
 
-
 def log() -> str:
     with open(f"{T}/fake.log", encoding="utf-8") as f:
         return f.read()
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")

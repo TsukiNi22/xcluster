@@ -27,12 +27,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XCLUSTER_NO_MENU="1")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -48,20 +46,17 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def build() -> str:
     try:
         return (ask({"cmd": "hello"}).get("data") or {}).get("build", "")
     except OSError:
         return ""
 
-
 def term(args: list) -> tuple:
     pid, fd = pty.fork()
     if pid == 0:
         os.execve(BIN, [BIN, *args], ENV)
     return pid, fd
-
 
 def read(fd: int, sec: float) -> str:
     out = b""
@@ -73,7 +68,6 @@ def read(fd: int, sec: float) -> str:
             except OSError:
                 break
     return out.decode(errors="replace")
-
 
 if not OLD or not os.path.exists(OLD):
     print("skip: no installed xcluster to play the older build")

@@ -57,7 +57,6 @@ def tools_size() -> tuple:
             return len(tools), len(json.dumps(tools))
     return 0, 0
 
-
 try:
     count, chars = tools_size()
     print(f"     tools/list: {count} tools, {chars} json chars, ~{chars / 3.6:.0f} tokens", flush=True)

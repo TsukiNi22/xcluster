@@ -21,8 +21,8 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>           // _cold, _nodiscard
     #include "../config/Config.hpp"      // cluster::Config
-    #include "Auth.hpp"                  // cluster::Provider
     #include "../base/Types.hpp"         // cluster::Json
+    #include "Auth.hpp"                  // cluster::Provider
     #include <utility>                   // std::pair
     #include <string>                    // std::string
     #include <vector>                    // std::vector

@@ -21,12 +21,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
 ENTRIES = 4000
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -42,7 +40,6 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def serve(*extra: str) -> subprocess.Popen:
     core = subprocess.Popen([BIN, "serve", "--no-global", *extra], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
@@ -55,7 +52,6 @@ def serve(*extra: str) -> subprocess.Popen:
         time.sleep(0.1)
     return core
 
-
 def stop(core: subprocess.Popen) -> None:
     core.terminate()
     try:
@@ -63,10 +59,8 @@ def stop(core: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         core.kill()
 
-
 def in_memory(sid: str) -> int:
     return (ask({"cmd": "transcript", "session": sid, "from": 0, "count": 1}).get("data") or {}).get("total", -1)
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")

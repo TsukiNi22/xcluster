@@ -14,9 +14,9 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/manager/Manager.hpp"
-#include "cluster/base/Options.hpp"
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/session/Display.hpp"
+#include "cluster/base/Options.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Cron.hpp"
 #include "cluster/base/Wire.hpp"

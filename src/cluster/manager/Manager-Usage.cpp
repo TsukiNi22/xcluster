@@ -14,14 +14,14 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/manager/Manager.hpp"
-#include "cluster/usage/Usage.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_type
-#include "cluster/base/Tools.hpp"
+#include "cluster/app/Supervisor.hpp"
+#include "cluster/usage/Usage.hpp"
 #include "cluster/usage/Stats.hpp"
+#include "cluster/base/Tools.hpp"
 #define _Exception
 #define _Attribute
 #include "cluster/agent/Auth.hpp"
-#include "cluster/app/Supervisor.hpp"
 #include <functional>
 #include <algorithm>
 #include <iomanip>

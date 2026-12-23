@@ -14,11 +14,11 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/config/Settings.hpp"
-#include "cluster/ui/Actions.hpp"
 #include "cluster/manager/Manager.hpp"
-#include "cluster/ui/Editor.hpp"
+#include "cluster/ui/Actions.hpp"
 #include "cluster/base/Match.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/ui/Editor.hpp"
 #include <algorithm>
 #include <fstream>
 #include <thread>

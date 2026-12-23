@@ -82,10 +82,8 @@ class Term:
 
 COPY = f"{T}/bin/xcluster"
 
-
 def core_pid():
     return (ask({"cmd": "hello"}).get("data") or {}).get("pid", 0)
-
 
 for folder in ("cfg", "data", "run", "cache", "work", "bin"):
     os.makedirs(f"{T}/{folder}")

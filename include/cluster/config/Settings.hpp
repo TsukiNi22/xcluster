@@ -20,8 +20,8 @@ File Description:
     /* type */
     #define _Attribute
     #include <utils/utils.hpp>        // _cold, _nodiscard
-    #include "Config.hpp"             // cluster::Config
     #include "../base/Types.hpp"      // cluster::Json
+    #include "Config.hpp"             // cluster::Config
     #include <functional>             // std::function
     #include <string>                 // std::string
     #include <vector>                 // std::vector

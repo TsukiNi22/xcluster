@@ -13,22 +13,22 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/app/Demo.hpp"
-#include "cluster/usage/Usage.hpp"
 #include <functional>
+#include <sys/stat.h>
+#include <sys/file.h>
 #include <algorithm>
 #include <unistd.h>
 #include <fstream>
-#include <sys/stat.h>
-#include <sys/file.h>
 #include <fcntl.h>
+#include <cstdlib>
 #include <atomic>
 #include <cstdio>
+#include <chrono>
 #include <cmath>
 #include <ctime>
-#include <cstdlib>
-#include <chrono>
 
 #define PRICES_FILE "prices.json"
 #define SEEN_DAYS 30     // the ids of the messages kept: a resumed or forked conversation copies its old ones into a new file

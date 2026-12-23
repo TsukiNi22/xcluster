@@ -17,11 +17,11 @@ File Description:
 #define _Exception
 #define _Encapsulation
 #include <utils/utils.hpp>
-#include "cluster/Templates.hpp"
 #include "cluster/desktop/Service.hpp"
 #include "cluster/control/Control.hpp"
 #include "cluster/config/Config.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/Templates.hpp"
 #include <sys/epoll.h>
 #include <filesystem>
 #include <algorithm>

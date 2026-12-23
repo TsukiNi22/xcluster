@@ -22,12 +22,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
 FAKE = '#!/bin/sh\n[ "$1" = "--version" ] && echo "xcluster 9.9.9"\nexit 0\n'
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -43,15 +41,12 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def card() -> dict:
     return (ask({"cmd": "services"}).get("data") or {}).get("update", {})
-
 
 def act(action: str) -> str:
     answer = ask({"cmd": "service_act", "service": "update", "action": action})
     return json.dumps(answer.get("data") or answer.get("error"))
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "bin"):
     os.makedirs(f"{T}/{folder}")

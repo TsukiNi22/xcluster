@@ -14,25 +14,25 @@ File Description:
 #define _Encapsulation
 #define _SManip
 #include <utils/utils.hpp>
-#include "cluster/app/Apk.hpp"
-#include "cluster/app/Name.hpp"
 #include "cluster/session/Attachments.hpp"
 #include "cluster/config/Settings.hpp"
-#include "cluster/app/Supervisor.hpp"
-#include "cluster/Templates.hpp"
 #include "cluster/control/Control.hpp"
-#include "cluster/ui/Actions.hpp"
 #include "cluster/session/Display.hpp"
-#include "cluster/app/Docs.hpp"
 #include "cluster/manager/Manager.hpp"
+#include "cluster/app/Supervisor.hpp"
 #include "cluster/session/Origin.hpp"
 #include "cluster/desktop/Icons.hpp"
+#include "cluster/ui/Actions.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
-#include "cluster/app/Demo.hpp"
+#include "cluster/Templates.hpp"
 #include "cluster/base/Wire.hpp"
-#include "cluster/web/Web.hpp"
 #include "cluster/ui/Simple.hpp"
+#include "cluster/app/Name.hpp"
+#include "cluster/app/Docs.hpp"
+#include "cluster/app/Demo.hpp"
+#include "cluster/app/Apk.hpp"
+#include "cluster/web/Web.hpp"
 #ifdef CLUSTER_TLS
     #include <openssl/x509.h>
     #include <openssl/ssl.h>
@@ -40,6 +40,7 @@ File Description:
     #include <openssl/err.h>
     #include <openssl/evp.h>
 #endif
+#include "cluster/web/server/WebShared.hpp"
 #include <netinet/tcp.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -48,7 +49,6 @@ File Description:
 #include <sys/stat.h>
 #include <functional>
 #include <algorithm>
-#include <cctype>
 #include <ifaddrs.h>
 #include <unistd.h>
 #include <net/if.h>
@@ -57,15 +57,15 @@ File Description:
 #include <cstring>
 #include <sstream>
 #include <fstream>
+#include <cctype>
 #include <poll.h>
 #include <atomic>
 #include <random>
 #include <chrono>
 #include <array>
+#include <mutex>
 #include <set>
 #include <map>
-#include <mutex>
-#include "cluster/web/server/WebShared.hpp"
 
 /* constructor */
 _cold cluster::Web::Web(cluster::Manager& manager, cluster::Voice* voice, const std::optional<bool> force)
@@ -135,7 +135,7 @@ _cold static int find_socket_(void)
 {
     // the app searching this network: its broadcast received on every interface (UDP); not opened (taken): its address typed in the app
     // (one core only: another one on it already, this one not found - never two sharing its datagrams)
-    const int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0); // xstyle: ignore LU-SOCKET (UDP: a datagram, its sender answered)
+    const int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);  // the peers outside the LAN never answered (same_lan_)

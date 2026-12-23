@@ -21,21 +21,20 @@ File Description:
     #define _Attribute
     #include <utils/utils.hpp>              // _cold, _nodiscard
     #include "../session/PromptStash.hpp"   // cluster::StashAdd
+    #include "../tools/ToolManager.hpp"     // cluster::ToolsView
     #include "../session/Taxonomy.hpp"      // cluster::Taxonomy
     #include "../desktop/Machine.hpp"       // cluster::MachineProgress
     #include "../session/Session.hpp"       // cluster::Session, cluster::Event
-    #include "../config/Config.hpp"         // cluster::Config
-    #include "../ask/Asking.hpp"            // cluster::Asking
-    #include "../agent/Helper.hpp"          // cluster::Helper
-    #include "../agent/Improve.hpp"         // cluster::Improver
     #include "../voice/Translate.hpp"       // cluster::Translator
-    #include "../base/Types.hpp"            // cluster::Snapshot, cluster::Task
-    #include "../session/Tree.hpp"          // cluster::Forest
-    #include "../tools/ToolManager.hpp"     // cluster::ToolsView
-    #include "../desktop/Icons.hpp"         // cluster::Notification, cluster::AppFace
-    #include "../usage/Usage.hpp"           // cluster::Transcripts
-    #include <array>                        // std::array
     #include "../tools/CodeMode.hpp"        // cluster::CodeMode
+    #include "../config/Config.hpp"         // cluster::Config
+    #include "../agent/Improve.hpp"         // cluster::Improver
+    #include "../desktop/Icons.hpp"         // cluster::Notification, cluster::AppFace
+    #include "../agent/Helper.hpp"          // cluster::Helper
+    #include "../session/Tree.hpp"          // cluster::Forest
+    #include "../usage/Usage.hpp"           // cluster::Transcripts
+    #include "../ask/Asking.hpp"            // cluster::Asking
+    #include "../base/Types.hpp"            // cluster::Snapshot, cluster::Task
     #include "../agent/Auth.hpp"            // cluster::Auth
     #include <condition_variable>           // std::condition_variable
     #include <functional>                   // std::function
@@ -44,6 +43,7 @@ File Description:
     #include <atomic>                       // std::atomic
     #include <string>                       // std::string
     #include <vector>                       // std::vector
+    #include <array>                        // std::array
     #include <mutex>                        // std::mutex
     #include <deque>                        // std::deque
     #include <set>                          // std::set

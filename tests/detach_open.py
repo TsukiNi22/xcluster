@@ -19,12 +19,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", PATH=f"{T}/bin:" + os.environ.get("PATH", "/usr/bin:/bin"))
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -40,14 +38,12 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def alive(pid: int) -> bool:
     try:
         with open(f"/proc/{pid}/stat", encoding="utf-8") as stat:
             return stat.read().split(") ")[-1].split()[0] not in ("Z", "X")
     except OSError:
         return False
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "bin"):
     os.makedirs(f"{T}/{folder}")

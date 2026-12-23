@@ -6,18 +6,14 @@ log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 SID = "00000000-0000-0000-0000-000000000002"
 BG_DESC = os.environ.get("FAKE_BG_DESC", "Watch the tests")  # the background agent (a dangerous one: deploy, push...)
 
-
 def out(event):
     print(json.dumps(event), flush=True)
-
 
 def assistant(content, parent=None, model="claude-sonnet-5-5"):
     out({"type": "assistant", "parent_tool_use_id": parent, "message": {"role": "assistant", "model": model, "content": content, "usage": {"input_tokens": 1, "output_tokens": 1}}})
 
-
 def result_of(call, text, parent=None):
     out({"type": "user", "parent_tool_use_id": parent, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call, "content": text}]}})
-
 
 out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd()})
 for line in sys.stdin:

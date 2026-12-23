@@ -12,19 +12,19 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/ask/asking/AskingShared.hpp"
 #include "cluster/voice/Vocabulary.hpp"
 #include "cluster/manager/Manager.hpp"
-#include "cluster/ask/Asking.hpp"
 #include "cluster/session/Display.hpp"
+#include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
-#include <algorithm>
 #include <functional>
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <regex>
 #include <map>
-#include "cluster/ask/asking/AskingShared.hpp"
 
 _cold std::string cluster::ask_state(const cluster::Ask& ask)
 {

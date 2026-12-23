@@ -261,14 +261,14 @@ void cluster::tty_ui::TtyUi::pasteShow_(void)
     const int left = (this->_screen.dimx() - width) / 2 + 1;
     const int top = std::max(1, (this->_screen.dimy() - mini.dimy()) / 2 + 1);
     const std::string rows = mini.ToString();
-    std::string out = "\x1b" "7"; // xstyle: ignore LU-ANSI (the cursor of the frame kept)
+    std::string out = "\x1b" "7";
     int row = 0;
     for (std::size_t at = 0; at <= rows.size();) {
         const std::size_t end = std::min(rows.find("\r\n", at), rows.size());
         out += "\x1b[" + std::to_string(top + row++) + ";" + std::to_string(left) + "H" + rows.substr(at, end - at); // xstyle: ignore LU-ANSI (the place of the popup)
         at = end + 2;
     }
-    std::cout << out << "\x1b" "8" << std::flush; // xstyle: ignore LU-ANSI (the cursor of the frame back)
+    std::cout << out << "\x1b" "8" << std::flush;
 }
 
 bool cluster::tty_ui::TtyUi::pasteEvent_(const ftxui::Event& event)

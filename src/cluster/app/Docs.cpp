@@ -16,21 +16,21 @@ File Description:
 
 /* include */
 #include <utils/utils.hpp>
-#include "cluster/app/Docs.hpp"
 #include "cluster/base/Match.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/Templates.hpp"
+#include "cluster/app/Docs.hpp"
+#include <filesystem>
 #include <algorithm>
+#include <optional>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <cctype>
 #include <chrono>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <mutex>
-#include <optional>
-#include <sstream>
 #include <string>
 #include <vector>
+#include <mutex>
 
 /* tools */
 namespace {

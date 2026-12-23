@@ -20,12 +20,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="30")
 failed = False
 
-
 def check(name, ok, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request):
     s = socket.socket(socket.AF_UNIX)
@@ -41,7 +39,6 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-
 def core_pid(wait: float = 15):
     end = time.time() + wait
     while time.time() < end:
@@ -51,10 +48,8 @@ def core_pid(wait: float = 15):
             time.sleep(0.3)
     return 0
 
-
 def task(tid):
     return next((t for t in (ask({"cmd": "task_list"}).get("data") or []) if t.get("id") == tid), {})
-
 
 for folder in ("cfg", "data", "run", "cache", "work"):
     os.makedirs(f"{T}/{folder}")

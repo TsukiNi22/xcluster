@@ -18,9 +18,9 @@ File Description:
 \**************************************************************/
 
 #include "cluster/manager/Manager.hpp"
-#include "cluster/ui/Simple.hpp"
 #include "cluster/config/Config.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/ui/Simple.hpp"
 #include "cluster/app/Name.hpp"
 #include <algorithm>
 #include <ctime>

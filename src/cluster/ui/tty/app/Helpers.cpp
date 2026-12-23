@@ -496,7 +496,7 @@ std::vector<std::vector<cluster::tty_ui::Cell>> cluster::tty_ui::chafa_(const st
     std::vector<Cell> line;
     const std::string& text = out.out;
     for (std::size_t i = 0; i < text.size();) {
-        if (text[i] == '\x1b' && i + 1 < text.size() && text[i + 1] == '[') { // xstyle: ignore LU-ANSI (read, not written)
+        if (text[i] == '\x1b' && i + 1 < text.size() && text[i + 1] == '[') {
             std::size_t end = i + 2;
             while (end < text.size() && !(text[end] >= '@' && text[end] <= '~'))
                 ++end;

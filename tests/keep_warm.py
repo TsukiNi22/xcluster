@@ -22,12 +22,10 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_TRANSCRIPT="1")
 failed = False
 
-
 def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
-
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
@@ -43,20 +41,16 @@ def ask(request: dict) -> dict:
     s.close()
     return json.loads(data)
 
-
 def wakes() -> int:
     with open(f"{T}/fake.log", encoding="utf-8") as log:
         return log.read().count("keep-warm")
 
-
 def listed(sid: str) -> dict:
     return next((s for s in ask({"cmd": "list"}).get("data") or [] if s.get("id") == sid), {})
-
 
 def told(sid: str) -> list:
     # the notices of the session (what the desktop, the page and the app are told: no notice, no notification / sound / face)
     return [n.get("text", "") for n in ask({"cmd": "notices"}).get("data") or [] if n.get("session") == sid]
-
 
 for folder in ("cfg", "data", "run", "cache", "home", "work"):
     os.makedirs(f"{T}/{folder}")

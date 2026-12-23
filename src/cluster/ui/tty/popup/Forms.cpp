@@ -97,7 +97,7 @@ void cluster::tty_ui::TtyUi::formSubmit_(void)
                     values[f.name] = number == std::floor(number) && std::abs(number) < 1e15 ? cluster::Json(static_cast<long long>(number)) : cluster::Json(number);
                     continue;
                 }
-            } catch (const std::exception&) { // xstyle: ignore G-EMPTY-BLOCK (not a number: sent as typed)
+            } catch (const std::exception&) {
             }
         }
         values[f.name] = f.value;

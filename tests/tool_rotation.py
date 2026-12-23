@@ -20,25 +20,20 @@ CONFIG = ('[ui]\nnotify = false\nmachine_days = 0\n[agent]\nrtk_hook = false\npo
 c = Core("toolrot", CONFIG, "fake_claude.py", AGENT, enabled=True)
 now = int(time.time())
 
-
 def line(t: int, **more: str) -> str:
     return json.dumps({"t": t, **more}, separators=(",", ":")) + "\n"
-
 
 def rotation() -> dict:
     with open(f"{c.T}/data/tools-rotation.json", encoding="utf-8") as f:
         return json.load(f).get("items", {})
 
-
 def write_rotation(items: dict) -> None:
     with open(f"{c.T}/data/tools-rotation.json", "w", encoding="utf-8") as f:
         json.dump({"items": items}, f)
 
-
 def denied() -> list:
     found = [json.loads(x[6:]) for x in c.log().splitlines() if x.startswith("FLAGS ")]
     return sorted(found[-1].get("permissions", {}).get("deny", [])) if found else ["<no overlay yet>"]
-
 
 try:
     os.makedirs(f"{c.T}/data", exist_ok=True)

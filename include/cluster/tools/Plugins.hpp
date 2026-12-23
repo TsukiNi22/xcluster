@@ -28,11 +28,11 @@ File Description:
     #include <utils/utils.hpp>              // _cold, _nodiscard
 
     /* type */
+    #include <cstdint>                      // std::int64_t
     #include <string>                       // std::string
     #include <vector>                       // std::vector
     #include <map>                          // std::map
     #include <set>                          // std::set
-    #include <cstdint>                      // std::int64_t
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
