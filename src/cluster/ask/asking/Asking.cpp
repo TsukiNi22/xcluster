@@ -51,8 +51,10 @@ _cold bool cluster::Asking::check(void)
     }
 
     // the one open answered elsewhere (MCP, the web page, its agent cancelled it): closed; none: the next one waiting
+    this->read_();
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (this->_ask) {
+        this->settle_();
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_ask->session);
         const bool pending = snap && std::any_of(snap->permissions.begin(), snap->permissions.end(),
             [this](const cluster::Permission& p) {return p.requestId == this->_ask->requestId;});
@@ -77,6 +79,14 @@ _cold bool cluster::Asking::check(void)
             if (this->_manager.config().pathPreviews)
                 for (cluster::Json& question: ask.questions) // an image it names: shown in the preview pane
                     cluster::path_previews(question, snap.spec.cwd);
+            if (p.input.contains("supports") && p.input["supports"].is_array()) { // a popup of xcluster: what it declares, nothing else
+                for (const cluster::Json& control: p.input["supports"])
+                    if (control.is_string()) ask.supports.insert(control.get<std::string>());
+            } else {
+                ask.supports = cluster::ASK_CONTROLS;
+                if (!p.requestId.starts_with("core-ask-")) ask.supports.erase("tell"); // told through the tool ask only
+            }
+            ask.byGlobal = this->_manager.config().interpretBy == "global";
             if (const auto kept = this->_kept.find(p.requestId); kept != this->_kept.end()) { // a popup of the last run: as it was
                 const cluster::Json& k = kept->second;
                 const std::size_t last = ask.questions.size() - 1;
@@ -112,9 +122,12 @@ _cold bool cluster::Asking::check(void)
                 this->_kept.erase(kept);
             } else if (const std::vector<cluster::AskCategory> categories = cluster::ask_categories(ask.questions); !categories.empty()) {
                 cluster::asking_detail::menu_(ask, static_cast<int>(categories.size())); // its questions sorted in categories: their menu first, the cursor on Next
+            } else {
+                cluster::asking_detail::restore_(ask); // on its default
             }
             this->_ask = ask;
             ++this->_version;
+            this->settle_();
             return true;
         }
     return false;
@@ -150,6 +163,9 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.menu = j.value("menu", false);
         ask.whole = j.value("whole", false);
         ask.confirm = j.value("confirm", false);
+        ask.supports = j.value("supports", cluster::ASK_CONTROLS);
+        ask.byGlobal = j.value("by_global", false);
+        ask.reading = j.value("reading", std::string());
         for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
             if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
         std::lock_guard<std::mutex> lock(this->_localMutex);

@@ -665,19 +665,20 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         const ftxui::Decorator link = ftxui::color(this->_theme.accent);
         const ftxui::Decorator quiet = ftxui::color(this->_theme.muted) | ftxui::dim;
         std::vector<AskHelp> helps;
-        if (!this->_askChat)
+        if (!this->_askChat && a.can("chat"))
             helps.push_back({"Alt+C: chat about this (a small model, short answers; the session untouched)", "Alt+C chat", link, [this]() {
                 this->_askChat = true;
                 this->_askTell = false;
             }});
-        if (a.requestId.starts_with("core-ask-") && !(this->_askChat && this->_askTell))
+        if (a.can("tell") && !(this->_askChat && this->_askTell))
             helps.push_back({"Alt+R: tell " + a.name + " (its own conversation: it rewrites the questions here, your answers kept, ⚠ adapted)", "Alt+R tell " + a.name, link,
                 [this]() {
                     this->_askChat = true;
                     this->_askTell = true;
                 }});
-        helps.push_back({"Alt+S: a whole session about it (its model, tables, pictures, no length; the question waits)", "Alt+S a session", link,
-            [this]() {this->askSession_();}});
+        if (a.can("session"))
+            helps.push_back({"Alt+S: a whole session about it (its model, tables, pictures, no length; the question waits)", "Alt+S a session", link,
+                [this]() {this->askSession_();}});
         if (!this->linksShown_().empty()) // the files, folders and pages its texts name
             helps.push_back({this->firstKey_("links") + ": the links of the question one by one (Enter opens it, Esc leaves)", this->firstKey_("links") + " links", link,
                 [this]() {(void)this->linkKey_(ftxui::Event::Special(this->firstKey_("links")), this->firstKey_("links"));}});
@@ -685,15 +686,20 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         helps.push_back({"the keys of xcluster still work, this question waiting (" + this->firstKey_("settings") + " settings, " + this->firstKey_("new_session")
             + " a new session, " + this->firstKey_("next_session") + " the next one, " + this->firstKey_("graph") + " the graph, " + this->firstKey_("palette")
             + " the palette, a click outside...)", "", quiet, nullptr});
-        if (!a.global && !a.requestId.starts_with("core-q")) // given: the popup stays, the global session's turn shown live above
+        if (!a.global && a.can("global")) // given: the popup stays, the global session's turn shown live above
             helps.push_back({this->_manager.config().keys.at("global") + (a.session == GLOBAL_ID ? ": the global session chooses itself"
                 : ": the global session answers them all for you (shown live here)"),
                 this->_manager.config().keys.at("global") + " the global answers", link, [this]() {
                     const std::string done = this->_manager.asking().toGlobal();
                     this->status_(done, done != "the global session answers it" && done != "the global session chooses itself");
                 }});
+        if (!a.menu && !a.review && cluster::ask_interpreted(q))
+            helps.push_back({this->_manager.config().keys.at("global") + ": your free text read by the session / the global one (now: "
+                + (a.byGlobal || a.session == GLOBAL_ID ? "the global session" : a.name) + ")", this->_manager.config().keys.at("global") + " who reads it", link,
+                [this]() {this->_manager.asking().reader();}});
         if (this->_manager.config().voice.enabled)
-            helps.push_back({"voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule", "", quiet, nullptr});
+            helps.push_back({std::string("voice: a number or an option · valide / suivant · retour · autre <answer>") + (a.can("global") ? " · la globale" : "")
+                + " · annule", "", quiet, nullptr});
         int helpLines = 0; // the two forms measured: the long one while it leaves the options their room
         std::vector<int> briefWidths;
         for (const AskHelp& help: helps) {
@@ -790,15 +796,18 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
             inner = sideBySide ? static_cast<std::size_t>(leftWidth - 4) : inner;
             std::vector<ftxui::Elements> parts;                                     // the lines of each option (and of the row after Other)
             std::vector<std::function<ftxui::Element(ftxui::Element)>> rowOf;      // its row from them: the colours of the cursor, its click
-            for (int i = 0; i <= static_cast<int>(options.size()); ++i) {
+            const int shown = static_cast<int>(options.size()) + (cluster::ask_other(q) ? 1 : 0);
+            for (int i = 0; i < shown; ++i) {
                 const bool other = i == static_cast<int>(options.size());
                 const bool recorded = !multi && !other && a.answers.value(q.value("question", std::string()), std::string()) == options[static_cast<std::size_t>(i)].value("label", std::string());
                 const std::string mark = multi ? (a.picked.contains(i) ? "[x] " : "[ ] ") : (i == a.cursor ? "› " : "  "); // Other too: its tick, typed or not
                 const std::string head = " " + mark + std::to_string(i + 1) + ". ";
                 const std::string indent(static_cast<std::size_t>(width_(head)), ' ');
                 const bool typing = other && i == a.cursor && !this->_askChat;  // its answer edited here: a field with its cursor
-                const std::string label = other ? "Other: " + a.other : options[static_cast<std::size_t>(i)].value("label", std::string()) + (recorded ? "  ✔" : "");
-                const std::string description = other ? "" : options[static_cast<std::size_t>(i)].value("description", std::string());
+                const std::string label = other ? "Other: " + a.other : cluster::ask_label(options[static_cast<std::size_t>(i)]) + (recorded ? "  ✔" : "");
+                const std::string description = !other ? options[static_cast<std::size_t>(i)].value("description", std::string())
+                    : cluster::ask_interpreted(q) ? std::string("read by ") + (a.byGlobal || a.session == GLOBAL_ID ? "the global session" : a.name)
+                        + ": it gives back values, you confirm" : std::string();
                 ftxui::Elements rows;
                 if (typing && this->_askEdit == "other") { // its field: the editor of the prompt (completion, blocks, pictures, colours), its list under it
                     rows.push_back(ftxui::hbox({ftxui::text(head + "Other: "), this->prompt_(std::max(8, static_cast<int>(inner) - static_cast<int>(width_(head)) - 7), true)
@@ -896,8 +905,8 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
             if (to - from > 1 || multi || sorted)
                 keys.push_back({lastOne ? (to - from > 1 ? "→ / Tab review · " : sorted ? "→ / Tab the menu · " : "→ / Tab send · ") : "→ / Tab next (the answer kept) · ",
                     ftxui::Event::ArrowRight});
-            keys.push_back({"type on Other · ", std::nullopt});
-            keys.push_back({"n a note on the option · ", ftxui::Event::Character('n')});
+            if (cluster::ask_other(q)) keys.push_back({"type on Other · ", std::nullopt});
+            if (a.can("notes")) keys.push_back({"n a note on the option · ", ftxui::Event::Character('n')});
             keys.push_back({sorted ? "Esc the menu" : "Esc decline", ftxui::Event::Escape});
             ftxui::Elements pieces;
             std::vector<int> widths;

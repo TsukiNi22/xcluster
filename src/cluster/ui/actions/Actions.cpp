@@ -418,7 +418,7 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             result.ui = "message";
         } else if (base == "autonome") { // the autonomous mode: its activation popup (options given: at once)
             result.message = cluster::actions_detail::autonome_run_(manager, session, input);
-            result.ui = "message";
+            if (!result.message.empty()) result.ui = "message"; // empty: its popup follows, nothing over it
         } else if (base == "awake") { // run while asleep: toggled by the user (its popup says it)
             result.message = manager.setStayAwake("toggle");
             result.ui = "message";

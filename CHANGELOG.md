@@ -39,8 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Glossary of the translated view: terms kept or fixed, every engine, both directions.
 - `[language] glossary`: your terms, over the shipped ones, without restart.
 - Names of sessions, projects, categories, tags, providers and models kept.
+- Autonomous popup: the option of your setting is marked `(default)` and preselected.
+- Free text in that popup: read by an agent, applied only once you confirm.
+- `[agent] interpret_by` (`session`): who reads it, `session` or `global`.
 
 ### Fixed
+- `/autonome`: its popup opens at once, no notice box over it.
+- Popups of xcluster show only the controls they handle.
 - The translated view no longer turns `sub-global` into `sous-mondial`.
 - After a reboot the main one no longer starts by itself over your instances.
 - Question put on hold by an update, answered later: no more stuck `working`.

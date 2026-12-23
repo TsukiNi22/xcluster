@@ -590,7 +590,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             } else {
                 result.message = cluster::actions_detail::autonome_run_(manager, session, arg);
             }
-            result.ui = "message";
+            if (!result.message.empty()) result.ui = "message"; // empty: its popup follows, nothing over it
         } else if (name == "awake") { // /awake [on|off]: run while asleep (a popup says it), never sent to the agent
             const std::string value = cluster::trim(arg) == "on" || cluster::trim(arg) == "off" ? cluster::trim(arg) : std::string("toggle");
             result.message = manager.setStayAwake(value);

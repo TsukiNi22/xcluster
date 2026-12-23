@@ -651,6 +651,11 @@ _cold void cluster::Manager::answerQuestions(const std::string& id, const std::s
                 asked = p.requestId;
                 break;
             }
+    if (asked.starts_with("core-q"))
+        for (const cluster::Permission& p: this->get_(id)->snapshot().permissions)
+            if (p.requestId == asked)
+                if (const std::string why = cluster::ask_refused(p.input.value("questions", cluster::Json::array()), answers); !why.empty())
+                    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
     const std::function<void(const std::string&)> callback = this->takeCoreAsk_(asked); // a question of the core: its answer
     this->get_(id)->answerQuestions(asked, answers);
     if (const std::function<void(const cluster::Json&)> form = this->takeCoreForm_(asked)) cluster::guarded([form, answers]() {form(answers);}).detach();

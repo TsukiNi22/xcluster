@@ -365,23 +365,23 @@ _cold std::string cluster::showcase(cluster::Manager& manager, const std::string
     }
     if (what == "questions") {
         questions_(manager, id);
-        return "the popup of the questions of an agent";
+        return ""; // its popup says it all
     }
     if (what == "categories") {
         categories_(manager, id);
-        return "the questions sorted in categories: their menu";
+        return ""; // its popup says it all
     }
     if (what == "previews") {
         previews_(manager, id);
-        return "the questions with a preview beside their options";
+        return ""; // its popup says it all
     }
     if (what == "upgrade") {
         manager.showcaseUpgrade();
-        return "the popup of a newer xcluster (a pretend version: nothing installed or stopped)";
+        return ""; // its popup says it all
     }
     if (what == "permission") {
         permission_(manager, id);
-        return "the popup of a permission";
+        return ""; // its popup says it all
     }
     if (what == "notify") {
         const bool sent = notifications_(manager, id);

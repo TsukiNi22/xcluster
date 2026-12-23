@@ -68,6 +68,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
     const bool from_web = request.value("origin", std::string()) == "web";    // a device of the web page (set by the web access itself)
     const bool from_sub = request.value("origin", std::string()) == "sub";    // the MCP of a sub-session: itself only (its id in "owner")
     const std::string owner = from_sub ? cluster::control_detail::arg_(request, "owner") : std::string();
+    const bool answered_in_text = from_global || request.value("origin", std::string()) == "cli"; // no interface to show a popup: told
     // the session asking (its session policy), empty: the user (an interface, the CLI out of any session); a global other than g tells its id
     const std::string asker = from_sub ? owner : from_global ? (cluster::control_detail::arg_(request, "caller").empty() ? std::string(GLOBAL_ID) : cluster::control_detail::arg_(request, "caller"))
         : request.value("origin", std::string()) == "cli" && manager.forest().contains(cluster::control_detail::arg_(request, "caller")) ? cluster::control_detail::arg_(request, "caller") : std::string(); // a caller of another instance: you
@@ -232,7 +233,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             const std::string action = request.value("action", std::string("state"));
             if (from_sub && action != "state") throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the autonomous mode is the user's");
             if (action == "ask") { // its activation popup: the options chosen, confirmed by the user
-                data = {{"message", manager.autonomeAsk(cluster::control_detail::arg_(request, "session"))}};
+                const std::string done = manager.autonomeAsk(cluster::control_detail::arg_(request, "session"));
+                data = {{"message", done.empty() && answered_in_text ? std::string("choose its options in the popup") : done}};
             } else if (action == "aside") { // mixed: a question the global session leaves to the user, listed at the return
                 data = {{"done", manager.autonomeAside(cluster::control_detail::arg_(request, "session"), cluster::control_detail::arg_(request, "request_id"), cluster::control_detail::arg_(request, "why"))}};
             } else if (action == "start") {
@@ -881,7 +883,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             data = {{"message", manager.playSound(cluster::control_detail::arg_(request, "sound", "all"))}};
         } else if (cmd == "showcase") {
             // the Debug page: everything xcluster can show, on the interface asking (its platform)
-            data = {{"message", cluster::showcase(manager, cluster::control_detail::arg_(request, "what", "all"), cluster::control_detail::arg_(request, "platform"))}};
+            const std::string done = cluster::showcase(manager, cluster::control_detail::arg_(request, "what", "all"), cluster::control_detail::arg_(request, "platform"));
+            data = {{"message", done.empty() && answered_in_text ? std::string("shown in the interface: its popup") : done}};
         } else if (cmd == "services") {
             // its state, and the card of each one made here (the web page draws them as they are)
             data = cluster::services(manager);
@@ -1049,6 +1052,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             else if (action == "type") asking.type(cluster::control_detail::arg_(request, "text"));
             else if (action == "erase") asking.erase();
             else if (action == "toggle") asking.toggle();
+            else if (action == "reader") asking.reader(); // who reads a free text: the session of the popup / the global one
+            else if (action == "vet") data = {{"why", asking.vet(request.value("question", std::size_t{0}), cluster::control_detail::arg_(request, "text"))}};
             else if (action == "other") asking.setOther(cluster::control_detail::arg_(request, "text"));
             else if (action == "back") asking.back();
             else if (action == "forward") data = {{"moved", asking.forward()}};
@@ -1076,7 +1081,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
                     "ask: choose | toggle | other | next | back | decline | category | menu | submit | global | chat | session | fill | tell | note");
             }
-            if (action != "say" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
+            if (action != "say" && action != "vet" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward") data = asking.json();
         } else if (cmd == "external") {
             // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();

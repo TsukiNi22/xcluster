@@ -45,6 +45,7 @@ bool cluster::tty_ui::TtyUi::askShown_(const cluster::Ask& ask) const
     // the question of a sub-session: on the global session ([sessions] questions_to_global), else on its own one; one of the global session on it
     // only (another session shown: the popup out of the way, the question waiting); never over the Tasks session
     if (this->_active == TASKS_ID) return false;
+    if (!ask.can("chat") && this->_active == ask.session) return true; // a popup of xcluster: where it was asked too
     if (ask.session != GLOBAL_ID && this->_manager.config().questionsToGlobal) return this->_active == GLOBAL_ID;
     return this->_active == ask.session;
 }
@@ -122,8 +123,9 @@ std::string cluster::tty_ui::TtyUi::askFieldText_(void) const
 void cluster::tty_ui::TtyUi::askTell_(const bool tell, const cluster::Ask& ask)
 {
     // Alt+C: the chat about the question (a small model); Alt+R: told to the session asking (the tool ask of xcluster only)
-    if (tell && !ask.requestId.starts_with("core-ask-")) {
-        this->status_("Alt+R tells the session through the tool ask of xcluster ([agent] questions = xcluster): this question came from AskUserQuestion", true);
+    if (!ask.can(tell ? "tell" : "chat")) {
+        if (tell && ask.can("chat")) // an agent's, asked by another tool
+            this->status_("Alt+R tells the session through the tool ask of xcluster ([agent] questions = xcluster): this question came from AskUserQuestion", true);
         return;
     }
     this->_askChat = true;
@@ -144,8 +146,9 @@ void cluster::tty_ui::TtyUi::askFieldSync_(void)
     if (ask && !ask->review && ask->index < ask->questions.size()) {
         const int count = static_cast<int>(ask->questions[ask->index].value("options", cluster::Json::array()).size());
         if (this->_askNote >= 0 && (this->_askNoteAt != ask->index || this->_askNote >= count)) this->_askNote = -1; // another question shown
+        if (this->_askChat && !ask->can("chat")) this->_askChat = false; // another popup shown: one without a chat
         if (this->_askChat) {
-            want = this->_askTell && ask->requestId.starts_with("core-ask-") ? "tell" : "chat";
+            want = this->_askTell && ask->can("tell") ? "tell" : "chat";
             key = ask->requestId + ":" + want;
         } else if (this->_askNote >= 0) {
             want = "note";

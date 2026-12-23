@@ -419,7 +419,7 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
                 return true;
             }
             if (key == "Alt+S") {
-                this->askSession_();
+                if (ask->can("session")) this->askSession_();
                 return true;
             }
             if (ask->menu && ask->confirm) { // the confirmation of Submit: ←→ / ↑↓ between Submit and Cancel
@@ -446,9 +446,11 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
                 asking.decline();
                 this->status_("question declined");
                 this->_mode = Mode::Normal;
-            } else if (key == this->_manager.config().keys.at("global") && !ask->requestId.starts_with("core-q")) {
+            } else if (key == this->_manager.config().keys.at("global") && ask->can("global")) {
                 const std::string done = asking.toGlobal(); // the whole set: the global session answers it, the popup showing its turn live
                 this->status_(done, done != "the global session answers it" && done != "the global session chooses itself");
+            } else if (key == this->_manager.config().keys.at("global")) { // no agent to answer it: who reads a free text
+                if (ask->index < ask->questions.size() && cluster::ask_interpreted(ask->questions[ask->index])) asking.reader();
             } else if (event == ftxui::Event::ArrowUp) {
                 asking.move(-1);
             } else if (event == ftxui::Event::ArrowDown) {
@@ -478,7 +480,7 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
                 }
             } else if (multi && event == ftxui::Event::Character(' ')) {
                 asking.toggle();
-            } else if (event == ftxui::Event::Character('n') && ask->cursor >= 0 && ask->cursor < count) {
+            } else if (event == ftxui::Event::Character('n') && ask->cursor >= 0 && ask->cursor < count && ask->can("notes")) {
                 this->_askNote = ask->cursor; // a note on the option under the cursor, sent with its answer
                 this->_askNoteAt = ask->index;
                 this->askFieldSync_();

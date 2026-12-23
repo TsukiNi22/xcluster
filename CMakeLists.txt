@@ -214,6 +214,7 @@ set(SRC
     src/cluster/term/Vt.cpp
     src/cluster/manager/Manager-External.cpp
     src/cluster/ask/asking/Moves.cpp
+    src/cluster/ask/asking/Own.cpp
     src/cluster/ask/asking/Fill.cpp
     src/cluster/ask/asking/Asking.cpp
     src/cluster/ask/asking/Chat.cpp

@@ -75,7 +75,7 @@ try:
     print("  ignore:", ask({"cmd": "upgrade", "action": "ignore"}).get("data"))
     check("ignored: no longer offered, the card shows it ignored", card().get("offered", "") == "" and card().get("ignored") == "9.9.9", json.dumps(card()))
     check("Check again: told it is ignored (not offered by itself)", "ignored" in act("check") and card().get("offered", "") == "", act("check"))
-    check("Offer it again: offered", "9.9.9" in act("offer") and card().get("offered") == "9.9.9", json.dumps(card()))
+    check("Offer it again: offered, its popup the only answer", act("offer") == "" and card().get("offered") == "9.9.9", json.dumps(card()))
     check("no longer ignored", card().get("ignored", "") == "", json.dumps(card()))
     ask({"cmd": "upgrade", "action": "ignore"})
     got = ask({"cmd": "slash", "session": "g", "text": "/update check"})

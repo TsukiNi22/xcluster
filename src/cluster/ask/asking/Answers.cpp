@@ -263,7 +263,7 @@ _cold cluster::Json cluster::Asking::json(void) const
         {"cursor", ask->cursor}, {"picked", ask->picked}, {"other", ask->other}, {"answers", ask->answers}, {"chatting", ask->chatting},
         {"chat_seconds", ask->chatting ? (cluster::now_ms() - ask->chatSince) / 1000 : 0}, {"chat_tokens", ask->chatTokens}, {"fill_pending", ask->fillSaid},
         {"fill_allowed", ask->fillAllowed}, {"telling", ask->telling}, {"global", ask->global}, {"work", ask->work}, {"adapted", ask->adapted}, {"notes", cluster::asking_detail::notes_json_(*ask)}, {"review", ask->review}, {"answered", ask->given.contains(ask->index)},
-        {"menu", ask->menu}, {"whole", ask->whole}, {"confirm", ask->confirm},
+        {"menu", ask->menu}, {"whole", ask->whole}, {"confirm", ask->confirm}, {"supports", ask->supports}, {"by_global", ask->byGlobal}, {"reading", ask->reading},
         {"path_refs", [this, &ask]() { // the files and folders its texts name: links of the page
             const std::optional<cluster::Snapshot> asker = this->_manager.snapshot(ask->session);
             std::vector<std::string> texts;

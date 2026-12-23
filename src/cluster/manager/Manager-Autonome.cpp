@@ -263,30 +263,35 @@ _cold std::string cluster::Manager::autonomeAsk(const std::string& session)
         for (const cluster::Snapshot& s: this->listLight(true))
             if (target.empty() || s.spec.id == GLOBAL_ID) target = s.spec.id;
     if (target.empty()) return this->autonomeStart(cluster::Json::object(), "user").value("message", std::string("autonomous mode on"));
-    const cluster::Config& config = this->config();
+    // each option of a setting marked as the default one by the popup itself (live: "setting"); "other": how a free text is taken
     using Choices = std::vector<std::pair<std::string, std::string>>;
-    const std::function<cluster::Json(const std::string&, const std::string&, const std::string&, Choices)> asked =
-        [](const std::string& header, const std::string& question, const std::string& chosen, Choices choices) {
-        std::stable_partition(choices.begin(), choices.end(), [&chosen](const std::pair<std::string, std::string>& c) {return c.first == chosen;});
+    const std::function<cluster::Json(const std::string&, const std::string&, const std::string&, const Choices&)> asked =
+        [](const std::string& header, const std::string& question, const std::string& setting, const Choices& choices) {
         cluster::Json options = cluster::Json::array();
         for (const auto &[label, description]: choices)
             options.push_back({{"label", label}, {"description", description}});
-        return cluster::Json{{"header", header}, {"question", question}, {"multiSelect", false}, {"options", options}};
+        cluster::Json out = {{"header", header}, {"question", question}, {"multiSelect", false}, {"options", options}, {"other", "interpret"}};
+        if (!setting.empty()) out["setting"] = "autonome." + setting;
+        return out;
     };
-    const std::string retries = config.autonomeRetries <= 0 ? std::string("no limit") : std::to_string(config.autonomeRetries);
-    Choices tries = {{"no limit", "started again until it works"}, {"3", "three tries"}, {"10", "ten tries"}};
-    if (std::none_of(tries.begin(), tries.end(), [&retries](const std::pair<std::string, std::string>& c) {return c.first == retries;}))
-        tries.push_back({retries, "[autonome] retries"});
+    cluster::Json window = asked("Window", "Autonomous mode: how long?", "", {{"until I quit", "no end: it decides until you quit it"}, {"2h", "decides for 2 hours, then stays locked"},
+        {"8h", "decides for 8 hours, then stays locked"}, {"every night 23:00-08:00", "a schedule: each night from 23:00 to 08:00 (Other: 22:00-07:00, 7h30, 90m, until 07:30, 5 nights 23:00-08:00)"}});
+    window["options"][0]["default"] = true;
+    window["other"] = true;
+    window["check"] = "window";
+    cluster::Json retries = asked("Retries", "A stopped session (error, cut, limit) started again?", "retries", {{"no limit", "started again until it works"}, {"3", "three tries"}, {"10", "ten tries"}});
+    retries["options"][0]["value"] = "0";
+    retries["other"] = true;
+    retries["check"] = "number";
     const cluster::Json questions = cluster::Json::array({
-        asked("Window", "Autonomous mode: how long?", "until I quit", {{"until I quit", "no end: it decides until you quit it"}, {"2h", "decides for 2 hours, then stays locked"},
-            {"8h", "decides for 8 hours, then stays locked"}, {"every night 23:00-08:00", "a schedule: each night from 23:00 to 08:00 (Other: 22:00-07:00, 7h30, 90m, until 07:30, 5 nights 23:00-08:00)"}}),
-        asked("Permissions", "The permissions the sessions ask (tools, commands)?", config.autonomePermissions, {{"global", "the global session judges: refuses what is dangerous or implies too much"},
+        window,
+        asked("Permissions", "The permissions the sessions ask (tools, commands)?", "permissions", {{"global", "the global session judges: refuses what is dangerous or implies too much"},
             {"deny", "all refused: they do something else or keep it for the end"}, {"allow", "all allowed: NO guardrail at all"}, {"auto", "the auto mode of Claude Code (its classifier)"}}),
-        asked("Models", "A costlier model or effort asked?", config.autonomeModels, {{"deny", "refused"}, {"allow", "allowed"}, {"global", "the global session judges"}}),
-        asked("Questions", "The questions of the sub-sessions?", config.autonomeQuestions, {{"later", "the recommended option as a hypothesis, listed at your return"},
+        asked("Models", "A costlier model or effort asked?", "models", {{"deny", "refused"}, {"allow", "allowed"}, {"global", "the global session judges"}}),
+        asked("Questions", "The questions of the sub-sessions?", "questions", {{"later", "the recommended option as a hypothesis, listed at your return"},
             {"recommended", "the recommended option, 0 token"}, {"global", "the global session answers everything"}, {"mixed", "the global answers what it can, product / irreversible choices set aside for you"}}),
-        asked("Global asks", "The questions of the global session itself?", config.autonomeGlobalQuestions, {{"wait", "left for you, it goes on with the rest"}, {"answer", "its recommended option taken"}}),
-        asked("Retries", "A stopped session (error, cut, limit) started again?", retries, tries)});
+        asked("Global asks", "The questions of the global session itself?", "global_questions", {{"wait", "left for you, it goes on with the rest"}, {"answer", "its recommended option taken"}}),
+        retries});
     this->askForm(target, "autonomous mode: choose its options", questions, [this](const cluster::Json& answers) {
         if (!answers.is_object() || answers.empty()) return this->notice_("", "autonomous mode not started");
         try {
@@ -295,7 +300,31 @@ _cold std::string cluster::Manager::autonomeAsk(const std::string& session)
             this->notice_("", std::string("autonomous mode not started: ") + e.what());
         }
     });
-    return "choose its options in the popup";
+    return ""; // its popup follows: no notice over it
+}
+
+_cold std::optional<cluster::AutonomeWindow> cluster::autonome_window(const std::string& text)
+{
+    static const std::regex nightly("^(?:every night|(\\d+) nights?)? *(\\d{1,2}:\\d{2}) *- *(\\d{1,2}:\\d{2})$");
+    static const std::regex span("^(?:for *)?(?:(\\d{1,4}) *h)? *(?:(\\d{1,5}) *m?)?$");
+    const std::string window = cluster::trim(text);
+    cluster::AutonomeWindow out;
+    std::smatch found;
+    if (window.empty() || window == "until I quit") return out;
+    if (std::regex_match(window, found, nightly)) {
+        out.from = found[2].str();
+        out.to = found[3].str();
+        out.nights = found[1].matched ? std::atoi(found[1].str().c_str()) : 0;
+        if (cluster::next_clock(out.from) == 0 || cluster::next_clock(out.to) == 0 || out.from == out.to) return std::nullopt;
+        return out;
+    }
+    if (window.starts_with("until ")) {
+        out.until = cluster::next_clock(cluster::trim(window.substr(6)));
+        return out.until == 0 ? std::nullopt : std::optional<cluster::AutonomeWindow>(out);
+    }
+    if (!std::regex_match(window, found, span) || (!found[1].matched && !found[2].matched)) return std::nullopt;
+    out.minutes = std::atoll(found[1].str().c_str()) * 60 + std::atoll(found[2].str().c_str());
+    return out;
 }
 
 _cold void cluster::Manager::autonomeAnswered_(const cluster::Json& answers)
@@ -314,22 +343,14 @@ _cold void cluster::Manager::autonomeAnswered_(const cluster::Json& answers)
             else options[key] = value;
         }
     }
-    static const std::regex nightly("^(?:every night|(\\d+) nights?)? *(\\d{1,2}:\\d{2}) *- *(\\d{1,2}:\\d{2})$");
-    static const std::regex span("^(?:for *)?(?:(\\d+) *h)? *(?:(\\d+) *m?)?$");
-    std::smatch found;
-    if (std::regex_match(window, found, nightly)) {
-        this->autonomeNightly(found[2].str(), found[3].str(), found[1].matched ? std::atoi(found[1].str().c_str()) : 0, options, "user");
+    const std::optional<cluster::AutonomeWindow> asked = cluster::autonome_window(window);
+    if (!asked) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, window + ": not a window (8h, 90m, until 07:30, 23:00-08:00)");
+    if (!asked->from.empty()) {
+        this->autonomeNightly(asked->from, asked->to, asked->nights, options, "user");
         return;
     }
-    if (window.starts_with("until ") && window != "until I quit") {
-        const std::int64_t until = cluster::next_clock(cluster::trim(window.substr(6)));
-        if (until == 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, window + ": until HH:MM");
-        options["until"] = until;
-    } else if (window != "until I quit" && !window.empty()) {
-        if (!std::regex_match(window, found, span) || (!found[1].matched && !found[2].matched))
-            throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, window + ": not a window (8h, 90m, until 07:30, 23:00-08:00)");
-        options["minutes"] = std::atoll(found[1].str().c_str()) * 60 + std::atoll(found[2].str().c_str());
-    }
+    if (asked->until > 0) options["until"] = asked->until;
+    if (asked->minutes > 0) options["minutes"] = asked->minutes;
     (void)this->autonomeStart(options, "user");
 }
 

@@ -48,6 +48,7 @@ _cold std::string cluster::Asking::chat(const std::string& text)
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (!this->_ask) return "no question";
+        if (!this->_ask->can("chat")) return "not for this question";
         if (this->_ask->chatting) return "its answer is still coming";
         this->_ask->chat.emplace_back("user", message);
         this->_ask->chatting = true;
@@ -125,7 +126,7 @@ _cold void cluster::Asking::note(const int question, const int option, const std
         return;
     }
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask) return;
+    if (!this->_ask || !this->_ask->can("notes")) return;
     apply(*this->_ask);
     ++this->_version;
 }
@@ -157,6 +158,7 @@ _cold std::string cluster::Asking::tell(const std::string& text)
     cluster::Json answers;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_ask && !this->_ask->can("tell")) return "not for this question";
         if (!this->_ask) return "no question";
         if (!this->_ask->requestId.starts_with("core-ask-")) return "only the questions of the tool ask of xcluster ([agent] questions = xcluster): use the chat";
         if (this->_ask->telling) return "the session is still on what you told it";
@@ -319,6 +321,7 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
 
 _cold void cluster::Asking::turnOver(const std::string& session)
 {
+    this->readDone_(session);
     if (session == GLOBAL_ID) {
         // the global session ended a turn with the questions given still waiting (not answered, not in its queue any more): back to the user
         std::optional<cluster::Ask> given;

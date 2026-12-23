@@ -93,6 +93,7 @@ void cluster::gui_ui::Window::askMachine(const int startup)
 bool cluster::gui_ui::Window::askShownHere(const cluster::Ask& ask) const
 {
     // the question waiting (any session): on the global session ([sessions] questions_to_global), else on its own; never over the Tasks session
+    if (!ask.can("chat") && this->active == ask.session) return true; // a popup of xcluster: where it was asked too
     return this->active != TASKS_ID && (this->manager.config().questionsToGlobal ? this->active == GLOBAL_ID || ask.session == GLOBAL_ID
         : this->active == ask.session);
 }
@@ -320,7 +321,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
             // its label and description in rich text (Markdown) beside the box: clicked, the box clicked; a link of it: opened only
             QLabel* text = new QLabel(&dialog);
             text->setTextFormat(Qt::RichText);
-            text->setText(breakable_(this->askHtml(option.value("label", std::string()))
+            text->setText(breakable_(this->askHtml(cluster::ask_label(option))
                 + (description.empty() ? QString() : "<div style=\"color:gray\">" + this->askHtml(description) + "</div>")));
             text->setWordWrap(true);
             text->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
@@ -393,6 +394,10 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         other->addWidget(row.other);
         other->addWidget(row.text, 1);
         askList->addLayout(other);
+        row.other->setVisible(cluster::ask_other(q));
+        row.text->setVisible(cluster::ask_other(q));
+        for (std::size_t i = 0; i < row.options.size(); ++i) // the setting as it is (a popup of xcluster): Enter straight through keeps it
+            if (q["options"][i].value("default", false)) row.options[i]->setChecked(true);
         // one choice: none ticked until the user picks one (the cursor of the model is never an answer)
         rows.push_back(row);
     }
@@ -459,6 +464,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     FieldEdit* chatInput = new FieldEdit(this, chatBox, ask.session, true, "Ask about these questions (Enter)");
     chatInput->textOnly = true;
     chatLayout->addWidget(chatLog);
+    chatInput->setVisible(ask.can("chat"));
     // what the chat would fill (asked to): allowed once for these questions, then filled without asking; ignored, asked again next time
     QWidget* fillBox = new QWidget(chatBox);
     QHBoxLayout* fillLayout = new QHBoxLayout(fillBox);
@@ -491,7 +497,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     chatLayout->addWidget(chatInput);
     // Alt+R: told to the session asking, in its own conversation (the tool ask of xcluster): it rewrites the questions, this window follows
     FieldEdit* tellInput = new FieldEdit(this, chatBox, ask.session, false, q_("Tell " + ask.name + ": it rewrites the questions here, your answers kept (Enter)"));
-    tellInput->setVisible(ask.requestId.starts_with("core-ask-"));
+    tellInput->setVisible(ask.can("tell"));
     tellInput->telling = true;
     chatLayout->addWidget(tellInput);
     tellInput->onEnter = [this, tellInput]() {
@@ -502,6 +508,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     QShortcut* tellKey = new QShortcut(QKeySequence("Alt+R"), &dialog);
     QObject::connect(tellKey, &QShortcut::activated, &dialog, [chatBox, tellInput]() {
         if (!tellInput->isVisible() && chatBox->isVisible()) return; // AskUserQuestion: nothing to tell it through
+        if (tellInput->isHidden()) return;
         chatBox->show();
         tellInput->setFocus();
     });
@@ -520,7 +527,8 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         if (chatBox->isVisible()) chatInput->setFocus();
     });
     chatButton->setToolTip("A small model, short answers; the session untouched (Alt+C)");
-    if (ask.requestId.starts_with("core-ask-")) {
+    chatButton->setVisible(ask.can("chat"));
+    if (ask.can("tell")) {
         QPushButton* tellButton = buttons->addButton("Tell the session", QDialogButtonBox::ActionRole);
         tellButton->setToolTip(q_("Write to " + ask.name + " in its own conversation: it rewrites, adds or removes questions here; your answers kept, ⚠ adapted (Alt+R)"));
         QObject::connect(tellButton, &QPushButton::clicked, &dialog, [chatBox, tellInput]() {
@@ -533,8 +541,17 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     QObject::connect(sessionButton, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(5);});
     QShortcut* sessionKey = new QShortcut(QKeySequence("Alt+S"), &dialog);
     QObject::connect(sessionKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(5);});
+    sessionButton->setVisible(ask.can("session"));
+    sessionKey->setEnabled(ask.can("session"));
+    // a free text of a popup of xcluster: who reads it (its session / the global one), changed here
+    QPushButton* readerButton = nullptr;
+    if (std::any_of(ask.questions.begin(), ask.questions.end(), [](const cluster::Json& q) {return cluster::ask_interpreted(q);})) {
+        readerButton = buttons->addButton(QString(), QDialogButtonBox::ActionRole);
+        readerButton->setToolTip("Who reads a free text typed on Other: it gives back values only, you check them and answer");
+        QObject::connect(readerButton, &QPushButton::clicked, &dialog, [this]() {this->manager.asking().reader();});
+    }
     QPushButton* globalButton = nullptr;
-    if (!ask.requestId.starts_with("core-q")) { // the whole set answered by the global session: the dialog stays, its turn shown live, closed once it answered
+    if (ask.can("global")) { // the whole set answered by the global session: the dialog stays, its turn shown live, closed once it answered
         globalButton = buttons->addButton("Global answers", QDialogButtonBox::ActionRole);
         globalButton->setToolTip(ask.session == GLOBAL_ID ? "The global session chooses itself and says which"
             : "The global session answers them all for you (its work shown here live; you may still answer them)");
@@ -543,7 +560,17 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
             this->message(done, done != "the global session answers it" && done != "the global session chooses itself");
         });
     }
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [this, &dialog, &rows, &ask]() {
+        // a popup of xcluster: a text typed on Other checked, or read by an agent first - nothing sent before
+        for (std::size_t k = 0; !ask.can("chat") && k < rows.size(); ++k) {
+            if (!rows[k].other->isChecked()) continue;
+            const std::string why = this->manager.asking().vet(k, rows[k].text->plain());
+            if (why.empty()) continue;
+            this->message(why, true);
+            return;
+        }
+        dialog.accept();
+    });
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     // the session at the questions (the global answering them, the one asking rewriting them): its turn live - its step, time, tokens, tools
     QLabel* workLabel = new QLabel(&dialog);
@@ -554,6 +581,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     layout->addWidget(buttons);
     // the shared model -> the boxes (the voice); answered or declined elsewhere: closed
     std::uint64_t seen = 0;
+    bool wasReading = false;
     QTimer timer(&dialog);
     QObject::connect(&timer, &QTimer::timeout, &dialog, [&]() {
         cluster::Asking& model = this->manager.asking();
@@ -576,6 +604,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         if (workLabel->text() != working) workLabel->setText(working);
         workLabel->setVisible(!work.empty());
         if (globalButton) globalButton->setEnabled(!now->global);
+        if (readerButton) readerButton->setText(now->byGlobal ? "Read by: global" : "Read by: session");
         if (model.version() == seen && !now->chatting) return; // its answer coming: its time goes on
         seen = model.version();
         QString log; // its chat
@@ -632,6 +661,21 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
             }
         }
         if (askTabs && now->index != lastIndex && !now->menu) askTabs->setCurrentIndex(static_cast<int>(cluster::ask_category(categories, now->index)));
+        if (wasReading && now->reading.empty()) // the values its reader gave: every question shows its own, to check before answering
+            for (Row& row: rows) {
+                const std::string recorded = now->answers.value(row.question.value("question", std::string()), std::string());
+                if (recorded.empty()) continue;
+                bool label = false;
+                for (std::size_t i = 0; i < row.options.size(); ++i) {
+                    const bool same = row.question["options"][i].value("label", std::string()) == recorded;
+                    if (same) row.options[i]->setChecked(true);
+                    label = label || same;
+                }
+                if (label) continue;
+                row.other->setChecked(true);
+                row.text->setPlain(q_(recorded));
+            }
+        wasReading = !now->reading.empty();
         lastIndex = now->index;
         lastCursor = now->cursor;
         syncing = false;

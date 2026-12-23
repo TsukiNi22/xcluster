@@ -118,6 +118,14 @@ _cold void restore_(cluster::Ask& a)
         if (typed != a.typed.end()) { // nothing else on this question: back on what was being written
             a.other = typed->second;
             a.cursor = static_cast<int>(q.value("options", cluster::Json::array()).size());
+            return;
+        }
+        // nothing yet: on the default option (a multi choice: the default ones ticked)
+        const cluster::Json offered = q.value("options", cluster::Json::array());
+        for (std::size_t i = offered.size(); i-- > 0;) {
+            if (!offered[i].is_object() || !offered[i].value("default", false)) continue;
+            a.cursor = static_cast<int>(i);
+            if (q.value("multiSelect", false)) a.picked.insert(static_cast<int>(i));
         }
         return;
     }

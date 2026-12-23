@@ -336,6 +336,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const std::string& value) {
                     return value == "claude" ? std::string("AskUserQuestion: 4 questions, 4 options at most") : std::string("the tool ask of xcluster: the sizes below");
                 }},
+            {"agent", "interpret_by", "Free text in a popup read by", SettingKind::Choice, {"session", "global"}, "a text of your own typed in a popup of xcluster (the "
+                "autonomous mode) is read by an agent, which gives back values only: the popup opens again with them for you to check and confirm. session - the one the "
+                "popup is on; global - the global session. Changed in the popup with the key of the global session", false,
+                [](const cluster::Config& cf) {return cf.interpretBy;}},
             {"agent", "question_options", "Options of a question at most", SettingKind::Int, {}, "the options one question may offer with the tool ask of xcluster (0: no limit; "
                 "past what the screen shows, the list scrolls); a bigger list is refused with the limit told to the agent", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.questionOptions);}},

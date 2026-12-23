@@ -84,11 +84,24 @@ struct Ask {
     std::map<std::size_t, Given> given;  // by question index
     std::map<std::size_t, std::string> typed;   // what is written on its Other, by question index, validated or not: never lost by leaving it
     std::map<std::size_t, std::map<int, std::string>> notes; // a note on an option (n), by question index: sent with its answer, "Red (note: ...)"
+    std::set<std::string> supports;         // the controls of its popup, declared once by who asks it: chat, tell, session, global, notes
+    bool byGlobal = false;                  // a free text read by the global session (else: the session the popup is on)
+    std::string reading;                    // the session reading a free text (empty: none)
+    std::string readText;                   // the text it reads
+
+    _nodiscard inline bool can(const std::string& control) const {return this->supports.contains(control);};
 };
 
 //----------------------------------------------------------------//
 /* FUNCTION */
 
+inline const std::set<std::string> ASK_CONTROLS = {"chat", "tell", "session", "global", "notes"}; // every control: the questions of an agent
+_cold _nodiscard bool ask_other(const cluster::Json& question);     // its Other row shown ("other": false hides it, a multi choice keeps it)
+_cold _nodiscard bool ask_interpreted(const cluster::Json& question); // its Other read by an agent ("other": "interpret")
+_cold _nodiscard int ask_last(const cluster::Json& question);       // the last row of the cursor (a multi choice: its Next one)
+_cold _nodiscard std::string ask_invalid(const cluster::Json& question, const std::string& text); // why a text typed on Other is not taken ("": taken)
+_cold _nodiscard std::string ask_label(const cluster::Json& option); // as drawn: " (default)" beside the option of the setting
+_cold _nodiscard std::string ask_refused(const cluster::Json& questions, const cluster::Json& answers); // why these answers are not taken ("": taken)
 _cold _nodiscard std::string chat_thinking(const cluster::Ask& ask); // its answer coming: "thinking… 8s · ↓ 120 tokens", like the line of a session
 _cold _nodiscard std::vector<std::string> ask_work(const cluster::Ask& ask); // telling / global: who is at it, its step, time and tokens, its tools (lines)
 _cold _nodiscard cluster::Json answers_noted(const cluster::Ask& ask, const cluster::Json& answers); // the answers as sent: each option chosen with its note
@@ -121,6 +134,7 @@ class Asking {
         std::optional<cluster::Ask> _ask;
         std::set<std::string> _offered;         // the requests opened once (declined or answered: not again)
         std::map<std::string, cluster::Json> _kept; // a popup of the last run (asks.json), by request id: as it was when it opens again
+        std::pair<std::string, std::string> _toRead; // <session, prompt>: a free text to give to its reader, out of the lock (_mutex)
         std::atomic<std::uint64_t> _version{1};
 
         // an interface: the cursor / ticks / typed text answer at once here, the core told in the background (in order)
@@ -141,6 +155,10 @@ class Asking {
         // ---------- Pre-Function -------- //
         _cold _nodiscard std::string next_(void);    // under the lock
         _cold _nodiscard std::string send_(void);    // under the lock: every answer given sent, the popup closed ("" or why not)
+        _cold void settle_(void);                   // under the lock: the options of the settings marked again, a reader gone told
+        _cold _nodiscard std::string interpret_(void); // under the lock: the free text of the question given to its reader ("" or why not)
+        _cold void read_(void);                     // the prompt waiting sent to its reader
+        _cold void readDone_(const std::string& session); // the turn of the reader over: its values put in the popup, never sent
         _cold void flush_(void);                     // an interface: the commands sent in the background are done
         _cold _nodiscard cluster::Json work_(const cluster::Ask& ask) const; // the live turn of the session at it (telling / global)
         _cold void post_(cluster::Json request);     // an interface: sent to the core by a worker, in order
@@ -153,6 +171,8 @@ class Asking {
         _cold _nodiscard std::optional<cluster::Ask> current(void) const;
         _cold void move(const int delta);       // the option above / below
         _cold void choose(const int option);    // an option (multi choice: ticked / unticked); the one after the last: Other
+        _cold void reader(void);                // who reads a free text: the session of the popup / the global session
+        _cold _nodiscard std::string vet(const std::size_t question, const std::string& text); // a text typed in a window: refused, given to its reader, or ""
         _cold void toggle(void);                // multi choice: the option of the cursor ticked / unticked (recorded at once)
         _cold void type(const std::string& text);       // Other: text added
         _cold void erase(void);                 // Other: its last character

@@ -733,7 +733,7 @@ _cold void cluster::Manager::improveRun(const std::string& id, const cluster::Ma
                 } catch (const utils::exception::IException& e) {
                     this->improver().fail(id, e.info());
                 }
-            });
+            }, {"notes"}); // its doubts: notes go with the answers, no other control
         } else if (const std::optional<std::string> rewrite = cluster::improve_unmask(text, masked)) {
             this->improver().done(id, *rewrite, cost);
         } else {

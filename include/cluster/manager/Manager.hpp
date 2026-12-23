@@ -176,6 +176,16 @@ _nodiscard int keep_warm_due(const std::int64_t ttl, const std::int64_t margin, 
 _nodiscard std::optional<std::int64_t> cache_left(const cluster::Config& c, const cluster::Snapshot& s);
 _nodiscard std::string cache_text(const cluster::Config& c, const cluster::Snapshot& s); // "3:42 left", "in use", "expired 12 min ago", "-"
 
+struct AutonomeWindow {             // the window of the autonomous mode as typed: every night (from, to, nights), a span, until HH:MM, none
+    std::string from;
+    std::string to;
+    int nights = 0;
+    std::int64_t until = 0;
+    std::int64_t minutes = 0;
+};
+
+_cold _nodiscard std::optional<cluster::AutonomeWindow> autonome_window(const std::string& text); // nullopt: not a window
+
 //----------------------------------------------------------------//
 /* CLASS */
 
@@ -548,8 +558,9 @@ class Manager {
         _cold void askUser(const std::string& session, const std::string& header, const std::string& question, const std::vector<std::pair<std::string, std::string>>& options,
             const std::function<void(const std::string&)>& onAnswer, const std::vector<std::string>& previews = {}); // the core asks the user (a popup on every
                                                                                 // interface): the label chosen, or "deny"; previews: beside each option (a diff...)
+        // supports: the controls its popup has beyond choosing and typing (Ask::supports)
         _cold void askForm(const std::string& session, const std::string& notice, const cluster::Json& questions,
-            const std::function<void(const cluster::Json&)>& onAnswers);     // several questions of the core at once: their answers (null: declined)
+            const std::function<void(const cluster::Json&)>& onAnswers, const std::set<std::string>& supports = {});     // several questions of the core at once: their answers (null: declined)
         _cold _nodiscard cluster::Json modelsPolicyJson(void);        // the policy + the models (tier, price, the user's cost), the efforts, the limits: the tool of the global session
         _cold std::string reviewRequest(const std::string& id, const std::string& focus, const std::string& backend); // a cross review: its task id
         _cold _nodiscard std::size_t imagesToday(void) const;                  // the images made today ([images] max_per_day)

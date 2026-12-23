@@ -46,7 +46,8 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
         choices.push_back({{"label", label}, {"description", description}});
         if (choices.size() <= previews.size() && !previews[choices.size() - 1].empty()) choices.back()["preview"] = previews[choices.size() - 1];
     }
-    permission.input = {{"questions", cluster::Json::array({{{"question", question}, {"header", header}, {"multiSelect", false}, {"options", choices}}})}};
+    permission.input = {{"questions", cluster::Json::array({{{"question", question}, {"header", header}, {"multiSelect", false}, {"other", false}, {"options", choices}}})},
+        {"supports", cluster::Json::array()}}; // a choice of xcluster: no free text, no agent behind it
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->_coreAsks[permission.requestId] = onAnswer;
@@ -60,7 +61,7 @@ _cold void cluster::Manager::askUser(const std::string& session, const std::stri
 }
 
 _cold void cluster::Manager::askForm(const std::string& session, const std::string& notice, const cluster::Json& questions,
-    const std::function<void(const cluster::Json&)>& onAnswers)
+    const std::function<void(const cluster::Json&)>& onAnswers, const std::set<std::string>& supports)
 {
     // like askUser, several questions in one popup: every answer to the callback, never to an agent
     cluster::Permission permission;
@@ -68,7 +69,7 @@ _cold void cluster::Manager::askForm(const std::string& session, const std::stri
     permission.tool = "AskUserQuestion";
     permission.description = notice;
     permission.time = cluster::now();
-    permission.input = {{"questions", questions}};
+    permission.input = {{"questions", questions}, {"supports", supports}};
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->_coreForms[permission.requestId] = onAnswers;

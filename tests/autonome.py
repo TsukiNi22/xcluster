@@ -65,8 +65,8 @@ try:
     questions = asked.get("questions", [])
     check("/autonome: its activation popup, not on yet", [q.get("header") for q in questions] == ["Window", "Permissions", "Models", "Questions", "Global asks",
           "Retries"] and state().get("on") is False, str([state().get("on")] + [q.get("header") for q in questions]))
-    check("     each question: its setting first", questions[1]["options"][0]["label"] == "global" and questions[3]["options"][0]["label"] == "later",
-          str(questions)[:600])
+    marked = [[o["label"] for o in q["options"] if o.get("default")] for q in questions]
+    check("     each question: its setting marked", marked[1] == ["global"] and marked[3] == ["later"], str(marked))
     refused = answer(asked["request_id"], {}, origin="mcp")
     check("     never answered by a tool of the global session", refused.get("ok") is False and state().get("on") is False, str(refused)[:300])
     c.ask({"cmd": "allow", "session": perm, "request_id": asked["request_id"], "behavior": "deny"})

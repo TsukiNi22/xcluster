@@ -283,6 +283,7 @@ _cold void cluster::Config::load(void)
     if (this->orchestration != "compact" && this->orchestration != "ultra") this->orchestration = "hybrid";
     this->workflow = table["agent"]["workflow"].value_or(this->workflow);
     this->questions = table["agent"]["questions"].value_or(this->questions);
+    this->interpretBy = table["agent"]["interpret_by"].value_or(this->interpretBy);
     if (this->questions != "claude") this->questions = "xcluster";
     this->questionOptions = std::clamp(table["agent"]["question_options"].value_or(this->questionOptions), 0, 99);
     this->questionCount = std::clamp(table["agent"]["question_count"].value_or(this->questionCount), 0, 50);

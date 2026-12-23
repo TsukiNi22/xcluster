@@ -86,6 +86,7 @@ workflow = false           # the multi-agent workflows of the model itself, when
                            # true: allowed and asked (it uses them on a big task); false: never, the tool taken away from it (the sessions started from now)
 questions = "xcluster"     # the tool the agents ask you with: xcluster (its MCP tool ask: any number of questions / options, held to the sizes
                            # below, the popup scrolls) | claude (AskUserQuestion of Claude Code: 4 questions, 2 to 4 options at most)
+interpret_by = "session"    # a free text typed in a popup of xcluster, read by: session (the one of the popup) | global; values only, you confirm
 question_options = 12      # the options of one question at most (0: no limit)
 question_count = 8         # the questions of one call at most, of one category with categories (0: no limit)
 question_categories = 8    # a big set of questions sorted in categories (a menu of them in the popup): the categories of one call at most (0: no limit)

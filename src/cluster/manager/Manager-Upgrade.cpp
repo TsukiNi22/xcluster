@@ -452,6 +452,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         if (action == "check" || action == "offer") {
             if (version.empty())
                 return std::string("xcluster is up to date (") + CLUSTER_VERSION + (installed.empty() ? std::string() : ", installed " + installed) + ")";
+            if (action == "offer") return ""; // its popup follows
             return "xcluster " + version + " is installed (this one: " + CLUSTER_VERSION + "): Update / Ignore / Quit";
         }
     }

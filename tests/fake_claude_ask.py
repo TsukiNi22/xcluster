@@ -27,6 +27,9 @@ for line in sys.stdin:
     content = json.dumps(msg.get("message", {}).get("content", ""))
     log.write("PROMPT " + content + "\n")
     log.flush()
+    if "values to read, not a task" in content:  # a free text of a popup of xcluster to read: its values only
+        end('{"The permissions the sessions ask (tools, commands)?": "deny"}' if "refuse them all" in content else "I cannot tell")
+        continue
     if "swallow me" in content or "deaf me" in content:  # a turn that never ends: an interrupt answered with no end of turn / never answered
         for other in sys.stdin:
             log.write("PROMPT " + other.strip() + "\n")

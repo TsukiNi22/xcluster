@@ -3253,6 +3253,8 @@ function chatThinking(line) {
     line.textContent = "✻ thinking… " + seconds + "s" + (tokens > 0 ? " · ↓ " + (tokens < 1000 ? tokens : (tokens / 1000).toFixed(1) + "k") + " tokens" : "");
 }
 setInterval(() => document.querySelectorAll(".ask-thinking").forEach(chatThinking), 1000);
+// the controls of a popup, declared once by who asks it (chat, tell, session, global, notes): one it does not handle is never drawn
+const askCan = (a, control) => (a.supports || []).includes(control);
 function askChat(a) {
     // "Chat about this": a side chat about the questions, in the popup (the session untouched)
     const chat = el("div", "ask-chat");
@@ -3295,9 +3297,9 @@ function askChat(a) {
         fill.append(allow, ignore);
         chat.append(fill);
     }
-    chat.append(chatInput.box);
+    if (askCan(a, "chat")) chat.append(chatInput.box);
     let tellInput = null;
-    if (a.request_id.startsWith("core-ask-")) { // told to the session asking, in its own conversation: it rewrites the questions here
+    if (askCan(a, "tell")) { // told to the session asking, in its own conversation: it rewrites the questions here
         tellInput = fieldEditor("tell", a.session, "Tell " + a.name + ": it rewrites, adds or removes questions here, your answers kept (Enter)");
         const tellKey = a.request_id + ":tell";
         tellInput.value = askTyped[tellKey] || "";
@@ -3370,7 +3372,7 @@ function askMore(a) {
     // the buttons of every page of the popup: the global session answers, a whole session about the questions
     const more = [];
     const make = (text, request) => { const b = el("button", "", text); b.type = "button"; b.addEventListener("click", request); return b; };
-    if (!a.global && !String(a.request_id || "").startsWith("core-q")) // given: the popup stays, the global session's turn shown live in it
+    if (!a.global && askCan(a, "global")) // given: the popup stays, the global session's turn shown live in it
         more.push(make("Global answers", () => act({cmd: "ask", action: "global"}).then((d) => { if (d && d.done) toast(d.done); })));
     // a whole session about the questions (the model of its session, tables, pictures, no length): shown, the question waiting like Later
     const about = make("Session", () => cmd({cmd: "ask", action: "session"}).then((d) => {
@@ -3381,7 +3383,12 @@ function askMore(a) {
         openSession(d.session);
     }).catch((e) => toast(String(e && e.message || e))));
     about.title = "A whole session about these questions: the model of its session, tables, pictures, no length; the question waits";
-    more.push(about);
+    if (askCan(a, "session")) more.push(about);
+    if ((a.questions || []).some((q) => q && q.other === "interpret")) { // a free text: who reads it
+        const reader = make("Read by: " + (a.by_global ? "global" : "session"), () => act({cmd: "ask", action: "reader"}));
+        reader.title = "Who reads a free text typed on Other: it gives back values only, you check them and confirm";
+        more.push(reader);
+    }
     return more;
 }
 function renderQuestion(a) {
@@ -3534,7 +3541,7 @@ function renderQuestion(a) {
         // its name, then its description (beside it; a touch screen: under it, the note button on the right)
         const named = document.createElement("span");
         named.className = "ask-opt";
-        named.append(document.createTextNode(" " + (i + 1) + ". "), askMarkdown(o.label), document.createTextNode((recorded ? " ✔" : "") + " "));
+        named.append(document.createTextNode(" " + (i + 1) + ". "), askMarkdown(o.label), document.createTextNode((o.default ? "  (default)" : "") + (recorded ? " ✔" : "") + " "));
         if (o.description) { const d = document.createElement("small"); d.append(askMarkdown(o.description)); named.append(d); }
         label.append(input, named);
         // ✎: a note on this option, sent with its answer ("Red (note: ...)")
@@ -3569,12 +3576,14 @@ function renderQuestion(a) {
             (label.nextSibling && label.nextSibling.classList && label.nextSibling.classList.contains("ask-note") ? label.nextSibling : label).after(field.box);
             field.focus();
         });
-        label.append(write);
+        if (askCan(a, "notes")) label.append(write);
         list.append(label);
         if (noted) list.append(el("div", "ask-note", "✎ " + noted.text));
         if (askNoteAt === noteKey) list.append(openNote().box);
     });
-    const other = fieldEditor("other", a.session, "Other (typed)");
+    const free = multi || q.other !== false; // a popup taking none: its Other row not drawn
+    const other = fieldEditor("other", a.session, q.other === "interpret"
+        ? "Other: read by " + (a.by_global ? "the global session" : a.name) + " - it gives back values, you confirm" : "Other (typed)");
     const otherKey = a.request_id + ":" + a.index;
     other.value = askTyped[otherKey] !== undefined ? askTyped[otherKey] : a.other || "";
     // kept as it is written, Enter or not: here (the page drawn again) and on the computer (its other interfaces, this question left and back)
@@ -3608,7 +3617,7 @@ function renderQuestion(a) {
         line.style.gap = "6px";
         line.style.alignItems = "center";
         line.append(tick, other.box);
-        box.append(line);
+        if (free) box.append(line);
     } else {
         // one choice: Enter records it (Validate), Shift+Enter a new line
         other.addEventListener("keydown", (e) => {
@@ -3617,7 +3626,7 @@ function renderQuestion(a) {
             const validate = box.querySelector(".row button.primary");
             if (validate) validate.click();
         });
-        box.append(other.box);
+        if (free) box.append(other.box);
     }
     const row = document.createElement("div");
     row.className = "row";
@@ -3643,7 +3652,8 @@ function renderQuestion(a) {
     row.append(...askMore(a));
     const {chat, chatInput, tellInput} = askChat(a);
     const hint = document.createElement("small");
-    hint.textContent = (multi ? "tick the options, then Next · " : "a click or Validate records the answer, Next keeps it as it is · ") + "voice: a number or an option · valide / suivant · retour · autre <answer> · la globale · annule";
+    hint.textContent = (multi ? "tick the options, then Next · " : "a click or Validate records the answer, Next keeps it as it is · ") + "voice: a number or an option · valide / suivant · retour · autre <answer> · "
+        + (askCan(a, "global") ? "la globale · " : "") + "annule";
     hint.style.color = "var(--muted)";
     box.append(row, chat, hint);
     // the field being written still has its keyboard, its cursor where it was
@@ -3770,13 +3780,14 @@ function renderAsk(s) {
                 input.type = q.multiSelect ? "checkbox" : "radio";
                 input.name = "q" + qi;
                 input.value = o.label;
-                label.append(input, document.createTextNode(" "), askMarkdown(o.label), document.createTextNode(" "));
+                input.checked = !!o.default;
+                label.append(input, document.createTextNode(" "), askMarkdown(o.label), document.createTextNode(o.default ? "  (default) " : " "));
                 if (o.description) { const d = document.createElement("small"); d.append(askMarkdown(o.description)); label.append(d); }
                 field.append(label);
             });
             const other = fieldEditor("other", s.id, "Other (typed)");
             other.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault(); }); // Answer sends
-            field.append(other.box);
+            if (q.multiSelect || q.other !== false) field.append(other.box);
             answers.push(() => other.value.trim() || [...field.querySelectorAll("input:checked")].map((i) => i.value).join(", "));
             box.append(field);
         });
