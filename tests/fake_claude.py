@@ -132,6 +132,15 @@ while True:
             {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "seq 10"}}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
         print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
             "content": "\n".join(f"line{n}" for n in range(1, 11))}]}}), flush=True)
+    elif "flagged" in json.dumps(content) or "apidown" in json.dumps(content):  # a turn flagged is_error: ended by itself all the same, or failed
+        flagged = "flagged" in json.dumps(content)
+        text = "all done" if flagged else "API Error: 529 Overloaded"
+        print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": text}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
+        end = {"type": "result", "subtype": "error_during_execution", "stop_reason": "end_turn", "errors": ["[ede_diagnostic] result_type=user stop_reason=end_turn"]} if flagged else {
+            "type": "result", "subtype": "success", "stop_reason": "stop_sequence", "api_error_status": 529, "result": text}
+        print(json.dumps({**end, "is_error": True, "session_id": "00000000-0000-0000-0000-000000000001", "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1,
+            "usage": {"input_tokens": 1, "output_tokens": 1}}), flush=True)
+        continue
     elif "slow" in json.dumps(content):  # a long turn: a first message at once (the session is working), the end later
         print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "thinking"}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
         end = time.time() + float(os.environ.get("FAKE_CLAUDE_DELAY", "0"))

@@ -70,6 +70,43 @@ int main(void)
         editor.backspace();
         CHECK(editor.text() == "ab");
     }
+    // a /word: at the start every command; after a word, a new line or a paste the ones which act only first are greyed, never taken by Enter alone
+    {
+        cluster::Editor editor;
+        editor.setProvider([](const cluster::CompletionKind kind, const std::string&) {
+            const bool inert = kind == cluster::CompletionKind::Skill;
+            return std::vector<cluster::Candidate>{{"clear", "clear", "", false, "local", "", inert}};
+        });
+        editor.insert("/cl");
+        CHECK(editor.kind() == cluster::CompletionKind::Command && editor.enterTakes());
+        for (const char* before: {"hello ", "hello\n", "a long\ntext pasted\n"}) {
+            cluster::Editor other;
+            other.setProvider([](const cluster::CompletionKind kind, const std::string&) {
+                const bool inert = kind == cluster::CompletionKind::Skill;
+                return std::vector<cluster::Candidate>{{"clear", "clear", "", false, "local", "", inert}};
+            });
+            other.insert(before);
+            other.insert("/cl");
+            CHECK(other.kind() == cluster::CompletionKind::Skill && other.completing() && !other.enterTakes());
+            const std::string written = other.text();
+            other.accept();
+            CHECK(other.text() == written && !other.completing());
+        }
+        cluster::Editor picked;
+        picked.setProvider([](const cluster::CompletionKind, const std::string&) {
+            return std::vector<cluster::Candidate>{{"clarify", "clarify", "", false, "local", ""}, {"clear", "clear", "", false, "local", "", true}};
+        });
+        picked.insert("go /cl");
+        CHECK(picked.enterTakes());     // the first useful one
+        picked.select(1);
+        CHECK(picked.enterTakes());     // a greyed one chosen by hand
+        cluster::SlashEntry entry{"clear", "local", "", true, "c", false, ""};
+        CHECK(cluster::slash_start_only(entry));
+        entry = {"clarify", "local", "", false, "s", false, ""};
+        CHECK(!cluster::slash_start_only(entry));
+        entry = {"compact", "built-in", "", false, "a", false, ""};
+        CHECK(cluster::slash_start_only(entry));
+    }
     // words across lines: a line break is a stop - at the end of a line, the start of the next one (not after its first word); at the
     // start of a line, the end of the one before (not before its last word); the selection made so stops there too
     {

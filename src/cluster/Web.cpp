@@ -660,6 +660,7 @@ _cold static cluster::Json session_json_(cluster::Manager& manager, const std::s
             if (e.tool.empty()) shown.text = cluster::session_names_text(e.text, names);
             if (shown.text.find("::") != std::string::npos) texts.push_back(shown.text);
             json["messages"].push_back(sent_json_(manager.config(), shown, i));
+            if (const std::string resume = cluster::resume_line(e.text); !resume.empty()) json["messages"].back()["resume"] = resume;
             continue;
         }
         const bool long_text = e.kind == cluster::EntryKind::Assistant;
@@ -2078,7 +2079,8 @@ self.addEventListener("notificationclick", (e) => {
                 {"source", "this view"}, {"cost", ""}});
         if (kind != cluster::CompletionKind::None)
             for (const cluster::Candidate& c: provider(kind, field("query")))
-                items.push_back({{"value", c.value}, {"label", c.label}, {"description", c.description}, {"directory", c.directory}, {"source", c.source}, {"cost", c.cost}});
+                items.push_back({{"value", c.value}, {"label", c.label}, {"description", c.description}, {"directory", c.directory}, {"source", c.source}, {"cost", c.cost},
+                    {"start_only", c.startOnly}});
         json_(conn, 200, {{"items", items}});
     } else if (request.path.starts_with("/api/attach")) {
         this->attach_(connection, &request, body, peer);

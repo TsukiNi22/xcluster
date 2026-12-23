@@ -66,6 +66,14 @@ _cold _nodiscard std::optional<cluster::CodexReport> codex_report(const std::str
 _cold _nodiscard std::optional<cluster::Price> price_of(const cluster::Config& config, const std::string& model);
 // A cost by part (input, output, cache write, cache read; USD, the parts at 0 left out), unknown price: none
 _cold _nodiscard std::vector<std::pair<std::string, double>> cost_parts(const cluster::Config& config, const std::string& model, const cluster::Usage& usage);
+// The running turn priced request by request: a change of model mid-turn never reprices what ran before (`model`: the one in use)
+_cold _nodiscard std::optional<double> turn_cost(const cluster::Config& config, const cluster::Metrics& metrics, const std::string& model);
+_cold _nodiscard std::vector<std::pair<std::string, double>> turn_parts(const cluster::Config& config, const cluster::Metrics& metrics, const std::string& model);
+_nodiscard cluster::Usage live_total(const cluster::Metrics& metrics);    // finished turns + the running one
+_nodiscard inline int live_turns(const cluster::Metrics& metrics) {return metrics.turns + (metrics.current.total() > 0 ? 1 : 0);};
+// session cost now: finished turns + running one priced by request model (claude; other drivers add per step)
+_nodiscard std::optional<double> running_cost(const cluster::Config& config, const cluster::Snapshot& snap);
+_nodiscard inline double live_cost(const cluster::Config& config, const cluster::Snapshot& snap) {return snap.metrics.cost + cluster::running_cost(config, snap).value_or(0.0);};
 _cold _nodiscard std::optional<double> cost_of(const cluster::Config& config, const std::string& model, const cluster::Usage& usage);
 // a turn with its cost told by Claude Code (total_cost_usd): the input price of its model kept (the output 5x, the cache
 // 1.25x / 2x / 0.1x as Anthropic prices them)

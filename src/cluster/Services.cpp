@@ -186,7 +186,7 @@ _cold static cluster::Json processes_info_(cluster::Manager& manager, const clus
             shells += a.kind == "shell" && a.status == "running" ? 1 : 0;
         total += kb;
         sessions.push_back({{"id", s.spec.id}, {"name", s.spec.global ? std::string("global") : s.spec.name}, {"pid", s.pid}, {"rss_kb", kb},
-            {"children", children}, {"shells", shells}, {"tokens", s.metrics.total.total()}});
+            {"children", children}, {"shells", shells}, {"tokens", cluster::live_total(s.metrics).total()}});
     }
     std::int64_t tokens = 0;
     for (const cluster::UsageRecord& r: manager.usageLedger())

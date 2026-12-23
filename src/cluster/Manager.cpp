@@ -51,6 +51,23 @@ File Description:
 #include <regex>
 #include <cmath>
 
+// what a permission asks for, whole: the command, the paths, the address (the global decides on it, not on a description)
+_cold static std::string asked_of_(const cluster::Json& input)
+{
+    std::string out;
+    for (const char* key: {"command", "file_path", "notebook_path", "path", "pattern", "url"}) {
+        if (!input.is_object() || !input.contains(key) || !input[key].is_string()) continue;
+        std::string value = input[key].get<std::string>();
+        if (value.size() > 4000) {
+            std::size_t cut = 4000;
+            while (cut > 0 && (static_cast<unsigned char>(value[cut]) & 0xC0) == 0x80) --cut; // never inside a character
+            value = value.substr(0, cut) + " [... " + std::to_string(value.size() - cut) + " more bytes]";
+        }
+        out += "\n  " + std::string(key) + ": " + value;
+    }
+    return out;
+}
+
 /* tools */
 _cold static cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
 {
@@ -488,6 +505,12 @@ _cold cluster::Forest cluster::Manager::forest_(void) const
 
 _cold cluster::Forest cluster::Manager::forest(void) const
 {
+    if (this->_replica) { // an interface of the core: its own map is empty, the trees of the sessions it is told
+        std::vector<cluster::SessionSpec> specs;
+        for (const cluster::Snapshot& snap: this->replicaLight_(true))
+            specs.push_back(snap.spec);
+        return cluster::tree_forest(specs);
+    }
     std::lock_guard<std::mutex> lock(this->_mutex);
     return this->forest_();
 }
@@ -1164,14 +1187,20 @@ _cold std::string cluster::Manager::resume(const std::string& id)
     // Retry now: the turn waiting for a retry of the API stopped, then "continue" (sent as soon as it stopped: the same
     // conversation, it goes on where it was); Continue: a turn stopped (interrupted, an error): "continue" sent
     const std::shared_ptr<cluster::Session> session = this->get_(this->resolve(id));
-    const cluster::Snapshot snap = session->snapshot();
+    cluster::Snapshot snap = session->snapshot();
     const bool running = snap.state == cluster::State::Working || snap.state == cluster::State::Starting;
+    const bool waiting = running && snap.step == "retry"; // the API retried after a wait
     if (running) this->interrupt(snap.spec.id);
-    const std::string text = cluster::continue_text(snap, running);
+    if (running && !waiting) { // stopped here, by the user: nothing of an older turn told
+        snap.stopped = true;
+        snap.failure.clear();
+    }
+    const std::string text = cluster::continue_text(snap, waiting);
+    const std::string done = waiting ? "retried now" : text.starts_with("[retry] ") ? "retried" : "continued";
     if (this->hold_(snap.spec.id, text, {}, "continue")) return "held: continued by the new version (an update is switching)";
     this->deliver_(session, text, {}, "continue");
-    this->notice_(snap.spec.id, snap.spec.name + (running ? ": retried now" : ": continued"));
-    return running ? "retried now" : "continued";
+    this->notice_(snap.spec.id, snap.spec.name + ": " + done);
+    return done;
 }
 
 _cold void cluster::Manager::askGlobal(const std::string& id, const std::string& requestId, const cluster::Json& questions)
@@ -1855,7 +1884,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                     std::string list;
                     for (const cluster::Permission& p: fresh)
                         list += "\n- " + std::string(p.safety ? "stopped by the safety check of Claude Code: " : "") + p.tool + ": " + cluster::one_line(p.description, 400)
-                            + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")") + " - request_id \"" + p.requestId + "\"";
+                            + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")") + " - request_id \"" + p.requestId + "\"" + asked_of_(p.input);
                     if (!fresh.empty())
                         try {
                             this->send(GLOBAL_ID, "[permission request" + std::string(fresh.size() > 1 ? "s" : "") + " from " + name + " (" + event.session + ")]" + list

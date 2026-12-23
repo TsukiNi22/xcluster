@@ -1138,6 +1138,14 @@ _cold std::string cluster::claude_default_effort(const std::string& model)
     return best;
 }
 
+// the model asked serves the one that runs: "sonnet" claude-sonnet-5-6, opus[1m] claude-opus-5-6 (another shape of name: never told apart)
+_cold static bool served_(const std::string& asked, const std::string& used)
+{
+    const std::string wanted = cluster::lower(asked.substr(0, asked.find('[')));
+    const std::string ran = cluster::lower(used);
+    return wanted.empty() || wanted == "default" || wanted == "opusplan" || !ran.starts_with("claude-") || ran.find(wanted) != std::string::npos;
+}
+
 _cold std::string cluster::model_label(const std::string& backend, const std::string& modelUsed)
 {
     // "claude/opus-5-5" when a model is chosen (in the backend, claude/opus) or loaded; else the one Claude Code starts on, marked (default)
@@ -1147,6 +1155,8 @@ _cold std::string cluster::model_label(const std::string& backend, const std::st
     std::string model = chosen ? backend.substr(slash + 1) : modelUsed;
     if (model.empty() && claude_driver_(provider)) model = claude_default_model();
     if (model.empty()) return provider + " (default)";
+    // asked but not the one answering yet (a change mid-turn, a new agent not started): both, until the first answer of the new one
+    if (chosen && claude_driver_(provider) && !modelUsed.empty() && !served_(model, modelUsed)) return provider + "/" + modelUsed + " -> " + model;
     return provider + "/" + (modelUsed.empty() ? model : modelUsed) + (chosen ? "" : " (default)");
 }
 

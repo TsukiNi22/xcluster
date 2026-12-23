@@ -245,7 +245,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "(\"09:00-18:00\"), quiet (\"22:00-07:00\"), tz (Europe/Paris), until, max_runs. Condition if: {session_idle, command (exits 0), file_changed, usage: \"5h>80\" | \"7d<30\"}; "
             "not met: that run is skipped. ack: asked again every nag minutes until schedule_act ack. dry_run: only shows when it would fire.",
             {{"when", str_("+30m, +2h, +1d, HH:MM (today, else tomorrow), YYYY-MM-DD HH:MM (in tz)")}, {"text", str_("the prompt / the notification / the task")},
-             {"action", str_("prompt (default) | notify | spawn | task | command | autonome (the autonomous mode: cron, end HH:MM or minutes, its options; after the user's yes)")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
+             {"action", str_("prompt (default) | notify | spawn | task | command | autonome (cron, end HH:MM or minutes, options; after the user's yes)")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
              {"every", int_("minutes between two (0 / missing: once)")}, {"cron", str_("min hour day-of-month month weekday: */15 9-17 * * mon-fri")},
              {"days", str_("only these days: mon-fri, mon,wed, weekdays, weekend")}, {"window", str_("only inside: HH:MM-HH:MM[,HH:MM-HH:MM]")}, {"quiet", str_("never inside: HH:MM-HH:MM")},
              {"tz", str_("timezone of the above (default: this computer's)")}, {"until", str_("ended after this time (when's formats)")}, {"max_runs", int_("ended after this many runs")},
@@ -421,13 +421,13 @@ _cold cluster::Json cluster::mcp_tools(void)
             "references/y.md (default SKILL.md)")}}, {"name"}),
         tool_("skill_check", "A skill against the Agent Skills format (Claude Code, Codex and opencode read the same): SKILL.md, its --- block (name = its folder, "
             "a-z 0-9 -, description: what it does and when to use it, 1024 at most), the files it names, its scripts. {ok, errors, warnings}.", {{"name", str_("its name")}}, {"name"}),
-        tool_("skill_audit", "What a skill may do, before it is used or installed: each line of its files against rules (a script downloaded and run, a tree removed, "
-            "root, keys read, data sent out, starting itself later, an encoded blob, a SKILL.md telling the agent to ignore its instructions or hide from the user), "
-            "its permissions (setuid, writable by all, links out of it, the executables), its integrity (changed since xcluster wrote it). {verdict danger | review | clean, findings}.",
+        tool_("skill_audit", "Audit a skill before it is used or installed: rules on each line (downloads run, trees removed, root, keys read, data sent out, "
+            "persistence, encoded blobs, orders to ignore instructions or hide from the user), permissions (setuid, world writable, links out, executables), "
+            "integrity (changed since xcluster wrote it). {verdict danger | review | clean, findings}.",
             {{"name", str_("its name")}}, {"name"}),
         tool_("skill_create", "Create a skill in xcluster's folder, linked at once for the agents of the user (Claude Code, Codex...): SKILL.md written from name, "
-            "description and body, other files given in files. Make one when a way of working repeats (a procedure, a checklist, scripts); description: what it does "
-            "AND when to use it (the agent picks it by this); body: short instructions, details in references/, code in scripts/. Checked and audited: its result says.",
+            "description and body, other files given in files. Make one when a way of working repeats (a procedure, a checklist, scripts); body: short "
+            "instructions, details in references/, code in scripts/. Checked and audited: its result says.",
             {{"name", str_("a-z, 0-9 and -, 64 at most (its folder)")}, {"description", str_("what it does and when to use it, one line, 1024 at most")},
              {"body", str_("the instructions (Markdown) after the --- block")}, {"files", {{"type", "object"}, {"description", "other files: {\"scripts/run.py\": \"text\", "
              "\"references/api.md\": \"...\"} (a #! script made executable)"}}}}, {"name", "description", "body"}),

@@ -3603,7 +3603,8 @@ class TtyUi {
                 cells.push_back(ftxui::text(cluster::one_line(c.description, 70)) | ftxui::dim);
                 cells.push_back(ftxui::filler());
                 ftxui::Element row = ftxui::hbox(std::move(cells));
-                rows.push_back(i == selected ? row | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent) : row | ftxui::color(this->_theme.text));
+                rows.push_back(i == selected ? row | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent)
+                    : c.startOnly ? row | ftxui::color(this->_theme.muted) | ftxui::dim : row | ftxui::color(this->_theme.text));
             }
             rows.push_back(ftxui::text("  Tab complete · Enter accept · ↑↓ choose · Space / Esc close (\\ + Space: a space in the name)") | ftxui::color(this->_theme.muted) | ftxui::dim);
             if (costWidth > 0) rows.push_back(ftxui::text("  " + cluster::slash_cost_legend()) | ftxui::color(this->_theme.muted) | ftxui::dim);
@@ -7570,6 +7571,14 @@ class TtyUi {
                     lines.push_back({"  ♨ kept warm", ftxui::color(this->_theme.muted) | ftxui::dim | mark, "\n"});
                     continue;
                 }
+                if (const std::string resume = e.kind == cluster::EntryKind::User ? cluster::resume_line(e.text) : std::string(); !resume.empty()) {
+                    // Retry / Continue: one line like a notice, its whole text in the details (Ctrl+O), never a prompt of the user
+                    starts.emplace_back(lines.size(), i);
+                    if (!lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
+                    add(resume, "", "  ", ftxui::color(this->_theme.muted) | mark);
+                    if (this->_expanded) add(e.text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
+                    continue;
+                }
                 starts.emplace_back(lines.size(), i);
                 const bool block = e.kind != cluster::EntryKind::ToolResult && e.kind != cluster::EntryKind::User && !(compact && e.kind == cluster::EntryKind::Thinking);
                 if (block && !lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
@@ -8050,11 +8059,13 @@ class TtyUi {
                     tokens.push_back(ftxui::text(" " + two.second) | ftxui::color(this->_theme.muted) | ftxui::dim);
                 };
                 if (m.last.total() > 0) detail(m.last);
-                put(tokens, "current", (m.estimated ? "~" : "") + split(m.current)); // ~: guessed while it streams, the real ones once the API tells them
-                put(tokens, "total", split(m.total));
+                // ~: guessed while it streams, the real ones once the API tells them; a provider telling them at its end only: said so, never a 0
+                put(tokens, "current", s.state == cluster::State::Working && m.current.total() == 0 ? "not told yet" : (m.estimated ? "~" : "") + split(m.current));
+                const cluster::Usage since = cluster::live_total(m); // the turn running in it
+                put(tokens, "total", (m.estimated && m.current.total() > 0 ? "~" : "") + split(since));
                 if (m.unsplit) tokens.push_back(ftxui::text(" its kinds: not known (older state)") | ftxui::color(this->_theme.muted) | ftxui::dim);
-                else if (m.total.total() > 0) detail(m.total);
-                put(tokens, "turns", m.turns > 0 || m.total.total() == 0 ? std::to_string(m.turns) : "-");
+                else if (since.total() > 0) detail(since);
+                put(tokens, "turns", cluster::live_turns(m) > 0 || since.total() == 0 ? std::to_string(cluster::live_turns(m)) : "-");
                 section("Tokens", std::move(tokens));
             }
             if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
@@ -8126,16 +8137,14 @@ class TtyUi {
             }
             if (s.spec.panels.contains("cost")) {
                 // the turn running: its cost guessed from its tokens so far (claude tells its own at its end, added to the session then)
-                const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
-                    ? cluster::cost_of(this->_manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
-                const bool later = turn && s.spec.backend == "claude";
+                const std::optional<double> turn = cluster::running_cost(this->_manager.config(), s);
                 ftxui::Elements body;
-                put(body, "session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown");
+                put(body, "session", m.costKnown ? (turn ? "~" : "") + cluster::human_cost(cluster::live_cost(this->_manager.config(), s)) : "local / unknown");
                 if (turn) {
                     // its parts, live with its tokens (input, output, cache written, cache read): what makes the turn cost what it does
                     put(body, "this turn", "~" + cluster::human_cost(*turn));
                     const std::string model = s.modelUsed.empty() ? s.spec.model : s.modelUsed;
-                    for (const auto &[name, cost]: cluster::cost_parts(this->_manager.config(), model, m.current))
+                    for (const auto &[name, cost]: cluster::turn_parts(this->_manager.config(), m, model))
                         put(body, "  · " + name, "~" + cluster::human_cost(cost));
                 }
                 put(body, "last turn", m.costKnown && (m.lastCost > 0.0 || m.last.total() > 0) ? cluster::human_cost(m.lastCost) : "-");
@@ -8149,7 +8158,8 @@ class TtyUi {
                 // the limits of its vendor (one value a window, the account's or a turn's: not this session's own old one)
                 const std::function<void(const char*, const char*)> window = [&](const char* label, const char* name) {
                     const std::optional<cluster::UsageWindow> w = this->_manager.limitWindow(this->_manager.vendorOf(s.spec.backend), name);
-                    if (w) put(body, limit(label, w->reset), cluster::percent_label(w->used * 100.0)
+                    const std::optional<double> now = w ? this->_manager.usedNow(this->_manager.vendorOf(s.spec.backend), name) : std::nullopt; // ~: since its report
+                    if (w) put(body, limit(label, w->reset), (now ? "~" : "") + cluster::percent_label(now.value_or(w->used) * 100.0)
                         + (w->at > 0 && cluster::now() - w->at >= 900 ? " (" + cluster::human_age(w->at) + " old)" : std::string()));
                 };
                 window("5h limit", "5h");
@@ -8597,7 +8607,8 @@ class TtyUi {
                 head = ftxui::vbox({head, ftxui::text(" ⚠ " + cluster::one_line(s.warning, 200)) | ftxui::color(this->_theme.warn)});
             if (!s.lastError.empty())
                 return ftxui::vbox({head, ftxui::hbox({ftxui::text(" " + cluster::one_line(s.lastError, 180)) | ftxui::color(this->_theme.error),
-                    cluster::resumable(s) == "continue" ? this->tap_(ftxui::text("  " + this->_manager.config().keys.at("resume") + " continue") | ftxui::color(this->_theme.accent), 0,
+                    cluster::resumable(s) == "continue" || cluster::resumable(s) == "failed" ? this->tap_(ftxui::text("  " + this->_manager.config().keys.at("resume")
+                        + (cluster::resumable(s) == "failed" ? " retry" : " continue")) | ftxui::color(this->_theme.accent), 0,
                         [this]() {(void)this->shortcut_("resume");}) : ftxui::emptyElement()})});
             if (!s.remoteUrl.empty() || !s.bridgeState.empty())
                 return ftxui::vbox({head, ftxui::text(" Remote Control " + (s.bridgeState.empty() ? std::string("on") : s.bridgeState) + (s.remoteUrl.empty() ? std::string() : ": " + s.remoteUrl)
@@ -9070,10 +9081,12 @@ class TtyUi {
                 return box(this->agentsView_(), this->_agentBig ? std::max(60, screen.dimx - 6) : std::min(112, std::max(60, screen.dimx - 6)));
             }
             if (this->_mode == Mode::Helper) {
+                const ftxui::Dimensions screen = ftxui::Terminal::Size();
                 const int width = std::min(120, std::max(40, screen.dimx - 4));
                 return box(this->helperView_(width - 2, screen.dimy), width);
             }
             if (this->_mode == Mode::Improve) {
+                const ftxui::Dimensions screen = ftxui::Terminal::Size();
                 const int width = std::min(120, std::max(40, screen.dimx - 4));
                 return box(this->improveView_(width - 2, screen.dimy), width);
             }
@@ -9291,8 +9304,15 @@ class TtyUi {
                         }
                         chips.push_back(ftxui::text(on ? " ▶" : "") | ftxui::color(this->_theme.muted));
                         const auto about = f.about.find(f.value);
-                        body = about == f.about.end() ? ftxui::hbox(std::move(chips))
-                            : ftxui::vbox({ftxui::hbox(std::move(chips)), ftxui::text("    " + about->second) | ftxui::color(this->_theme.muted)});
+                        ftxui::Elements lines = {ftxui::hbox(std::move(chips))};
+                        if (about != f.about.end()) lines.push_back(ftxui::text("    " + about->second) | ftxui::color(this->_theme.muted));
+                        std::map<std::string, std::string> why; // the reason -> the options it greys
+                        for (const std::string& option: f.options)
+                            if (const auto told = f.about.find(option); f.off.contains(option) && told != f.about.end())
+                                why[told->second] += (why[told->second].empty() ? "" : ", ") + option;
+                        for (const auto &[reason, options]: why) // never a struck option without saying why
+                            lines.push_back(ftxui::paragraph("    " + options + ": " + reason) | ftxui::color(this->_theme.muted) | ftxui::dim);
+                        body = ftxui::vbox(std::move(lines));
                     } else if (f.type == "bool") {
                         const bool yes = f.value == "yes";
                         body = ftxui::hbox({ftxui::text(" "), this->tap_(ftxui::text(yes ? " ☑ yes " : " ☐ no ") | (on ? ftxui::bold | ftxui::color(this->_theme.accent)
@@ -11759,6 +11779,7 @@ class TtyUi {
                 std::vector<cluster::Candidate> items;
                 if (this->_askEdit != "chat" || kind != cluster::CompletionKind::Command) {
                     items = prompt(cluster::CompletionKind::Skill, query);
+                    std::erase_if(items, [](const cluster::Candidate& c) {return c.startOnly;}); // never run from a field
                     if (this->_askEdit == "tell" && kind == cluster::CompletionKind::Command && cluster::TELL_CLEAR.first.starts_with(query))
                         items.insert(items.begin(), {cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.second, false, "this view"});
                     return items;
@@ -11788,6 +11809,7 @@ class TtyUi {
                 std::uint64_t last = 0;
                 int ticks = 0;
                 int spins = 0;
+                int polls = 0;
                 while (alive) {
                     // a change, the typing (25 images / s), the spinners (8 images / s: they turn every 120 ms), else once a second
                     // (timers); a quit signal: out
@@ -11795,6 +11817,10 @@ class TtyUi {
                     if (cluster::quit_requested()) {
                         this->_screen.Exit();
                         break;
+                    }
+                    if (++polls >= 25) { // an interface of the core: a setting changed elsewhere followed, like in the window
+                        polls = 0;
+                        if (this->_manager.replica() && this->_manager.config().reload()) last = 0;
                     }
                     const std::uint64_t version = this->_manager.version() + this->_app.voice->version();
                     const bool spin = this->_spinning && ++spins >= 3;

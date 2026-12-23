@@ -617,7 +617,8 @@ _cold static std::string helper_state_(const cluster::Manager& manager, const st
         out += line + "\n";
     }
     std::string servers;
-    for (const auto &[name, spec]: cluster::mcp_servers(config.mcpServers).items())
+    const cluster::Json others = cluster::mcp_servers(config.mcpServers); // named: items() of a temporary reads freed memory
+    for (const auto &[name, spec]: others.items())
         servers += (servers.empty() ? "" : ", ") + name;
     if (!servers.empty()) out += "MCP servers of the global session: xcluster, " + servers + "\n";
     out += "Files: settings " + (cluster::config_dir() / "config.toml").string() + ", data " + cluster::data_dir().string() + "\n";

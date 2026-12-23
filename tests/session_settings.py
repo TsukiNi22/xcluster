@@ -80,7 +80,7 @@ try:
     w3 = (spawned.get("data") or {}).get("id", "")
     c.wait(lambda: idle(w3) and starts_of(w3) > 0, 20)
     s3 = settings_of(w3)
-    check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "deny": []}},
+    check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "ask": ["mcp__xcluster__heavy_run", "mcp__xcluster__jobs_add"], "deny": []}},
           json.dumps({"settings": s3, "spawn": spawned, "listed": c.listed(w3) if w3 else {}}))
     check("the core alive", c.core is not None and c.core.poll() is None)
 finally:

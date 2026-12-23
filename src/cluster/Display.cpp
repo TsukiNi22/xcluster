@@ -1141,28 +1141,44 @@ _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
 
 _cold std::string cluster::continue_text(const cluster::Snapshot& s, const bool retried)
 {
-    // F4 / Continue: told by xcluster (its own colour, "continue"), not typed by the user; what it says follows why the turn stopped
-    const std::string error = cluster::lower(s.lastError + " " + (retried ? s.stepDetail : std::string()));
-    const std::function<bool(const char*)> has = [&error](const char* word) {return error.find(word) != std::string::npos;};
-    std::string why;
-    if (retried || has("api error") || has("overloaded") || has("529") || has("500") || has("timeout") || has("network"))
-        why = "Your last request failed on an API error" + (s.lastError.empty() ? std::string() : " (" + cluster::one_line(s.lastError, 160) + ")")
-            + ". Retry the step that failed, then go on with the work.";
-    else if (has("limit") || has("rate") || has("quota"))
-        why = "Your turn stopped on a usage limit, now lifted. Go on with the work where you stopped.";
-    else if (has("denied") || has("permission") || has("rejected"))
-        why = "Your turn stopped on a permission refused. Go on with the work: take another way for that step, or ask with the question tool if you need it.";
-    else if (!s.lastError.empty())
-        why = "Your turn stopped on an error (" + cluster::one_line(s.lastError, 160) + "), the agent restarted if it crashed. Check what was done, then go on "
-            "where you stopped.";
-    else why = "The user stopped your turn and now wants it to go on: continue the work where you stopped (a tool cut may have run in part: check it first).";
-    return "[continue] " + why;
+    // F4 / Continue / Retry: told by xcluster (its own colour), not typed by the user; what it says follows why the turn stopped, nothing
+    // invented: "[retry]" a turn which failed (its reason), "[continue]" one the user stopped, or one which ended by itself
+    std::string failed;
+    if (retried) failed = s.stepDetail.empty() ? std::string("an API error") : s.stepDetail;
+    else if (s.stopped) failed = s.failure;
+    else if (s.state == cluster::State::Error) failed = s.lastError;
+    if (!failed.empty())
+        return "[retry] Last turn failed: " + cluster::one_line(failed, 160) + ". Redo the step that failed (a tool may have run in part: check first), then go on.";
+    if (s.stopped) return "[continue] The user stopped your turn and now wants it to go on: continue the work where you stopped (a tool cut may have run in part: check it first).";
+    return "[continue] Go on.";
+}
+
+_cold std::string cluster::resume_line(const std::string& text)
+{
+    // such a prompt as it is shown: one short line (the whole text in the details); the transcripts of before too
+    std::string reason;
+    if (text.starts_with("[retry] ")) {
+        const std::string mark = "Last turn failed: ";
+        const std::size_t from = text.find(mark);
+        const std::size_t to = text.rfind(". Redo the step");
+        if (from != std::string::npos && to != std::string::npos && to > from) reason = text.substr(from + mark.size(), to - from - mark.size());
+    } else if (!text.starts_with("[continue] ")) {
+        return "";
+    } else if (text.starts_with("[continue] Your last request failed on an API error")) {
+        const std::size_t from = text.find('(');
+        const std::size_t to = text.rfind("). Retry the step");
+        reason = from != std::string::npos && to != std::string::npos && to > from ? text.substr(from + 1, to - from - 1) : "an API error";
+    } else {
+        return "▸ Continue";
+    }
+    return reason.empty() ? std::string("↻ Retry") : "↻ Retry · " + cluster::one_line(reason, 120);
 }
 
 _cold std::string cluster::resumable(const cluster::Snapshot& s)
 {
-    // an error of the API retried after a wait: retry now; its last turn ended without its answer (interrupted, an error): continue
+    // an error of the API retried after a wait: retry now; its last turn failed: retry; interrupted: continue; ended by itself: nothing
     if (s.state == cluster::State::Working && s.step == "retry") return "retry";
     if (s.state != cluster::State::Idle && s.state != cluster::State::Error) return "";
-    return s.stopped ? "continue" : "";
+    if (!s.stopped) return "";
+    return s.failure.empty() ? "continue" : "failed";
 }

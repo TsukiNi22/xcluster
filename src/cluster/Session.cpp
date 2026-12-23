@@ -76,6 +76,38 @@ _cold static cluster::Usage sent_apart_(cluster::Usage usage)
     return usage;
 }
 
+// a turn whose answer ended by itself (end_turn, no error of the API): no error, whatever is_error says (the CLI's own note about its last
+// message: an error_during_execution of "[ede_diagnostic]" lines only)
+_cold static bool ended_(const cluster::Json& event)
+{
+    const std::function<std::string(const char*)> said = [&event](const char* key) {
+        return event.contains(key) && event[key].is_string() ? event[key].get<std::string>() : std::string();
+    };
+    const std::string subtype = said("subtype");
+    if (said("stop_reason") != "end_turn" || (subtype != "success" && subtype != "error_during_execution")) return false;
+    if ((event.contains("api_error_status") && !event["api_error_status"].is_null()) || said("result").starts_with("API Error")) return false;
+    const cluster::Json errors = event.value("errors", cluster::Json::array());
+    return errors.is_array() && std::all_of(errors.begin(), errors.end(), [](const cluster::Json& e) {
+        return e.is_string() && e.get<std::string>().starts_with("[ede_diagnostic]");
+    });
+}
+
+// why a turn failed, in a line: what its retry says
+_cold static std::string failure_of_(const cluster::Json& event)
+{
+    const std::string subtype = event.contains("subtype") && event["subtype"].is_string() ? event["subtype"].get<std::string>() : std::string();
+    if (subtype == "error_max_turns") return "the limit of turns reached";
+    if (subtype == "error_max_budget_usd") return "the budget limit reached";
+    std::string told;
+    if (event.contains("errors") && event["errors"].is_array())
+        for (const cluster::Json& e: event["errors"])
+            if (e.is_string() && !e.get<std::string>().starts_with("[ede_diagnostic]")) told += (told.empty() ? "" : ", ") + e.get<std::string>();
+    if (told.empty() && event.contains("result") && event["result"].is_string()) told = event["result"].get<std::string>();
+    if (told.empty() && event.contains("api_error_status") && event["api_error_status"].is_number())
+        told = "API error " + std::to_string(event["api_error_status"].get<int>());
+    return cluster::one_line(told.empty() ? std::string("the agent gave no reason") : told, 160);
+}
+
 _cold static void fit_window_(cluster::Metrics& metrics)
 {
     // the window Claude Code tells (modelUsage.contextWindow) may lag behind what the API accepted (a 1M model told 200k):
@@ -706,6 +738,7 @@ _cold void cluster::Session::runTurns_(void)
             this->queue_();
             this->_data.state = cluster::State::Working;
             this->_turn = {};
+            this->clearRunning_();
             this->turnStart_();
             this->_data.metrics.lastCost = 0.0; // a process per turn: its cost added step by step
             this->_lastText.clear();
@@ -747,9 +780,20 @@ _cold void cluster::Session::finished_(int code)
         if (this->_data.metrics.estimated) this->_data.metrics.contextUsed = this->_contextReal; // what was guessed never told: back to what the API told
         this->real_();
         if (this->persistent()) {
+            add_(this->_data.metrics.total, this->_turn); // a turn cut by the end of its process: its requests were spent, never a step back
+            add_(this->_data.metrics.total, this->_live);
+            this->_turn = {};
+            this->_live = {};
+            this->_data.metrics.current = {};
+            this->clearRunning_();
+            const bool turning = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting;
             this->_data.state = this->_stopping ? cluster::State::Stopped : cluster::State::Error;
             if (!this->_stopping) {
                 this->_data.lastError = "agent exited (" + std::to_string(code) + ")" + (error.empty() ? "" : ": " + cluster::one_line(error, 300));
+                if (turning) { // cut by the end of its agent: to retry
+                    this->_data.stopped = true;
+                    this->_data.failure = this->_data.lastError;
+                }
                 // what ran in the background ends here, its result will never come: told to whoever follows it (spontaneous), even with no callback owed any more
                 events.push_back({cluster::Event::Kind::Exited, this->_data.spec.id, this->_data.lastError + (lost.empty() ? std::string() : " (stopped with it: " + lost + ")"), true, false, !lost.empty()});
             }
@@ -761,6 +805,7 @@ _cold void cluster::Session::finished_(int code)
             add_(this->_data.metrics.total, this->_turn);
             this->_data.metrics.last = this->_turn;
             this->_data.metrics.current = {};
+            this->clearRunning_();
             this->_data.metrics.turns++;
             this->_data.state = this->_stopping ? cluster::State::Stopped : failed ? cluster::State::Error : cluster::State::Idle;
             if (failed) {
@@ -768,6 +813,7 @@ _cold void cluster::Session::finished_(int code)
                 this->_data.entries.push_back(entry);
             }
             this->_data.stopped = failed || interrupted; // to continue (Continue / F4)
+            this->_data.failure = failed ? this->_data.lastError : std::string();
             const bool askedTurn = std::exchange(this->_turnAsked, false);
             const bool askedNext = std::any_of(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return asked_(q);});
             events.push_back({cluster::Event::Kind::TurnDone, this->_data.spec.id, failed ? this->_data.lastError : this->_lastText, failed, interrupted, false, this->_data.warming, askedTurn, askedNext});
@@ -905,6 +951,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         const cluster::Json& e = event["event"];
         const std::string kind = e.value("type", std::string());
         if (kind == "message_start" && e.contains("message")) {
+            this->seenModel_(e["message"].value("model", std::string())); // a model changed mid-turn: from this request on
             this->_live = usage_of_(e["message"].value("usage", cluster::Json::object()));
             metrics.contextUsed = this->_live.context();
             fit_window_(metrics);
@@ -956,6 +1003,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
     } else if (type == "assistant" && event.contains("message")) {
         if (!event.value("parent_tool_use_id", cluster::Json()).is_null()) return; // inside a sub-agent
         this->_data.spec.cachedAt = cluster::now(); // a request of the agent: its cache written / read now
+        this->seenModel_(event["message"].value("model", std::string()));
         if (const int ttl = cluster::cache_ttl_seen(event["message"].value("usage", cluster::Json::object())); ttl > 0) this->_data.spec.cacheTtl = ttl; // keep_warm_ttl auto
         if (event.contains("uuid") && event["uuid"].is_string()) this->_data.spec.leaf = event["uuid"].get<std::string>();
         for (const cluster::Json& block: event["message"].value("content", cluster::Json::array())) {
@@ -1220,7 +1268,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         metrics.last = usage.total() > 0 ? usage : this->_turn;
         if (this->persistent()) add_(metrics.total, metrics.last);
         else this->_turn = metrics.last; // added to the total at the end of the process
-        metrics.current = {};
+        metrics.current = this->persistent() ? cluster::Usage{} : metrics.last; // still counted until then: no step back
+        this->clearRunning_();
         this->_turn = this->persistent() ? cluster::Usage{} : this->_turn;
         this->_live = {};
         if (metrics.estimated) metrics.contextUsed = this->_contextReal; // a turn stopped while it streamed: back to what the API told
@@ -1236,8 +1285,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->_approved.clear();
         }
         // total_cost_usd is cumulative over the life of the process (a restart begins again at 0)
-        const double told = event.value("total_cost_usd", 0.0);
-        const double cost = std::isfinite(told) ? told : this->_processCost;
+        const double billed = event.value("total_cost_usd", 0.0);
+        const double cost = std::isfinite(billed) ? billed : this->_processCost;
         if (this->_baseline < 0.0) {
             const std::string& model = this->_data.modelUsed.empty() ? this->_launch.backend.model : this->_data.modelUsed;
             this->_baseline = cluster::resumed_baseline(cost, this->_toldBefore, cluster::cost_of(cluster::Config{}, model, metrics.last).value_or(-1.0));
@@ -1250,11 +1299,20 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (std::isfinite(this->_costBase + cost - this->_baseline)) metrics.cost = this->_costBase + std::max(0.0, cost - this->_baseline); // never infinite: written as null, state.json no longer read
         if (event.contains("modelUsage") && event["modelUsage"].is_object())
             for (const auto &[model, data]: event["modelUsage"].items()) // the window of the model, unless claude told the one it uses (its settings)
-                metrics.contextWindow = this->_data.context.window > 0 ? this->_data.context.window : std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
+                if (!event["modelUsage"].contains(this->_data.modelUsed) || model == this->_data.modelUsed) // several in the turn: the one in use
+                    metrics.contextWindow = this->_data.context.window > 0 ? this->_data.context.window : std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
         const bool interrupted = std::exchange(this->_interrupted, false); // its end is not an error
-        const bool error = event.value("is_error", false) && !interrupted;
-        const std::string text = event.contains("result") && event["result"].is_string() ? event["result"].get<std::string>() : this->_lastText;
-        if (error) this->entry_(cluster::EntryKind::Error, text.empty() ? subtype : text);
+        const bool error = event.value("is_error", false) && !interrupted && !ended_(event);
+        const bool toldResult = event.contains("result") && event["result"].is_string();
+        const std::string failure = error ? failure_of_(event) : std::string();
+        std::string text = toldResult ? event["result"].get<std::string>() : this->_lastText;
+        if (event.value("is_error", false) && !interrupted) // what made the CLI flag it, for the next time
+            cluster::debug("session", this->_data.spec.id + (error ? " turn failed: " : " turn ended by itself, flagged by the agent: ") + "subtype=" + subtype + " stop_reason="
+                + event.value("stop_reason", cluster::Json()).dump() + " errors=" + event.value("errors", cluster::Json::array()).dump(-1, ' ', false, cluster::JSON_LENIENT));
+        if (error) {
+            this->entry_(cluster::EntryKind::Error, toldResult && !text.empty() ? text : failure); // never the last answer drawn again in red
+            if (!toldResult) text = failure + (text.empty() ? "" : "\n" + text);
+        }
         this->_data.partial.clear();
         if (this->persistent()) {
             // an interrupted turn answers nothing it asked any more (claude dropped its question / permission): never Waiting on it
@@ -1264,6 +1322,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety;});
             this->_data.state = asked ? cluster::State::Waiting : cluster::State::Idle;
             this->_data.stopped = error || interrupted; // to continue (Continue / F4)
+            this->_data.failure = failure;
             if (!std::exchange(this->_turnDispatched, false)) { // started by claude itself (its background done, a monitor)
                 this->_data.turnOrigin = "agent";
                 this->_data.turnTools.clear();
@@ -1611,6 +1670,25 @@ _cold void cluster::Session::lateWakes(void)
     }
 }
 
+_cold void cluster::Session::clearRunning_(void)
+{
+    this->_agentRequests.clear();
+    this->_data.metrics.agents.clear();
+    this->_data.metrics.earlier.clear();
+}
+
+_cold void cluster::Session::agentUsage_(const cluster::Json& message, const std::string& model)
+{
+    // one message comes once per block with the same id: its last usage is the one of the request
+    const std::string id = message.value("id", std::string());
+    if (id.empty() || !message.contains("usage")) return;
+    this->_agentRequests[id] = {model, usage_of_(message["usage"])};
+    std::map<std::string, cluster::Usage> byModel;
+    for (const auto &[request, told]: this->_agentRequests)
+        add_(byModel[told.first], told.second);
+    this->_data.metrics.agents.assign(byModel.begin(), byModel.end());
+}
+
 _cold void cluster::Session::agentMessage_(const cluster::Json& event)
 {
     // a message of a sub-agent: its model, its words, its tools and their results in its own activity (the last 120)
@@ -1622,6 +1700,7 @@ _cold void cluster::Session::agentMessage_(const cluster::Json& event)
         if (agent.entries.size() > 120) agent.entries.erase(agent.entries.begin());
     };
     if (message.value("model", cluster::Json()).is_string() && !message["model"].get<std::string>().empty()) agent.model = message["model"].get<std::string>();
+    if (event.value("type", std::string()) == "assistant") this->agentUsage_(message, agent.model);
     const cluster::Json content = message.value("content", cluster::Json());
     if (content.is_string()) {
         if (agent.entries.empty()) add(cluster::EntryKind::User, clip_(content.get<std::string>(), 1500), "");
@@ -2073,6 +2152,7 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_turnAsked = asked_(prompt);
     this->_data.state = cluster::State::Working;
     this->_turn = {};
+    this->clearRunning_();
     this->turnStart_();
     this->_addedChars += static_cast<std::int64_t>(prepared.prompt.size() + prompt.images.size() * 1600 * 4); // the prompt in the context: guessed until it is read
     this->estimate_();
@@ -2091,7 +2171,8 @@ _cold void cluster::Session::queue_(void)
     this->_data.queue.clear();
     this->_data.queueGiven = 0;
     for (const cluster::Queued& queued: this->_pending) {
-        this->_data.queue.push_back(queued.text);
+        const std::string resume = cluster::resume_line(queued.text);
+        this->_data.queue.push_back(resume.empty() ? queued.text : resume);
         if (queued.given) ++this->_data.queueGiven;
     }
     this->_data.queued = static_cast<int>(this->_pending.size());
@@ -2811,6 +2892,25 @@ _cold void cluster::Session::hold(const bool on)
     if (on || !this->persistent() || this->_retired) return;
     if (!this->_pending.empty() && this->_data.state == cluster::State::Idle) this->dispatchNext_();
     this->touch_();
+}
+
+_cold void cluster::Session::seenModel_(const std::string& model)
+{
+    // "<synthetic>": a message claude made itself; opus[1m] and opus: the same model
+    if (model.empty() || model.front() == '<' || model.substr(0, model.find('[')) == this->_data.modelUsed.substr(0, this->_data.modelUsed.find('['))) return;
+    if (!this->_data.modelUsed.empty() && this->_turn.total() > 0) {
+        cluster::Usage segment = this->_turn;
+        for (const auto &[name, before]: this->_data.metrics.earlier) {
+            segment.input -= before.input;
+            segment.output -= before.output;
+            segment.cacheRead -= before.cacheRead;
+            segment.cacheCreation -= before.cacheCreation;
+            segment.cacheCreation1h -= before.cacheCreation1h;
+            segment.thinking -= before.thinking;
+        }
+        if (segment.total() > 0) this->_data.metrics.earlier.emplace_back(this->_data.modelUsed, segment);
+    }
+    this->_data.modelUsed = model;
 }
 
 _cold bool cluster::Session::liveModel(const std::string& model, const std::string& specModel, const std::string& backend)

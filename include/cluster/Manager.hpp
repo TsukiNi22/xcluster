@@ -34,6 +34,7 @@ File Description:
     #include "ToolManager.hpp"      // cluster::ToolsView
     #include "Icons.hpp"            // cluster::Notification, cluster::AppFace
     #include "Usage.hpp"            // cluster::Transcripts
+    #include <array>                // std::array
     #include "CodeMode.hpp"         // cluster::CodeMode
     #include "Auth.hpp"             // cluster::Auth
     #include <condition_variable>   // std::condition_variable
@@ -356,13 +357,15 @@ class Manager {
             std::map<std::string, std::map<std::string, double>> spent; // session -> window -> the counted tokens of its turns inside it
         };
         Percent _percent;
+        mutable std::map<std::string, std::array<double, 3>> _shareBase; // window -> used, reset, tokens spent when the account told it (_percentMutex)
         std::map<std::string, double> _scaleKept;       // the last scale measured of each window (limits.json): one too fresh to tell
         cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
         std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
         std::atomic<std::int64_t> _userAt{0};           // the user's last prompt (the idle trigger)
         std::int64_t _scaleAt = 0;
-        cluster::Json _burn;                            // burn(): the burn rate (scaleTick_, burn_compute)
+        cluster::Json _burn;                            // burn(): the burn rate (burnTick_, burn_compute)
+        std::int64_t _burnAt = 0;                       // its last computation
         std::atomic<bool> _usageBusy{false};            // a scan of the transcripts running
         std::atomic<bool> _accountBusy{false};          // a read of the account running
         std::int64_t _accountTried = 0;                 // the last look at the shared copy of the account (unix seconds)
@@ -444,6 +447,7 @@ class Manager {
         _cold _nodiscard std::string sessionSettings_(const cluster::SessionSpec& spec) const; // claude --settings: its hooks, connectors, skills ("": none)
         _cold _nodiscard cluster::Json toolFlags_(const cluster::SessionSpec& spec, const cluster::ToolsView& view, const std::set<std::string>& lifted, const bool live) const; // refused to its agent; live: every skill told
         _cold void scaleTick_(void);                        // percentScale() computed again (every 60 s)
+        _cold void burnTick_(const bool forced);            // burn() computed again: every 10 s while a turn runs, with its tokens
         _cold _nodiscard Percent percent_(void) const;      // _percent (an interface: from the state of the core)
         _cold _nodiscard cluster::Json percentState_(void) const;   // it as the state of the core tells the interfaces
         _cold void saveLimits_(void) const;                 // limits.json: the windows, the scales kept (_mutex held)
@@ -799,6 +803,8 @@ class Manager {
         _cold _nodiscard std::string costLabel(const cluster::Usage& usage) const;   // a call of its own (helper, description)
         // one window of a vendor, as the account or its last turn told it (over: 0 used, no reset; nullopt: not told)
         _cold _nodiscard std::optional<cluster::UsageWindow> limitWindow(const std::string& vendor, const std::string& name) const;
+        // used share of a window now (0..1): the report plus tokens spent since, an estimate; nullopt: nothing to add
+        _cold _nodiscard std::optional<double> usedNow(const std::string& vendor, const std::string& window) const;
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         // the autonomous mode (the user away): its state, started (the options of the popup over the settings [autonome]), quit (the user's
         // second confirmation only: its recap back)

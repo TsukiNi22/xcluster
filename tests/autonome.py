@@ -57,14 +57,14 @@ try:
         return popup()
 
     def answer(rid: str, chosen: dict, **more: str) -> dict:
-        questions = (popup().get("input") or {}).get("questions", [])
+        questions = popup().get("questions", [])
         answers = {q["question"]: chosen.get(q["header"], q["options"][0]["label"]) for q in questions}
         return c.ask({"cmd": "allow", "session": perm, "request_id": rid, "answers": answers, **more})
 
     asked = activate()
-    questions = (asked.get("input") or {}).get("questions", [])
+    questions = asked.get("questions", [])
     check("/autonome: its activation popup, not on yet", [q.get("header") for q in questions] == ["Window", "Permissions", "Models", "Questions", "Global asks",
-          "Retries"] and state().get("on") is False, str(asked)[:600])
+          "Retries"] and state().get("on") is False, str([state().get("on")] + [q.get("header") for q in questions]))
     check("     each question: its setting first", questions[1]["options"][0]["label"] == "global" and questions[3]["options"][0]["label"] == "later",
           str(questions)[:600])
     refused = answer(asked["request_id"], {}, origin="mcp")

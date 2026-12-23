@@ -435,6 +435,66 @@ _cold std::vector<std::pair<std::string, double>> cluster::cost_parts(const clus
     return out;
 }
 
+_cold static std::vector<std::pair<std::string, cluster::Usage>> segments_(const cluster::Metrics& metrics, const std::string& model)
+{
+    std::vector<std::pair<std::string, cluster::Usage>> segments = metrics.earlier;
+    cluster::Usage rest = metrics.current;
+    for (const auto &[name, usage]: metrics.earlier) {
+        rest.input -= usage.input;
+        rest.output -= usage.output;
+        rest.cacheRead -= usage.cacheRead;
+        rest.cacheCreation -= usage.cacheCreation;
+        rest.cacheCreation1h -= usage.cacheCreation1h;
+        rest.thinking -= usage.thinking;
+    }
+    segments.emplace_back(model, rest);
+    segments.insert(segments.end(), metrics.agents.begin(), metrics.agents.end());
+    return segments;
+}
+
+_cold std::optional<double> cluster::turn_cost(const cluster::Config& config, const cluster::Metrics& metrics, const std::string& model)
+{
+    double total = 0.0;
+    for (const auto &[name, usage]: segments_(metrics, model)) {
+        const std::optional<double> cost = cluster::cost_of(config, name, usage);
+        if (!cost) return std::nullopt;
+        total += *cost;
+    }
+    return total;
+}
+
+_cold std::vector<std::pair<std::string, double>> cluster::turn_parts(const cluster::Config& config, const cluster::Metrics& metrics, const std::string& model)
+{
+    std::vector<std::pair<std::string, double>> parts;
+    for (const auto &[name, usage]: segments_(metrics, model))
+        for (const auto &[part, cost]: cluster::cost_parts(config, name, usage)) {
+            const auto found = std::find_if(parts.begin(), parts.end(), [&part](const std::pair<std::string, double>& p) {return p.first == part;});
+            if (found == parts.end()) parts.emplace_back(part, cost);
+            else found->second += cost;
+        }
+    return parts;
+}
+
+_cold cluster::Usage cluster::live_total(const cluster::Metrics& metrics)
+{
+    cluster::Usage total = metrics.total;
+    total.input += metrics.current.input;
+    total.output += metrics.current.output;
+    total.cacheRead += metrics.current.cacheRead;
+    total.cacheCreation += metrics.current.cacheCreation;
+    total.cacheCreation1h += metrics.current.cacheCreation1h;
+    total.thinking += metrics.current.thinking;
+    return total;
+}
+
+_cold std::optional<double> cluster::running_cost(const cluster::Config& config, const cluster::Snapshot& snap)
+{
+    const cluster::Metrics& m = snap.metrics;
+    const std::string provider = snap.spec.backend.substr(0, snap.spec.backend.find('/'));
+    if (!m.costKnown || m.current.total() <= 0 || (provider != "claude" && !provider.starts_with("anthropic"))) return std::nullopt;
+    return cluster::turn_cost(config, m, snap.modelUsed.empty() ? snap.spec.model : snap.modelUsed);
+}
+
 _cold void cluster::price_learn(const std::string& model, const cluster::Usage& usage, const double cost)
 {
     // the input price implied by the cost (output 5x, the cache 1.25x / 2x / 0.1x): kept as a weighted mean over the turns

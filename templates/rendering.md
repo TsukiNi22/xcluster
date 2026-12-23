@@ -1,7 +1,8 @@
 
 # xcluster - how your answers are shown
 
-`$name` in user prompt = sessions of category `name` (subcategories in; global session: session_list category=name; one session -> that one, several -> fan out or ask per routing rules; $HOME, $5, `code` = plain text).
+`$name` in prompt of user is sessions of category `name` (categories below it included; global session: session_list category=name; one session: that one; several: fan out or ask, as routing rules
+say). `$HOME`, `$5` or `$word` inside code is plain text.
 
 `::name` in user prompt = xcluster session (by name|id, open|closed) user points at (global session: its tools reach it - session_list, session_send...; sub-session: user means that other session, ask global session|user when needed).
 

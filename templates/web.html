@@ -150,6 +150,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .styled-table .long { overflow-wrap: anywhere; } .md .styled-table td, .md .styled-table th { min-width: 12ch; } /* a narrow screen: a few words a line, the table scrolled sideways */
 .msg.tool, .msg.tool_result { color: var(--muted); font-size: 13px; font-family: ui-monospace, Menlo, monospace; }
 .msg.system { color: var(--muted); font-size: 13px; font-style: italic; }
+.msg.resume summary { cursor: pointer; font-style: normal; }
 .msg.warm { color: var(--muted); font-size: 12px; opacity: .7; }
 .msg.error { color: var(--error); }
 .msg.display { border-left: 3px solid var(--line); padding-left: 10px; white-space: normal; }
@@ -349,6 +350,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .complete div .name { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .complete div small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 .complete div.selected { background: var(--pick); }
+.complete div.inert { opacity: .55; }
 .cost { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; font-weight: 700; white-space: nowrap; } /* what picking a /command costs */
 .cost.local { background: var(--ok); color: var(--surface); } .cost.agent { background: var(--accent); color: var(--surface); }
 .cost.tokens { color: var(--warn); border: 1px solid var(--warn); font-weight: 600; }
@@ -1853,7 +1855,7 @@ function render(state) {
     $("sendNext").classList.toggle("hidden", !s.queued);
     // retry now (an API error retried later) / continue (stopped: interrupted, an error)
     $("resume").classList.toggle("hidden", !s.resumable);
-    $("resume").textContent = s.resumable === "retry" ? "Retry now" : "Continue";
+    $("resume").textContent = s.resumable === "retry" ? "Retry now" : s.resumable === "failed" ? "Retry" : "Continue";
     $("composer").classList.remove("hidden");
     // where it runs: its folder, its branch, the computer, its process
     const w = s.where || {};
@@ -3116,8 +3118,9 @@ function renderTranscript(messages, error, s) {
         const div = document.createElement("div");
         div.className = "msg " + m.kind;
         if (m.index !== undefined) div.dataset.index = m.index;
-        if (m.kind === "user") markOrigin(div, m);
-        if (m.kind === "display") renderDisplay(div, m);
+        if (m.kind === "user" && !m.resume) markOrigin(div, m);
+        if (m.resume) renderResume(div, m);
+        else if (m.kind === "display") renderDisplay(div, m);
         else if (m.kind === "user") renderUser(div, m);
         else if (m.kind === "tool_result" && ANSWERS.test(m.text || "")) renderAnswers(div, m);
         else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
@@ -4243,6 +4246,14 @@ function renderAnswers(div, m) {
 }
 const ANSWERS = /^(The user answered|User has answered) your questions:/; // a tool result giving the answers of a question (Actions.cpp, answers_result)
 
+// Retry / Continue: one line like a notice, the whole text unfolded by a click, never a prompt of the user
+function renderResume(div, m) {
+    div.className = "msg system resume";
+    const details = el("details");
+    details.append(el("summary", "", m.resume), el("div", "", m.text || ""));
+    div.append(details);
+}
+
 function renderUser(div, m) {
     // its skills, files, pictures and pastes a little apart: the tokens underlined (dotted), the pastes a shade lighter; its pictures and long
     // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines], the parts the computer sends): links, previewed on hover
@@ -4880,7 +4891,8 @@ function newKindShown() {
         if (option.value.startsWith("sub-")) option.disabled = !parents;
     if (!parents && $("newKind").value.startsWith("sub-")) $("newKind").value = "annex";
     const sub = $("newKind").value.startsWith("sub-");
-    $("newKindAbout").textContent = KIND_ABOUT[$("newKind").value] || "";
+    $("newKindAbout").textContent = (KIND_ABOUT[$("newKind").value] || "")
+        + (parents ? "" : " · sub-session, sub-global: none here: no global / sub-global to be its parent"); // greyed: why
     $("newParent").disabled = !sub;
     if (sub) newParents();
     else {
@@ -5007,7 +5019,8 @@ function suggest(input) {
         try {
             const data = await api("/api/complete", {session: ctx.session, kind: ctx.kind, query: ctx.query});
             if (seq !== completion.seq) return;
-            Object.assign(completion, {input: input, start: ctx.start, end: ctx.end, kind: ctx.kind, items: data.items || [], selected: 0});
+            const items = (data.items || []).filter((item) => !(input.dataset.askField && item.start_only)); // never run from a field
+            Object.assign(completion, {input: input, start: ctx.start, end: ctx.end, kind: ctx.kind, items, selected: 0, picked: false});
             drawComplete();
         } catch (error) { closeComplete(); }
     }, 120);
@@ -5036,6 +5049,7 @@ function drawComplete() {
     completion.items.forEach((item, i) => {
         const row = document.createElement("div");
         if (i === completion.selected) row.className = "selected";
+        if (item.start_only) row.classList.add("inert");
         const label = document.createElement("span");
         label.className = "name";
         label.append(item.label);
@@ -5112,8 +5126,9 @@ function wireComplete(input) {
             if (field) e.stopImmediatePropagation();
             const n = completion.items.length;
             completion.selected = (completion.selected + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+            completion.picked = true;
             drawComplete();
-        } else if (open && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) {
+        } else if (open && (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && (completion.picked || !(completion.items[completion.selected] || {}).start_only)))) {
             e.preventDefault();
             if (field) e.stopImmediatePropagation();
             accept();
@@ -5169,7 +5184,7 @@ async function takeBack(esc) {
         if (!back || back.text === undefined) back = await cmd({cmd: "rewind", session: current, back: 1});
     } catch (error) {
         // not in the transcript of claude yet (just sent) or not Claude Code: its turn stopped, its text back (it stays in the conversation)
-        const said = (s.messages || []).filter((m) => m.kind === "user");
+        const said = (s.messages || []).filter((m) => m.kind === "user" && !m.resume);
         try { await cmd({cmd: "interrupt", session: current}); } catch (e) { /* already over */ }
         back = said.length ? {text: said[said.length - 1].text} : null;
     }
@@ -7633,13 +7648,14 @@ async function simpleStats() {
     for (const v of vendors) {
         for (const [field, word] of [["seven_day", "st_week"], ["five_hour", "st_5h"]]) {
             if (!v[field]) continue;
-            const left = Math.max(0, 100 - (v[field].used_percent || 0));
+            const guessed = v[field].estimated_percent; // tokens spent since the account told it
+            const left = Math.max(0, 100 - (guessed ?? v[field].used_percent ?? 0));
             const k = el("div", "s-kpi");
             const meter = el("div", "s-meter");
             const i = el("i");
             i.style.width = left + "%";
             meter.append(i);
-            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", left + "%"), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
+            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", (guessed === undefined ? "" : "~") + left + "%"), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
                 {weekday: "short", hour: "2-digit", minute: "2-digit"})}) : ""));
             kpis.append(k);
         }

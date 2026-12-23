@@ -3500,13 +3500,14 @@ class Window: public QMainWindow {
             form->addRow("Name", name);
             form->addRow("Backend", backend);
             const std::shared_ptr<int> kept = std::make_shared<int>(parent->currentIndex());
-            const std::function<void(void)> rowsShown = [kind, parent, about, kinds, kept]() { // the parent of an annex / a global: "none", greyed
+            const std::string off = parents.empty() ? "\nsub-session, sub-global: " + kinds.value("sub-session", std::string()) : std::string(); // greyed: why
+            const std::function<void(void)> rowsShown = [kind, parent, about, kinds, kept, off]() { // the parent of an annex / a global: "none", greyed
                 const bool sub = kind->currentText().startsWith("sub-");
                 if (!sub && parent->currentIndex() >= 0) *kept = parent->currentIndex();
                 parent->setEnabled(sub);
                 parent->setPlaceholderText("none (this kind has no parent)");
                 parent->setCurrentIndex(sub ? *kept : -1);
-                about->setText(q_(kinds.value(kind->currentText().toStdString(), std::string())));
+                about->setText(q_(kinds.value(kind->currentText().toStdString(), std::string()) + off));
             };
             QObject::connect(kind, &QComboBox::currentTextChanged, &dialog, [rowsShown](const QString&) {rowsShown();});
             rowsShown();
@@ -4492,11 +4493,11 @@ class Window: public QMainWindow {
             if (this->improveTyped()) return; // /improve: the prompt rewritten, never sent
             std::string text = cluster::trim(this->input->plain());
             if (const std::optional<std::string> question = cluster::helper_prefix(text)) { // ?question: the helper chat, never the session
-                const cluster::Draft asked = this->input->draft();
+                const cluster::Draft kept = this->input->draft();
                 const std::string session = this->active;
                 this->input->reset();
                 this->historyReset();
-                this->worker.push([this, asked, session]() {this->manager.addHistory(asked, session);});
+                this->worker.push([this, kept, session]() {this->manager.addHistory(kept, session);});
                 this->openHelper(*question);
                 return;
             }
@@ -6900,6 +6901,7 @@ void PromptEdit::refreshCompletion(void)
             + esc_(c.source) + "&nbsp;</span>&nbsp;&nbsp;<small>" + esc_(cluster::one_line(c.description, 80)) + "</small>");
         if (!c.cost.empty()) item->setToolTip(q_(cluster::slash_cost_legend()));
         row->setAttribute(Qt::WA_TransparentForMouseEvents);
+        row->setEnabled(!c.startOnly); // greyed: it does nothing here
         this->popup->setItemWidget(item, row);
         item->setSizeHint(row->sizeHint());
     }
@@ -7216,6 +7218,7 @@ FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, 
         std::vector<cluster::Candidate> items;
         if (!chat || kind != cluster::CompletionKind::Command) {
             items = prompt(cluster::CompletionKind::Skill, query);
+            std::erase_if(items, [](const cluster::Candidate& c) {return c.startOnly;}); // never run from a field
             if (this->telling && kind == cluster::CompletionKind::Command && cluster::TELL_CLEAR.first.starts_with(query))
                 items.insert(items.begin(), {cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.first, cluster::TELL_CLEAR.second, false, "this view"});
             return items;
@@ -7413,8 +7416,12 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
             return;
         }
         if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-            this->apply(true);
-            return;
+            if (this->completion.enterTakes()) {
+                this->apply(true);
+                return;
+            }
+            this->completion.dismiss(); // only greyed commands: Enter does what it does
+            this->popup->setVisible(false);
         }
         if (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down) {
             this->completion.select(event->key() == Qt::Key_Up ? -1 : 1);
@@ -8471,7 +8478,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         this->branch = cluster::git_branch(cluster::expand_home(s.spec.cwd));
         this->branchAt = cluster::now();
     }
-    const std::string model = s.modelUsed.empty() ? s.spec.backend : s.spec.backend.substr(0, s.spec.backend.find('/')) + "/" + s.modelUsed;
+    const std::string model = cluster::model_label(s.spec.backend, s.modelUsed);
     const bool busy = cluster::background_busy(s); // its turn over, its background still running: purple, said
     const std::string tone = s.state == cluster::State::Error ? st.error : s.state == cluster::State::Working ? st.ok : s.state == cluster::State::Waiting ? st.warn
         : busy ? busy_color_(st) : st.muted;
@@ -8490,7 +8497,7 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             + "</span>") + "&nbsp; <a href=\"cluster-terminal:\" style=\"color:" + q_(st.accent) + ";text-decoration:none;font-size:9pt\">terminal</a>"
             + (s.warning.empty() || cluster::now() - s.warningAt >= 60 ? QString() : "<br>" + span_(st.warn, "⚠ " + esc_(cluster::one_line(s.warning, 160))))
             + (cluster::resumable(s).empty() ? QString() : "&nbsp; <a href=\"cluster-resume:\" style=\"color:" + q_(st.warn) + ";text-decoration:none;font-weight:600\">"
-                + (cluster::resumable(s) == "retry" ? QString("retry now") : QString("continue")) + "</a>"));
+                + (cluster::resumable(s) == "retry" ? QString("retry now") : cluster::resumable(s) == "failed" ? QString("retry") : QString("continue")) + "</a>"));
     if (!s.agents.empty()) { // what it runs itself: its agents and its shells (a click: their list)
         const long running = std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});
         const long shells = std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.kind == "shell";});
@@ -8560,6 +8567,11 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
             }
             switch (e.kind) {
                 case cluster::EntryKind::User: {
+                    if (const std::string resume = cluster::resume_line(e.text); !resume.empty()) { // Retry / Continue: a notice, its text in the details
+                        html += "<div style=\"margin-top:10px\">" + entryAnchor(i) + span_(st.muted, esc_(resume)) + "</div>";
+                        if (expanded) html += "<div style=\"margin-left:16px\">" + span_(st.muted, esc_(e.text)) + "</div>";
+                        break;
+                    }
                     // an @/path of an attachment (a file that exists) -> link
                     static const std::regex attached(R"(@(/[^\s]+))");
                     const std::function<QString(std::string)> linked = [this, &manager, &st](std::string rest) {
@@ -8861,10 +8873,11 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         };
         p += title("Tokens") + "<table width=\"100%\">" + line("last turn", m.last.total() > 0 ? split(m.last) : "-")
             + (m.last.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.last).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.last).second)) + "</td></tr>" : QString())
-            + line("current", (m.estimated ? "~" : "") + split(m.current)) + line("total", split(m.total)) // ~: guessed while it streams
+            // a provider telling its counts at the end of a turn only: said so, never a 0
+            + line("current", s.state == cluster::State::Working && m.current.total() == 0 ? "not told yet" : (m.estimated ? "~" : "") + split(m.current)) + line("total", (m.estimated && m.current.total() > 0 ? "~" : "") + split(cluster::live_total(m))) // ~: guessed while it streams
             + (m.unsplit ? "<tr><td colspan=\"2\">" + span_(st.muted, "its kinds: not known (older state)") + "</td></tr>"
-                : m.total.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.total).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.total).second)) + "</td></tr>" : QString())
-            + line("turns", m.turns > 0 || m.total.total() == 0 ? std::to_string(m.turns) : "-") + "</table>";
+                : cluster::live_total(m).total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(cluster::live_total(m)).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(cluster::live_total(m)).second)) + "</td></tr>" : QString())
+            + line("turns", cluster::live_turns(m) > 0 || cluster::live_total(m).total() == 0 ? std::to_string(cluster::live_turns(m)) : "-") + "</table>";
     }
     if (s.spec.panels.contains("context") && m.contextWindow <= 0 && s.context.at == 0) {
         // another agent than Claude Code: its window not told (never a gauge against a guess)
@@ -8919,17 +8932,15 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
     }
     if (s.spec.panels.contains("cost")) {
         // the turn running: its cost guessed from its tokens so far (claude tells its own at its end, added to the session then)
-        const std::optional<double> turn = s.state == cluster::State::Working && m.costKnown && m.current.total() > 0
-            ? cluster::cost_of(manager.config(), s.modelUsed.empty() ? s.spec.model : s.modelUsed, m.current) : std::nullopt;
-        const bool later = turn && s.spec.backend == "claude";
+        const std::optional<double> turn = cluster::running_cost(manager.config(), s);
         const std::function<QString()> turnParts = [&]() {
             QString rows;
             const std::string model = s.modelUsed.empty() ? s.spec.model : s.modelUsed;
-            for (const auto &[name, cost]: cluster::cost_parts(manager.config(), model, m.current))
+            for (const auto &[name, cost]: cluster::turn_parts(manager.config(), m, model))
                 rows += line("  · " + name, "~" + cluster::human_cost(cost));
             return rows;
         };
-        p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? (later ? "~" + cluster::human_cost(m.cost + *turn) : cluster::human_cost(m.cost)) : "local / unknown")
+        p += title("Cost") + "<table width=\"100%\">" + line("session", m.costKnown ? (turn ? "~" : "") + cluster::human_cost(cluster::live_cost(manager.config(), s)) : "local / unknown")
             + (turn ? line("this turn", "~" + cluster::human_cost(*turn)) : QString())
             + (turn ? turnParts() : QString())   // its cost by part, live with its tokens
             + line("last turn", m.costKnown && (m.lastCost > 0.0 || m.last.total() > 0) ? cluster::human_cost(m.lastCost) : "-")
@@ -8943,12 +8954,13 @@ void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, c
         // the limits of its vendor (one value a window, the account's or a turn's: not this session's own old one)
         const std::function<void(const char*, const char*)> window = [&](const char* label, const char* name) {
             const std::optional<cluster::UsageWindow> w = manager.limitWindow(manager.vendorOf(s.spec.backend), name);
-            if (w) p += line(limit(label, w->reset), cluster::percent_label(w->used * 100.0)
+            const std::optional<double> now = w ? manager.usedNow(manager.vendorOf(s.spec.backend), name) : std::nullopt; // ~: since its report
+            if (w) p += line(limit(label, w->reset), (now ? "~" : "") + cluster::percent_label(now.value_or(w->used) * 100.0)
                 + (w->at > 0 && cluster::now() - w->at >= 900 ? " (" + cluster::human_age(w->at) + " old)" : std::string()));
         };
         window("5h limit", "5h");
-        for (const auto &[key, value]: cluster::burn_rows(manager.burn(), false)) // A.d: pace, run-out
-            p += line(key, value);
+        for (const auto &[burnKey, burnValue]: cluster::burn_rows(manager.burn(), false)) // A.d: pace, run-out
+            p += line(burnKey, burnValue);
         window("7d limit", "7d");
         p += "</table>";
     }

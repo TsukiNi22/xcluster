@@ -93,6 +93,8 @@ struct Metrics {
     int turns = 0;
     std::int64_t limitAt = 0;       // unix seconds those limits were read (0: never)
     bool unsplit = false;           // total restored from a state without its kinds: all of it counted as input, the weighted count unknown
+    std::vector<std::pair<std::string, cluster::Usage>> earlier{};     // running turn: the requests made before a change of model, their model
+    std::vector<std::pair<std::string, cluster::Usage>> agents = {}; // running turn: requests of its sub-agents by model (cost only)
 };
 
 // A finished turn in the usage ledger (usage.jsonl): what a vendor was used for, over every session and run
@@ -477,6 +479,7 @@ struct Snapshot {
     cluster::SessionSpec spec;
     cluster::State state = cluster::State::Starting;
     bool stopped = false;               // its last turn ended without its answer (interrupted, an error): to continue
+    std::string failure;                // why that turn failed (empty: it was interrupted): to retry
     bool warming = false;               // its turn (running, or the last one) was started by a keep-warm wake-up: nothing to tell of it
     cluster::Metrics metrics;
     std::vector<cluster::Entry> entries;

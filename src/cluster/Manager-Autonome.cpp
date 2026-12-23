@@ -57,10 +57,11 @@ _cold std::int64_t spent_(const std::vector<cluster::Snapshot>& all)
 {
     std::int64_t total = 0;
     for (const cluster::Snapshot& s: all)
-        total += s.metrics.total.total();
+        total += cluster::live_total(s.metrics).total();
     return total;
 }
 
+// xstyle: ignore-next CPP-SINGLE-STATEMENT (a helper of this file alone)
 _cold std::int64_t retry_delay_(const int done)
 {
     return std::min(AUTONOME_RETRY_MAX, AUTONOME_RETRY_FIRST << std::min(done, 10));

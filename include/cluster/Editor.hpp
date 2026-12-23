@@ -73,6 +73,7 @@ struct Candidate {
     bool directory = false;     // Tab / Enter go on inside it
     std::string source{};       // a /command or a skill: where it comes from (local, built-in, a plugin, an imported link), shown as a badge
     std::string cost{};         // a /command or a skill: what picking it costs (cluster::slash_cost: local, agent, tokens), shown as a badge
+    bool startOnly = false;     // a command which does nothing here (not the first word): greyed, below the others, never taken by Enter alone
 };
 
 // [Image #N] / [Pasted text #N +L lines]: one character of the text (U+F0000 + index), shown as its label
@@ -112,6 +113,7 @@ class Editor {
         std::size_t _start = 0;                     // first byte of the completed word (after @ or /)
         std::vector<cluster::Candidate> _items;
         int _selected = 0;
+        bool _picked = false;                       // the selection moved by the user (arrows)
         std::string _dismissed;                     // word for which the list was closed
         cluster::VimMode _vim = cluster::VimMode::Off;
         std::string _pending;                       // vim: operator / prefix waiting (d, c, y, g, r, f, t...)
@@ -200,6 +202,7 @@ class Editor {
         _nodiscard inline const std::vector<cluster::Candidate>& items(void) const {return this->_items;};
         _nodiscard inline int selectedItem(void) const                             {return this->_selected;};
         _nodiscard inline cluster::CompletionKind kind(void) const                 {return this->_kind;};
+        _nodiscard inline bool enterTakes(void) const                              {return !this->_items.empty() && (this->_picked || !this->_items[static_cast<std::size_t>(this->_selected)].startOnly);}; // Enter takes it: never a greyed one selected by default
         _nodiscard inline std::size_t completionStart(void) const                  {return this->_start;};
         _nodiscard inline cluster::VimMode vim(void) const                         {return this->_vim;};
         _nodiscard inline const std::string& vimPending(void) const                {return this->_pending;};

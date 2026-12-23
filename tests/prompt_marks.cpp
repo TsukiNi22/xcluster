@@ -20,6 +20,7 @@ File Description:
 #include "cluster/Actions.hpp"
 #include "cluster/Display.hpp"
 #include "cluster/Editor.hpp"
+#include "cluster/Origin.hpp"
 #include "cluster/Paths.hpp"
 #include <filesystem>
 #include <functional>
@@ -93,14 +94,23 @@ int main(void)
         CHECK(group("s3", "word") == "none");
     }
 
-    // F4 / Continue: its text by why the turn stopped
+    // F4 / Continue / Retry: its text by why the turn stopped, and the one line it is shown as
     {
         cluster::Snapshot snap;
+        CHECK(cluster::continue_text(snap, false) == "[continue] Go on.");
+        CHECK(cluster::resumable(snap).empty());
+        snap.state = cluster::State::Idle;
+        snap.stopped = true;
+        CHECK(cluster::resumable(snap) == "continue");
         CHECK(cluster::continue_text(snap, false).starts_with("[continue] The user stopped"));
-        snap.lastError = "API Error: 529 overloaded";
-        CHECK(cluster::continue_text(snap, false).find("API error") != std::string::npos);
-        snap.lastError = "5-hour limit reached";
-        CHECK(cluster::continue_text(snap, false).find("usage limit") != std::string::npos);
+        CHECK(cluster::resume_line(cluster::continue_text(snap, false)) == "▸ Continue");
+        snap.failure = "API Error: 529 Overloaded";
+        CHECK(cluster::resumable(snap) == "failed");
+        CHECK(cluster::continue_text(snap, false).starts_with("[retry] Last turn failed: API Error: 529 Overloaded. Redo the step"));
+        CHECK(cluster::resume_line(cluster::continue_text(snap, false)) == "↻ Retry · API Error: 529 Overloaded");
+        CHECK(cluster::resume_line("[continue] Your last request failed on an API error (529). Retry the step that failed, then go on with the work.") == "↻ Retry · 529");
+        CHECK(cluster::resume_line("go on [continue] ").empty());
+        CHECK(cluster::prompt_origin("", "[retry] Last turn failed: x. Redo the step that failed") == "continue");
     }
 
     // sessions by id or by an old name: "::current-name (s4)"; code, paths, versions and "(s4)" left alone

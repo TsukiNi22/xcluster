@@ -60,6 +60,7 @@ struct SlashEntry {
                             // imported link), a number after it for the same kind again; hidden in the prompt (slash_tag)
     bool shared = false;    // another entry has the same name: the completion writes its id after it
     std::string cost;       // what picking it costs (cluster::slash_cost): local, agent or tokens
+    bool startOnly = false; // it acts only as the first word of a prompt (cluster::slash_start_only): greyed anywhere else
 };
 
 // A ::name written in a text (a prompt, an answer): bytes [start, end) hold "::name", its " (s12)" after it included (cluster::session_refs)
@@ -190,6 +191,7 @@ _cold _nodiscard std::vector<cluster::SlashEntry> slash_entries(cluster::Manager
 // what picking a /command or a skill costs, from what it does: local (xcluster alone, 0 tokens, the session not woken), agent (the agent answers
 // without its model, 0 tokens), tokens (a turn of the model); a command not listed: tokens. The badge of each interface and its legend
 _cold _nodiscard std::string slash_cost(const cluster::SlashEntry& entry);
+_cold _nodiscard bool slash_start_only(const cluster::SlashEntry& entry);  // a command of xcluster, or one the agent's CLI answers itself
 _cold _nodiscard std::string slash_cost_label(const std::string& cost);
 _cold _nodiscard const std::string& slash_cost_legend(void);
 // the ::names of a text: after a line start, a space or a mark (never inside a word: std::string is not one), a name of letters, digits, - _ .

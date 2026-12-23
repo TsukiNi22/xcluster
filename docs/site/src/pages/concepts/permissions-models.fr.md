@@ -49,6 +49,8 @@ Le cache du prompt appartient à un modèle : le tour suivant sur un autre modè
 
 Changer le modèle, l'effort, la facturation ou relancer ne renvoie jamais un prompt et n'abandonne jamais un tour en cours. Chez un fournisseur Anthropic, le modèle change **en direct** (le même agent, dès sa prochaine requête). L'effort, la facturation, un modèle d'un autre fournisseur ou un modèle que claude refuse en direct attendent la **fin du tour en cours**, puis un nouvel agent reprend la même conversation ; un prompt envoyé entre-temps attend et part une fois vers le nouvel agent. Le mode de permission change toujours en direct.
 
+L'en-tête, les listes, les panneaux et toutes les interfaces montrent le modèle de la **dernière requête**. Un modèle demandé mais pas encore utilisé se lit *claude-opus-5-6 -> sonnet* jusqu'à la première requête du nouveau modèle. Le coût d'un tour en cours compte chaque requête au prix de son propre modèle.
+
 ## Fournisseurs {#backends}
 
 `--backend` et `[agent] provider` prennent `<fournisseur>[/<modèle>]` : `claude` (défaut), `anthropic-api`, `ollama`, `openrouter`, `deepseek`, `kimi`, `zai`, `minimax` (Claude Code sur un point d'accès compatible Anthropic), `openai` et `ollama-openai` (Qwen Code), `opencode/<fournisseur>/<modèle>`, `codex`, ou vos propres `[providers.<nom>]`. Le pilote **claude** est le complet : un processus par session, permissions en direct, le serveur MCP, Remote Control. `xcluster auth list` montre ce qui est prêt. Le coût affiché pour un fournisseur non Anthropic via Claude Code est une estimation de claude et s'affiche `local / unknown`.

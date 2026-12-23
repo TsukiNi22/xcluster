@@ -677,6 +677,7 @@ _cold void cluster::Editor::refresh_(void)
     if (kind == cluster::CompletionKind::None || !this->_provider || this->_anchor || (start + word.size() == this->_cursor && word == this->_dismissed && !word.empty()))
         return;
     this->_dismissed.clear();
+    this->_picked = false;
     this->_items = this->_provider(kind, query);
     this->_selected = std::clamp(previous, 0, std::max(0, static_cast<int>(this->_items.size()) - 1));
 }
@@ -716,6 +717,10 @@ _cold void cluster::Editor::tab(void)
 _cold void cluster::Editor::accept(void)
 {
     if (this->_items.empty()) return;
+    if (!this->enterTakes()) {
+        this->dismiss();
+        return;
+    }
     this->replaceWord_(this->_items[static_cast<std::size_t>(this->_selected)], true);
     this->_selected = 0;
     this->dismiss();
@@ -743,6 +748,7 @@ _cold void cluster::Editor::select(const int delta)
     if (this->_items.empty()) return;
     const int count = static_cast<int>(this->_items.size());
     this->_selected = (this->_selected + delta + count) % count;
+    this->_picked = true;
 }
 
 _cold void cluster::Editor::sync(const std::string& text, const std::size_t cursor)

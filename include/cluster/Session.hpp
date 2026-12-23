@@ -166,6 +166,7 @@ class Session {
         cluster::Usage _live;               // message being streamed
         std::size_t _liveFrom = 0;          // characters streamed in the turn when the API told its tokens last: the output after them guessed
         std::int64_t _liveThinking = 0;     // tokens of its thinking guessed by claude (its text not sent)
+        std::map<std::string, std::pair<std::string, cluster::Usage>> _agentRequests; // running turn: model, usage by sub-agent message
         std::int64_t _addedChars = 0;       // characters put in the context since the last request (the prompt, the results of the tools)
         std::int64_t _contextReal = 0;      // the context the API told last (the base of the guess)
         bool _interruptNote = false;        // its turn cut by the user (Ctrl+C, a message sent): the next prompt says it was no refusal
@@ -205,6 +206,8 @@ class Session {
         _cold cluster::SubAgent& agent_(const std::string& toolUseId, const std::string& taskId);  // the sub-agent of this call / task (made when new)
         _cold void agentTask_(const std::string& subtype, const cluster::Json& event);       // task_started / progress / updated / notification
         _cold void agentMessage_(const cluster::Json& event);                                 // what a sub-agent says and does
+        _cold void agentUsage_(const cluster::Json& message, const std::string& model);       // one of its requests: in the running cost
+        _cold void clearRunning_(void);                                                      // what only the running turn keeps: dropped
         _cold void picture_(const std::string& id, const cluster::Json& block, const bool error); // a picture in a tool result (or made by its command): kept on the call
         _cold void turnDone_(const std::string& text, const bool error);
         _cold void dispatch_(const cluster::Queued& prompt);  // claude: written now, recorded once written (lock held)
@@ -277,6 +280,7 @@ class Session {
         _cold void updateDisplay(const std::string& displayId, const std::string& text);
         void step_(const std::string& name);    // the turn goes to this step (under the lock)
         void turnStart_(void);                  // its steps from zero
+        void seenModel_(const std::string& model);  // the model a request is answered by: shown, and the turn so far priced at the one before
         void estimate_(void);                   // the context and the tokens of the turn guessed while it streams (under the lock)
         void real_(void);                       // the API told the real ones: the guess dropped
         void noVerdict_(const std::string& tool);   // the auto mode classifier answered nothing for this tool (under the lock)  // a display replaced (its log written again)

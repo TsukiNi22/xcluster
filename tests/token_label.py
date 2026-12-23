@@ -44,7 +44,7 @@ try:
         # its line in the list of the sessions (the name, then the label before the next column)
         for line in screen.display:
             found = re.search(r"rowed[^│┃|]*", line)
-            if found and re.search(r"\d", found.group(0)):
+            if found and "mode " not in found.group(0) and re.search(r"\d", found.group(0)): # not the header of the session
                 return found.group(0)
         return ""
 
@@ -58,6 +58,7 @@ try:
         pump(4)
         raw = row()
         check("     raw, changed live: the raw total, no ~", re.search(r"\d[\d.]*[kM]?", raw) is not None and "~" not in raw, raw or pump(0)[-2000:])
+        check("     the interface still running (a dead one leaves its last screen)", os.waitpid(pid, os.WNOHANG) == (0, 0))
     finally:
         try:
             os.kill(pid, signal.SIGKILL)

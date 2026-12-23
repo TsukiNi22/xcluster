@@ -20,6 +20,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [pre-release] (empty)
 
+## v3.22.1 - 2026-12-23
+
+### Changed
+- Account %: estimated since its report from tokens spent, marked `~`.
+- Burn rate: computed every 10 s while turns run, with their tokens.
+- Token counts carry `~` while a turn is written.
+- Panels: `not told yet` when a provider tells usage at the end only.
+
+### Fixed
+- Build failure of v3.17.0 to v3.22.0: helper popups, cost of a result.
+- Model shown followed only the turn's start, not a live change.
+- A change not yet in use reads `opus-5-6 -> sonnet-5-6`.
+- Cost of a running turn: each request priced with its own model.
+- Model pickers: aliases show the version and use of their model.
+- Totals, turns and session cost moved only at the end of a turn.
+- Session cost of a model set in the backend did not follow the turn.
+- Running cost: requests of sub-agents counted, `~` while the turn runs.
+- Window share of a session stepped down when its turn ended.
+- A turn cut by the end of its agent left the totals.
+- New session form of an attached interface: sub-kinds struck out.
+- `::` groups of an attached interface counted no session.
+- A greyed kind of the form says why.
+- Permission told to the global: the whole command and paths, never cut short.
+- A turn ended normally is no error: none redrawn red or offered for retry.
+- F4 after a failure sends `[retry]` with the real reason.
+- F4 after your interrupt says so; otherwise just `Go on.`
+- Retry / Continue shown as one short line, full text in details.
+- `/` mid-prompt: start-only commands greyed at the bottom, Enter sends.
+- Terminal interface follows settings changed elsewhere, within a second.
+- Crash of the terminal and window showing a window share.
+- Possible crash describing the global session with MCP servers set.
+
 ## v3.22.0 - 2026-12-23
 ### Added
 - `$name` points at a session category: completion, colour, search, palette.

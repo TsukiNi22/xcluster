@@ -70,6 +70,13 @@ class Term:
         os.write(self.fd, data)
         self.pump(wait)
 
+    def shows(self, what: str, sec: float = 10) -> bool:
+        # drawn within sec (a loaded computer draws late): never a fixed wait for what must appear
+        end = time.time() + sec
+        while what not in self.text() and time.time() < end:
+            self.pump(0.2)
+        return what in self.text()
+
     def kill(self) -> None:
         try:
             os.kill(self.pid, signal.SIGKILL)
@@ -100,7 +107,7 @@ try:
     term.send(b"mute a long turn\r", 3)  # a turn that runs until it is interrupted
     check("the turn runs", "to interrupt" in term.text(), term.text()[-1200:])
     term.send(b"DRAFT-WORDS", 0.8)
-    check("a prompt written while it runs", "DRAFT-WORDS" in term.text(), term.text()[-1200:])
+    check("a prompt written while it runs", term.shows("DRAFT-WORDS"), term.text()[-1200:])
     term.send(b"\x03", 1.2)  # Ctrl+C: the prompt cleared, the turn goes on
     shown = term.text()
     check("Ctrl+C: the prompt cleared", "DRAFT-WORDS" not in shown, shown[-1200:])
@@ -111,7 +118,7 @@ try:
     term.pump(2)
     check("      the session not working any more", "to interrupt" not in term.text(), term.text()[-1200:])
     term.send(b"\x03", 0.6)  # nothing running, an empty prompt: asks a second one to quit
-    check("Ctrl+C, nothing running: a second one quits", "again to quit" in term.text(), term.text()[-1200:])
+    check("Ctrl+C, nothing running: a second one quits", term.shows("again to quit"), term.text()[-1200:])
 finally:
     if term:
         term.kill()

@@ -45,6 +45,19 @@ File Description:
 _cold static cluster::Json autonome_options_(const std::string& arg); // /autonome key=value...: its options
 _cold static std::string autonome_run_(cluster::Manager& manager, const std::string& session, const std::string& arg); // /autonome [...]
 
+// the share of a window as of now, ~ when tokens were spent since the account told it
+_cold static std::string account_share_(const cluster::Manager& manager, const std::string& vendor, const cluster::UsageWindow& w)
+{
+    const std::optional<double> now = manager.usedNow(vendor, w.name);
+    return (now ? "~" : "") + std::to_string(static_cast<int>(now.value_or(w.used) * 100 + 0.5)) + "%";
+}
+
+// the cost of a session as of now, ~ while a turn runs (its part guessed until the agent tells it)
+_cold static std::string cost_now_(const cluster::Config& config, const cluster::Snapshot& snap)
+{
+    return (cluster::running_cost(config, snap) ? "~" : "") + cluster::human_cost(cluster::live_cost(config, snap));
+}
+
 _cold static std::string session_info_(cluster::Manager& manager, const std::string& id); // everything about a session (a popup)
 _cold static std::string jobs_text_(cluster::Manager& manager);
 _cold static std::string tokens_text_(cluster::Manager& manager, const std::string& args);
@@ -191,7 +204,8 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
                 list.push_back({"send_next", "Send the next queued prompt now (the running turn interrupted): " + cluster::one_line(snap->queue.empty() ? std::string() : snap->queue.front(), 50),
                     "", "", false});
             const std::string can = cluster::resumable(*snap);
-            list.push_back({"resume", can == "retry" ? "Retry now (the API error waits for its retry)" : can == "continue" ? "Continue the session (it stopped: interrupted, an error)"
+            list.push_back({"resume", can == "retry" ? "Retry now (the API error waits for its retry)" : can == "failed" ? "Retry the turn which failed"
+                : can == "continue" ? "Continue the session (interrupted)"
                 : "Continue the session (\"continue\" sent)", "", "", false});
         } else {
             list.push_back({manager.remote() ? "remote_off" : "remote_on", manager.remote() ? "Remote Control: off (back here)" : "Remote Control: on (claude.ai / app)", "", "", false});
@@ -893,7 +907,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"category", "[word]: its category (one word: bugfix, docs...; none: removed)"},
         {"tags", "[a b c]: its tags (words; none: removed; +a / -a: add / remove one)"},
         {"continue", "the session goes on where it stopped (interrupted, an error); a retry of the API waited: now (= F4)"},
-        {"retry", "an error of the API retried now (= /continue, F4)"},
+        {"retry", "a failed turn (or an API error waiting) retried now (= /continue, F4)"},
         {"close", "close the session (to the trash)"},
         {"interrupt", "stop the running turn"},
         {"export", "[file]: conversation as Markdown"},
@@ -975,8 +989,26 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
     for (cluster::SlashEntry& entry: entries) {
         entry.shared = names[entry.name] > 1;
         entry.cost = cluster::slash_cost(entry);
+        entry.startOnly = cluster::slash_start_only(entry);
     }
     return entries;
+}
+
+// the commands of the agent its CLI answers itself, without the model
+_cold static bool answered_by_cli_(const std::string& name)
+{
+    static const std::set<std::string> agent = {"add-dir", "clear", "config", "context", "cost", "doctor", "exit", "export", "heapdump", "help",
+        "hooks", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "privacy-settings", "release-notes", "status", "todos",
+        "upgrade", "usage", "vim"};
+    return agent.contains(name);
+}
+
+_cold bool cluster::slash_start_only(const cluster::SlashEntry& entry)
+{
+    // read only as the first word of a prompt: the commands of xcluster, and those of the agent's CLI (a skill, a plugin: the model may
+    // act on it wherever it is written)
+    if (entry.command) return true;
+    return entry.source == "built-in" && (entry.name == "compact" || answered_by_cli_(entry.name));
 }
 
 _cold std::string cluster::slash_cost(const cluster::SlashEntry& entry)
@@ -985,11 +1017,8 @@ _cold std::string cluster::slash_cost(const cluster::SlashEntry& entry)
     // model); a command of the agent answered by its CLI without the model; anything else (a skill, a plugin, a command of the agent not
     // listed, a new one) is a turn of the model
     static const std::set<std::string> turns = {"continue", "retry", "now", "keepwarm", "schedule", "describe"};
-    static const std::set<std::string> agent = {"add-dir", "clear", "config", "context", "cost", "doctor", "exit", "export", "heapdump", "help",
-        "hooks", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "privacy-settings", "release-notes", "status", "todos",
-        "upgrade", "usage", "vim"};
     if (entry.command) return turns.contains(entry.name) ? "tokens" : "local";
-    if (entry.source == "built-in" && agent.contains(entry.name)) return "agent";
+    if (entry.source == "built-in" && answered_by_cli_(entry.name)) return "agent";
     return "tokens";
 }
 
@@ -2098,18 +2127,19 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
             case cluster::CompletionKind::Skill:
                 // several of the same name: each one listed, its id written after the name (hidden: the core knows which one)
                 for (const cluster::SlashEntry& entry: cluster::slash_entries(manager, session())) {
-                    if (entry.command && kind != cluster::CompletionKind::Command) continue;
+                    const bool inert = kind == cluster::CompletionKind::Skill && entry.startOnly; // not the first word: it would do nothing
                     const std::optional<float> score = cluster::match_score(wanted, entry.name);
                     if (!score) continue;
                     const std::string value = entry.shared ? entry.name + cluster::slash_tag(entry.id) : entry.name;
                     if (std::any_of(items.begin(), items.end(), [&](const cluster::Candidate& c) {return c.value == value;})) continue;
-                    items.push_back({value, entry.name, entry.description, false, entry.source, entry.cost});
+                    items.push_back({value, entry.name, inert ? "start of prompt only · " + entry.description : entry.description, false, entry.source, entry.cost, inert});
                     scores.push_back(*score);
                 }
                 break;
             default: break;
         }
         if (!wanted.empty()) ranked(); // the closest first
+        std::stable_partition(items.begin(), items.end(), [](const cluster::Candidate& c) {return !c.startOnly;}); // the greyed ones below all
         if (items.size() > 60) items.resize(60);
         return items;
     };
@@ -2228,13 +2258,13 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     put("thinking", spec.effort.empty() ? std::string("default (the one of the agent)") : spec.effort);
     put("mode", spec.mode + " in its folder · extern " + (spec.modeExtern.empty() ? manager.config().externMode + " (setting)" : spec.modeExtern) + " (/mode-extern)");
     put("folder", cluster::short_path(spec.cwd));
-    put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(m.turns) + " turn(s)");
-    put("tokens", manager.tokensLabel(*snap, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(m.total.cacheRead)
-        + ", thinking " + cluster::human_tokens(m.total.thinking) + ")");
+    put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(cluster::live_turns(m)) + " turn(s)");
+    put("tokens", manager.tokensLabel(*snap, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(cluster::live_total(m).cacheRead)
+        + ", thinking " + cluster::human_tokens(cluster::live_total(m).thinking) + ")");
     put("context", cluster::human_tokens(m.contextUsed) + " / " + (m.contextWindow > 0 ? cluster::human_tokens(m.contextWindow) : std::string("window not available"))
         + (m.contextWindow > 0 ? " (" + std::to_string(100 * m.contextUsed / m.contextWindow) + "%)" : std::string()));
     const cluster::Config& config = manager.config();
-    put("cost", (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
+    put("cost", (m.costKnown ? cost_now_(config, *snap) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
         + (config.budget > 0 ? "  · budget " + cluster::human_cost(config.budget) : std::string()));
     const cluster::Json accounts = manager.accountsJson();
     const cluster::Json spent = accounts.is_object() ? accounts.value("spent", cluster::Json::object()) : cluster::Json::object();
@@ -2244,7 +2274,7 @@ _cold static std::string session_info_(cluster::Manager& manager, const std::str
     if (!limits.empty()) put("limits", limits + " (" + config.limits.scope + ")");
     const cluster::UsageReport usage = manager.usage(provider == "claude" ? "anthropic" : provider);
     for (const cluster::UsageWindow& w: usage.windows)
-        if (w.used >= 0) put("account", w.name + " window " + std::to_string(static_cast<int>(w.used * 100 + 0.5)) + "%" + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
+        if (w.used >= 0) put("account", w.name + " window " + account_share_(manager, usage.vendor, w) + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
     if (snap->queued > 0) put("queued", std::to_string(snap->queued) + " prompt(s)");
     if (!snap->permissions.empty()) put("waiting", std::to_string(snap->permissions.size()) + " permission(s)");
     if (!snap->remoteUrl.empty()) put("remote", snap->remoteUrl);
@@ -2369,8 +2399,8 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
             if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session");
             const cluster::Metrics& m = snap->metrics;
-            result.message = "cost " + (m.costKnown ? cluster::human_cost(m.cost) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
-                + " · tokens " + manager.tokensLabel(*snap, false) + " in " + std::to_string(m.turns) + " turn(s)";
+            result.message = "cost " + (m.costKnown ? cost_now_(manager.config(), *snap) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
+                + " · tokens " + manager.tokensLabel(*snap, false) + " in " + std::to_string(cluster::live_turns(m)) + " turn(s)";
         } else if (name == "stats") {
             result.message = "statistics: session " + cluster::stats_open(manager, true);
         } else if (name == "tokens") {
@@ -2417,7 +2447,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 const std::function<std::string(const double)> gauge = [](const double used) {return gauge_(used, 20);};
                 result.message = "# Usage (" + u.vendor + ")" + (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 ? "" : "\n");
                 for (const cluster::UsageWindow& w: u.windows)
-                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(w.used))
+                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(manager.usedNow(u.vendor, w.name).value_or(w.used)) + (manager.usedNow(u.vendor, w.name) ? " ~" : ""))
                         + (cluster::left_time(w.reset).empty() ? "" : " · reset in " + cluster::left_time(w.reset)) + (w.locked.empty() ? "" : " · " + w.locked);
                 if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5h: " + gauge(u.limit5h) + (cluster::left_time(u.reset5h).empty() ? "" : " · reset in " + cluster::left_time(u.reset5h));
                 if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7d: " + gauge(u.limit7d) + (cluster::left_time(u.reset7d).empty() ? "" : " · reset in " + cluster::left_time(u.reset7d));
@@ -2430,8 +2460,8 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
                 const cluster::Json rows = scopes.value("rows", cluster::Json::array());
                 if (rows.empty()) {
-                    result.message += "\n\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(m.total.total()) + " tokens, "
-                        + std::to_string(m.turns) + " turn(s)" + (m.costKnown ? ", " + cluster::human_cost(m.cost) : "");
+                    result.message += "\n\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(cluster::live_total(m).total()) + " tokens, "
+                        + std::to_string(cluster::live_turns(m)) + " turn(s)" + (m.costKnown ? ", " + cost_now_(manager.config(), *snap) : "");
                 } else {
                     const cluster::Json windows = scopes.value("windows", cluster::Json::array());
                     std::vector<std::string> head = {"scope", "tokens (no cache read)", "counted", "cost"};
@@ -3227,16 +3257,16 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
             const double ratio = window > 0 ? static_cast<double>(used) / static_cast<double>(window) : -1.0;
             const std::string guess = s.metrics.estimated ? "~" : "";
             inContext += used;
-            tokens += s.metrics.total.total();
-            cost += s.metrics.cost;
-            turns += s.metrics.turns;
+            tokens += cluster::live_total(s.metrics).total();
+            cost += cluster::live_cost(manager.config(), s);
+            turns += cluster::live_turns(s.metrics);
             if (ratio > most) {
                 most = ratio;
                 fullest = &s;
             }
             table += "\n" + row_({(s.spec.id == session ? "● " : "") + label(s), cluster::state_name(s.state), window > 0 ? gauge_(ratio, 10) : std::string("-"),
-                guess + cluster::human_tokens(used) + " / " + (window > 0 ? cluster::human_tokens(window) : std::string("n/a")), guess + manager.tokensLabel(s, true),
-                s.metrics.costKnown ? cluster::human_cost(s.metrics.cost) : std::string("-"), std::to_string(s.metrics.turns)});
+                guess + cluster::human_tokens(used) + " / " + (window > 0 ? cluster::human_tokens(window) : std::string("n/a")), manager.tokensLabel(s, true),
+                s.metrics.costKnown ? cost_now_(manager.config(), s) : std::string("-"), std::to_string(cluster::live_turns(s.metrics))});
         }
         table += "\n" + row_({"all (" + std::to_string(all.size()) + ")", "", "", cluster::human_tokens(inContext), cluster::human_tokens(tokens), cluster::human_cost(cost), std::to_string(turns)});
         std::string text = "# Context · every session of this instance (" + std::to_string(all.size()) + ")\n\n";
@@ -3307,12 +3337,13 @@ _cold static std::string context_text_(cluster::Manager& manager, const std::str
     if (m.last.total() > 0)
         text += "\n" + row_({"the last turn", fresh(m.last), cluster::human_tokens(m.last.cacheRead), cluster::human_tokens(m.last.output), m.costKnown ? cluster::human_cost(m.lastCost) : "-"});
     if (s.state == cluster::State::Working && m.current.total() > 0) {
-        const std::optional<double> running = m.costKnown ? cluster::cost_of(manager.config(), model, m.current) : std::nullopt;
+        const std::optional<double> running = m.costKnown ? cluster::turn_cost(manager.config(), m, model) : std::nullopt;
         const std::string mark = m.estimated ? "~" : "";
         text += "\n" + row_({"this turn (running)", mark + fresh(m.current), mark + cluster::human_tokens(m.current.cacheRead), mark + cluster::human_tokens(m.current.output),
             running ? "~" + cluster::human_cost(*running) : std::string("-")});
     }
-    text += "\n" + row_({"since its start", fresh(m.total), cluster::human_tokens(m.total.cacheRead), cluster::human_tokens(m.total.output), m.costKnown ? cluster::human_cost(m.cost) : "-"});
-    text += "\n\nturns: " + std::to_string(m.turns);
+    const cluster::Usage since = cluster::live_total(m);
+    text += "\n" + row_({"since its start", fresh(since), cluster::human_tokens(since.cacheRead), cluster::human_tokens(since.output), m.costKnown ? cost_now_(manager.config(), s) : "-"});
+    text += "\n\nturns: " + std::to_string(cluster::live_turns(m));
     return text + "\n\n> /context all: every session of this instance · /usage: the account and its windows";
 }

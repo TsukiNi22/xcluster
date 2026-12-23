@@ -3,6 +3,7 @@
 # before never stay, and back on the prompt being written only its own are there.
 # Usage: tests/history_chips.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """Each prompt of the history with its own chips."""
+from collections.abc import Callable
 import fcntl
 import json
 import os
@@ -85,6 +86,12 @@ def png(path: str) -> None:
     with open(path, "wb") as out:
         out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
+def until(drawn: Callable[[], bool]) -> None:
+    # what must appear, drawn within 10 s (a loaded computer draws late)
+    end = time.time() + 10
+    while not drawn() and time.time() < end:
+        term.pump(0.2)
+
 def chips() -> str:
     # the chips of the prompt: the rows of [Image #N] / [Pasted text #N] above it
     return " ".join(line for line in term.text().split("\n") if "[Image #" in line and ".png" in line)
@@ -114,12 +121,16 @@ try:
     term.send(b"being written", 0.5)
     check("the prompt being written: no chip", chips() == "", chips())
     term.send(b"\x1b[A", 0.8)  # Up: the newest prompt
+    until(lambda: "beta.png" in chips() and "alpha.png" not in chips())
     check("Up: the newest prompt, its picture only", "beta.png" in chips() and "alpha.png" not in chips(), chips() + " | " + term.text()[-800:])
     term.send(b"\x1b[A", 0.8)  # Up: the older one
+    until(lambda: "alpha.png" in chips() and "beta.png" not in chips())
     check("Up again: the older one, its picture only", "alpha.png" in chips() and "beta.png" not in chips(), chips() + " | " + term.text()[-800:])
     term.send(b"\x1b[B", 0.8)  # Down: the newest again
+    until(lambda: "beta.png" in chips() and "alpha.png" not in chips())
     check("Down: the newest again, its picture only", "beta.png" in chips() and "alpha.png" not in chips(), chips())
     term.send(b"\x1b[B", 0.8)  # Down: the prompt being written
+    until(lambda: chips() == "" and "being written" in term.text())
     shown = term.text()
     check("back to the prompt being written: no chip left", chips() == "" and "being written" in shown, chips() + " | " + shown[-800:])
 finally:

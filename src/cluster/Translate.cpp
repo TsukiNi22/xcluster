@@ -85,6 +85,7 @@ cluster::Translator::~Translator()
 //----------------------------------------------------------------//
 /* FUNCTION */
 
+// xstyle: ignore-next CPP-SINGLE-STATEMENT (cluster::Manager is only declared in Translate.hpp)
 std::string cluster::Translator::key_(const std::string& text) const
 {
     return cluster::content_hash(this->_manager.config().languageTarget + "\n" + text);

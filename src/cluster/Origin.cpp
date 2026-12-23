@@ -44,7 +44,7 @@ _cold cluster::OriginColors cluster::origin_colors(void)
 _cold std::string cluster::prompt_origin(const std::string& origin, const std::string& text)
 {
     if (origin == "user" || origin == "mcp" || origin == "task" || origin == "schedule" || origin == "wake" || origin == "warm" || origin == "continue") return origin;
-    if (text.starts_with("[continue] ")) return "continue";
+    if (text.starts_with("[continue] ") || text.starts_with("[retry] ")) return "continue";
     for (const char* mark: {"[from the global session]", "[reply from ", "[status from ", "[error from ", "[interrupted: ", "[form \"", "[question from ", "[questions from ",
         "[permission request from ", "[context given by the global session"})
         if (text.starts_with(mark)) return "mcp";

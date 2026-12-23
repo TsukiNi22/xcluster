@@ -76,13 +76,19 @@ _cold static Choices list_models_(const cluster::Config& config, const cluster::
 
     if (anthropic_(provider)) {
         // Anthropic: the aliases (the latest of each family) then the ids, as Claude Code last told them (else the known ones)
+        // the name of a model with its version: told in front of its description ("Opus 5.6 · ..."), else its display name
         const cluster::Json told = claude_models_();
         for (const cluster::Json& model: told)
-            if (const std::string alias = text_(model, "value"); !alias.empty() && alias != "default" && !alias.starts_with("claude-"))
-                add(alias, "alias: " + (text_(model, "description").empty() ? "the latest " + text_(model, "displayName") : text_(model, "description")));
+            if (const std::string alias = text_(model, "value"); !alias.empty() && alias != "default" && !alias.starts_with("claude-")) {
+                const std::string said = text_(model, "description");
+                const std::string name = said.find(" \u00b7 ") == std::string::npos ? text_(model, "displayName") : std::string();
+                add(alias, "alias: " + name + (name.empty() || said.empty() ? "" : " \u00b7 ") + said);
+            }
         for (const cluster::Json& model: told) {
             const std::string id = text_(model, "resolvedModel").empty() ? text_(model, "value") : text_(model, "resolvedModel");
-            if (id.starts_with("claude-")) add(id, text_(model, "description").substr(0, text_(model, "description").find(" \u00b7 ")));
+            const std::string said = text_(model, "description");
+            const std::size_t dot = said.find(" \u00b7 ");
+            if (id.starts_with("claude-")) add(id, dot != std::string::npos ? said.substr(0, dot) : text_(model, "displayName"));
         }
         if (told.empty()) {
             add("opus", "alias: the latest Opus");
