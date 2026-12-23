@@ -127,6 +127,10 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             (void)this->_graph.mouse(mouse);
             return true;
         }
+        if (this->_mode == Mode::Vision) { // its own: wheel, click
+            if (this->_vision.mouse(mouse) == cluster::VisionView::Result::Close) this->_mode = Mode::Normal;
+            return true;
+        }
         this->_hover = this->hoverAt_(mouse);
         this->hitHover_(mouse);
         this->_hoverChip = -1;
@@ -584,6 +588,10 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
                 return true;
             }
             if (cluster::key_action(this->_manager.config(), key) == "graph" || this->_graph.key(event, key, this->_manager.config().keys) == cluster::GraphView::Result::Close)
+                this->_mode = Mode::Normal;
+            return true;
+        case Mode::Vision:
+            if (cluster::key_action(this->_manager.config(), key) == "vision" || this->_vision.key(event) == cluster::VisionView::Result::Close)
                 this->_mode = Mode::Normal;
             return true;
         case Mode::Tree: {

@@ -30,8 +30,10 @@ try:
     got = c.ask({"cmd": "action", "id": "vision", "session": "g"}).get("data") or {}
     text = got.get("message", "")
     check("the Ctrl+K entry: its own view", got.get("ui") == "vision" and "Timeline" in text, json.dumps(got)[:400])
-    check("     a card per project, one git repository = one project", text.count("┌ alpha") == 1 and text.count("┌ beta") == 1, text)
-    check("     its sessions on its card (two in alpha)", any(line.startswith("│ sessions ●●") for line in text.splitlines()), text)
+    # idle with no step: one line each in the idle group
+    check("     one entry per project, one git repository = one project", text.count("○ alpha") == 1 and text.count("○ beta") == 1 and "IDLE (2)" in text, text)
+    check("     its sessions on its line (two in alpha)", any("○ alpha" in line and "a-root" in line and "a-src" in line for line in text.splitlines()), text)
+    check("     the counts first", text.startswith("2 projects · 3 sessions"), text)
     check("     a row per project on the timeline", sum(1 for line in text.splitlines() if line.startswith(("alpha", "beta"))) == 2, text)
     drawn = got.get("data") or {}
     projects = {p.get("name"): p for p in drawn.get("projects", [])}
@@ -43,7 +45,7 @@ try:
           and ("summary coming" in text or all(p.get("gist") for p in projects.values())), json.dumps(projects)[:400])
     before = len(c.prompts())
     got = c.ask({"cmd": "slash", "session": "g", "text": "/vision"}).get("data") or {}
-    check("/vision: local, the same view", got.get("local") is True and got.get("ui") == "vision" and "┌ beta" in got.get("message", ""), json.dumps(got)[:300])
+    check("/vision: local, the same view", got.get("local") is True and got.get("ui") == "vision" and "○ beta" in got.get("message", ""), json.dumps(got)[:300])
     check("     never sent to the agent", not any("/vision" in p for p in c.prompts()[before:]), str(c.prompts()[before:]))
 finally:
     c.clean()

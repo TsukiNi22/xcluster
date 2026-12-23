@@ -29,7 +29,7 @@ File Description:
     #include "cluster/base/Match.hpp"         // cluster::match_score, cluster::match_words
     #include "cluster/base/Paths.hpp"         // cluster::PathLink, cluster::path_links, cluster::path_link
     #include "cluster/base/Tools.hpp"         // cluster::trim, cluster::lower, cluster::human_tokens, cluster::one_line, ...
-    #include "cluster/ui/Vision.hpp"          // cluster::vision_data, cluster::vision_text, cluster::vision_svg, cluster::vision_gists
+    #include "cluster/ui/Vision.hpp"          // cluster::vision_data, cluster::vision_text, cluster::vision_svg, cluster::vision_gists, ...
     #include "cluster/base/Cron.hpp"          // cluster::schedule_rule
     #include "cluster/app/Docs.hpp"           // cluster::DocOpened, cluster::url_encode, cluster::docs_search, cluster::docs_page, ...
     #include "cluster/web/Web.hpp"            // cluster::Web, cluster::WebDevice, cluster::WebStatus
@@ -82,6 +82,8 @@ _cold std::string export_file_(const std::string& name);
 _cold std::string model_warn_text_(const std::string& model, const std::pair<std::int64_t, int>& reload);
 
 _cold std::string session_name_(cluster::Manager& manager, const std::string& session);
+
+_cold void vision_result_(cluster::Manager& manager, cluster::ActionResult& result); // the vision view: its data, its text, its drawn axis
 
 // a schedule made by its steps: its rule from the kind picked (in, at, every, daily, weekdays, weekly, cron) and the value typed
 _cold cluster::Json sched_rule_(const std::string& kind, const std::string& value);

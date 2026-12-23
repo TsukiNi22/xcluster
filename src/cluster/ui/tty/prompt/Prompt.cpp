@@ -124,7 +124,7 @@ void cluster::tty_ui::TtyUi::submit_(void)
             else if (local->ui == "helper") this->openHelper_(local->message);
             else if (local->ui == "improve") this->improveStart_(local->message);
             else if (local->ui == "vision") {
-                this->textOpen_("Vision", local->message);
+                this->openVision_(local->data);
                 return;
             } else if (local->ui.starts_with("term:")) {
                 this->handOver_(local->ui.substr(5));

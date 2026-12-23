@@ -40,6 +40,8 @@ static void check(const bool ok, const std::string& what, const int line)
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
+int vision_checks(void); // the vision view: vision_view.cpp
+
 static ftxui::Event key(const std::string& input)
 {
     return ftxui::Event::Special(input);
@@ -767,6 +769,7 @@ int main(void)
         CHECK(asked && asked->size() == 1 && (*asked)[0]["options"].size() == 2);
         CHECK(!cluster::improve_questions("a plain rewrite") && !cluster::improve_questions("<ask>not json</ask>"));
     }
+    failures += vision_checks();
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

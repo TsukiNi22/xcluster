@@ -24,7 +24,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Ctrl+C</kbd> | a prompt written: clear it (the running turn goes on; copy when text is selected); an empty prompt: stop the running turn; none running: twice quits |
 | <kbd>Ctrl+Q</kbd> | quit |
 | <kbd>F2</kbd> / <kbd>Alt+G</kbd> | layout / graph view |
-| <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0) |
+| <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0); in it, the arrows choose a card, <kbd>Enter</kbd> its details then the session, <kbd>t</kbd> the timeline, <kbd>Esc</kbd> back or close |
 | <kbd>Alt+C</kbd> | the [helper chat](page:prompt-editing#helper); in a question popup: a chat about that question |
 | <kbd>Alt+I</kbd> | [improve the prompt](page:prompt-editing#improve) being written: rewritten, never sent |
 | <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |

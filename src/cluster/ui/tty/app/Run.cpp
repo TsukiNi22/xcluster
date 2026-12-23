@@ -173,8 +173,8 @@ void cluster::tty_ui::TtyUi::run_(const cluster::Action& action, const std::stri
                 if (!result.focus.empty()) this->_active = result.focus;
                 if (result.ui == "helper") this->openHelper_(result.message);
                 if (result.ui == "improve") this->improveStart_(result.message);
-                if (result.ui == "vision") { // every project at a glance: its text as it is
-                    this->textOpen_("Vision", result.message);
+                if (result.ui == "vision") { // every project at a glance: its own page
+                    this->openVision_(result.data);
                 } else if (result.ui == "message" && !result.message.empty()) { // a popup (/info...): never in the conversation
                     this->messageOpen_(result.message, result.error);
                 } else if (!result.message.empty() && result.ui != "improve") {

@@ -103,6 +103,31 @@ ftxui::Element cluster::tty_ui::TtyUi::graph_(const ftxui::Dimensions& size)
     return this->_graph.render(size.dimx, size.dimy, {t.bg, t.surface, t.text, t.muted, t.accent, t.ok, t.warn, t.error, t.busy}, this->_active, this->_manager.config().keys);
 }
 
+void cluster::tty_ui::TtyUi::openVision_(const cluster::Json& data)
+{
+    this->_vision.setData(data);
+    this->_vision.open();
+    this->_vision.onOpen = [this](const std::string& id) { // a session gone to: its view, the vision closed
+        if (this->_manager.snapshot(id)) this->_active = id;
+    };
+    this->_visionAt = static_cast<std::int64_t>(std::time(nullptr));
+    this->_mode = Mode::Vision;
+}
+
+ftxui::Element cluster::tty_ui::TtyUi::vision_(const ftxui::Dimensions& size)
+{
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    if (now - this->_visionAt >= 2) { // the states move: read again, the gists asked stay those of the opening
+        cluster::Json data = cluster::vision_data(this->_manager, false);
+        cluster::vision_gists(this->_manager, data, false);
+        cluster::vision_translate(this->_manager, data);
+        this->_vision.setData(std::move(data));
+        this->_visionAt = now;
+    }
+    const Theme& t = this->_theme;
+    return this->_vision.render(size.dimx, size.dimy, {t.bg, t.surface, t.text, t.muted, t.accent, t.ok, t.warn, t.error, t.busy});
+}
+
 void cluster::tty_ui::TtyUi::openTree_(void)
 {
     this->_mode = Mode::Tree;

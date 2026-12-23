@@ -413,7 +413,7 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
     const std::function<ftxui::Element(void)> dot = [this]() {return ftxui::text(" · ") | ftxui::color(this->_theme.muted);}; // new each time: drawn once
     // the keys on the right: whole or not at all (a narrow terminal drops the least useful first, never a key cut in the middle)
     const std::string modeLabel = this->_mode == Mode::Graph ? std::string(this->_graphHub ? "hub" : "graph") : this->_mode == Mode::Tree ? std::string("tree")
-        : layout == "grid" ? std::string("grid") : std::string("list");
+        : this->_mode == Mode::Vision ? std::string("vision") : layout == "grid" ? std::string("grid") : std::string("list");
     struct Hint {
         std::string label;
         std::string action;
@@ -549,6 +549,7 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
     ftxui::Element screen = this->_mode == Mode::Settings ? this->settings_(size) : this->overSettings_() ? ftxui::dbox({this->settings_(size), this->modal_()})
         : this->_mode == Mode::Graph ? ftxui::vbox({top, this->graph_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
         | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Tree ? ftxui::vbox({top, this->tree_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
+        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Vision ? ftxui::vbox({top, this->vision_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
         | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : ftxui::dbox({document, this->modal_()});
     // a long operation: its popup over the screen (its spinner turning); one running: redrawn (its popup at 0.4 s)
     if (this->_manager.progressActive()) this->_spinning = true;

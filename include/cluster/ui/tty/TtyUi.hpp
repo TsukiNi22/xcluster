@@ -26,6 +26,7 @@ File Description:
     #include "cluster/manager/Services.hpp"             // cluster::services, cluster::ServiceLine, cluster::service_act, cluster::service_summary, ...
     #include "cluster/config/Settings.hpp"              // cluster::Setting, cluster::SettingKind, cluster::SettingsPage, cluster::settings_pages, ...
     #include "cluster/ui/tty/TtyGraph.hpp"              // cluster::GraphKind, cluster::GraphNode, cluster::Hit, cluster::GraphTone, ...
+    #include "cluster/ui/tty/TtyVision.hpp"             // cluster::VisionView
     #include "cluster/session/Display.hpp"              // cluster::Cell, cluster::took, cluster::resumable, cluster::display_bytes, ...
     #include "cluster/session/Context.hpp"              // cluster::context_cap
     #include "cluster/session/Session.hpp"              // cluster::Event, cluster::Session, cluster::Queued, cluster::Kind, ...
@@ -85,7 +86,7 @@ namespace cluster::tty_ui { // namespace start
 /* TYPES */
 
 enum class Mode {Normal, Improve, Palette, Prompt, Message, Restore, Settings, History, Search, Machine, Profile, Question, WebApprove, WebDevices, QuitAsk, Form, Plugins, Graph, Rewind, Stash,
-    Tree, Agents, Simple, Job, Helper};
+    Tree, Agents, Simple, Job, Helper, Vision};
 
 // A row of the settings of the simple mode: a choice (←→), a switch (Space), a line to read, or one opening the full settings (Enter)
 struct SimpleRow {
@@ -308,6 +309,8 @@ class TtyUi {
         Mode _mode = Mode::Normal;
         cluster::GraphView _graph;                  // the graph view (Mode::Graph): the sessions around global
         bool _graphHub = false;                     // Mode::Graph as the hub: every session around global (else the graph: the taxonomy between)
+        cluster::VisionView _vision;                // the vision view (Mode::Vision): every project at a glance
+        std::int64_t _visionAt = 0;                 // Mode::Vision: its projects read at (s)
         int _autonomeStep = 0;                      // the autonomous mode: 1 = its second confirmation asked
         int _treeSel = 0;                           // Mode::Tree: the session under the cursor (the sessions by folder)
         std::vector<std::string> _treeIds;          // its rows that are sessions, in their order
@@ -907,6 +910,10 @@ class TtyUi {
         void openGraph_(const bool hub);
 
         _nodiscard ftxui::Element graph_(const ftxui::Dimensions& size);
+
+        void openVision_(const cluster::Json& data);
+
+        _nodiscard ftxui::Element vision_(const ftxui::Dimensions& size);
 
         void openTree_(void);
 

@@ -83,7 +83,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"plugins", "the plugins browser: sources (repositories, folders, .zip), install / remove, on / off, their files"},
         {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
-        {"vision", "every project at a glance: a common timeline and a card per project (local, 0 token)"},
+        {"vision", "every project at a glance: a card per project, those needing you first, and a timeline (local, 0 token)"},
         {"helper", "[question] the helper chat (also ? at the start of a prompt): a read only model beside the sessions, its conversation kept until /clear"},
         {"improve", "[en] [text] | revert: the prompt rewritten by the helper model (also Alt+I), never sent"},
         {"autonome", "[now] [every=23:00-08:00 [nights=5]] [permissions=global|deny|allow|auto] [questions=later|recommended|global|mixed] [models=deny|allow|global] [global_questions=wait|answer] "
@@ -570,12 +570,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
         } else if (name == "schedule") { // /schedule: a prompt at a time or repeated (its steps in a popup)
             result.ui = "pick:sched_to:" + manager.resolve(session);
         } else if (name == "vision") { // /vision: every project at a glance (built from the sessions, their lists and tasks: no model)
-            cluster::Json vision = cluster::vision_data(manager);
-            cluster::vision_gists(manager, vision, true); // the view open: the gists changed since asked again (A.a)
-            result.message = cluster::vision_text(vision, 100);
-            vision["svg"] = cluster::vision_svg(vision);
-            result.data = std::move(vision);
-            result.ui = "vision";
+            cluster::actions_detail::vision_result_(manager, result);
         } else if (name == "helper") { // /helper [question]: the helper chat
             result.message = cluster::trim(arg);
             result.ui = "helper";
@@ -729,7 +724,7 @@ _cold std::string cluster::next_mode(const std::string& mode)
 _cold std::string cluster::help_text(const cluster::Config& config)
 {
     static const std::vector<std::pair<std::string, std::string>> actions = {
-        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"vision", "vision view: every project at a glance (timeline + cards)"}, {"helper", "helper chat (also ? in the prompt)"}, {"improve", "improve the prompt being written (never sends it)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
+        {"palette", "command palette"}, {"settings", "settings page"}, {"stats", "statistics (usage, activity)"}, {"vision", "vision view: every project at a glance, those needing you first (in it: arrows choose, Enter details then the session, t timeline, PgUp / PgDn scroll, Esc back / close)"}, {"helper", "helper chat (also ? in the prompt)"}, {"improve", "improve the prompt being written (never sends it)"}, {"graph", "graph view: the sessions around global (in it: Z Q S D / arrows pan, A / E zoom, 0 fit, f focus, Tab next, Enter open, l legend, m map, Esc)"}, {"help", "this help"},
         {"next_session", "next session"}, {"prev_session", "previous session"}, {"prefix", "then an arrow: session on the left / right / above / below"},
         {"global", "the global session"}, {"new_session", "new session"}, {"close_session", "close the session (trash)"},
         {"restore", "reopen a closed session"}, {"allow", "allow the permission"}, {"always", "always allow (rule)"}, {"deny", "deny the permission"},

@@ -799,6 +799,13 @@ body.simple .msg.assistant { border-radius: 16px 16px 16px 4px; }
 .vision-card { border: 1px solid var(--line, var(--code)); border-radius: 8px; padding: 8px; }
 .vision-card .muted { color: var(--muted); font-size: 13px; }
 .vision-thumb { display: block; width: 100%; max-height: 120px; object-fit: cover; border-radius: 6px; margin-bottom: 6px; }
+.vision-group { font-weight: 600; border-bottom: 1px solid var(--line); margin: 12px 0 4px; }
+.vision-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vision-path { overflow-wrap: anywhere; }
+.vision-line { margin: 2px 0; }
+button.vision-session { background: none; border: 0; padding: 0 8px 0 0; font: inherit; cursor: pointer; }
+.vision-tone-text { color: var(--text); } .vision-tone-muted { color: var(--muted); } .vision-tone-accent { color: var(--accent); }
+.vision-tone-ok { color: var(--ok); } .vision-tone-warn { color: var(--warn); } .vision-tone-error { color: var(--error); } .vision-tone-busy { color: var(--busy); }
 .s-keyrow input.twice { color: var(--warn); border-color: var(--warn); }
 #simpleTabs { display: none; }
 @media (max-width: 760px) {
@@ -1175,45 +1182,98 @@ function infoRich(text) {
     return box;
 }
 
-// an information in a popup (/info, /usage, /jobs...): styled (its titles, tables, notes); Esc / Enter / a click outside closes it
-// the vision view (A.a): the common timeline drawn (svg), then a card per project - the thumbnail of its last picture, its % bar, its gist (a
-// placeholder while it comes), its sessions; the text form when the core sent no data
+// a text of the vision view in the colour its data names
+function toned(tag, cls, item, text) {
+    return el(tag, (cls ? cls + " " : "") + "vision-tone-" + item.tone, text);
+}
+
+function visionMeter(done, total) {
+    const meter = el("div", "s-meter");
+    const i = el("i");
+    i.style.width = Math.round(done * 100 / total) + "%";
+    i.style.background = done >= total ? "var(--ok)" : "var(--accent)";
+    meter.append(i);
+    return meter;
+}
+
+// a session of a project: its state and its name, a click goes to it
+function visionSession(s, veil) {
+    const b = toned("button", "vision-session", s, s.mark + " " + s.name + " " + s.word);
+    b.onclick = () => { veil.remove(); openSession(s.id); };
+    return b;
+}
+
+function visionCard(p, veil) {
+    const c = el("div", "vision-card");
+    if (p.image) {
+        const img = el("img", "vision-thumb");
+        img.src = attachUrl((p.sessions && p.sessions[0] && p.sessions[0].id) || "g", p.image);
+        img.alt = "";
+        img.onerror = () => img.remove();
+        c.append(img);
+    }
+    c.append(toned("span", "", p, p.mark + " "), el("b", "", p.name + "  "), toned("span", "", p, p.word));
+    if (p.total > 0) c.append(el("span", "muted", "  " + p.done + "/" + p.total + " · " + p.percent + "%"), visionMeter(p.done, p.total));
+    if (p.request) c.append(el("div", "vision-tone-warn", "? " + p.request));
+    if (p.current) c.append(el("div", "", "now " + p.current));
+    if (p.next) c.append(el("div", "muted", "next " + p.next));
+    const said = p.gist || p.summary;
+    if (said) c.append(el("div", "vision-said", said));
+    if (p.gist_pending && !p.gist) c.append(el("div", "muted", "(summary coming…)"));
+    const sessions = el("div");
+    sessions.append(...(p.sessions || []).map((s) => visionSession(s, veil)));
+    c.append(sessions, el("div", "muted vision-path", p.path));
+    const more = el("details");
+    more.append(el("summary", "muted", "details"));
+    for (const step of p.steps || [])
+        more.append(el("div", "", (step.status === "completed" ? "✓ " : step.status === "in_progress" ? "▶ " : "○ ") + step.text));
+    for (const s of p.sessions || [])
+        if (s.summary) more.append(el("div", "muted", s.name + ": " + s.summary));
+    for (const file of p.files || []) more.append(el("div", "muted vision-path", file));
+    c.append(more);
+    return c;
+}
+
+// the vision view (A.a): the counts, the common timeline drawn (svg), then the projects by group in the order of what matters - a card per
+// project (its details on demand), one line for the idle and done ones; the text form when the core sent no data
 function visionBox(result) {
     const data = result.data;
     if (!data || !data.svg) { infoBox("# Vision\n```text\n" + result.message + "```"); return; }
     const veil = el("div", "picker-veil");
     const card = el("div", "picker");
-    card.style.maxWidth = "min(96vw, 900px)";
-    card.style.width = "auto";
+    card.style.maxWidth = "96vw";
+    card.style.width = "min(96vw, 1400px)";
     card.append(el("b", "", "Vision"));
+    const projects = data.projects || [];
+    const counts = data.counts || {};
+    const header = el("div");
+    header.append(el("b", "", projects.length + " project(s) · " + (counts.sessions || 0) + " session(s)"));
+    for (const c of data.counted || []) header.append(toned("span", "", c, "  " + c.mark + " " + c.count + " " + c.word));
+    card.append(header);
+    if (counts.stepsTotal > 0) {
+        const overall = "overall " + counts.stepsDone + "/" + counts.stepsTotal + " steps · " + Math.floor(counts.stepsDone * 100 / counts.stepsTotal) + "%";
+        card.append(el("div", "muted", overall), visionMeter(counts.stepsDone, counts.stepsTotal));
+    }
     const axis = el("div", "vision-axis");
     axis.innerHTML = data.svg; // made by the core from the sessions (names escaped there)
     card.append(axis);
-    const grid = el("div", "vision-cards");
-    for (const p of data.projects || []) {
-        const c = el("div", "vision-card");
-        if (p.image) {
-            const img = el("img", "vision-thumb");
-            img.src = attachUrl((p.sessions && p.sessions[0] && p.sessions[0].id) || "g", p.image);
-            img.alt = "";
-            img.onerror = () => img.remove();
-            c.append(img);
+    for (const group of data.groups || []) {
+        const members = projects.filter((p) => p.group === group.id);
+        if (!members.length) continue;
+        card.append(toned("div", "vision-group", group, group.mark + " " + group.title + " (" + members.length + ")"));
+        if (group.id !== "idle" && group.id !== "done") {
+            const grid = el("div", "vision-cards");
+            grid.append(...members.map((p) => visionCard(p, veil)));
+            card.append(grid);
+            continue;
         }
-        const pct = p.percent >= 0 ? p.percent + "% · " + p.done + "/" + p.total : "no list";
-        c.append(el("b", "", p.name + "  "), el("span", "muted", pct));
-        if (p.percent >= 0) {
-            const meter = el("div", "s-meter");
-            const i = el("i");
-            i.style.width = p.percent + "%";
-            i.style.background = "var(--accent)";
-            meter.append(i);
-            c.append(meter);
+        for (const p of members) { // one line each
+            const line = el("div", "vision-line");
+            line.append(toned("span", "", p, p.mark + " "), el("b", "", p.name), toned("span", "", p, "  " + p.word + "  "));
+            line.append(...(p.sessions || []).map((s) => visionSession(s, veil)), el("span", "muted", "  " + (p.gist || p.summary || "")));
+            card.append(line);
         }
-        c.append(el("div", "", (p.gist || p.summary || "(no summary yet)") + (p.gist_pending ? " (summary coming…)" : "")));
-        c.append(el("div", "muted", (p.sessions || []).map((s) => (s.state === "working" ? "▶ " : s.state === "error" ? "✗ " : "● ") + s.name).join("  ")));
-        grid.append(c);
     }
-    card.append(grid);
     const close = el("button", "primary", "Close");
     close.onclick = () => veil.remove();
     card.append(close);
@@ -1222,6 +1282,7 @@ function visionBox(result) {
     document.body.append(veil);
 }
 
+// an information in a popup (/info, /usage, /jobs...): styled, not a chat line
 function infoBox(text) {
     const veil = el("div", "picker-veil");
     const card = el("div", "picker");

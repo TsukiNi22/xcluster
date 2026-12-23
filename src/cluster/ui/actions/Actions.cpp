@@ -93,7 +93,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"keep_warm", "Keep this session warm (or not): woken up before its prompt cache expires, ♨ on it", "", "", false},
         {"autonome", "Autonomous mode: you leave, the sessions go on - what they ask decided by [autonome], the screens locked until you quit (twice)", "", "", false},
         {"original", "Original / translated: the answers as the sessions wrote them, or the translated view ([language], display only)", "", "", false},
-        {"vision", "Vision: every project at a glance - a common timeline (done, running, to come) and a card per project (%, summary, sessions) (Alt+V)", "", "", false},
+        {"vision", "Vision: every project at a glance - a card per project, those needing you first (step, summary, sessions); Enter its details, t the timeline (Alt+V)", "", "", false},
         {"helper", "Helper chat (? in the prompt, Alt+C): a read only model beside the sessions - ask it anything about them and xcluster", "", "", false},
         {"improve", "Improve the prompt being written (Alt+I): the helper model rewrites it, before / after - never sends it", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
@@ -400,12 +400,7 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
 
     try {
         if (base == "vision") { // every project at a glance (its own view)
-            cluster::Json vision = cluster::vision_data(manager);
-            cluster::vision_gists(manager, vision, true); // the view open: the gists changed since asked again (A.a)
-            result.message = cluster::vision_text(vision, 100);
-            vision["svg"] = cluster::vision_svg(vision);
-            result.data = std::move(vision);
-            result.ui = "vision";
+            cluster::actions_detail::vision_result_(manager, result);
         } else if (base == "helper") { // the helper chat: its panel in the interface
             result.ui = "helper";
         } else if (base == "improve") { // the prompt being written rewritten: the panel of the interface
@@ -865,6 +860,17 @@ _cold std::string model_warn_text_(const std::string& model, const std::pair<std
 {
     return "Change to " + model + "? Its next turn reads the whole context again: " + cluster::human_tokens(reload.first) + " tokens used by "
         + (reload.second > 1 ? std::to_string(reload.second) + " sessions" : std::string("this session")) + ", written to the cache of the new model at full price";
+}
+
+_cold void vision_result_(cluster::Manager& manager, cluster::ActionResult& result)
+{
+    cluster::Json vision = cluster::vision_data(manager);
+    cluster::vision_gists(manager, vision, true); // the view open: the gists changed since asked again (A.a)
+    cluster::vision_translate(manager, vision);
+    result.message = cluster::vision_text(vision, 100);
+    vision["svg"] = cluster::vision_svg(vision);
+    result.data = std::move(vision);
+    result.ui = "vision";
 }
 
 } // namespace end

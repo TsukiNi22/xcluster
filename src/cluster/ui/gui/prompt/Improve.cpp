@@ -24,10 +24,47 @@ void cluster::gui_ui::Window::openProgram(const std::string& command)
         : cluster::one_line(command, 40) + " opened in " + terminal, terminal.empty());
 }
 
+// a text of the vision view in the colour of the theme its data names
+_cold static std::string vision_span_(const cluster::Style& st, const cluster::Json& item, const std::string& text)
+{
+    const std::string tone = item.value("tone", std::string());
+    const std::string& colour = tone == "ok" ? st.ok : tone == "warn" ? st.warn : tone == "error" ? st.error : tone == "muted" ? st.muted : st.accent;
+    return "<span style=\"color:" + colour + "\">" + cluster::gui_ui::q_(text).toHtmlEscaped().toStdString() + "</span>";
+}
+
+_cold static std::string vision_card_(const cluster::Style& st, const cluster::Json& p, const bool compact)
+{
+    const std::function<std::string(const std::string&)> esc = [](const std::string& text) {return cluster::gui_ui::q_(text).toHtmlEscaped().toStdString();};
+    const std::string muted = "<span style=\"color:" + st.muted + "\">";
+    const std::string gist = p.value("gist", std::string());
+    const std::string said = gist.empty() ? p.value("summary", std::string()) : gist;
+    const long total = p.value("total", 0L);
+    std::string html = vision_span_(st, p, p.value("mark", std::string())) + " <b>" + esc(p.value("name", std::string())) + "</b> "
+        + vision_span_(st, p, p.value("word", std::string()));
+    if (total > 0) html += "&nbsp; " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(total) + " · " + std::to_string(p.value("percent", 0)) + "%";
+
+    std::string sessions;
+    for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
+        sessions += (sessions.empty() ? "" : " · ") + vision_span_(st, s, compact ? s.value("name", std::string())
+            : s.value("mark", std::string()) + " " + s.value("name", std::string()) + " " + s.value("word", std::string()));
+    if (compact) return "<p>" + html + " &nbsp;" + sessions + (said.empty() ? std::string() : " &nbsp;" + esc(cluster::one_line(said, 120))) + "</p>";
+
+    const std::string request = p.value("request", std::string());
+    if (!request.empty()) html += "<br><span style=\"color:" + st.warn + "\">? " + esc(request) + "</span>";
+    if (!p.value("current", std::string()).empty()) html += "<br>" + muted + "now</span> " + esc(p.value("current", std::string()));
+    if (!p.value("next", std::string()).empty()) html += "<br>" + muted + "next " + esc(p.value("next", std::string())) + "</span>";
+    if (!said.empty()) html += "<br>" + esc(said);
+    if (gist.empty() && p.value("gist_pending", false)) html += "<br><i>(summary coming…)</i>";
+    html += "<br>" + sessions + "<br>" + muted + esc(p.value("path", std::string())) + "</span>";
+    const std::string image = p.value("image", std::string());
+    if (!image.empty()) html += "<br><img src=\"file://" + esc(image) + "\" width=\"96\">";
+    return html;
+}
+
 void cluster::gui_ui::Window::vision(const cluster::ActionResult& result)
 {
-    // the vision view (A.a): the common timeline drawn (its svg as a file: the view shows it as an image), then a card per project -
-    // the thumbnail of its last picture, its %, its gist (a placeholder while it comes), its sessions; the text form without the data
+    // the vision view (A.a): the counts, the common timeline drawn (its svg as a file: the view shows it as an image), then the projects by
+    // group in the order of what matters - a card per project on two columns, one line for the idle and done ones; the text form without the data
     const cluster::Json& data = result.data;
     if (!data.is_object() || !data.contains("svg")) {
         this->info("# Vision\n```text\n" + result.message + "```");
@@ -39,22 +76,34 @@ void cluster::gui_ui::Window::vision(const cluster::ActionResult& result)
         out << data["svg"].get<std::string>();
     }
     const std::function<std::string(const std::string&)> esc = [](const std::string& text) {return q_(text).toHtmlEscaped().toStdString();};
-    std::string html = "<!--html--><h3>Vision</h3><img src=\"file://" + esc(file.string()) + "\"><table cellspacing=\"10\">";
-    for (const cluster::Json& p: data.value("projects", cluster::Json::array())) {
-        const std::string image = p.value("image", std::string());
-        const int percent = p.value("percent", -1);
-        const std::string gist = p.value("gist", std::string());
-        std::string sessions;
-        for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
-            sessions += (sessions.empty() ? "" : "  ") + std::string(s.value("state", std::string()) == "working" ? "▶ " : s.value("state", std::string()) == "error" ? "✗ " : "● ")
-                + esc(s.value("name", std::string()));
-        html += "<tr><td valign=\"top\" width=\"100\">" + (image.empty() ? std::string("<span style=\"color:#8a8f98\">no picture</span>")
-            : "<img src=\"file://" + esc(image) + "\" width=\"96\">") + "</td><td valign=\"top\"><b>" + esc(p.value("name", std::string())) + "</b> "
-            + (percent >= 0 ? std::to_string(percent) + "% · " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(p.value("total", 0L)) : std::string("no list"))
-            + "<br>" + esc(!gist.empty() ? gist : p.value("summary", std::string()).empty() ? std::string("(no summary yet)") : p.value("summary", std::string()))
-            + (p.value("gist_pending", false) ? " <i>(summary coming…)</i>" : "") + "<br><span style=\"color:#8a8f98\">" + sessions + "</span></td></tr>";
+    const cluster::Style& st = this->theme();
+    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    std::string html = "<!--html--><h3>Vision</h3><p><b>" + std::to_string(projects.size()) + " project(s) · "
+        + std::to_string(data.value("counts", cluster::Json::object()).value("sessions", 0L)) + " session(s)</b>";
+    for (const cluster::Json& c: data.value("counted", cluster::Json::array()))
+        html += " &nbsp; " + vision_span_(st, c, c.value("mark", std::string()) + " " + std::to_string(c.value("count", 0L)) + " " + c.value("word", std::string()));
+    const long done = data.value("counts", cluster::Json::object()).value("stepsDone", 0L);
+    const long total = data.value("counts", cluster::Json::object()).value("stepsTotal", 0L);
+    if (total > 0) html += "<br>overall " + std::to_string(done) + "/" + std::to_string(total) + " steps · " + std::to_string(done * 100 / total) + "%";
+    html += "</p><img src=\"file://" + esc(file.string()) + "\">";
+
+    for (const cluster::Json& group: data.value("groups", cluster::Json::array())) {
+        const std::string id = group.value("id", std::string());
+        const bool compact = id == "idle" || id == "done";
+        std::vector<std::string> cards;
+        for (const cluster::Json& p: projects)
+            if (p.value("group", std::string()) == id) cards.push_back(vision_card_(st, p, compact));
+        if (cards.empty()) continue;
+        html += "<h4>" + vision_span_(st, group, group.value("mark", std::string()) + " " + group.value("title", std::string()) + " (" + std::to_string(cards.size()) + ")") + "</h4>";
+        if (!compact) html += "<table width=\"100%\" cellspacing=\"8\" cellpadding=\"8\">";
+        for (std::size_t i = 0; i < cards.size(); ++i) {
+            if (compact) html += cards[i];
+            else html += std::string(i % 2 == 0 ? "<tr>" : "") + "<td width=\"50%\" valign=\"top\" bgcolor=\"" + st.surface + "\">" + cards[i] + "</td>"
+                + (i % 2 == 1 || i + 1 == cards.size() ? "</tr>" : "");
+        }
+        if (!compact) html += "</table>";
     }
-    this->info(html + "</table>");
+    this->info(html);
 }
 
 void cluster::gui_ui::Window::openHelper(const std::string& question)
