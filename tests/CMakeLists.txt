@@ -9,7 +9,7 @@ list(TRANSFORM TEST_SRC PREPEND ${CMAKE_SOURCE_DIR}/)
 
 add_executable(unit_tests line_editor.cpp ${TEST_SRC})
 target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
-target_compile_options(unit_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/JsonAssert.hpp")
+target_compile_options(unit_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
 target_compile_definitions(unit_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(unit_tests PRIVATE ${XCLUSTER_LIBS})
 target_link_options(unit_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
@@ -17,19 +17,19 @@ target_link_options(unit_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
 # marks_tests: the marks of a prompt and of the answers of a question, the #label completion (prompt_marks.cpp), built like unit_tests
 add_executable(marks_tests prompt_marks.cpp ${TEST_SRC})
 target_include_directories(marks_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
-target_compile_options(marks_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/JsonAssert.hpp")
+target_compile_options(marks_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
 target_compile_definitions(marks_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(marks_tests PRIVATE ${XCLUSTER_LIBS})
 target_link_options(marks_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
 
 # tree_tests: the session trees and their policies (session_tree.cpp), with the only source they need
-add_executable(tree_tests session_tree.cpp ${CMAKE_SOURCE_DIR}/src/cluster/Tree.cpp)
+add_executable(tree_tests session_tree.cpp ${CMAKE_SOURCE_DIR}/src/cluster/session/Tree.cpp)
 target_include_directories(tree_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
 target_compile_definitions(tree_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(tree_tests PRIVATE ${XCLUSTER_LIBS})
 
 # layout_tests: the layout of the question popup in the terminal (ask_layout.cpp), with the only source it needs
-add_executable(layout_tests ask_layout.cpp ${CMAKE_SOURCE_DIR}/src/cluster/AskLayout.cpp)
+add_executable(layout_tests ask_layout.cpp ${CMAKE_SOURCE_DIR}/src/cluster/ask/AskLayout.cpp)
 target_include_directories(layout_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
 target_compile_definitions(layout_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(layout_tests PRIVATE ${XCLUSTER_LIBS})

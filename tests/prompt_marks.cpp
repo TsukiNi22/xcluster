@@ -17,11 +17,11 @@ File Description:
 #define _Attribute
 
 #include <utils/utils.hpp>
-#include "cluster/Actions.hpp"
-#include "cluster/Display.hpp"
-#include "cluster/Editor.hpp"
-#include "cluster/Origin.hpp"
-#include "cluster/Paths.hpp"
+#include "cluster/ui/Actions.hpp"
+#include "cluster/session/Display.hpp"
+#include "cluster/ui/Editor.hpp"
+#include "cluster/session/Origin.hpp"
+#include "cluster/base/Paths.hpp"
 #include <filesystem>
 #include <functional>
 #include <fstream>

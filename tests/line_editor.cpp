@@ -16,12 +16,12 @@ File Description:
 
 #define _Attribute
 #include <utils/utils.hpp>
-#include "cluster/LineEditor.hpp"
-#include "cluster/Tools.hpp"
-#include "cluster/Actions.hpp"
-#include "cluster/Display.hpp"
-#include "cluster/Usage.hpp"
-#include "cluster/Improve.hpp"
+#include "cluster/ui/tty/LineEditor.hpp"
+#include "cluster/base/Tools.hpp"
+#include "cluster/ui/Actions.hpp"
+#include "cluster/session/Display.hpp"
+#include "cluster/usage/Usage.hpp"
+#include "cluster/agent/Improve.hpp"
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/string.hpp>
 #include <cmath>

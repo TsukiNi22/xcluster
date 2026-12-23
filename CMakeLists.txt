@@ -106,128 +106,128 @@ add_compile_options(
 # =========================
 set(SRC
     # Entry
-    src/cluster/main.cpp
+    src/cluster/app/main.cpp
 
     # Core
-    src/cluster/Core.cpp
-    src/cluster/Core-Completion.cpp
-    src/cluster/Config.cpp
-    src/cluster/Context.cpp
-    src/cluster/Auth.cpp
-    src/cluster/Tools.cpp
-    src/cluster/Docs.cpp
-    src/cluster/Name.cpp
-    src/cluster/Apk.cpp
+    src/cluster/app/Core.cpp
+    src/cluster/app/Core-Completion.cpp
+    src/cluster/config/Config.cpp
+    src/cluster/session/Context.cpp
+    src/cluster/agent/Auth.cpp
+    src/cluster/base/Tools.cpp
+    src/cluster/app/Docs.cpp
+    src/cluster/app/Name.cpp
+    src/cluster/app/Apk.cpp
 
     # Core (sub-part: sessions)
-    src/cluster/Session.cpp
-    src/cluster/Manager.cpp
-    src/cluster/Manager-Tasks.cpp
-    src/cluster/Manager-Schedules.cpp
-    src/cluster/Cron.cpp
-    src/cluster/Manager-Push.cpp
-    src/cluster/Manager-Review.cpp
-    src/cluster/Manager-Connectors.cpp
-    src/cluster/Manager-Images.cpp
-    src/cluster/Manager-Jobs.cpp
-    src/cluster/Manager-Notes.cpp
-    src/cluster/Manager-Tree.cpp
-    src/cluster/Orchestrator.cpp
-    src/cluster/Orchestrator-Control.cpp
-    src/cluster/Orchestrator-Settings.cpp
-    src/cluster/Hardware.cpp
-    src/cluster/RunProfile.cpp
-    src/cluster/Manager-Usage.cpp
-    src/cluster/Manager-Autonome.cpp
-    src/cluster/Translate.cpp
-    src/cluster/Manager-Describe.cpp
-    src/cluster/Taxonomy.cpp
-    src/cluster/Manager-Taxonomy.cpp
-    src/cluster/Manager-Method.cpp
-    src/cluster/Manager-Groups.cpp
-    src/cluster/Manager-Replica.cpp
-    src/cluster/Prompt.cpp
-    src/cluster/PromptNav.cpp
-    src/cluster/PromptStash.cpp
-    src/cluster/Rewind.cpp
-    src/cluster/Match.cpp
-    src/cluster/Origin.cpp
-    src/cluster/Requirements.cpp
-    src/cluster/Progress.cpp
-    src/cluster/Services.cpp
-    src/cluster/Showcase.cpp
-    src/cluster/Vision.cpp
-    src/cluster/Helper.cpp
-    src/cluster/Clipboard.cpp
-    src/cluster/Improve.cpp
-    src/cluster/Demo.cpp
-    src/cluster/Simple.cpp
-    src/cluster/StartMenu.cpp
-    src/cluster/Supervisor.cpp
-    src/cluster/Profiles.cpp
-    src/cluster/Stats.cpp
-    src/cluster/TokenStats.cpp
-    src/cluster/ToolManager.cpp
-    src/cluster/ToolDuplicates.cpp
-    src/cluster/CodeMode.cpp
-    src/cluster/CodeExternal.cpp
-    src/cluster/CodeMode-Settings.cpp
-    src/cluster/Skills.cpp
-    src/cluster/Plugins.cpp
-    src/cluster/Policy.cpp
-    src/cluster/Tree.cpp
-    src/cluster/Paths.cpp
-    src/cluster/Method.cpp
-    src/cluster/Manager-Policy.cpp
-    src/cluster/Manager-Upgrade.cpp
-    src/cluster/Usage.cpp
-    src/cluster/WebTty.cpp
-    src/cluster/Vt.cpp
-    src/cluster/Manager-External.cpp
-    src/cluster/Asking.cpp
-    src/cluster/AskLayout.cpp
-    src/cluster/Display.cpp
-    src/cluster/Attachments.cpp
-    src/cluster/Icons.cpp
-    src/cluster/External.cpp
-    src/cluster/Store.cpp
-    src/cluster/Git.cpp
-    src/cluster/Models.cpp
-    src/cluster/Voice.cpp
-    src/cluster/Vocabulary.cpp
-    src/cluster/VoiceEngines.cpp
-    src/cluster/Web.cpp
-    src/cluster/WebVoice.cpp
+    src/cluster/session/Session.cpp
+    src/cluster/manager/Manager.cpp
+    src/cluster/manager/Manager-Tasks.cpp
+    src/cluster/manager/Manager-Schedules.cpp
+    src/cluster/base/Cron.cpp
+    src/cluster/manager/Manager-Push.cpp
+    src/cluster/manager/Manager-Review.cpp
+    src/cluster/manager/Manager-Connectors.cpp
+    src/cluster/manager/Manager-Images.cpp
+    src/cluster/manager/Manager-Jobs.cpp
+    src/cluster/manager/Manager-Notes.cpp
+    src/cluster/manager/Manager-Tree.cpp
+    src/cluster/orchestrator/Orchestrator.cpp
+    src/cluster/orchestrator/Orchestrator-Control.cpp
+    src/cluster/orchestrator/Orchestrator-Settings.cpp
+    src/cluster/orchestrator/Hardware.cpp
+    src/cluster/orchestrator/RunProfile.cpp
+    src/cluster/manager/Manager-Usage.cpp
+    src/cluster/manager/Manager-Autonome.cpp
+    src/cluster/voice/Translate.cpp
+    src/cluster/manager/Manager-Describe.cpp
+    src/cluster/session/Taxonomy.cpp
+    src/cluster/manager/Manager-Taxonomy.cpp
+    src/cluster/manager/Manager-Method.cpp
+    src/cluster/manager/Manager-Groups.cpp
+    src/cluster/manager/Manager-Replica.cpp
+    src/cluster/session/Prompt.cpp
+    src/cluster/session/PromptNav.cpp
+    src/cluster/session/PromptStash.cpp
+    src/cluster/session/Rewind.cpp
+    src/cluster/base/Match.cpp
+    src/cluster/session/Origin.cpp
+    src/cluster/config/Requirements.cpp
+    src/cluster/session/Progress.cpp
+    src/cluster/manager/Services.cpp
+    src/cluster/app/Showcase.cpp
+    src/cluster/ui/Vision.cpp
+    src/cluster/agent/Helper.cpp
+    src/cluster/desktop/Clipboard.cpp
+    src/cluster/agent/Improve.cpp
+    src/cluster/app/Demo.cpp
+    src/cluster/ui/Simple.cpp
+    src/cluster/app/StartMenu.cpp
+    src/cluster/app/Supervisor.cpp
+    src/cluster/config/Profiles.cpp
+    src/cluster/usage/Stats.cpp
+    src/cluster/usage/TokenStats.cpp
+    src/cluster/tools/ToolManager.cpp
+    src/cluster/tools/ToolDuplicates.cpp
+    src/cluster/tools/CodeMode.cpp
+    src/cluster/tools/CodeExternal.cpp
+    src/cluster/tools/CodeMode-Settings.cpp
+    src/cluster/tools/Skills.cpp
+    src/cluster/tools/Plugins.cpp
+    src/cluster/manager/Policy.cpp
+    src/cluster/session/Tree.cpp
+    src/cluster/base/Paths.cpp
+    src/cluster/manager/Method.cpp
+    src/cluster/manager/Manager-Policy.cpp
+    src/cluster/manager/Manager-Upgrade.cpp
+    src/cluster/usage/Usage.cpp
+    src/cluster/web/WebTty.cpp
+    src/cluster/term/Vt.cpp
+    src/cluster/manager/Manager-External.cpp
+    src/cluster/ask/Asking.cpp
+    src/cluster/ask/AskLayout.cpp
+    src/cluster/session/Display.cpp
+    src/cluster/session/Attachments.cpp
+    src/cluster/desktop/Icons.cpp
+    src/cluster/session/External.cpp
+    src/cluster/manager/Store.cpp
+    src/cluster/base/Git.cpp
+    src/cluster/agent/Models.cpp
+    src/cluster/voice/Voice.cpp
+    src/cluster/voice/Vocabulary.cpp
+    src/cluster/voice/VoiceEngines.cpp
+    src/cluster/web/Web.cpp
+    src/cluster/voice/WebVoice.cpp
 
     # Core (sub-part: control)
-    src/cluster/Control.cpp
-    src/cluster/Mcp.cpp
-    src/cluster/Actions.cpp
-    src/cluster/Settings.cpp
-    src/cluster/Editor.cpp
-    src/cluster/Reveal.cpp
-    src/cluster/Service.cpp
-    src/cluster/Machine.cpp
-    src/cluster/Worker.cpp
+    src/cluster/control/Control.cpp
+    src/cluster/control/Mcp.cpp
+    src/cluster/ui/Actions.cpp
+    src/cluster/config/Settings.cpp
+    src/cluster/ui/Editor.cpp
+    src/cluster/session/Reveal.cpp
+    src/cluster/desktop/Service.cpp
+    src/cluster/desktop/Machine.cpp
+    src/cluster/base/Worker.cpp
 
     # Front-ends
-    src/cluster/ui/Tty.cpp
-    src/cluster/ui/LineEditor.cpp
-    src/cluster/ui/TtyGraph.cpp
-    src/cluster/ui/Popup.cpp
-    src/cluster/ui/RewindChooser.cpp
-    src/cluster/ui/StashPopup.cpp
+    src/cluster/ui/tty/Tty.cpp
+    src/cluster/ui/tty/LineEditor.cpp
+    src/cluster/ui/tty/TtyGraph.cpp
+    src/cluster/ui/tty/Popup.cpp
+    src/cluster/ui/tty/RewindChooser.cpp
+    src/cluster/ui/tty/StashPopup.cpp
 )
 set(XCLUSTER_WITH_GUI OFF)
 if(XCLUSTER_GUI AND Qt6Widgets_FOUND)
     set(XCLUSTER_WITH_GUI ON)
-    list(APPEND SRC src/cluster/ui/Gui.cpp)
+    list(APPEND SRC src/cluster/ui/gui/Gui.cpp)
 endif()
 
 # Helper: the wrapper of a heavy command (resource orchestrator), a small binary of its own installed next to xcluster
 set(SRC_RUN
     src/run/xcluster-run.cpp
-    src/cluster/RunProfile.cpp
+    src/cluster/orchestrator/RunProfile.cpp
 )
 
 add_executable(${TARGET} ${SRC})
@@ -386,7 +386,7 @@ endif()
 # =========================
 foreach(target ${COMPILED_TARGETS})
     target_include_directories(${target} PRIVATE include ${CMAKE_BINARY_DIR}/generated)
-    target_compile_options(${target} PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/JsonAssert.hpp") # the asserts of nlohmann::json: exceptions, never undefined behaviour
+    target_compile_options(${target} PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp") # the asserts of nlohmann::json: exceptions, never undefined behaviour
 endforeach()
 
 # =========================
@@ -463,7 +463,7 @@ endif()
 # Utils
 # =========================
 add_custom_target(get_unregistered_files
-    COMMAND bash ${CMAKE_SOURCE_DIR}/cmake/scripts/check_files.sh unregistered ${SRC} ${SRC_RUN} src/cluster/ui/Gui.cpp
+    COMMAND bash ${CMAKE_SOURCE_DIR}/cmake/scripts/check_files.sh unregistered ${SRC} ${SRC_RUN} src/cluster/ui/gui/Gui.cpp
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 )
 

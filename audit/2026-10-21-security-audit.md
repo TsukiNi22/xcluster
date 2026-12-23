@@ -220,6 +220,6 @@ xcluster is software the user runs on their own computer. Its conversations, his
 
 ## 8. Sources
 
-**Code read** (commit `2139c37`): `src/cluster/Web.cpp`, `Control.cpp`, `Mcp.cpp`, `Settings.cpp`, `Config.cpp`, `Auth.cpp`, `Session.cpp`, `Manager.cpp`, `Manager-Tasks.cpp`, `Manager-Describe.cpp`, `Orchestrator.cpp`, `Orchestrator-Control.cpp`, `Attachments.cpp`, `Display.cpp`, `Tools.cpp`; `templates/config.toml`; `README.md`; `docs/orchestrator.md`.
+**Code read** (commit `2139c37`): `src/cluster/web/Web.cpp`, `Control.cpp`, `Mcp.cpp`, `Settings.cpp`, `Config.cpp`, `Auth.cpp`, `Session.cpp`, `Manager.cpp`, `Manager-Tasks.cpp`, `Manager-Describe.cpp`, `Orchestrator.cpp`, `Orchestrator-Control.cpp`, `Attachments.cpp`, `Display.cpp`, `Tools.cpp`; `templates/config.toml`; `README.md`; `docs/orchestrator.md`.
 
 **Assumptions**: the behaviour of `plan` mode with pre-allowed MCP tools depends on the Claude Code version and was not tested; the exposure in F4 depends on the environment of the user.
