@@ -170,13 +170,15 @@ _cold cluster::Json cluster::token_stats(cluster::Manager& manager, const std::s
         sum.cacheWrite1h = r.cacheWrite1h;
         sum.cacheRead = r.cacheRead;
         sum.output = r.output;
-        const double counted = cluster::counted_tokens(sum);
+        const double counted = cluster::counted_tokens(sum, r.model);
         const std::int64_t tokens = r.tokens + r.cache;
         const double cost = r.costKnown ? r.cost : 0.0;
-        // each kind as the limits weigh it; the thinking is a part of the output
+        // each kind at the price of its model; the thinking is a part of the output
+        const cluster::Price w = cluster::weights_of(r.model);
         const std::int64_t thinking = std::min(r.thinking, r.output);
-        const double write = 1.25 * static_cast<double>(std::max<std::int64_t>(0, r.cacheWrite - r.cacheWrite1h)) + 2.0 * static_cast<double>(r.cacheWrite1h);
-        const double inSide = static_cast<double>(r.input) + write + 0.1 * static_cast<double>(r.cacheRead);
+        const double write = w.cacheWrite5m * static_cast<double>(std::max<std::int64_t>(0, r.cacheWrite - r.cacheWrite1h)) + w.cacheWrite1h * static_cast<double>(r.cacheWrite1h);
+        const double read = w.cacheRead * static_cast<double>(r.cacheRead);
+        const double inSide = w.input * static_cast<double>(r.input) + write + read;
         const std::int64_t inTokens = r.input + r.cacheWrite + r.cacheRead;
         std::int64_t measured = 0;
         for (const auto &[id, size]: r.parts)
@@ -184,11 +186,11 @@ _cold cluster::Json cluster::token_stats(cluster::Manager& manager, const std::s
         for (std::size_t p = 0; p < 4; ++p) {
             if (r.time < from[p]) continue;
             add_(total[p], counted, tokens, cost, 1);
-            add_(kinds["input (new)"][p], static_cast<double>(r.input), r.input);
+            add_(kinds["input (new)"][p], w.input * static_cast<double>(r.input), r.input);
             add_(kinds["cache written"][p], write, r.cacheWrite);
-            add_(kinds["cache read (the context read again)"][p], 0.1 * static_cast<double>(r.cacheRead), r.cacheRead);
-            add_(kinds["output text"][p], 5.0 * static_cast<double>(r.output - thinking), r.output - thinking);
-            add_(kinds["thinking"][p], 5.0 * static_cast<double>(thinking), thinking);
+            add_(kinds["cache read (the context read again)"][p], read, r.cacheRead);
+            add_(kinds["output text"][p], w.output * static_cast<double>(r.output - thinking), r.output - thinking);
+            add_(kinds["thinking"][p], w.output * static_cast<double>(thinking), thinking);
             add_(origins[origin_name_(r.origin)][p], counted, tokens, cost, 1);
             // the input side shared by the parts of the context when it ran (every request reads them all)
             if (measured > 0) {
@@ -220,8 +222,8 @@ _cold cluster::Json cluster::token_stats(cluster::Manager& manager, const std::s
                 acc.counted = static_cast<double>(acc.tokens);
 
     cluster::Json report = {{"generated", now}, {"periods", PERIODS}, {"session", only.empty() ? cluster::Json() : cluster::Json(names.contains(only) ? names.at(only) : only)},
-        {"note", "counted: the tokens as the limits weigh them (input x1, cache written x1.25 / x2 for 1 h, cache read x0.1, output and thinking x5), "
-            "an estimate; context parts: the input side of each turn shared by what filled its context; tools: the tokens their results brought "
+        {"note", "counted: each kind of tokens at the API price of its model, as input tokens at $4 / M (an estimate: the real weights of the limits of a plan "
+            "are not published);context parts: the input side of each turn shared by what filled its context; tools: the tokens their results brought "
             "(~4 characters each, read again at every later step); the turns of xcluster's sessions only"}};
     cluster::Json totals = cluster::Json::array();
     for (const Acc& acc: total)

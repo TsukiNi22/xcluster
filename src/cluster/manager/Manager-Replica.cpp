@@ -246,12 +246,17 @@ _cold std::string cluster::Manager::percentWindow(void) const
     return at < 0 ? std::string() : percent.windows[static_cast<std::size_t>(at)].name;
 }
 
+_cold static const std::string& model_of_(const cluster::Snapshot& s)
+{
+    return s.modelUsed.empty() ? s.spec.model : s.modelUsed;
+}
+
 // what a session spent inside a window: its finished turns (the ledger) and the one running; its whole count when the ledger knows
 // nothing of it and its total is all of this window (< 0: not told apart, the whole count stands)
 _cold static double spent_(const std::map<std::string, std::map<std::string, double>>& spent, const std::string& session, const std::string& window,
-    const cluster::Metrics& m)
+    const cluster::Metrics& m, const std::string& model)
 {
-    double tokens = cluster::limit_tokens(m.current);
+    double tokens = cluster::weighted_tokens(m.current, model);
     const auto found = spent.find(session);
     if (found == spent.end()) return tokens;
     const auto inside = found->second.find(window);
@@ -271,13 +276,13 @@ _cold std::string cluster::Manager::tokensLabel(const cluster::Snapshot& session
     const bool split = !session.metrics.unsplit;
     // the windows of the account: of the sessions its subscription pays only (an API key, another vendor, a local model: no %)
     if (this->authKind(session.spec.backend) != "auth" || this->vendorOf(session.spec.backend) != "anthropic")
-        return guessed_(session.metrics, cluster::tokens_label(usage, 0.0, narrow, format, -1.0, "", split));
+        return guessed_(session.metrics, cluster::tokens_label(usage, 0.0, narrow, format, -1.0, "", split, model_of_(session)));
     const Percent percent = this->percent_();
     const int at = picked_(percent.windows, this->config().tokensWindow);
-    if (at < 0) return guessed_(session.metrics, cluster::tokens_label(usage, 0.0, narrow, format, -1.0, "", split));
+    if (at < 0) return guessed_(session.metrics, cluster::tokens_label(usage, 0.0, narrow, format, -1.0, "", split, model_of_(session)));
     const cluster::BurnWindow& w = percent.windows[static_cast<std::size_t>(at)];
-    return guessed_(session.metrics, cluster::tokens_label(usage, w.scale, narrow, format, spent_(percent.spent, session.spec.id, w.name, session.metrics),
-        w.name == this->config().tokensWindow ? std::string() : w.name, split));
+    return guessed_(session.metrics, cluster::tokens_label(usage, w.scale, narrow, format, spent_(percent.spent, session.spec.id, w.name, session.metrics, model_of_(session)),
+        w.name == this->config().tokensWindow ? std::string() : w.name, split, model_of_(session)));
 }
 
 _cold std::string cluster::Manager::costLabel(const cluster::Usage& usage) const
@@ -290,10 +295,10 @@ _cold std::string cluster::Manager::costLabel(const cluster::Usage& usage) const
 _cold std::string cluster::Manager::tokensTooltip(const cluster::Snapshot& session) const
 {
     const cluster::Usage usage = cluster::live_total(session.metrics);
-    if (this->authKind(session.spec.backend) != "auth" || this->vendorOf(session.spec.backend) != "anthropic") return cluster::tokens_tooltip(usage, 0.0, 0.0);
+    if (this->authKind(session.spec.backend) != "auth" || this->vendorOf(session.spec.backend) != "anthropic") return cluster::tokens_tooltip(usage, 0.0, 0.0, -1.0, -1.0, model_of_(session));
     const Percent percent = this->percent_();
-    return cluster::tokens_tooltip(usage, this->percentScale("5h"), this->percentScale("7d"), spent_(percent.spent, session.spec.id, "5h", session.metrics),
-        spent_(percent.spent, session.spec.id, "7d", session.metrics)) + (session.metrics.unsplit ? " · total from an older state: its kinds unknown" : "");
+    return cluster::tokens_tooltip(usage, this->percentScale("5h"), this->percentScale("7d"), spent_(percent.spent, session.spec.id, "5h", session.metrics, model_of_(session)),
+        spent_(percent.spent, session.spec.id, "7d", session.metrics, model_of_(session)), model_of_(session)) + (session.metrics.unsplit ? " · total from an older state: its kinds unknown" : "");
 }
 
 _cold std::optional<double> cluster::Manager::usedNow(const std::string& vendor, const std::string& window) const
@@ -315,13 +320,13 @@ _cold std::optional<double> cluster::Manager::usedNow(const std::string& vendor,
         if (const auto inside = windows.find(window); inside != windows.end()) tokens += inside->second;
     for (const cluster::Snapshot& s: this->listLight(true)) {
         if (s.metrics.current.total() <= 0 || this->authKind(s.spec.backend) != "auth" || this->vendorOf(s.spec.backend) != vendor) continue;
-        if (cluster::window_counts(window, s.modelUsed.empty() ? s.spec.model : s.modelUsed)) tokens += cluster::limit_tokens(s.metrics.current);
+        if (cluster::window_counts(window, model_of_(s))) tokens += cluster::weighted_tokens(s.metrics.current, model_of_(s));
     }
     const std::lock_guard<std::mutex> lock(this->_percentMutex);
     std::array<double, 3>& seen = this->_shareBase[window];
     if (seen[0] != told->used || seen[1] != static_cast<double>(told->reset)) seen = {told->used, static_cast<double>(told->reset), tokens};
     seen[2] = std::min(seen[2], tokens); // a turn gone from the count: from there on
-    const double since = (tokens - seen[2]) / scale->scale / 100.0;
+    const double since = (tokens - seen[2]) / (scale->fill > 0.0 ? scale->fill : scale->scale) / 100.0;
     if (since < 0.0005) return std::nullopt; // under 0.05 %: nothing to show
     return std::max(told->used, std::min(1.0, told->used + since));
 }

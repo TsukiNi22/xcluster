@@ -65,34 +65,42 @@ _cold static std::string date_(const std::int64_t time, const char* format)
     return out.str();
 }
 
-_cold static void add_sum_(cluster::UsageSum& to, const cluster::UsageSum& from, const std::optional<double> cost)
+// a record of the ledger as a sum, weighed by the price of its model
+_cold static cluster::UsageSum sum_of_(const cluster::UsageRecord& r)
 {
-    to.tokens += from.tokens;
-    to.cache += from.cache;
-    to.turns += from.turns;
-    to.input += from.input;
-    to.cacheWrite += from.cacheWrite;
-    to.cacheWrite1h += from.cacheWrite1h;
-    to.cacheRead += from.cacheRead;
-    to.output += from.output;
-    to.thinking += from.thinking;
-    if (cost) to.cost += *cost;
-    else to.costKnown = false;
+    cluster::UsageSum s{};
+    s.tokens = r.tokens;
+    s.cache = r.cache;
+    s.turns = 1;
+    s.input = r.input;
+    s.cacheWrite = r.cacheWrite;
+    s.cacheWrite1h = r.cacheWrite1h;
+    s.cacheRead = r.cacheRead;
+    s.output = r.output;
+    s.thinking = r.thinking;
+    s.cost = r.costKnown ? r.cost : 0.0;
+    s.costKnown = r.costKnown;
+    cluster::UsageSum kinds = s;
+    if (r.input + r.cacheWrite + r.cacheRead + r.output == 0) kinds.input = r.tokens; // a record of before: no kinds
+    s.counted = cluster::counted_tokens(kinds, r.model);
+    return s;
 }
 
-_cold static void add_(cluster::UsageSum& sum, const cluster::UsageRecord& record)
+_cold static void add_sums_(cluster::UsageSum& to, const cluster::UsageSum& from)
 {
-    sum.tokens += record.tokens;
-    sum.cache += record.cache;
-    sum.cost += record.cost;
-    if (!record.costKnown) sum.costKnown = false;
-    ++sum.turns;
-    sum.input += record.input;
-    sum.cacheWrite += record.cacheWrite;
-    sum.cacheWrite1h += record.cacheWrite1h;
-    sum.cacheRead += record.cacheRead;
-    sum.output += record.output;
-    sum.thinking += record.thinking;
+    // every count and cost of one sum in another
+    cluster::add_usage(to, from);
+    to.cost += from.cost;
+    to.costKnown = to.costKnown && from.costKnown;
+}
+
+_cold static cluster::UsageSum priced_(const cluster::Config& config, const std::string& model, cluster::UsageSum sum)
+{
+    // a sum of the transcripts with its cost by the price of its model (none: unknown)
+    const std::optional<double> cost = cluster::cost_of(config, model, {sum.input, sum.output, sum.cacheRead, sum.cacheWrite, sum.cacheWrite1h, sum.thinking});
+    sum.cost = cost.value_or(0.0);
+    sum.costKnown = cost.has_value();
+    return sum;
 }
 
 _cold static std::string sum_text_(const cluster::UsageSum& sum)
@@ -170,17 +178,47 @@ _cold static std::vector<cluster::UsageRecord> ledger_of_(const std::filesystem:
 }
 
 /* ledger */
+_cold std::vector<cluster::UsageRecord> cluster::Manager::running_(const std::string& vendor) const
+{
+    // the turns running of a vendor as records of now: not in the ledger yet
+    std::vector<cluster::UsageRecord> running;
+    for (const cluster::Snapshot& snap: this->listLight(true)) {
+        const cluster::Metrics& m = snap.metrics;
+        if (m.current.total() <= 0 || this->vendorOf(snap.spec.backend) != vendor) continue;
+        const std::optional<double> cost = cluster::running_cost(this->config(), snap);
+        cluster::UsageRecord record{};
+        record.time = cluster::now();
+        record.vendor = vendor;
+        record.model = snap.modelUsed.empty() ? snap.spec.model : snap.modelUsed;
+        record.session = snap.spec.id;
+        record.tokens = m.current.input + m.current.cacheCreation + m.current.output;
+        record.cache = m.current.cacheRead;
+        record.cost = cost.value_or(0.0);
+        record.costKnown = cost.has_value();
+        record.input = m.current.input;
+        record.cacheWrite = m.current.cacheCreation;
+        record.cacheWrite1h = m.current.cacheCreation1h;
+        record.cacheRead = m.current.cacheRead;
+        record.output = m.current.output;
+        record.thinking = m.current.thinking;
+        running.push_back(std::move(record));
+    }
+    return running;
+}
+
 _cold void cluster::Manager::loadUsage_(void)
 {
     std::ifstream file(usage_file_());
     std::string line;
     std::vector<cluster::UsageRecord> records;
+    std::map<std::string, double> excess;
 
     while (std::getline(file, line)) {
         const cluster::Json json = cluster::json_parse(line, nullptr, false);
         if (!json.is_object()) continue;
         records.push_back(record_of_(json));
         cluster::UsageRecord& record = records.back();
+        if (const double told = json.value("cost", 0.0); told > record.cost) excess[record.session] += told - record.cost;
         for (const char* key: {"ctx", "tools"}) {
             const cluster::Json map = json.value(key, cluster::Json::object());
             if (!map.is_object()) continue;
@@ -195,6 +233,7 @@ _cold void cluster::Manager::loadUsage_(void)
     std::stable_sort(records.begin(), records.end(), [](const cluster::UsageRecord& a, const cluster::UsageRecord& b) {return a.time < b.time;});
     std::map<std::string, cluster::UsageReport> limits;
     std::map<std::string, double> kept;
+    cluster::Readings readings;
     if (const std::optional<cluster::Json> saved = cluster::read_json(limits_file_()); saved && saved->is_object()) {
         for (const auto &[vendor, item]: saved->items()) {
             cluster::UsageReport& report = limits[vendor];
@@ -219,16 +258,33 @@ _cold void cluster::Manager::loadUsage_(void)
                 if (report.limit5h >= 0.0) report.windows.push_back({"5h", report.limit5h, -1.0, report.reset5h, -1.0, -1.0, "", 0});
                 if (report.limit7d >= 0.0) report.windows.push_back({"7d", report.limit7d, -1.0, report.reset7d, -1.0, -1.0, "", 0});
             }
-            const cluster::Json scales = item.value("scales", cluster::Json::object());
-            if (vendor == "anthropic" && scales.is_object())
-                for (const auto &[name, scale]: scales.items())
-                    if (scale.is_number()) kept[name] = scale.get<double>();
+            if (vendor != "anthropic") continue;
+            const cluster::Json scales = item.value("price_scales", cluster::Json::object()); // a scale of the weights before: measured again
+            for (const auto &[name, scale]: scales.items())
+                if (scale.is_number()) kept[name] = scale.get<double>();
+            const cluster::Json told = item.value("readings", cluster::Json::object());
+            for (const auto &[name, list]: told.items())
+                for (const cluster::Json& r: list)
+                    if (r.is_array() && r.size() == 4 && std::all_of(r.begin(), r.end(), [](const cluster::Json& v) {return v.is_number();}))
+                        cluster::reading_add(readings[name], {r[0].get<std::int64_t>(), r[1].get<double>(), r[2].get<std::int64_t>(), r[3].get<double>()});
         }
     }
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_usage = std::move(records);
     this->_limits = std::move(limits);
     this->_scaleKept = std::move(kept);
+    this->_readings = std::move(readings);
+    this->_costExcess = std::move(excess);
+}
+
+_cold void cluster::Manager::repairCost_(cluster::SessionSpec& spec) const
+{
+    const auto found = this->_costExcess.find(spec.id);
+    if (found == this->_costExcess.end()) return;
+    double ledger = 0.0;
+    for (const cluster::UsageRecord& r: this->_usage)
+        if (r.session == spec.id) ledger += r.cost;
+    spec.cost = cluster::repaired_cost(spec.cost, ledger, found->second);
 }
 
 _cold void cluster::Manager::saveLimits_(void) const
@@ -242,7 +298,14 @@ _cold void cluster::Manager::saveLimits_(void) const
                 {"limit_dollars", w.limitDollars}, {"locked", w.locked}});
         saved[vendor] = {{"windows", windows}, {"account_id", report.accountId}};
     }
-    if (saved.contains("anthropic")) saved["anthropic"]["scales"] = this->_scaleKept;
+    if (saved.contains("anthropic")) {
+        cluster::Json readings = cluster::Json::object();
+        for (const auto &[name, history]: this->_readings)
+            for (const cluster::Reading& r: history)
+                readings[name].push_back({r.at, r.used, r.reset, r.counted});
+        saved["anthropic"]["price_scales"] = this->_scaleKept;
+        saved["anthropic"]["readings"] = readings;
+    }
     cluster::write_json(limits_file_(), saved);
 }
 
@@ -269,11 +332,6 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
     }
     // the price of the model: learned from the cost Claude Code tells (exact for its own table)
     if (vendor == "anthropic" && m.costKnown && m.lastCost > 0.0) cluster::price_learn(record.model, m.last, m.lastCost);
-    if (vendor == "anthropic") { // in the windows at once: its share of them never steps down until the next tick
-        const std::lock_guard<std::mutex> share(this->_percentMutex);
-        for (const cluster::BurnWindow& w: this->_percent.windows)
-            if (cluster::window_counts(w.name, record.model)) this->_percent.spent[session][w.name] += cluster::limit_tokens(m.last);
-    }
 
     std::lock_guard<std::mutex> lock(this->_mutex);
     // the limits its turns told: into the same windows as the account's, the newest read wins; an old one (no event in this turn:
@@ -281,7 +339,10 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
     if ((m.limit5h >= 0.0 || m.limit7d >= 0.0) && m.limitAt > cluster::now() - std::max<std::int64_t>(900, record.durMs / 1000 + 60)) {
         cluster::UsageReport& limits = this->_limits[vendor];
         for (const auto &[window, used, reset]: {std::tuple<std::string, double, std::int64_t>{"5h", m.limit5h, m.reset5h}, {"7d", m.limit7d, m.reset7d}})
-            if (used >= 0.0) cluster::window_seen(limits.windows, {window, used, -1.0, reset, -1.0, -1.0, "", m.limitAt});
+            if (used >= 0.0) {
+                cluster::window_seen(limits.windows, {window, used, -1.0, reset, -1.0, -1.0, "", m.limitAt});
+                if (vendor == "anthropic") cluster::reading_add(this->_readings[window], {m.limitAt, used, reset});
+            }
         this->saveLimits_();
         this->_scaleAt = 0; // the % of the token counts follow at the next tick
         for (const auto &[window, used, reset]: {std::tuple<std::string, double, std::int64_t>{"5 h", m.limit5h, m.reset5h}, {"7 d", m.limit7d, m.reset7d}}) {
@@ -302,10 +363,9 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
     if (record.tokens + record.cache == 0) return; // nothing used (an error before the agent answered)
     this->_usage.push_back(record);
     if (vendor == "anthropic") { // inside the windows open now (scaleTick_ counts them again)
-        cluster::Usage turn = m.last;
         const std::lock_guard<std::mutex> shares(this->_percentMutex);
         for (const cluster::BurnWindow& w: this->_percent.windows)
-            if (w.reset > record.time && cluster::window_counts(w.name, record.model)) this->_percent.spent[session][w.name] += cluster::limit_tokens(turn);
+            if (w.reset > record.time && cluster::window_counts(w.name, record.model)) this->_percent.spent[session][w.name] += cluster::weighted_tokens(m.last, record.model);
     }
     std::ofstream(usage_file_(), std::ios::app) << cluster::Json{{"time", record.time}, {"vendor", record.vendor}, {"model", record.model},
         {"session", record.session}, {"tokens", record.tokens}, {"cache", record.cache}, {"cost", record.cost}, {"cost_known", record.costKnown},
@@ -440,16 +500,10 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
         for (const auto &[day, models]: this->_transcripts.days())
             for (const auto &[model, sum]: models) {
                 if (cluster::vendor_of_model(model) != vendor) continue;
-                cluster::Usage usage;
-                usage.input = sum.input;
-                usage.cacheCreation = sum.cacheWrite;
-                usage.cacheCreation1h = sum.cacheWrite1h;
-                usage.cacheRead = sum.cacheRead;
-                usage.output = sum.output;
-                const std::optional<double> cost = cluster::cost_of(this->config(), model, usage);
-                add_sum_(report.total, sum, cost);
-                if (day >= weekDay) add_sum_(report.week, sum, cost);
-                if (day == todayDay) add_sum_(report.today, sum, cost);
+                const cluster::UsageSum priced = priced_(this->config(), model, sum);
+                add_sums_(report.total, priced);
+                if (day >= weekDay) add_sums_(report.week, priced);
+                if (day == todayDay) add_sums_(report.today, priced);
                 if (report.since == 0 || cluster::day_of(report.since) > day) { // the first day
                     std::tm tm{};
                     if (std::sscanf(day.c_str(), "%4d-%2d-%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday) == 3) {
@@ -463,27 +517,7 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
         report.source = "the transcripts of Claude Code (every session of this computer, by the API's numbers)";
     }
     // the ledger alone: the turns running are not in it yet (the transcripts get them as they go)
-    std::vector<cluster::UsageRecord> running;
-    if (!transcripts)
-        for (const cluster::Snapshot& snap: this->listLight(true)) {
-            const cluster::Metrics& m = snap.metrics;
-            if (m.current.total() <= 0 || this->vendorOf(snap.spec.backend) != vendor) continue;
-            const std::optional<double> cost = cluster::running_cost(this->config(), snap);
-            cluster::UsageRecord record{};
-            record.time = now;
-            record.vendor = vendor;
-            record.tokens = m.current.input + m.current.cacheCreation + m.current.output;
-            record.cache = m.current.cacheRead;
-            record.cost = cost.value_or(0.0);
-            record.costKnown = cost.has_value();
-            record.input = m.current.input;
-            record.cacheWrite = m.current.cacheCreation;
-            record.cacheWrite1h = m.current.cacheCreation1h;
-            record.cacheRead = m.current.cacheRead;
-            record.output = m.current.output;
-            record.thinking = m.current.thinking;
-            running.push_back(std::move(record));
-        }
+    const std::vector<cluster::UsageRecord> running = transcripts ? std::vector<cluster::UsageRecord>() : this->running_(vendor);
     std::lock_guard<std::mutex> lock(this->_mutex);
     auto limits = this->_limits.find(vendor);
     if (limits != this->_limits.end()) {
@@ -497,9 +531,10 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
         report.source = "the ledger of xcluster (its own sessions)";
         const std::function<void(const cluster::UsageRecord&)> count = [&report, week, today](const cluster::UsageRecord& record) {
             if (report.since == 0) report.since = record.time;
-            add_(report.total, record);
-            if (record.time >= week) add_(report.week, record);
-            if (record.time >= today) add_(report.today, record);
+            const cluster::UsageSum s = sum_of_(record);
+            add_sums_(report.total, s);
+            if (record.time >= week) add_sums_(report.week, s);
+            if (record.time >= today) add_sums_(report.today, s);
         };
         for (const cluster::UsageRecord& record: this->_usage)
             if (record.vendor == vendor) count(record);
@@ -679,7 +714,7 @@ _cold static cluster::Json scope_json_(const std::string& name, const cluster::U
 {
     // "tokens" the same everywhere: input + cache write + output, the cache read apart (all_tokens: with it)
     return {{"scope", name}, {"tokens", sum.tokens}, {"all_tokens", sum.tokens + sum.cache}, {"cache_read", sum.cache}, {"output", sum.output}, {"thinking", sum.thinking},
-        {"counted", static_cast<std::int64_t>(cluster::counted_tokens(sum))}, {"cost_usd", sum.costKnown || sum.cost > 0.0 ? cluster::Json(sum.cost) : cluster::Json()},
+        {"counted", static_cast<std::int64_t>(sum.counted)}, {"cost_usd", sum.costKnown || sum.cost > 0.0 ? cluster::Json(sum.cost) : cluster::Json()},
         {"turns", sum.turns}};
 }
 
@@ -716,68 +751,46 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
         if (report.limit7d >= 0.0 && report.reset7d > now) windows.push_back({"7d", report.limit7d, -1.0, report.reset7d - 7 * 86400, report.reset7d});
     }
     // what is spent: the tokens the limits count (the same measure in the ledger and in the transcripts)
-    const std::function<double(const cluster::UsageSum&)> weight = [](const cluster::UsageSum& s) {return cluster::counted_tokens(s);};
-    const std::function<cluster::UsageSum(const cluster::UsageRecord&)> one = [](const cluster::UsageRecord& r) {
-        cluster::UsageSum s;
-        s.input = r.input;
-        s.cacheWrite = r.cacheWrite;
-        s.cacheWrite1h = r.cacheWrite1h;
-        s.cacheRead = r.cacheRead;
-        s.output = r.output;
-        s.thinking = r.thinking;
-        s.tokens = r.tokens;
-        s.cache = r.cache;
-        s.turns = 1;
-        s.cost = r.costKnown ? r.cost : 0.0;
-        s.costKnown = r.costKnown;
-        return s;
-    };
-    const std::function<void(cluster::UsageSum&, const cluster::UsageSum&)> add = [](cluster::UsageSum& to, const cluster::UsageSum& from) {
-        cluster::add_usage(to, from);
-        to.cost += from.cost;
-        to.costKnown = to.costKnown && from.costKnown;
-    };
+    const std::function<double(const cluster::UsageSum&)> weight = [](const cluster::UsageSum& s) {return s.counted;};
     // every use of each window: the transcripts of Claude Code (every session of this computer), else the ledger of xcluster
     const bool transcripts = (vendor == "anthropic" || vendor == "other") && this->_transcripts.any();
     std::vector<cluster::UsageSum> inWindow(windows.size());
     for (std::size_t i = 0; i < windows.size(); ++i) {
         if (transcripts) {
-            for (const auto &[model, sum]: this->_transcripts.since(windows[i].start)) {
-                if (cluster::vendor_of_model(model) != vendor) continue;
-                cluster::UsageSum s = sum;
-                cluster::Usage u;
-                u.input = sum.input;
-                u.cacheCreation = sum.cacheWrite;
-                u.cacheCreation1h = sum.cacheWrite1h;
-                u.cacheRead = sum.cacheRead;
-                u.output = sum.output;
-                const std::optional<double> cost = cluster::cost_of(this->config(), model, u);
-                s.cost = cost.value_or(0.0);
-                s.costKnown = cost.has_value();
-                add(inWindow[i], s);
-            }
+            for (const auto &[model, sum]: this->_transcripts.since(windows[i].start))
+                if (cluster::vendor_of_model(model) == vendor) add_sums_(inWindow[i], priced_(this->config(), model, sum));
         }
     }
+    // this instance: its ledger and its turns running
+    const std::vector<cluster::UsageRecord> running = this->running_(vendor);
+    std::vector<cluster::UsageRecord> own;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        own = this->_usage;
+    }
+    own.insert(own.end(), running.begin(), running.end());
     cluster::UsageSum mine;
     cluster::UsageSum run;
     std::vector<cluster::UsageSum> mineIn(windows.size());
     std::vector<cluster::UsageSum> runIn(windows.size());
-    {
-        std::lock_guard<std::mutex> lock(this->_mutex);
-        for (const cluster::UsageRecord& r: this->_usage) {
-            if (r.vendor != vendor) continue;
-            const cluster::UsageSum s = one(r);
-            const bool ofSession = !id.empty() && r.session == id;
-            const bool ofRun = r.time >= this->_startedAt;
-            if (ofSession) add(mine, s);
-            if (ofRun) add(run, s);
-            for (std::size_t i = 0; i < windows.size(); ++i) {
-                if (r.time < windows[i].start) continue;
-                if (!transcripts) add(inWindow[i], s);
-                if (ofSession) add(mineIn[i], s);
-                if (ofRun) add(runIn[i], s);
-            }
+    for (const cluster::UsageRecord& r: own) {
+        if (r.vendor != vendor) continue;
+        const cluster::UsageSum s = sum_of_(r);
+        const bool ofSession = !id.empty() && r.session == id;
+        const bool ofRun = r.time >= this->_startedAt;
+        if (ofSession) add_sums_(mine, s);
+        if (ofRun) add_sums_(run, s);
+        for (std::size_t i = 0; i < windows.size(); ++i) {
+            if (r.time < windows[i].start) continue;
+            if (!transcripts) add_sums_(inWindow[i], s);
+            if (ofSession) add_sums_(mineIn[i], s);
+            if (ofRun) add_sums_(runIn[i], s);
         }
+    }
+    // an open session: its cost as the side panel tells it
+    if (const std::optional<cluster::Snapshot> open = id.empty() ? std::nullopt : this->snapshot(id); open && open->metrics.costKnown) {
+        mine.cost = cluster::live_cost(this->config(), *open);
+        mine.costKnown = true;
     }
     // the scopes inside each other: this session, in this run of xcluster (every session of this instance since its core started),
     // in this instance (every run of it), in every instance; their shares of the windows set below, all over the same whole
@@ -813,27 +826,21 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     std::error_code error;
     for (const auto &[name, data]: cluster::instance_folders()) {
         const bool self = std::filesystem::equivalent(data, cluster::data_dir(), error);
-        std::vector<cluster::UsageRecord> records;
-        if (self) {
-            std::lock_guard<std::mutex> lock(this->_mutex);
-            records = this->_usage;
-        } else {
-            records = ledger_of_(data);
-        }
+        const std::vector<cluster::UsageRecord> records = self ? own : ledger_of_(data);
         Instance it{name, self, {}, {}, {}, std::vector<cluster::UsageSum>(windows.size())};
         for (const cluster::UsageRecord& r: records) {
             if (r.vendor != vendor) continue;
-            const cluster::UsageSum s = one(r);
-            add(it.total, s);
-            if (r.time >= midnight) add(it.today, s);
-            if (r.time >= now - 7 * 86400) add(it.week, s);
+            const cluster::UsageSum s = sum_of_(r);
+            add_sums_(it.total, s);
+            if (r.time >= midnight) add_sums_(it.today, s);
+            if (r.time >= now - 7 * 86400) add_sums_(it.week, s);
             for (std::size_t i = 0; i < windows.size(); ++i)
-                if (r.time >= windows[i].start) add(it.in[i], s);
+                if (r.time >= windows[i].start) add_sums_(it.in[i], s);
         }
         if (it.total.turns == 0 && !self) continue; // never used this vendor
-        add(all, it.total);
+        add_sums_(all, it.total);
         for (std::size_t i = 0; i < windows.size(); ++i)
-            add(allIn[i], it.in[i]);
+            add_sums_(allIn[i], it.in[i]);
         instances.push_back(std::move(it));
     }
     // their share of each window: among everything spent in it (the transcripts, else every ledger), times what the account used of it
@@ -864,7 +871,7 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     cluster::Json byInstance = cluster::Json::array();
     for (const Instance& it: instances) {
         cluster::Json line = {{"instance", it.name}, {"this", it.self}, {"today", it.today.tokens}, {"week", it.week.tokens},
-            {"tokens", it.total.tokens}, {"cache_read", it.total.cache}, {"counted", static_cast<std::int64_t>(cluster::counted_tokens(it.total))},
+            {"tokens", it.total.tokens}, {"cache_read", it.total.cache}, {"counted", static_cast<std::int64_t>(it.total.counted)},
             {"cost_usd", it.total.costKnown || it.total.cost > 0.0 ? cluster::Json(it.total.cost) : cluster::Json()}, {"turns", it.total.turns}};
         line["window_percent"] = part(it.in);
         byInstance.push_back(line);
@@ -890,8 +897,8 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
             "core started), part of this instance (every session, every run: its ● line below), part of every instance; the tokens of the windows, today, 7 days "
             "and lifetime are read from " + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: input, cache written and output (what is "
             "read again from the cache apart: cache_read, all_tokens with it); answers: those of the model, several in one turn; "
-            "counted: what the limits weigh, priced as input tokens (cache read x0.1, cache written x1.25 / x2 for 1 h, output x5); cost: the API price (an estimate "
-            "on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
+            "counted: each kind at the API price of its model, as input tokens at $4 / M (an estimate: the real weights of the limits of a plan are not "
+            "published); cost: the API price (an estimate on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it"}};
 }
 
 /* the sources read in the background */
@@ -947,6 +954,7 @@ _cold void cluster::Manager::refreshAccount_(void)
                 cluster::guarded([this]() {this->notice_("", "account switched to " + cluster::account_active().second + ": its own windows read again");}).detach();
                 limits.windows.clear();
                 this->_scaleKept.clear(); // another plan maybe: measured again
+                this->_readings.clear();
                 limits.accountAt = 0;
                 limits.account.clear();
                 limits.accountId = active;
@@ -995,6 +1003,8 @@ _cold void cluster::Manager::refreshAccount_(void)
         std::lock_guard<std::mutex> lock(this->_mutex);
         cluster::UsageReport& limits = this->_limits["anthropic"];
         limits.accountAt = at > 0 ? at : cluster::now(); // when the account told it (the shared copy may come from another core)
+        for (const cluster::UsageWindow& w: windows)
+            if (w.used >= 0.0 && w.limitDollars < 0.0) cluster::reading_add(this->_readings[w.name], {limits.accountAt, w.used, w.reset});
         limits.windows = cluster::windows_merge(windows, limits.accountAt, limits.windows, cluster::now());
         limits.account = json->value("xcluster_account", std::string());
         limits.accountId = json->value("xcluster_account_id", std::string());
@@ -1121,19 +1131,6 @@ _cold std::string cluster::Manager::authKind(const std::string& backend) const
     return provider->auth == cluster::AuthKind::Key ? "api" : "auth";
 }
 
-// the kinds of a record of the ledger
-_cold static cluster::UsageSum sum_of_(const cluster::UsageRecord& r)
-{
-    cluster::UsageSum s;
-    s.input = r.input;
-    s.cacheWrite = r.cacheWrite;
-    s.cacheWrite1h = r.cacheWrite1h;
-    s.cacheRead = r.cacheRead;
-    s.output = r.output;
-    if (r.input + r.cacheWrite + r.cacheRead + r.output == 0) s.input = r.tokens; // a record of before: no kinds
-    return s;
-}
-
 _cold void cluster::Manager::scaleTick_(void)
 {
     // every 60 s: the scale of the % shown beside the token counts (A.k), what each session spent inside the windows and the burn rate
@@ -1166,19 +1163,21 @@ _cold void cluster::Manager::scaleTick_(void)
         double weighted = 0.0;
         if (transcripts) {
             for (const auto &[model, sum]: this->_transcripts.since(start))
-                if (cluster::window_counts(w.name, model)) weighted += cluster::counted_tokens(sum);
+                if (cluster::window_counts(w.name, model)) weighted += sum.counted;
         } else {
             for (const cluster::UsageRecord& r: ledger)
-                if (r.vendor == "anthropic" && r.time >= start && cluster::window_counts(w.name, r.model)) weighted += cluster::counted_tokens(sum_of_(r));
+                if (r.vendor == "anthropic" && r.time >= start && cluster::window_counts(w.name, r.model)) weighted += sum_of_(r).counted;
         }
         return weighted;
     };
     std::map<std::string, double> measured;
+    std::map<std::string, double> counted; // of the transcripts, inside each window
     for (cluster::BurnWindow& w: windows) {
         if (w.used >= 0.01) { // under 1 %: too little to tell
             const double weighted = weighed(w);
             w.scale = weighted > 0.0 ? weighted / (w.used * 100.0) : 0.0;
             if (transcripts && w.scale > 0.0) measured[w.name] = w.scale; // the ledger alone: xcluster's part only, never kept
+            if (transcripts) counted[w.name] = weighted;
         }
     }
     {   // a window too fresh to tell: its scale of before (the plan did not change), so the % never goes away at each reset
@@ -1187,6 +1186,14 @@ _cold void cluster::Manager::scaleTick_(void)
             this->_scaleKept[name] = scale;
         for (cluster::BurnWindow& w: windows)
             if (const auto kept = this->_scaleKept.find(w.name); w.scale <= 0.0 && kept != this->_scaleKept.end()) w.scale = kept->second;
+        // what fills the time since the last reading: at what the recent readings cost, never far from the scale of the window
+        for (cluster::BurnWindow& w: windows) {
+            const auto found = this->_readings.find(w.name);
+            if (found == this->_readings.end() || found->second.empty()) continue;
+            cluster::Reading& last = found->second.back();
+            if (const auto spent = counted.find(w.name); spent != counted.end() && last.counted < 0.0 && now - last.at < 120) last.counted = spent->second;
+            if (const double recent = cluster::recent_scale(found->second); recent > 0.0 && w.scale > 0.0) w.fill = std::clamp(recent, w.scale / 2.0, w.scale * 2.0);
+        }
         if (!measured.empty()) this->saveLimits_();
     }
     std::map<std::string, std::map<std::string, double>> spent; // the ledger: each turn of each session, when it ran
@@ -1194,7 +1201,7 @@ _cold void cluster::Manager::scaleTick_(void)
         if (r.vendor != "anthropic") continue;
         for (const cluster::BurnWindow& w: windows)
             if (r.time >= w.reset - cluster::window_length(w.name) && cluster::window_counts(w.name, r.model))
-                spent[r.session][w.name] += cluster::counted_tokens(sum_of_(r));
+                spent[r.session][w.name] += sum_of_(r).counted;
     }
     {
         const std::lock_guard<std::mutex> lock(this->_percentMutex);
@@ -1223,7 +1230,7 @@ _cold std::optional<cluster::UsageWindow> cluster::Manager::limitWindow(const st
 
 _cold void cluster::Manager::burnTick_(const bool forced)
 {
-    // the burn rate: the turns of the last burn_minutes minutes (this instance's ledger: every session of it) and the running ones
+    // the burn rate: the pace of the account's readings; the money of the last burn_minutes of this instance (no window: API keys)
     const std::int64_t now = cluster::now();
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -1237,20 +1244,17 @@ _cold void cluster::Manager::burnTick_(const bool forced)
     }
     if (!forced && running.empty()) return;
     const int minutes = this->config().burnMinutes;
-    double weighted = 0.0;
     double usd = 0.0;
-    for (const cluster::UsageRecord& r: this->usageLedger()) {
-        if (r.time < now - static_cast<std::int64_t>(minutes) * 60) continue;
-        if (r.vendor == "anthropic") weighted += cluster::counted_tokens(sum_of_(r));
-        if (r.costKnown) usd += r.cost;
-    }
-    for (const cluster::Snapshot& s: running) {
-        if (this->vendorOf(s.spec.backend) == "anthropic") weighted += cluster::limit_tokens(s.metrics.current);
+    for (const cluster::UsageRecord& r: this->usageLedger())
+        if (r.costKnown && r.time >= now - static_cast<std::int64_t>(minutes) * 60) usd += r.cost;
+    for (const cluster::Snapshot& s: running)
         usd += cluster::running_cost(this->config(), s).value_or(0.0);
+    cluster::Readings readings;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        readings = this->_readings;
     }
-    std::vector<cluster::BurnWindow> windows = this->percent_().windows;
-    std::erase_if(windows, [](const cluster::BurnWindow& w) {return w.name != "5h" && w.name != "7d";}); // one model's week: not the burn's
-    cluster::Json burn = this->config().burnRate ? cluster::burn_compute(weighted, usd, minutes, windows, now) : cluster::Json();
+    cluster::Json burn = this->config().burnRate ? cluster::burn_compute(usd, minutes, readings, now) : cluster::Json();
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_burn = std::move(burn);
 }

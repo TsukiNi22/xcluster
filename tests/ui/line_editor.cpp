@@ -41,6 +41,7 @@ static void check(const bool ok, const std::string& what, const int line)
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
 int vision_checks(void); // the vision view: vision_view.cpp
+int burn_checks(void); // the burn rate and run-out: usage/burn.cpp
 
 static ftxui::Event key(const std::string& input)
 {
@@ -599,23 +600,23 @@ int main(void)
         u.input = 2000;
         u.cacheRead = 100000;
         u.output = 2000;
-        CHECK(cluster::weighted_tokens(u) == 2000.0 + 10000.0 + 2000.0);     // the user's weights: cache read x0.1, the rest x1
+        CHECK(cluster::weighted_tokens(u) == 2000.0 + 10000.0 + 10000.0);    // a model not listed: input x1, output x5, cache read x0.1
         CHECK(cluster::tokens_label(u, 0.0) == "104k");
-        CHECK(cluster::tokens_label(u, 11000.0) == "104k (14k / 2.0%)");      // the % as the limits weigh them (output x5): 22k / 11k
+        CHECK(cluster::tokens_label(u, 11000.0) == "104k (22k / 2.0%)");      // 22k weighted, 11k for 1 %
         CHECK(cluster::tokens_label(u, 11000.0, true) == "104k (2.0%)");
-        CHECK(cluster::tokens_label(u, 1000.0) == "104k (14k / 22%)");
+        CHECK(cluster::tokens_label(u, 1000.0) == "104k (22k / 22%)");
         CHECK(cluster::percent_label(0.01) == "<0.1%");
         CHECK(cluster::tokens_label(cluster::Usage{}, 1000.0) == "0");
         // e (task 10): [ui] tokens_format raw | weighted, the tooltip with the exact numbers and both windows
         CHECK(cluster::tokens_label(u, 11000.0, false, "raw") == "104k (2.0%)");
-        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted") == "~14k (2.0%)");
-        CHECK(cluster::tokens_label(u, 0.0, false, "weighted") == "~14k");
-        CHECK(cluster::tokens_tooltip(u, 11000.0, 110000.0) == "104,000 tokens · weighted 14,000 (cache read x0.1, written x1.25 / x2) · 2.0% of a 5 h window"
-            " · 0.2% of the week");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted") == "~22k (2.0%)");
+        CHECK(cluster::tokens_label(u, 0.0, false, "weighted") == "~22k");
+        CHECK(cluster::tokens_tooltip(u, 11000.0, 110000.0) == "104,000 tokens · weighted 22,000 (at API prices, as input tokens at $4 / M: the plan's real weights are not"
+            " published) · 2.0% of a 5 h window · 0.2% of the week");
         CHECK(cluster::tokens_tooltip(u, 0.0, 0.0).find("window") == std::string::npos);
         // the % of what was spent inside the window, the window named when it stands in for the one asked; a total without its kinds
-        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "7d") == "104k (14k / 1.0% 7d)");
-        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 0.0) == "104k (14k / 0%)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "7d") == "104k (22k / 1.0% 7d)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 0.0) == "104k (22k / 0%)");
         CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "", false) == "104k (1.0%)");   // unsplit: no weighted count
         CHECK(cluster::tokens_label(u, 11000.0, false, "weighted", -1.0, "", false) == "104k");       // unsplit, nothing told: no guess
         CHECK(cluster::percent_label(std::nan("")) == "?" && cluster::percent_label(-3.0) == "0%" && cluster::percent_label(100.0) == "100%");
@@ -633,6 +634,7 @@ int main(void)
         CHECK(cluster::resumed_baseline(39.0, 0.0, 1.0) == 38.0);     // unknown before, far above the turn
         CHECK(cluster::resumed_baseline(3.0, 0.0, 1.0) == 0.0);       // unknown before, plausible (subagents)
         CHECK(cluster::resumed_baseline(12.0, 10.0, -1.0) == 10.0 && cluster::resumed_baseline(5.0, 10.0, -1.0) == 0.0);
+        CHECK(std::abs(cluster::resumed_baseline(150.0, 96.0, 1.16) - 148.84) < 1e-9); // grown past what was kept: all of it but this turn
         const std::int64_t at = 1000000;
         const std::vector<cluster::BurnWindow> live = {{"5h", 0.2, at + 100, 0.0}, {"7d", 0.1, at + 200, 50.0}, {"7d opus", 0.1, at + 200, 70.0}};
         CHECK(cluster::window_pick(live, "5h", at) == 1);     // the 5h one without a scale: the week
@@ -656,32 +658,11 @@ int main(void)
         std::vector<cluster::UsageWindow> over = {{"5h", 0.4, 0.2, at - 1, -1.0, -1.0, "", at - 100}};
         cluster::windows_expire(over, at);
         CHECK(over[0].used == 0.0 && over[0].code == 0.0 && over[0].reset == 0);
-        // A.d: 22k weighted in 30 min = 44k / h; 5 h window at 40 % with 1000 per 1 % -> 44 %/h, 60 % left -> out in ~1.36 h, before its reset
-        // in 3 h; the 7 d one (10 % left: ~14 min) resets in 10 min first: holds; no data: idle; an API key: its $ / h
-        const cluster::Json burn = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, 1000000 + 3 * 3600, 1000.0}, {"7d", 0.9, 1000000 + 600, 1000.0},
-            {"x", -1.0, 0, 0.0}}, 1000000);
-        CHECK(burn["windows"].size() == 2 && std::abs(burn["windows"][0]["per_h"].get<double>() - 44.0) < 1e-6);
-        CHECK(std::abs(burn["windows"][0]["out"].get<std::int64_t>() - (1000000 + static_cast<std::int64_t>(60.0 / 44.0 * 3600.0))) <= 1);
-        CHECK(burn["windows"][1]["holds"].get<bool>() && burn["windows"][1]["out"].get<std::int64_t>() == 0);
-        CHECK(std::abs(burn["usd_h"].get<double>() - 1.0) < 1e-9 && std::abs(burn["usd_day"].get<double>() - 24.0) < 1e-9);
-        CHECK(cluster::burn_text(burn, false).starts_with("5h ~44%/h, out ~") && cluster::burn_text(burn, false).find("7d ~44%/h, holds to its reset") != std::string::npos);
-        CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.5, 30, {}, 1000000), false) == "~$1.00/h, ~$24/day");
-        CHECK(cluster::burn_text(cluster::burn_compute(0.0, 0.0, 30, {{"5h", 0.1, 1000000 + 3600, 1000.0}}, 1000000), false) == "5h idle");
-        CHECK(cluster::burn_text(cluster::Json(), false).empty());
         // a time of another day told with its day, a week away with its date
         const std::int64_t now = 1800000000;
         CHECK(cluster::day_clock(now, now).size() == 5);
         CHECK(cluster::day_clock(now + 2 * 86400, now).size() == 9);    // "Sun 17:50"
         CHECK(cluster::day_clock(now + 7 * 86400, now).size() == 12);   // "24 Dec 17:50"
-        // the rows of a narrow panel: the run-out and the reset of a 7 d window apart; the reset first: no run-out told
-        const cluster::Json week = cluster::burn_compute(22000.0, 0.5, 30, {{"5h", 0.4, now + 600, 1000.0}, {"7d", 0.09, now + 6 * 86400, 20000.0}}, now);
-        const std::vector<std::pair<std::string, std::string>> rows = cluster::burn_rows(week, false, now);
-        CHECK(rows.size() == 5 && rows[0].first == "burn 5h" && rows[1].first == "  holds" && rows[1].second.starts_with("to reset "));
-        CHECK(rows.size() == 5 && rows[2].first == "burn 7d" && rows[3].first == "  out" && rows[4].first == "  reset");
-        for (const auto &[left, right]: rows)
-            CHECK(left.size() + 1 + right.size() <= 36);
-        CHECK(cluster::burn_rows(cluster::burn_compute(0.0, 0.5, 30, {}, now), false, now).size() == 2);
-        CHECK(cluster::burn_rows(cluster::Json(), false, now).empty());
         // a label / value never past the width, never glued
         CHECK(cluster::fit_rows("turns", "2", 36).size() == 1);
         // a row of the session list: what gives way, in order, as it narrows; 2 blanks between its groups, a number never cut
@@ -770,6 +751,7 @@ int main(void)
         CHECK(!cluster::improve_questions("a plain rewrite") && !cluster::improve_questions("<ask>not json</ask>"));
     }
     failures += vision_checks();
+    failures += burn_checks();
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

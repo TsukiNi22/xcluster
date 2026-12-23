@@ -274,7 +274,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"ui", "notify_limits", "A limit close or reached", SettingKind::Bool, {}, "o_o 80 % / 95 % of the 5 h / 7 d windows; -_- reached (until its reset)", false,
                 [](const cluster::Config& cf) {return cf.notifyLimits ? std::string("true") : std::string("false");}},
             {"ui", "tokens_format", "Token counts", SettingKind::Choice, {"both", "raw", "weighted"}, "the tokens of each session: both = raw (weighted / %), "
-                "raw (%), weighted (%) - weighted: cache read x0.1, written x1.25 / x2; the % only on a subscription", false,
+                "raw (%), weighted (%) - weighted: each kind at the API price of its model (estimate); the % only on a subscription", false,
                 [](const cluster::Config& cf) {return cf.tokensFormat;}},
             {"ui", "tokens_window", "Token % of", SettingKind::Choice, {"5h", "7d"}, "the % beside the token counts: of the 5 h window or of the week "
                 "(the tooltip gives both); a window the account does not report now: another live one, told beside the %", false,
@@ -284,7 +284,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"ui", "burn_rate", "Burn rate and run-out", SettingKind::Bool, {}, "the spending per hour (% of the 5 h / 7 d windows, $ on an API key) and the "
                 "time a limit runs out at this pace, in the Cost panels, usage and the web page", false,
                 [](const cluster::Config& cf) {return cf.burnRate ? std::string("true") : std::string("false");}},
-            {"ui", "burn_minutes", "Burn rate window (minutes)", SettingKind::Int, {}, "the rate is measured on the turns of the last that many minutes (5-300)", false,
+            {"ui", "burn_minutes", "Burn rate window (minutes)", SettingKind::Int, {}, "the pace of a limit from the account's readings of the last that many minutes, longer while they moved little (5-300)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.burnMinutes);}},
             {"ui", "notify_web", "Web devices", SettingKind::Bool, {}, "•_• a device asks to connect (Allow / Allow and trust / Deny), ^_^ a device connected", false,
                 [](const cluster::Config& cf) {return cf.notifyWeb ? std::string("true") : std::string("false");}},

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## v3.23.0 - 2026-12-23
 
 ### Changed
+- Burn rate and run-out time measured on the account's readings, a range when uncertain, `measuring…` with too little data.
+- Weighted tokens: each kind at the API price of its model (estimate).
 - Sources and headers sorted in folders by domain, `include/` and `src/` mirrored.
 - The largest files split by responsibility (terminal, window, core, sessions, web).
 - Tests sorted by domain, shared fakes in `tests/harness/`.
@@ -64,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interrupt always ends: no end of turn in 5 s, session idle.
 - Agent deaf to the interrupt: a second one stops it, next prompt restarts.
 - Interrupt key pressed again: one `interrupted` line, not one per press.
+- Burn rate no longer taken from the sessions' token shares (up to 4x too high).
+- Cache reads weighted at the price of each model, one scale in every place.
+- Turns still running counted in the session, run and instance usage.
+- Restored sessions no longer keep an inflated cost from a resumed conversation.
 
 ## v3.22.1 - 2026-12-23
 

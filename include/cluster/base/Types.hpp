@@ -135,6 +135,7 @@ struct UsageSum {
     std::int64_t cacheRead = 0;
     std::int64_t output = 0;
     std::int64_t thinking = 0;
+    double counted = 0.0;           // its weighted tokens, each model by its price
 };
 
 // A window of the account (5 h, 7 d, 7 d of a model, the extra usage): what is used of it, when it resets

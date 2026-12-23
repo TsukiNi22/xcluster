@@ -7843,8 +7843,23 @@ function burnText(b) {
         return day + " " + hm;
     };
     const pct = (v) => v < 0.1 ? "<0.1%" : v < 10 ? v.toFixed(1) + "%" : Math.round(v) + "%";
-    const ws = (b.windows || []).map((w) => w.per_h <= 0 ? w.name + " idle" : w.name + " ~" + pct(w.per_h) + "/h"
-        + (w.holds ? ", holds to its reset" + (w.reset ? " " + clock(w.reset) : "") : w.out ? ", out ~" + clock(w.out) + (w.reset ? " (reset " + clock(w.reset) + ")" : "") : ""));
+    // the pace of the account's readings, a range when it is one; "measuring…" while they moved too little
+    const pace = (w) => {
+        if (w.per_h <= 0) return "idle";
+        const low = pct(w.low), high = pct(w.high);
+        return low === high || w.low <= 0 ? "~" + pct(w.per_h) + "/h" : low.slice(0, -1) + "-" + high + "/h";
+    };
+    const out = (w) => {
+        const early = clock(w.out);
+        if (!w.out_late) return "from " + early;
+        const late = clock(w.out_late);
+        return early === late ? "~" + early : early + "-" + late;
+    };
+    const ws = (b.windows || []).map((w) => {
+        if (w.measuring) return w.name + " measuring…";
+        const reset = w.reset ? " " + clock(w.reset) : "";
+        return w.name + " " + pace(w) + (w.holds ? ", lasts until its reset" + reset : ", out " + out(w) + (reset ? " (reset" + reset + ")" : ""));
+    });
     if (ws.length) return "burn " + ws.join(" · ");
     return b.usd_h > 0 ? "burn ~$" + b.usd_h.toFixed(2) + "/h" : "";
 }

@@ -22,12 +22,12 @@ try:
     os.makedirs(outside)
     stamp = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     with open(f"{outside}/other.jsonl", "w", encoding="utf-8") as out:
-        out.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "req_out", "message": {"id": "msg_out", "role": "assistant", "model": "claude-sonnet-5-5",
+        out.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "req_out", "message": {"id": "msg_out", "role": "assistant", "model": "claude-test-1",
                               "content": [], "usage": {"input_tokens": 3000, "output_tokens": 600}}}) + "\n")
     # an independent instance (stopped): its own ledger, 1000 in, 200 out (2000 counted)
     os.makedirs(f"{c.T}/data/instances/side")
     with open(f"{c.T}/data/instances/side/usage.jsonl", "w", encoding="utf-8") as out:
-        out.write(json.dumps({"time": int(datetime.datetime.now().timestamp()) - 60, "vendor": "anthropic", "model": "claude-sonnet-5-5", "session": "s-side",
+        out.write(json.dumps({"time": int(datetime.datetime.now().timestamp()) - 60, "vendor": "anthropic", "model": "claude-test-1", "session": "s-side",
                               "tokens": 1200, "cache": 0, "cost": 0.1, "cost_known": True, "input": 1000, "output": 200}) + "\n")
     c.start("--no-global")
     first = c.spawn("first", "hello")

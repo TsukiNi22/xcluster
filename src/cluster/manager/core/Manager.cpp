@@ -126,10 +126,14 @@ _cold void cluster::Manager::load(void)
         for (const cluster::Json& spec: state->value("sessions", cluster::Json::array()))
             read("a session", [&]() {
                 this->_previous.push_back(cluster::manager_detail::spec_from_json_(spec));
+                this->repairCost_(this->_previous.back());
                 if (!this->_previous.back().global) this->adoptProvider_(this->_previous.back());
             });
         for (const cluster::Json& spec: state->value("trash", cluster::Json::array()))
-            read("a session of the trash", [&]() {this->_trash.push_back(cluster::manager_detail::spec_from_json_(spec));});
+            read("a session of the trash", [&]() {
+                this->_trash.push_back(cluster::manager_detail::spec_from_json_(spec));
+                this->repairCost_(this->_trash.back());
+            });
         for (const cluster::Json& t: state->value("tasks", cluster::Json::array()))
             read("a task", [&]() {
                 cluster::Task task = t.get<cluster::Task>();

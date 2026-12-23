@@ -434,7 +434,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     result.message += "\nsubscription and limits: not available from " + (u.vendor.empty() ? std::string("this provider") : u.vendor);
                 // the pace of the last minutes and when a limit runs out at it (A.d)
                 if (const std::string burn = cluster::burn_text(manager.burn(), false); !burn.empty())
-                    result.message += "\nburn (last " + std::to_string(manager.config().burnMinutes) + " min): " + burn;
+                    result.message += "\nburn (account readings): " + burn;
                 // by scope: its tokens, the ones the limits count, its cost, its share of each window of the account
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
                 const cluster::Json rows = scopes.value("rows", cluster::Json::array());

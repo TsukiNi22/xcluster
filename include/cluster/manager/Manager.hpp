@@ -373,6 +373,8 @@ class Manager {
         Percent _percent;
         mutable std::map<std::string, std::array<double, 3>> _shareBase; // window -> used, reset, tokens spent when the account told it (_percentMutex)
         std::map<std::string, double> _scaleKept;       // the last scale measured of each window (limits.json): one too fresh to tell
+        cluster::Readings _readings;                    // the account's values of each window over its period (limits.json): the burn rate (_mutex)
+        std::map<std::string, double> _costExcess;      // session -> what its ledger read as too high before 3.21.4 (its total repaired)
         cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
         std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
@@ -464,7 +466,9 @@ class Manager {
         _cold void burnTick_(const bool forced);            // burn() computed again: every 10 s while a turn runs, with its tokens
         _cold _nodiscard Percent percent_(void) const;      // _percent (an interface: from the state of the core)
         _cold _nodiscard cluster::Json percentState_(void) const;   // it as the state of the core tells the interfaces
-        _cold void saveLimits_(void) const;                 // limits.json: the windows, the scales kept (_mutex held)
+        _cold void saveLimits_(void) const;                 // limits.json: the windows, the scales kept, the readings (_mutex held)
+        _cold _nodiscard std::vector<cluster::UsageRecord> running_(const std::string& vendor) const; // the turns running, as records
+        _cold void repairCost_(cluster::SessionSpec& spec) const;           // its total without the turns counted twice (_mutex held)
         _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);

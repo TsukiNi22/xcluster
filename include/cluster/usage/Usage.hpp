@@ -20,6 +20,7 @@ File Description:
     #include <utils/utils.hpp>           // _cold, _nodiscard
     #include "../config/Config.hpp"      // cluster::Config
     #include "../base/Types.hpp"         // cluster::Usage, cluster::UsageSum, cluster::Json
+    #include "Burn.hpp"                  // cluster::burn_compute, cluster::burn_text, cluster::burn_rows
     #include <filesystem>                // std::filesystem::path
     #include <optional>                  // std::optional
     #include <utility>                   // std::pair
@@ -82,34 +83,35 @@ _cold void price_learn(const std::string& model, const cluster::Usage& usage, co
 // conversation it resumes): kept = the last total told for this conversation (0: unknown), estimate = the price of the turn
 // (< 0: model without a price), 0: nothing to take off
 _cold _nodiscard double resumed_baseline(const double told, const double kept, const double estimate);
+// a session total holding what its ledger read as too high (excess): brought back once, never under the sum of the ledger
+_cold _nodiscard double repaired_cost(const double total, const double ledger, const double excess);
 _cold _nodiscard std::string vendor_of_model(const std::string& model);   // anthropic (claude-*), other (another model run by Claude Code), empty: nothing (<synthetic>)
 _cold _nodiscard std::string usage_detail(const cluster::Usage& usage);    // "in 2 · cache w 15.1k (1h) · cache r 29.9k · out 529 · think 245"
 _cold _nodiscard std::pair<std::string, std::string> usage_detail2(const cluster::Usage& usage);   // the same on two lines (a narrow panel)
 _cold _nodiscard std::string day_of(const std::int64_t time);              // local YYYY-MM-DD
-// the tokens as the limits of a subscription weigh them (an estimate: priced as input tokens, like the API prices them -
-// the cache read x0.1, the cache written x1.25 (5 min) / x2 (1 h), the output x5); the cache read alone counts for little
-_cold _nodiscard double counted_tokens(const cluster::UsageSum& sum);
-_cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);
-// the tokens of a session weighted as the user asked (A.k / task 10): cache read x0.1, cache written x1.25 (5 min) / x2 (1 h), the rest x1
-_cold _nodiscard double weighted_tokens(const cluster::Usage& usage);
+// the weight of one token of each kind of a model: its public API price over the input price of the reference model ($4 / M). An
+// estimate: the real weights of the limits of a plan are not published. A model not listed: output x5, cache read x0.1
+_cold _nodiscard cluster::Price weights_of(const std::string& model);
+// the weighted tokens of a usage / of a sum of one model: the one measure of the shares of the windows and of the counts shown
+_cold _nodiscard double weighted_tokens(const cluster::Usage& usage, const std::string& model = "");
+_cold _nodiscard double counted_tokens(const cluster::UsageSum& sum, const std::string& model);
+_cold void add_usage(cluster::UsageSum& to, const cluster::UsageSum& from);      // every count added, the cost apart
 // every token count of a session on a subscription (A.k): "144k (52k / 3%)" = raw (weighted / its share of a 5 h window); scale = weighted
 // tokens per 1 % of the 5 h window (Manager::percentScale), <= 0: not a subscription or not known yet -> "144k"; narrow: "144k (3%)"
 // format ([ui] tokens_format, task 10): both (raw + weighted), raw, weighted - the % always beside it when known
 // spent: the weighted tokens of it inside the window the % is of (< 0: the whole usage); window: its name, told beside the % (empty:
 // the window of the setting); split false: its kinds unknown (a total restored from an older state), no weighted count
 _cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const double scale, const bool narrow = false, const std::string& format = "both",
-    const double spent = -1.0, const std::string& window = "", const bool split = true);
+    const double spent = -1.0, const std::string& window = "", const bool split = true, const std::string& model = "");
 // the details of a count (its tooltip): exact raw and weighted, its share of the 5 h and of the 7 d window when known (spent5h /
 // spent7d >= 0: what was spent inside that window, else the whole count against it)
 _cold _nodiscard std::string tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h = -1.0,
-    const double spent7d = -1.0);
+    const double spent7d = -1.0, const std::string& model = "");
 _cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%, 0% ("?": not a number)
-_cold _nodiscard double limit_tokens(const cluster::Usage& usage);  // counted_tokens of a usage: the measure of the scales
 _cold _nodiscard double saved_percent(const std::int64_t saved, const std::int64_t used);  // saved of what it would have been: 0..100
-// The burn rate (A.d): what the turns of the last minutes spend per hour and when a limit runs out at that pace. A window: its used part
-// (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %, <= 0 unknown). Json: {minutes, tokens_h, usd_h, usd_day,
-// windows: [{name, used, per_h, out, reset, holds}]} (out: the run-out time, 0: never at this pace; holds: the reset comes first)
-struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0;};
+// A window the % of the token counts are of: its used part (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %,
+// <= 0 unknown); fill: the scale of what is spent since its last reading (0: scale)
+struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0; double fill = 0.0;};
 
 // The windows of a vendor, one value each, whoever read it (the account, a turn of a session): the newest read wins
 _cold void window_seen(std::vector<cluster::UsageWindow>& windows, const cluster::UsageWindow& seen);
@@ -125,13 +127,8 @@ _cold _nodiscard int window_pick(const std::vector<cluster::BurnWindow>& windows
 // what the settings row of [ui] tokens_window says when the window asked for is not the one used ("": it is)
 _cold void percent_note_set(const std::string& note);
 _cold _nodiscard std::string percent_note(void);
-_cold _nodiscard cluster::Json burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
-    const std::int64_t now);
 // now: what "today" is (0: the clock); a time of another day told with its day ("Thu 17:50", 6 days and more away: "24 Dec 17:50")
 _cold _nodiscard std::string day_clock(const std::int64_t at, const std::int64_t now);
-_cold _nodiscard std::string burn_text(const cluster::Json& burn, const bool api, const std::int64_t now = 0);  // "5h ~2.1%/h, out ~16:40 (reset 17:00) · 7d ~0.3%/h" | "$0.80/h ~$19/day"
-// the same as short label / value rows, for a narrow panel: {"burn 7d", "~2.2%/h"}, {"  out", "~Thu 17:50"}, {"  reset", "Tue 15:00"}
-_cold _nodiscard std::vector<std::pair<std::string, std::string>> burn_rows(const cluster::Json& burn, const bool api, const std::int64_t now = 0);  // the sums of from added to to (the cost apart)
 // the windows of the Claude account logged in here (the token of Claude Code, never shown): the OAuth usage endpoint
 // (a test: XCLUSTER_ACCOUNT_URL in the environment of the core, a local http://127.0.0.1 one only - never the config)
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);

@@ -346,7 +346,7 @@ class Config {
         std::string tokensFormat = "both";      // [ui] tokens_format: the token counts of the sessions - both (raw + weighted), raw, weighted
         std::string tokensWindow = "5h";        // [ui] tokens_window: the % beside them on a subscription - of the 5 h window or the week (7d)
         bool burnRate = true;                   // [ui] burn_rate: the spending per hour and the time a limit runs out (Cost panels, usage, web)
-        int burnMinutes = 30;                   // [ui] burn_minutes: the sliding window the rate is measured on (5..300)
+        int burnMinutes = 30;                   // [ui] burn_minutes: the readings and turns the rate is measured on (5..300)
         bool notifyWeb = true;                  // a device of the web access: asks to connect, connected
         bool notifyTasks = true;                // the task queue done
         bool notifyReminders = true;            // a reminder (schedule add --notify)

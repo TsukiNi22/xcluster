@@ -31,6 +31,7 @@ File Description:
 #include <ctime>
 
 #define PRICES_FILE "prices.json"
+#define REFERENCE_PRICE 4.0 // $ / M: the input price one weighted token is (Claude Opus 5.6)
 #define SEEN_DAYS 30     // the ids of the messages kept: a resumed or forked conversation copies its old ones into a new file
 #define ACCOUNT_URL "https://api.anthropic.com/api/oauth/usage"
 
@@ -123,34 +124,32 @@ _cold static void sum_json_(cluster::Json& json, const cluster::UsageSum& sum)
         {"thinking", sum.thinking}, {"turns", sum.turns}};
 }
 
-_cold double cluster::counted_tokens(const cluster::UsageSum& sum)
+// tokens of each kind times their price, $ per million tokens
+_cold static double priced_cost_(const cluster::Price& price, const cluster::Usage& usage)
 {
-    const std::int64_t write5m = std::max<std::int64_t>(0, sum.cacheWrite - sum.cacheWrite1h);
-    return static_cast<double>(sum.input) + 1.25 * static_cast<double>(write5m) + 2.0 * static_cast<double>(sum.cacheWrite1h)
-        + 0.1 * static_cast<double>(sum.cacheRead) + 5.0 * static_cast<double>(sum.output);
+    const double write5m = static_cast<double>(std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h));
+    return (static_cast<double>(usage.input) * price.input + static_cast<double>(usage.output) * price.output + write5m * price.cacheWrite5m
+        + static_cast<double>(usage.cacheCreation1h) * price.cacheWrite1h + static_cast<double>(usage.cacheRead) * price.cacheRead) / 1000000.0;
 }
 
-_cold double cluster::weighted_tokens(const cluster::Usage& usage)
+_cold cluster::Price cluster::weights_of(const std::string& model)
 {
-    // the user's weights (task 10): cache read x0.1, cache written x1.25 (5 min) / x2 (1 h), the rest x1
-    const std::int64_t write5m = std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h);
-    return static_cast<double>(usage.input + usage.output) + 0.1 * static_cast<double>(usage.cacheRead) + 1.25 * static_cast<double>(write5m)
-        + 2.0 * static_cast<double>(usage.cacheCreation1h);
+    const ListPrice* listed = list_price_(model);
+    cluster::Price price = listed ? priced_(listed->input, listed->output, "table", listed->read) : priced_(REFERENCE_PRICE, 5.0 * REFERENCE_PRICE, "table");
+    for (double* part: {&price.input, &price.output, &price.cacheWrite5m, &price.cacheWrite1h, &price.cacheRead})
+        *part /= REFERENCE_PRICE;
+    return price;
 }
 
-_cold static double limit_weighted_(const cluster::Usage& usage)
+_cold double cluster::weighted_tokens(const cluster::Usage& usage, const std::string& model)
 {
-    // as the limits weigh them (counted_tokens: the output x5 too), the measure the scale of the % is made of
-    cluster::UsageSum sum;
-    sum.input = usage.input;
-    sum.cacheWrite = usage.cacheCreation;
-    sum.cacheWrite1h = usage.cacheCreation1h;
-    sum.cacheRead = usage.cacheRead;
-    sum.output = usage.output;
-    return cluster::counted_tokens(sum);
+    return priced_cost_(cluster::weights_of(model), usage) * 1000000.0;
 }
 
-_cold double cluster::limit_tokens(const cluster::Usage& usage) {return limit_weighted_(usage);}
+_cold double cluster::counted_tokens(const cluster::UsageSum& sum, const std::string& model)
+{
+    return cluster::weighted_tokens({sum.input, sum.output, sum.cacheRead, sum.cacheWrite, sum.cacheWrite1h, sum.thinking}, model);
+}
 
 _cold double cluster::saved_percent(const std::int64_t saved, const std::int64_t used)
 {
@@ -169,25 +168,6 @@ _cold std::string cluster::percent_label(const double percent)
     return text;
 }
 
-_cold cluster::Json cluster::burn_compute(const double weighted, const double usd, const int minutes, const std::vector<cluster::BurnWindow>& windows,
-    const std::int64_t now)
-{
-    const double hours = static_cast<double>(std::max(1, minutes)) / 60.0;
-    cluster::Json out = {{"minutes", minutes}, {"tokens_h", weighted / hours}, {"usd_h", usd / hours}, {"usd_day", 24.0 * usd / hours}, {"windows", cluster::Json::array()}};
-    for (const cluster::BurnWindow& w: windows) {
-        if (w.used < 0.0 || w.scale <= 0.0) continue;
-        const double perHour = weighted / w.scale / hours; // % of the window per hour
-        std::int64_t at = 0;
-        bool holds = false;
-        if (perHour > 0.0) {
-            at = now + static_cast<std::int64_t>(std::max(0.0, 100.0 - 100.0 * w.used) / perHour * 3600.0);
-            holds = w.reset > 0 && at >= w.reset; // the window resets before it runs out
-        }
-        out["windows"].push_back({{"name", w.name}, {"used", w.used}, {"per_h", perHour}, {"out", holds ? 0 : at}, {"reset", w.reset}, {"holds", holds}});
-    }
-    return out;
-}
-
 _cold std::string cluster::day_clock(const std::int64_t at, const std::int64_t now)
 {
     const std::time_t t = static_cast<std::time_t>(at);
@@ -201,60 +181,6 @@ _cold std::string cluster::day_clock(const std::int64_t at, const std::int64_t n
     char text[32];
     std::strftime(text, sizeof(text), same ? "%H:%M" : near ? "%a %H:%M" : "%d %b %H:%M", &tm);
     return text;
-}
-
-_cold std::vector<std::pair<std::string, std::string>> cluster::burn_rows(const cluster::Json& burn, const bool api, const std::int64_t now)
-{
-    std::vector<std::pair<std::string, std::string>> rows;
-    if (!burn.is_object()) return rows;
-    const std::int64_t today = now > 0 ? now : cluster::now();
-    char money[64];
-    if (api || burn.value("windows", cluster::Json::array()).empty()) {
-        if (burn.value("usd_h", 0.0) <= 0.0) return rows;
-        std::snprintf(money, sizeof(money), "~$%.2f/h", burn.value("usd_h", 0.0));
-        rows.emplace_back("burn", money);
-        std::snprintf(money, sizeof(money), "~$%.0f", burn.value("usd_day", 0.0));
-        rows.emplace_back("  per day", money);
-        return rows;
-    }
-    for (const cluster::Json& w: burn["windows"]) {
-        const double perHour = w.value("per_h", 0.0);
-        const std::int64_t reset = w.value("reset", std::int64_t{0});
-        const std::int64_t out = w.value("out", std::int64_t{0});
-        rows.emplace_back("burn " + w.value("name", std::string()), perHour <= 0.0 ? std::string("idle") : "~" + cluster::percent_label(perHour) + "/h");
-        if (perHour <= 0.0) continue;
-        if (w.value("holds", false)) { // the reset comes before it is empty: no run-out to tell
-            rows.emplace_back("  holds", reset > 0 ? "to reset " + cluster::day_clock(reset, today) : std::string("to its reset"));
-        } else if (out > 0) {
-            rows.emplace_back("  out", "~" + cluster::day_clock(out, today));
-            if (reset > 0) rows.emplace_back("  reset", cluster::day_clock(reset, today));
-        }
-    }
-    return rows;
-}
-
-_cold std::string cluster::burn_text(const cluster::Json& burn, const bool api, const std::int64_t now)
-{
-    if (!burn.is_object()) return "";
-    const std::int64_t today = now > 0 ? now : cluster::now();
-    char money[64];
-    if (api || burn.value("windows", cluster::Json::array()).empty()) {
-        if (burn.value("usd_h", 0.0) <= 0.0) return "";
-        std::snprintf(money, sizeof(money), "~$%.2f/h, ~$%.0f/day", burn.value("usd_h", 0.0), burn.value("usd_day", 0.0));
-        return money;
-    }
-    std::string out;
-    for (const cluster::Json& w: burn["windows"]) {
-        const double perHour = w.value("per_h", 0.0);
-        const std::int64_t reset = w.value("reset", std::int64_t{0});
-        std::string one = w.value("name", std::string()) + " ~" + cluster::percent_label(perHour) + "/h";
-        if (perHour <= 0.0) one = w.value("name", std::string()) + " idle";
-        else if (w.value("holds", false)) one += ", holds to its reset" + (reset > 0 ? " " + cluster::day_clock(reset, today) : std::string());
-        else if (w.value("out", std::int64_t{0}) > 0) one += ", out ~" + cluster::day_clock(w.value("out", std::int64_t{0}), today)
-            + (reset > 0 ? " (reset " + cluster::day_clock(reset, today) + ")" : std::string());
-        out += (out.empty() ? "" : " · ") + one;
-    }
-    return out;
 }
 
 _cold void cluster::window_seen(std::vector<cluster::UsageWindow>& windows, const cluster::UsageWindow& seen)
@@ -335,20 +261,22 @@ _cold std::string cluster::percent_note(void)
 }
 
 _cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow, const std::string& format, const double spent,
-    const std::string& window, const bool split)
+    const std::string& window, const bool split, const std::string& model)
 {
-    const std::string weighted = cluster::human_tokens(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))));
+    const double priced = cluster::weighted_tokens(usage, model);
+    const std::string weighted = cluster::human_tokens(static_cast<std::int64_t>(std::llround(priced)));
     const std::string raw = format == "weighted" && split ? "~" + weighted : cluster::human_tokens(usage.total());
     if (usage.total() <= 0) return cluster::human_tokens(usage.total());
     if (scale <= 0.0) return format == "both" ? cluster::human_tokens(usage.total()) : raw;
     // unsplit and nothing told of what the window saw: the share of a total counted all as input would be a guess
     if (!split && spent < 0.0) return raw;
-    const std::string percent = cluster::percent_label((spent >= 0.0 ? spent : limit_weighted_(usage)) / scale) + (window.empty() ? "" : " " + window);
+    const std::string percent = cluster::percent_label((spent >= 0.0 ? spent : priced) / scale) + (window.empty() ? "" : " " + window);
     if (narrow || format != "both" || !split) return raw + " (" + percent + ")";
     return raw + " (" + weighted + " / " + percent + ")";
 }
 
-_cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h, const double spent7d)
+_cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h, const double spent7d,
+    const std::string& model)
 {
     const std::function<std::string(const std::int64_t)> exact = [](const std::int64_t n) {
         std::string digits = std::to_string(n);
@@ -356,12 +284,12 @@ _cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const dou
             digits.insert(static_cast<std::size_t>(at), ",");
         return digits;
     };
-    std::string out = exact(usage.total()) + " tokens · weighted " + exact(static_cast<std::int64_t>(std::llround(cluster::weighted_tokens(usage))))
-        + " (cache read x0.1, written x1.25 / x2)";
-    const double limited = limit_weighted_(usage);
-    if (scale5h > 0.0) out += " · " + cluster::percent_label((spent5h >= 0.0 ? spent5h : limited) / scale5h)
+    const double priced = cluster::weighted_tokens(usage, model);
+    std::string out = exact(usage.total()) + " tokens · weighted " + exact(static_cast<std::int64_t>(std::llround(priced)))
+        + " (at API prices, as input tokens at $4 / M: the plan's real weights are not published)";
+    if (scale5h > 0.0) out += " · " + cluster::percent_label((spent5h >= 0.0 ? spent5h : priced) / scale5h)
         + (spent5h >= 0.0 ? " of the 5 h window spent in it" : " of a 5 h window");
-    if (scale7d > 0.0) out += " · " + cluster::percent_label((spent7d >= 0.0 ? spent7d : limited) / scale7d)
+    if (scale7d > 0.0) out += " · " + cluster::percent_label((spent7d >= 0.0 ? spent7d : priced) / scale7d)
         + (spent7d >= 0.0 ? " of the weekly window spent in it" : " of the week");
     return out;
 }
@@ -377,6 +305,7 @@ _cold void cluster::add_usage(cluster::UsageSum& to, const cluster::UsageSum& fr
     to.tokens += from.tokens;
     to.cache += from.cache;
     to.turns += from.turns;
+    to.counted += from.counted;
 }
 
 _cold static cluster::UsageSum sum_of_(const cluster::Json& json)
@@ -416,9 +345,7 @@ _cold std::optional<double> cluster::cost_of(const cluster::Config& config, cons
 {
     const std::optional<cluster::Price> price = cluster::price_of(config, model);
     if (!price) return std::nullopt;
-    const double write5m = static_cast<double>(std::max<std::int64_t>(0, usage.cacheCreation - usage.cacheCreation1h));
-    return (static_cast<double>(usage.input) * price->input + static_cast<double>(usage.output) * price->output + write5m * price->cacheWrite5m
-        + static_cast<double>(usage.cacheCreation1h) * price->cacheWrite1h + static_cast<double>(usage.cacheRead) * price->cacheRead) / 1000000.0;
+    return priced_cost_(*price, usage);
 }
 
 _cold std::vector<std::pair<std::string, double>> cluster::cost_parts(const cluster::Config& config, const std::string& model, const cluster::Usage& usage)
@@ -519,10 +446,15 @@ _cold double cluster::resumed_baseline(const double told, const double kept, con
 {
     const bool again = kept > 0.0 && told >= kept; // the total of before may be in this one
     if (estimate < 0.0) return again ? kept : 0.0;
-    if (again && std::abs(told - kept - estimate) < std::abs(told - estimate)) return kept;
-    // not known what was told before: far above what the turn can have cost, it holds the conversation too
-    if (told > 10.0 * estimate + 2.0) return told - estimate;
-    return 0.0;
+    // far above what the turn can have cost: it holds the conversation too (what was kept, when it explains the rest)
+    if (told > 10.0 * estimate + 2.0) return again && told - kept <= 10.0 * estimate + 2.0 ? kept : told - estimate;
+    return again && std::abs(told - kept - estimate) < std::abs(told - estimate) ? kept : 0.0;
+}
+
+_cold double cluster::repaired_cost(const double total, const double ledger, const double excess)
+{
+    // repaired once: what is left is under the ledger plus half the excess, never taken off again
+    return excess > 0.0 && total >= ledger + excess / 2.0 ? std::max(ledger, total - excess) : total;
 }
 
 _cold std::string cluster::vendor_of_model(const std::string& model)
@@ -964,6 +896,7 @@ _cold std::map<std::string, std::map<std::string, cluster::UsageSum>> cluster::T
                 to.tokens += sum.tokens;
                 to.cache += sum.cache;
                 to.turns += sum.turns;
+                to.counted += cluster::counted_tokens(sum, model); // the stored sums have the tokens only
             }
     return all;
 }
@@ -974,8 +907,10 @@ _cold std::map<std::string, cluster::UsageSum> cluster::Transcripts::since(const
     std::lock_guard<std::mutex> lock(this->_mutex);
     for (const auto &[path, file]: this->_files)
         for (auto it = file.hours.lower_bound(from / 3600 * 3600); it != file.hours.end(); ++it)
-            for (const auto &[model, sum]: it->second)
+            for (const auto &[model, sum]: it->second) {
                 cluster::add_usage(all[model], sum);
+                all[model].counted += cluster::counted_tokens(sum, model); // the stored sums have the tokens only
+            }
     return all;
 }
 
