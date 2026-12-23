@@ -48,4 +48,4 @@ Both settings are protected: the global session cannot change them.
 | integrate and compile **once** for its category | through the [orchestrator](page:orchestrator) (`heavy_run`) when it is on, so builds still take turns |
 | push (`lead_push`) | **only with your OK, asked each time**: the popup shows `git status` and the commits going out; `git push` itself is taken away from its agent |
 
-It cannot change settings, other categories, the policy or the protected settings, nor start a sub-global. Test: `tests/sub_global.py`.
+It cannot change settings, other categories, the policy or the protected settings, nor start a sub-global. Test: `tests/session/sub_global.py`.

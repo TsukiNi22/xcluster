@@ -17,7 +17,7 @@ the agents, a new session, a session closed.
   *Sessions, Chat, Grid, Alerts, Settings* and puts the rest under *⋯ More*; the bar of a session holds its name and one
   line of details (a tap shows them all); the answers of the agents drawn as markdown (headings, lists, quotes, code
   with its copy button, tables scrolled sideways); a popup of questions takes the room it needs (on a phone on its
-  side: the top bar and the tabs hidden while it is open). `tests/layout_audit.py` checks every screen of the page at
+  side: the top bar and the tabs hidden while it is open). `tests/web/layout_audit.py` checks every screen of the page at
   seven sizes in Firefox: nothing overlapping, off the screen, spilling, cut, squeezed or too small to touch.
 - **Notifications**: a center (🔔, the notices, unseen ones counted; a click opens the session) and the notifications
   of the browser while the page is not in front (a session finished, waiting for you, an error).

@@ -34,4 +34,4 @@ Each provider has its strengths and its price. A **team** splits a task by role 
 - `auto`: the state of the repository (its commit, its changed files and their content) is kept when a session starts and at the end of each turn; a turn that changed it is reviewed by itself. Never reviewed: the global session, a sub-global, a reviewer, a turn interrupted or in error, and the turn that follows a review (its fixes) - no loop.
 - A review costs a session of its own: `on_demand` is the cheap choice, `auto` suits a project where each change matters.
 
-Test: `tests/team_review.py`.
+Test: `tests/manager/team_review.py`.

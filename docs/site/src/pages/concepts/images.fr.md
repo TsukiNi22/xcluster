@@ -57,4 +57,4 @@ Une session qui a besoin d'une maquette, d'une icône ou d'une illustration la d
 - Toute la section `[images]` est protégée : une session ne peut ni l'activer, ni couper les questions, ni pointer `url` ou `workflow` ailleurs.
 - Chaque image peut coûter sur le compte du fournisseur : gardez `ask` activé, ou un `max_per_day` bas.
 
-Test : `tests/images.py`.
+Test : `tests/desktop/images.py`.

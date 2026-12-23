@@ -44,7 +44,7 @@ front matter, headings, bullets, code blocks), PageUp / PageDown; the mouse too 
 The settings page keeps only the sources and the sync period. The control commands: `plugins` (the sources, their
 counts, dates and items), `plugins_set` (several ticks / settings at once: `{"items": [{"table": "select" | "off" | "auto" |
 "paused", "key", "value"}], "repos": [...], "sync_hours": N}`), `plugins_refresh` (`source`: one, empty: all); from the web
-page `plugins_set` / `plugins_refresh` need `[web] settings` to allow `plugins`. Test: `tests/plugins_sources.py`.
+page `plugins_set` / `plugins_refresh` need `[web] settings` to allow `plugins`. Test: `tests/ui/plugins_sources.py`.
 
 ## The skills of the sessions
 
@@ -67,4 +67,4 @@ The answer of the user comes back to the session that asked as a message (`[repl
 the same `SKILL.md` for all (opencode reads `~/.claude/skills` too); an agent not installed is left out, a name already used
 there is left alone (told). Its links are put back at the start of the core and when these settings change, and taken
 away once the skill, the agent or the folder goes. *Settings > Plugins* shows these two settings and a row per skill of
-xcluster (the agents linked, its check and its audit; Enter: in full). Test: `tests/skills_mcp.py`.
+xcluster (the agents linked, its check and its audit; Enter: in full). Test: `tests/agent/skills_mcp.py`.

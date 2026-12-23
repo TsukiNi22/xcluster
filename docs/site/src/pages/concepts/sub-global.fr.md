@@ -48,4 +48,4 @@ Les deux réglages sont protégés : la session globale ne peut pas les changer.
 | intégrer et compiler **une fois** pour sa catégorie | via l'[orchestrateur](page:orchestrator) (`heavy_run`) quand il est actif, pour que les compilations passent chacune leur tour |
 | pousser (`lead_push`) | **seulement avec votre accord, demandé à chaque fois** : la popup montre `git status` et les commits qui partent ; `git push` lui-même est retiré à son agent |
 
-Il ne peut changer ni les réglages, ni les autres catégories, ni la politique, ni les réglages protégés, ni démarrer un sous-global. Test : `tests/sub_global.py`.
+Il ne peut changer ni les réglages, ni les autres catégories, ni la politique, ni les réglages protégés, ni démarrer un sous-global. Test : `tests/session/sub_global.py`.

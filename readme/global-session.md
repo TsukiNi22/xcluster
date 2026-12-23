@@ -25,7 +25,7 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
 - the answer of a sub-session it asked (`session_send`) **comes back to it** as a message `[reply from <name> (<id>)]`
   when the sub-session is done: no polling of `session_read` (each read costs a whole context);
   the text goes in `text` (`prompt` / `message` / `content` are taken too); a send with no text is refused, never sent as an
-  empty `[from the global session]` prompt (`tests/send_prompt.sh` checks it with a fake `claude`);
+  empty `[from the global session]` prompt (`tests/session/send_prompt.sh` checks it with a fake `claude`);
   every end of a turn started for the global session calls it back **once**: the answer to the first prompt of a
   `session_spawn` (`reply: false` opts out), a later turn the agent starts by itself when a background task / Monitor
   completes (`[reply from ...]` with a note) - the agent idle, xcluster wakes it with the `<task-notification>` of its
@@ -33,7 +33,7 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   result comes back too (before, the "waiting for my build" answer came back, the result after it never did; a reply whose
   background still runs says so: its result follows by itself, nothing to poll) -, an API error (`[error from ...]`, weekly limit...), an interrupted turn
   (`[interrupted: ...]`), an agent that exited; a task queued by the global session (`task_add`) is answered the same way
-  (`tests/callbacks.sh` checks it with a fake `claude`); the callbacks owed are saved with the state (an update or a crash of the
+  (`tests/manager/callbacks.sh` checks it with a fake `claude`); the callbacks owed are saved with the state (an update or a crash of the
   core never loses one); a session closed before it answered: `[closed: ...]`, its agent stopped: `[stopped: ...]` (never left
   waiting); a task with a session of its own queued by a sub-session: its result (`[tasks]`) and the later woken turns of that
   session (`[reply from ...]`) go back to that sub-session; the system prompts say it plainly (the final message of each turn
@@ -190,7 +190,7 @@ start), and the custom MCP servers it gets too (`[mcp] servers`: `"name: command
 the custom servers, `all` those and xcluster's own server scoped to the session - Claude Code in its MCP config, codex by
 `-c mcp_servers.<name>.*` (a local one through `xcluster mcp-run <name>`, its arguments off the command line of codex),
 opencode by `OPENCODE_CONFIG_CONTENT`, qwen by its system settings file (`QWEN_CODE_SYSTEM_SETTINGS_PATH`). Test:
-`tests/shared_connectors.py`.
+`tests/agent/shared_connectors.py`.
 
 ## Sub-globals (a lead per category)
 
@@ -205,8 +205,8 @@ Its tools (its own MCP server, whatever the `[agent] sub_*` settings): `session_
 session stays its own), `task_*` / `schedule_*` for the sessions of its category, `heavy_run` when the orchestrator is on,
 and `lead_push`: `Bash(git push:*)` is taken away from its agent, the push is asked to the user each time (`git status -sb`
 and the commits going out beside Allow), run on Allow (`GIT_TERMINAL_PROMPT=0`), its outcome told to it. Its system prompt
-adds `templates/lead.md` (its category written in). `session_list` shows `lead` on it. Test: `tests/sub_global.py`;
-`tests/prompt_tools.py` checks that every tool, argument and setting the system prompts name exists for the session that
+adds `templates/lead.md` (its category written in). `session_list` shows `lead` on it. Test: `tests/session/sub_global.py`;
+`tests/agent/prompt_tools.py` checks that every tool, argument and setting the system prompts name exists for the session that
 reads them.
 
 ## Session trees and policies (3.0.0)
@@ -217,8 +217,8 @@ sessions under it form a tree; the lists, grids and graphs of every interface gr
 (`tree_allows`) serves the MCP tools and the CLI run in a session's shell; the user is never limited. `session_promote`,
 `session_demote`, `session_reparent`, `session_split` and `session_request_split` (`xcluster tree ...`) change the places
 (`src/cluster/manager/Manager-Tree.cpp`): at the end of the running turn, asked to the user unless `[agent] orchestration = "ultra"`.
-Tests: `tests/session_tree.cpp` (`tree_tests`), `tests/session_tree_state.py`, `tests/session_policy.py`,
-`tests/session_tree_change.py`, `tests/new_session_form.py`. Docs: the *Session trees and policies* page.
+Tests: `tests/session/session_tree.cpp` (`tree_tests`), `tests/session/session_tree_state.py`, `tests/session/session_policy.py`,
+`tests/session/session_tree_change.py`, `tests/session/new_session_form.py`. Docs: the *Session trees and policies* page.
 
 ## Model and thinking policy
 
@@ -262,7 +262,7 @@ folder reads `git status`, `git diff HEAD` and the last commits, edits nothing a
 its answer goes to the session reviewed as `[review by <backend> of your changes]`, which checks and fixes. `auto` keeps the
 state of each repository (commit, changed files, their content) at the start and at each turn end; never reviewed: the
 global session, a sub-global, a reviewer, a failed turn, the turn after a review (no loop). The role of a session shows as
-a muted badge (`code·codex`) beside its category in every interface. Test: `tests/team_review.py`.
+a muted badge (`code·codex`) beside its category in every interface. Test: `tests/manager/team_review.py`.
 
 ## Image generation
 
@@ -273,7 +273,7 @@ local `comfyui` (its first checkpoint, or a `workflow` of yours in the API forma
 (default): each image asked to the user with its prompt, its path told back as a `[reply]`; off: made during the call
 (`view: true` shows it to the agent). `out` a file in the folder of the session only, else `dir` (default
 `~/.local/share/xcluster/images`); `max_per_day` (20) counts the images of `images/log.jsonl`. The key goes to the script
-(`image-generate.py`, Python standard library) in its environment, never on a command line. Test: `tests/images.py`.
+(`image-generate.py`, Python standard library) in its environment, never on a command line. Test: `tests/desktop/images.py`.
 
 ## Work method
 

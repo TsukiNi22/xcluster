@@ -244,7 +244,7 @@ xstyle --rtk -r . -e build,_deps,third_party -F major     # the style check of t
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
 cmake --build build --parallel $(nproc)
 (cd build && ctest --output-on-failure)   # the line editor and 7 isolated checks of ./xcluster
-tests/name.sh                             # any other script of tests/ (python3 tests/<name>.py), on ./xcluster
+tests/session/name.sh                             # any other script of tests/ (python3 tests/<name>.py), on ./xcluster
 ```
 
 ### Documentation

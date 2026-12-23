@@ -95,7 +95,7 @@ Par défaut les serveurs personnalisés ne vont qu'à la session globale. **Rég
 | `custom` | les serveurs personnalisés de `[mcp] servers`, en direct (sans route) |
 | `all` | ceux-là et le serveur de xcluster avec les outils des sous-sessions (`report_status`, `ask`, `review_request`...), limité à la session |
 
-Comment chaque agent les reçoit : **Claude Code** dans sa config MCP (`--mcp-config`) ; **codex** par `-c mcp_servers.<nom>.*` - un serveur local via `xcluster mcp-run <nom>` (le serveur lancé à sa place : ses arguments, une clé parmi eux, restent hors de la ligne de commande de codex), un site par son `url` ; **opencode** par sa config en ligne (`OPENCODE_CONFIG_CONTENT`, fusionnée par-dessus la vôtre) ; **qwen** par ses réglages système (`QWEN_CODE_SYSTEM_SETTINGS_PATH` : un fichier de xcluster qui reprend les réglages système de l'ordinateur plus les serveurs ; `mcpServers` fusionné avec les vôtres). Test : `tests/shared_connectors.py`.
+Comment chaque agent les reçoit : **Claude Code** dans sa config MCP (`--mcp-config`) ; **codex** par `-c mcp_servers.<nom>.*` - un serveur local via `xcluster mcp-run <nom>` (le serveur lancé à sa place : ses arguments, une clé parmi eux, restent hors de la ligne de commande de codex), un site par son `url` ; **opencode** par sa config en ligne (`OPENCODE_CONFIG_CONTENT`, fusionnée par-dessus la vôtre) ; **qwen** par ses réglages système (`QWEN_CODE_SYSTEM_SETTINGS_PATH` : un fichier de xcluster qui reprend les réglages système de l'ordinateur plus les serveurs ; `mcpServers` fusionné avec les vôtres). Test : `tests/agent/shared_connectors.py`.
 
 ## L'outil docs {#docs}
 

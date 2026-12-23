@@ -57,4 +57,4 @@ A session that needs a mockup, an icon or an illustration asks it with the MCP t
 - The whole `[images]` section is protected: a session can neither turn it on, nor stop the questions, nor point `url` or `workflow` elsewhere.
 - Each image may cost on the account of the provider: keep `ask` on, or a low `max_per_day`.
 
-Test: `tests/images.py`.
+Test: `tests/desktop/images.py`.

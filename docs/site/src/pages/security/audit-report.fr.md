@@ -57,7 +57,7 @@ Non couverts non plus : les agents eux-mêmes, le code Android au-delà de son m
 
 ## Le second audit, version 1.10.0 {#second}
 
-Tout xcluster relu en plusieurs passes, chacune avec AddressSanitizer + UBSan et ThreadSanitizer sur la suite de tests, du fuzzing de l'accès web (`tests/web_fuzz.py`) et des affichages (`tests/display_shapes.py`), chaque constat reproduit ou suivi jusqu'à son chemin de code exact, puis corrigé avec son test de non-régression.
+Tout xcluster relu en plusieurs passes, chacune avec AddressSanitizer + UBSan et ThreadSanitizer sur la suite de tests, du fuzzing de l'accès web (`tests/web/web_fuzz.py`) et des affichages (`tests/control/display_shapes.py`), chaque constat reproduit ou suivi jusqu'à son chemin de code exact, puis corrigé avec son test de non-régression.
 
 | Id du premier audit | Maintenant |
 |---|---|

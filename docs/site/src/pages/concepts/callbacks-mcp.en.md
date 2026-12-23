@@ -96,7 +96,7 @@ By default the custom servers reach the global session only. **Settings > MCP > 
 | `custom` | the custom servers of `[mcp] servers`, direct (no route) |
 | `all` | those and xcluster's own server with the tools of the sub-sessions (`report_status`, `ask`, `review_request`...), scoped to the session |
 
-How each agent gets them: **Claude Code** in its MCP config (`--mcp-config`); **codex** by `-c mcp_servers.<name>.*` - a local server through `xcluster mcp-run <name>` (the server run in its place: its arguments, a key among them, stay off the command line of codex), a site by its `url`; **opencode** by its inline config (`OPENCODE_CONFIG_CONTENT`, merged over yours); **qwen** by its system settings (`QWEN_CODE_SYSTEM_SETTINGS_PATH`: a file of xcluster holding the system settings of the computer plus the servers; `mcpServers` merged with yours). Test: `tests/shared_connectors.py`.
+How each agent gets them: **Claude Code** in its MCP config (`--mcp-config`); **codex** by `-c mcp_servers.<name>.*` - a local server through `xcluster mcp-run <name>` (the server run in its place: its arguments, a key among them, stay off the command line of codex), a site by its `url`; **opencode** by its inline config (`OPENCODE_CONFIG_CONTENT`, merged over yours); **qwen** by its system settings (`QWEN_CODE_SYSTEM_SETTINGS_PATH`: a file of xcluster holding the system settings of the computer plus the servers; `mcpServers` merged with yours). Test: `tests/agent/shared_connectors.py`.
 
 ## The docs tool {#docs}
 

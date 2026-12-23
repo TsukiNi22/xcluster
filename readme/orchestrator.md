@@ -44,13 +44,13 @@ the environment the client claims); then `sub_add` can default to on again. Limi
 thresholds, the running ones reniced and the lowest priority stopped, resumed with hysteresis; never killed unless
 `kill_on_oom`) and priorities (session shown first, aging so nothing starves). A closed / archived session loses its jobs.
 `xcluster-run` is installed next to `xcluster` and found in the `PATH` of every session (`CLUSTER_RUN_SESSION`,
-`CLUSTER_RUN_SOCKET` are set for them). Tests: `tests/orchestrator.sh`.
+`CLUSTER_RUN_SOCKET` are set for them). Tests: `tests/tasks/orchestrator.sh`.
 
 **Shims** (`[orchestrator] heavy_shims`, on): `<runtime>/heavy`, first in the `PATH` of the sessions, holds `cmake`, `ctest`, `make`,
 `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman`, `gradle` -> `xcluster-run`. Called by such a name, the wrapper runs the real
 command found further in the `PATH`, asking the core with `"shim": true`: a heavy form is queued, a light one (`--version`, `-n`,
 nothing `job_class` calls heavy) gets `go` with `unmanaged: true`. In a job (`CLUSTER_RUN_JOB=1`), with `CLUSTER_RUN_OFF=1` or with
-no core: at once (`tests/heavy_shims.sh`).
+no core: at once (`tests/tasks/heavy_shims.sh`).
 
 **Run logs**: an output that is not a terminal also goes to `<data>/run-logs/<date>-<name>-<pid>.log` (0600, 64 MB, 50 kept).
 Removed on success; a failure prints `[full output: <path>]` on stderr.
@@ -62,7 +62,7 @@ out-of-memory killer picks something at random: a command or a job first (never 
 nothing else is big enough (the global session last). The session is told what was killed, how much it used and why, and that it may run it
 again with less memory (fewer jobs, `xcluster-run`, a smaller test); a notice and a notification say it too. Settings > About / Processes
 shows the memory of each session (agent + what it runs), the computer's free / total, the guard (on / off, its floor) and the last kills.
-Off: nothing is watched. Test: `tests/memory_guard.py`.
+Off: nothing is watched. Test: `tests/tasks/memory_guard.py`.
 
 ## Parts
 
@@ -223,6 +223,6 @@ Not done yet (TODO): a headless `xcluster jobs ...` command (the MCP tools and t
 
 ## Tests
 
-`tests/orchestrator.sh` (isolated core, fake claude, `sleep` / busy loops as heavy commands, a fake `/proc` through
+`tests/tasks/orchestrator.sh` (isolated core, fake claude, `sleep` / busy loops as heavy commands, a fake `/proc` through
 `proc_dir`): limits, queue order and priority, kill, stop / resume, wrapper exit code and loss, archive cleanup, pressure
 hold / reduce / resume, scoping of the sub-sessions, callbacks, restart reaping.

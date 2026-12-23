@@ -57,7 +57,7 @@ Not covered either: the agents themselves, the Android code beyond its trust mod
 
 ## The second audit, version 1.10.0 {#second}
 
-The whole of xcluster read again in passes, each one with AddressSanitizer + UBSan and ThreadSanitizer on the test suite, fuzzing of the web access (`tests/web_fuzz.py`) and of the displays (`tests/display_shapes.py`), with every finding reproduced or followed to its exact code path, then fixed with its regression test.
+The whole of xcluster read again in passes, each one with AddressSanitizer + UBSan and ThreadSanitizer on the test suite, fuzzing of the web access (`tests/web/web_fuzz.py`) and of the displays (`tests/control/display_shapes.py`), with every finding reproduced or followed to its exact code path, then fixed with its regression test.
 
 | Id of the first audit | Now |
 |---|---|

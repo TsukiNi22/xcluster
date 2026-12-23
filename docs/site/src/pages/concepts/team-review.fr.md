@@ -34,4 +34,4 @@ Chaque fournisseur a ses forces et son prix. Une **équipe** découpe une tâche
 - `auto` : l'état du dépôt (son commit, ses fichiers changés et leur contenu) est gardé au démarrage d'une session et à la fin de chaque tour ; un tour qui l'a changé est relu de lui-même. Jamais relus : la session globale, un sous-global, un relecteur, un tour interrompu ou en erreur, et le tour qui suit une relecture (ses corrections) - pas de boucle.
 - Une relecture coûte une session à elle : `on_demand` est le choix économique, `auto` convient à un projet où chaque changement compte.
 
-Test : `tests/team_review.py`.
+Test : `tests/manager/team_review.py`.
