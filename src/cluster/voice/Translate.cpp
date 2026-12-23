@@ -94,7 +94,7 @@ _cold static std::set<std::string> names_(cluster::Manager& manager)
 {
     // the names of the moment, kept as they are: sessions, categories, tags, providers, models, projects (the xsuite apps among them)
     std::set<std::string> names;
-    const auto add = [&names](const std::string& name) {
+    const auto add = [&names](const std::string& name) { // xstyle: ignore CPP-AUTO (a lambda)
         if (name.size() >= 3 && name.size() <= 60 && !name.starts_with("-") && name.find_first_of("\n=()#|") == std::string::npos) names.insert(name);
     };
     for (const cluster::Snapshot& session: manager.listLight(true)) {
@@ -385,7 +385,7 @@ std::string cluster::Translator::model_(const std::string& text, const std::stri
     const std::optional<cluster::Json> masked = this->run_("python3", "mask", direction, cluster::Json::array({text}));
     if (!masked || !masked->is_array() || masked->size() != 1 || !(*masked)[0].is_object()) return "";
     const cluster::Json held = (*masked)[0].value("held", cluster::Json::array());
-    const auto ask = [this, &language](const std::string& body, const std::string& marks) -> std::string {
+    const auto ask = [this, &language](const std::string& body, const std::string& marks) -> std::string { // xstyle: ignore CPP-AUTO (a lambda)
         const std::string prompt = "Translate the text below into " + language + ". Keep code, inline code, paths, identifiers, numbers, commands, tables and "
             "the Markdown exactly as they are; translate the prose only, its meaning kept whole." + marks + " Output only the translation.\n\n" + body;
         try {
@@ -394,7 +394,7 @@ std::string cluster::Translator::model_(const std::string& text, const std::stri
             return "";
         }
     };
-    const auto back = [this, &direction, &held](const std::string& result, const bool raw) -> std::string {
+    const auto back = [this, &direction, &held](const std::string& result, const bool raw) -> std::string { // xstyle: ignore CPP-AUTO (a lambda)
         const std::optional<cluster::Json> done = this->run_("python3", "unmask", direction, cluster::Json::array({{{"held", held}, {"result", result}, {"raw", raw}}}));
         return done && done->is_array() && done->size() == 1 && (*done)[0].is_string() ? (*done)[0].get<std::string>() : std::string();
     };

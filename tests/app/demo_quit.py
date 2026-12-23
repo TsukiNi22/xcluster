@@ -22,7 +22,7 @@ CACHE = tempfile.mkdtemp(prefix="xc-demoq-")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XDG_CACHE_HOME=CACHE, TERM="xterm-256color")
 
-def check(name, ok, detail=""):
+def check(name: str, ok: bool, detail: str = "") -> None:
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
 pid, fd = pty.fork()
@@ -32,7 +32,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 150, 0, 0))
 screen = pyte.Screen(150, 40)
 stream = pyte.ByteStream(screen)
 
-def pump(sec):
+def pump(sec: float) -> None:
     end = time.time() + sec
     while time.time() < end:
         if select.select([fd], [], [], 0.05)[0]:
@@ -41,7 +41,7 @@ def pump(sec):
             except OSError:
                 return
 
-def text():
+def text() -> str:
     return "\n".join(line.rstrip() for line in screen.display)
 
 try:

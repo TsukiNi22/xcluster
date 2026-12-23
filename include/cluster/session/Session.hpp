@@ -229,10 +229,10 @@ class Session {
         _cold _nodiscard bool wakeLast_(void) const;       // (locked) nothing but a keep-warm wake-up over: it can be taken back
         _cold void unblock_(void);                         // (locked) nothing left waiting on the user: its turn goes on, idle when it is over already
         _cold void idle_(void);                            // (locked) no turn runs: idle, its queue sent
+        _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
 
         // ------------ Function ---------- //
         _cold inline void touch_(void) {++this->_version;};
-        _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
 
     public:
         // ---------- Pre-Function -------- //

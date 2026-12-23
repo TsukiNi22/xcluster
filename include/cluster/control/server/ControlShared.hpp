@@ -14,51 +14,51 @@ File Description:
     #define _Exception
     #define _Attribute
     #define _Encapsulation
-    #include <utils/utils.hpp>
-    #include "cluster/orchestrator/Orchestrator.hpp"
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/tools/CodeExternal.hpp"
-    #include "cluster/voice/VoiceEngines.hpp"
-    #include "cluster/session/External.hpp"
-    #include "cluster/manager/Services.hpp"
-    #include "cluster/usage/TokenStats.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/control/Control.hpp"
-    #include "cluster/config/Profiles.hpp"
-    #include "cluster/desktop/Service.hpp"
-    #include "cluster/desktop/Machine.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/app/Supervisor.hpp"
-    #include "cluster/manager/Policy.hpp"
-    #include "cluster/tools/Skills.hpp"
-    #include "cluster/app/Showcase.hpp"
-    #include "cluster/session/Tree.hpp"
-    #include "cluster/control/Mcp.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/ui/Editor.hpp"
-    #include "cluster/base/Wire.hpp"
-    #include "cluster/ui/Simple.hpp"
-    #include "cluster/app/Docs.hpp"
-    #include "cluster/web/Web.hpp"
-    #include <sys/socket.h>
-    #include <sys/epoll.h>
-    #include <sys/stat.h>
-    #include <algorithm>
-    #include <sys/un.h>
-    #include <unistd.h>
-    #include <iterator>
-    #include <sstream>
-    #include <cstdlib>
-    #include <fstream>
-    #include <cstring>
-    #include <limits>
-    #include <chrono>
-    #include <thread>
-    #include <array>
-    #include <set>
+    #include <utils/utils.hpp>                         // _cold, utils::exception::*, utils::encapsulation::*
+    #include "cluster/orchestrator/Orchestrator.hpp"   // GLOBAL_ID, cluster::Orchestrator, cluster::Caller, cluster::orchestrator_sub_tools
+    #include "cluster/session/Attachments.hpp"         // cluster::json, cluster::AttachScope, cluster::Attachment, cluster::attach_link, ...
+    #include "cluster/tools/CodeExternal.hpp"          // cluster::CodeProfile, cluster::code_profile_write, cluster::code_profiles, cluster::code_profile_applies, ...
+    #include "cluster/voice/VoiceEngines.hpp"          // cluster::voice_engines_json
+    #include "cluster/session/External.hpp"            // cluster::Conversation, cluster::external_conversations, cluster::external_json
+    #include "cluster/manager/Services.hpp"            // cluster::services, cluster::service_act, cluster::ServiceLine, cluster::service_summary, ...
+    #include "cluster/usage/TokenStats.hpp"            // cluster::token_stats, cluster::token_stats_text, cluster::token_stats_export
+    #include "cluster/config/Settings.hpp"             // cluster::web_may, cluster::SettingKind, cluster::Setting, cluster::SettingsPage, ...
+    #include "cluster/control/Control.hpp"             // cluster::Control
+    #include "cluster/config/Profiles.hpp"             // cluster::profiles_json, cluster::profile_act
+    #include "cluster/desktop/Service.hpp"             // Service.hpp
+    #include "cluster/desktop/Machine.hpp"             // cluster::projects, cluster::Project, cluster::machine_scan, cluster::machine_age
+    #include "cluster/session/Display.hpp"             // cluster::display_prepare
+    #include "cluster/app/Supervisor.hpp"              // cluster::supervisor_act, cluster::supervisor_scan, cluster::supervisor_json
+    #include "cluster/manager/Policy.hpp"              // cluster::policy_costly_model, cluster::policy_costly_effort, cluster::PolicyVerdict, cluster::policy_check, ...
+    #include "cluster/tools/Skills.hpp"                // cluster::SkillInfo, cluster::skill_check, cluster::skill_audit, cluster::skill_read, ...
+    #include "cluster/app/Showcase.hpp"                // cluster::showcase
+    #include "cluster/session/Tree.hpp"                // cluster::SessionPolicy, cluster::Forest, cluster::TreeCall, cluster::SessionKind, ...
+    #include "cluster/control/Mcp.hpp"                 // cluster::mcp_servers
+    #include "cluster/usage/Stats.hpp"                 // cluster::stats_open, cluster::stats_note
+    #include "cluster/ui/Actions.hpp"                  // cluster::actions, cluster::Action, cluster::ActionResult, cluster::run_slash, ...
+    #include "cluster/ui/Actions.hpp"                  // cluster::actions, cluster::Action, cluster::ActionResult, cluster::run_slash, ...
+    #include "cluster/base/Tools.hpp"                  // cluster::trim, cluster::lower, cluster::expand_home, cluster::one_line, ...
+    #include "cluster/ui/Editor.hpp"                   // cluster::CompletionKind, cluster::Candidate
+    #include "cluster/base/Wire.hpp"                   // Wire.hpp
+    #include "cluster/ui/Simple.hpp"                   // cluster::simple_words, cluster::simple_lang
+    #include "cluster/app/Docs.hpp"                    // cluster::docs_page, cluster::DocOpened, cluster::docs_url, cluster::docs_search, ...
+    #include "cluster/web/Web.hpp"                     // cluster::Web, cluster::WebDevice, cluster::WebStatus
+    #include <sys/socket.h>                            // socket, send, listen, connect, ...
+    #include <sys/epoll.h>                             // epoll
+    #include <sys/stat.h>                              // stat, chmod, lstat
+    #include <algorithm>                               // std::clamp, std::any_of, std::all_of, std::find, ...
+    #include <sys/un.h>                                // sockaddr_un
+    #include <unistd.h>                                // read, close, access, fork, ...
+    #include <iterator>                                // std::istreambuf_iterator
+    #include <sstream>                                 // std::stringstream
+    #include <cstdlib>                                 // getenv
+    #include <fstream>                                 // std::ifstream, std::ofstream
+    #include <cstring>                                 // std::strerror, std::strncpy
+    #include <limits>                                  // std::numeric_limits
+    #include <chrono>                                  // std::chrono
+    #include <thread>                                  // std::this_thread
+    #include <array>                                   // std::array
+    #include <set>                                     // std::set
 
 namespace cluster::control_detail { // namespace start
 

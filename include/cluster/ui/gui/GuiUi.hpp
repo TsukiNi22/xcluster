@@ -14,129 +14,129 @@ File Description:
     #define GUIUI_H
     #define _Exception
     #define _Attribute
-    #include <utils/utils.hpp>
-    #include "cluster/orchestrator/RunProfile.hpp"
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/manager/Services.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/session/Context.hpp"      // cluster::context_cap
-    #include "cluster/session/Session.hpp"
-    #include "cluster/desktop/Machine.hpp"
-    #include "cluster/session/Origin.hpp"
-    #include "cluster/session/Reveal.hpp"
-    #include "cluster/app/Supervisor.hpp"
-    #include "cluster/app/StartMenu.hpp"
-    #include "cluster/desktop/Icons.hpp"
-    #include "cluster/app/Showcase.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/base/Worker.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/web/WebTty.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Paths.hpp"
-    #include "cluster/ui/Simple.hpp"
-    #include "cluster/ui/Editor.hpp"
-    #include "cluster/base/Cron.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/app/Docs.hpp"
-    #include "cluster/app/Core.hpp"
-    #include "cluster/base/Git.hpp"
-    #include "cluster/term/Vt.hpp"
-    #include <QAbstractTextDocumentLayout>
-    #include <QGraphicsSimpleTextItem>
-    #include <QGraphicsEllipseItem>
-    #include <QSyntaxHighlighter>
-    #include <QRegularExpression>
-    #include <QStandardItemModel>
-    #include <QGraphicsLineItem>
-    #include <QContextMenuEvent>
-    #include <QGraphicsPathItem>
-    #include <QGraphicsRectItem>
-    #include <QDialogButtonBox>
-    #include <QDesktopServices>
-    #include <QStringListModel>
-    #include <QDoubleSpinBox>
-    #include <QPlainTextEdit>
-    #include <QGraphicsScene>
-    #include <QFontDatabase>
-    #include <QTextDocument>
-    #include <QGestureEvent>
-    #include <QFontMetricsF>
-    #include <QGraphicsView>
-    #include <QPainterPath>
-    #include <QApplication>
-    #include <QTextBrowser>
-    #include <QKeySequence>
-    #include <QInputDialog>
-    #include <QProgressBar>
-    #include <QRadioButton>
-    #include <QButtonGroup>
-    #include <QTableWidget>
-    #include <QImageReader>
-    #include <QMainWindow>
-    #include <QListWidget>
-    #include <QPushButton>
-    #include <QHBoxLayout>
-    #include <QVBoxLayout>
-    #include <QGridLayout>
-    #include <QMessageBox>
-    #include <QCloseEvent>
-    #include <QFormLayout>
-    #include <QTextCursor>
-    #include <QScrollArea>
-    #include <QFileDialog>
-    #include <QWheelEvent>
-    #include <string_view>
-    #include <QToolButton>
-    #include <QTreeWidget>
-    #include <QHeaderView>
-    #include <QPdfWriter>
-    #include <QEventLoop>
-    #include <QScrollBar>
-    #include <QTextBlock>
-    #include <functional>
-    #include <QTabWidget>
-    #include <QClipboard>
-    #include <QCompleter>
-    #include <QPageSize>
-    #include <QFileInfo>
-    #include <QLineEdit>
-    #include <QSplitter>
-    #include <QShortcut>
-    #include <QCheckBox>
-    #include <QComboBox>
-    #include <QKeyEvent>
-    #include <QMimeData>
-    #include <QPainter>
-    #include <QPalette>
-    #include <QToolTip>
-    #include <QSpinBox>
-    #include <iterator>
-    #include <numeric>
-    #include <QBuffer>
-    #include <QCursor>
-    #include <fstream>
-    #include <QWidget>
-    #include <QTabBar>
-    #include <QDialog>
-    #include <QScreen>
-    #include <cstdlib>
-    #include <QImage>
-    #include <chrono>
-    #include <thread>
-    #include <QFrame>
-    #include <QLabel>
-    #include <QTimer>
-    #include <QMenu>
-    #include <QFile>
-    #include <regex>
-    #include <cmath>
-    #include <QDir>
-    #include <QUrl>
-    #include <set>
-    #include <map>
+    #include <utils/utils.hpp>                       // _cold, _nodiscard, utils::exception::*
+    #include "cluster/orchestrator/RunProfile.hpp"   // RunProfile.hpp
+    #include "cluster/session/Attachments.hpp"       // cluster::Attachment, cluster::json, cluster::attach_store, cluster::AttachScope, ...
+    #include "cluster/manager/Services.hpp"          // cluster::services, cluster::ServiceLine, cluster::service_act, cluster::service_summary, ...
+    #include "cluster/config/Settings.hpp"           // cluster::Setting, cluster::SettingKind, cluster::SettingsPage, cluster::settings_pages, ...
+    #include "cluster/session/Display.hpp"           // cluster::took, cluster::resumable, cluster::Cell, cluster::display_bytes, ...
+    #include "cluster/session/Context.hpp"           // cluster::context_cap
+    #include "cluster/session/Session.hpp"           // cluster::Queued, cluster::Session, cluster::Kind, KEEP_WARM_PROMPT
+    #include "cluster/desktop/Machine.hpp"           // cluster::projects, cluster::MachineProgress, cluster::machine_days_old, cluster::ProfileQuestion, ...
+    #include "cluster/session/Origin.hpp"            // cluster::origin_colors, cluster::prompt_origin, cluster::origin_color
+    #include "cluster/session/Reveal.hpp"            // cluster::State, cluster::Reveal, cluster::Frame
+    #include "cluster/app/Supervisor.hpp"            // cluster::supervisor_web_state, cluster::SupPerf, cluster::SupAgent, cluster::SupInstance, ...
+    #include "cluster/app/StartMenu.hpp"             // cluster::Kind
+    #include "cluster/desktop/Icons.hpp"             // cluster::AppFace, cluster::face_svg, cluster::dock_badge
+    #include "cluster/app/Showcase.hpp"              // cluster::showcase
+    #include "cluster/usage/Stats.hpp"               // cluster::stats_note
+    #include "cluster/base/Worker.hpp"               // cluster::Worker
+    #include "cluster/usage/Usage.hpp"               // cluster::File, cluster::live_total, cluster::running_cost, cluster::percent_label
+    #include "cluster/ui/Actions.hpp"                // cluster::Action, cluster::actions, cluster::SessionCard, cluster::ActionResult, ...
+    #include "cluster/web/WebTty.hpp"                // cluster::Session, cluster::Pty, cluster::pty_spawn, cluster::pty_resize, ...
+    #include "cluster/base/Tools.hpp"                // cluster::one_line, cluster::trim, cluster::split, cluster::short_path, ...
+    #include "cluster/base/Paths.hpp"                // cluster::PathLink, cluster::path_links, cluster::path_folders, cluster::path_desktop
+    #include "cluster/ui/Simple.hpp"                 // cluster::simple_word, cluster::simple_fill, cluster::simple_lang, cluster::simple_on, ...
+    #include "cluster/ui/Editor.hpp"                 // cluster::VimMode, cluster::CompletionKind, cluster::Candidate, ATTACH_IMAGE, ...
+    #include "cluster/base/Cron.hpp"                 // cluster::schedule_rule, cluster::task_traits, cluster::planned_schedules
+    #include "cluster/app/Name.hpp"                  // cluster::display_name, cluster::display_named, cluster::display_version
+    #include "cluster/app/Docs.hpp"                  // cluster::url_encode, cluster::DocOpened, cluster::docs_open
+    #include "cluster/app/Core.hpp"                  // cluster::start, cluster::stop, cluster::Command, cluster::App, ...
+    #include "cluster/base/Git.hpp"                  // cluster::Git, cluster::GitInfo
+    #include "cluster/term/Vt.hpp"                   // cluster::VtCell, cluster::Vt
+    #include <QAbstractTextDocumentLayout>           // QAbstractTextDocumentLayout
+    #include <QGraphicsSimpleTextItem>               // QGraphicsSimpleTextItem
+    #include <QGraphicsEllipseItem>                  // QGraphicsEllipseItem
+    #include <QSyntaxHighlighter>                    // QSyntaxHighlighter
+    #include <QRegularExpression>                    // QRegularExpression
+    #include <QStandardItemModel>                    // QStandardItemModel
+    #include <QGraphicsLineItem>                     // QGraphicsLineItem
+    #include <QContextMenuEvent>                     // QContextMenuEvent
+    #include <QGraphicsPathItem>                     // QGraphicsPathItem
+    #include <QGraphicsRectItem>                     // QGraphicsRectItem
+    #include <QDialogButtonBox>                      // QDialogButtonBox
+    #include <QDesktopServices>                      // QDesktopServices
+    #include <QStringListModel>                      // QStringListModel
+    #include <QDoubleSpinBox>                        // QDoubleSpinBox
+    #include <QPlainTextEdit>                        // QPlainTextEdit
+    #include <QGraphicsScene>                        // QGraphicsScene
+    #include <QFontDatabase>                         // QFontDatabase
+    #include <QTextDocument>                         // QTextDocument
+    #include <QGestureEvent>                         // QGestureEvent
+    #include <QFontMetricsF>                         // QFontMetricsF
+    #include <QGraphicsView>                         // QGraphicsView
+    #include <QPainterPath>                          // QPainterPath
+    #include <QApplication>                          // QApplication
+    #include <QTextBrowser>                          // QTextBrowser
+    #include <QKeySequence>                          // QKeySequence
+    #include <QInputDialog>                          // QInputDialog
+    #include <QProgressBar>                          // QProgressBar
+    #include <QRadioButton>                          // QRadioButton
+    #include <QButtonGroup>                          // QButtonGroup
+    #include <QTableWidget>                          // QTableWidget
+    #include <QImageReader>                          // QImageReader
+    #include <QMainWindow>                           // QMainWindow
+    #include <QListWidget>                           // QListWidget
+    #include <QPushButton>                           // QPushButton
+    #include <QHBoxLayout>                           // QHBoxLayout
+    #include <QVBoxLayout>                           // QVBoxLayout
+    #include <QGridLayout>                           // QGridLayout
+    #include <QMessageBox>                           // QMessageBox
+    #include <QCloseEvent>                           // QCloseEvent
+    #include <QFormLayout>                           // QFormLayout
+    #include <QTextCursor>                           // QTextCursor
+    #include <QScrollArea>                           // QScrollArea
+    #include <QFileDialog>                           // QFileDialog
+    #include <QWheelEvent>                           // QWheelEvent
+    #include <string_view>                           // std::string_view
+    #include <QToolButton>                           // QToolButton
+    #include <QTreeWidget>                           // QTreeWidget
+    #include <QHeaderView>                           // QHeaderView
+    #include <QPdfWriter>                            // QPdfWriter
+    #include <QEventLoop>                            // QEventLoop
+    #include <QScrollBar>                            // QScrollBar
+    #include <QTextBlock>                            // QTextBlock
+    #include <functional>                            // std::function, std::hash
+    #include <QTabWidget>                            // QTabWidget
+    #include <QClipboard>                            // QClipboard
+    #include <QCompleter>                            // QCompleter
+    #include <QPageSize>                             // QPageSize
+    #include <QFileInfo>                             // QFileInfo
+    #include <QLineEdit>                             // QLineEdit
+    #include <QSplitter>                             // QSplitter
+    #include <QShortcut>                             // QShortcut
+    #include <QCheckBox>                             // QCheckBox
+    #include <QComboBox>                             // QComboBox
+    #include <QKeyEvent>                             // QKeyEvent
+    #include <QMimeData>                             // QMimeData
+    #include <QPainter>                              // QPainter
+    #include <QPalette>                              // QPalette
+    #include <QToolTip>                              // QToolTip
+    #include <QSpinBox>                              // QSpinBox
+    #include <iterator>                              // std::istreambuf_iterator
+    #include <numeric>                               // std::iota
+    #include <QBuffer>                               // QBuffer
+    #include <QCursor>                               // QCursor
+    #include <fstream>                               // std::ifstream, std::ofstream
+    #include <QWidget>                               // QWidget
+    #include <QTabBar>                               // QTabBar
+    #include <QDialog>                               // QDialog
+    #include <QScreen>                               // QScreen
+    #include <cstdlib>                               // getenv, setenv, std::atoi
+    #include <QImage>                                // QImage
+    #include <chrono>                                // std::chrono
+    #include <thread>                                // std::thread, std::this_thread
+    #include <QFrame>                                // QFrame
+    #include <QLabel>                                // QLabel
+    #include <QTimer>                                // QTimer
+    #include <QMenu>                                 // QMenu
+    #include <QFile>                                 // QFile
+    #include <regex>                                 // std::regex, std::regex_search, std::regex_replace, std::smatch
+    #include <cmath>                                 // std::floor, std::ceil, std::round, std::lround, ...
+    #include <QDir>                                  // QDir
+    #include <QUrl>                                  // QUrl
+    #include <set>                                   // std::set
+    #include <map>                                   // std::map
 
 namespace cluster::gui_ui { // namespace start
 _cold QString pill_(const std::string& text, const std::string& fg, const std::string& bg, const bool mono = true, const bool bold = false,

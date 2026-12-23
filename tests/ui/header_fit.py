@@ -26,12 +26,12 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_CLAUDE_DELAY="12", TERM="xterm-256color")
 failed = False
 
-def check(name, ok, detail: str = "") -> None:
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
-def ask(request):
+def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(10)
     s.connect(f"{T}/sock")
@@ -46,7 +46,7 @@ def ask(request):
     return json.loads(data)
 
 class Term:
-    def __init__(self, cols):
+    def __init__(self, cols: int) -> None:
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.execve(BIN, [BIN, "--tty"], ENV)
@@ -54,7 +54,7 @@ class Term:
         self.screen = pyte.Screen(cols, 50)
         self.stream = pyte.ByteStream(self.screen)
 
-    def pump(self, sec) -> None:
+    def pump(self, sec: float) -> None:
         end = time.time() + sec
         while time.time() < end:
             if select.select([self.fd], [], [], 0.05)[0]:
@@ -66,11 +66,11 @@ class Term:
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
-    def send(self, data, wait: float = 0.5) -> None:
+    def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
         self.pump(wait)
 
-    def alive(self):
+    def alive(self) -> bool:
         return os.waitpid(self.pid, os.WNOHANG) == (0, 0)
 
     def kill(self) -> None:

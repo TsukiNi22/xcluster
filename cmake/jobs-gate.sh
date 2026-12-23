@@ -3,7 +3,7 @@
 # every one: ~0.8 GB each, the memory of the computer gone); a free slot taken (a lock of <dir>, released with the compilation),
 # else waited for. Without flock: the command run as it is.
 # Usage: jobs-gate.sh <slots> <lock dir> <command...>
-set -uo pipefail
+set -uo pipefail # xstyle: ignore-file SH-STRICT (no -e: the status of the command run is the one returned)
 
 slots="$1"
 dir="$2"

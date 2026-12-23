@@ -27,12 +27,12 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", FAKE_CLAUDE_LOG=f"{T}/fake.log", FAKE_SHELL_SECONDS="20", TMPDIR=f"{T}/tmp", TERM="xterm-256color")
 failed = False
 
-def check(name, ok, detail: str = "") -> None:
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
-def ask(request):
+def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(10)
     s.connect(f"{T}/sock")
@@ -55,7 +55,7 @@ class Term:
         self.screen = pyte.Screen(160, 50)
         self.stream = pyte.ByteStream(self.screen)
 
-    def pump(self, sec) -> None:
+    def pump(self, sec: float) -> None:
         end = time.time() + sec
         while time.time() < end:
             if select.select([self.fd], [], [], 0.05)[0]:
@@ -67,11 +67,11 @@ class Term:
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
-    def send(self, data, wait: float = 0.5) -> None:
+    def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
         self.pump(wait)
 
-    def alive(self):
+    def alive(self) -> bool:
         return os.waitpid(self.pid, os.WNOHANG) == (0, 0)
 
     def kill(self) -> None:
@@ -92,11 +92,11 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n')
 term = None
 
-def typed(text):
+def typed(text: str) -> None:
     for c in text.encode():
         term.send(bytes([c]), 0.03)
 
-def shell_time(text):
+def shell_time(text: str) -> int:
     found = re.search(r"\$ shell in the background · ⏱ (\d+) s", text)
     return int(found.group(1)) if found else -1
 

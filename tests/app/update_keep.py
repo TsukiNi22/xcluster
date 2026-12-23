@@ -18,12 +18,12 @@ ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUST
            XDG_CACHE_HOME=f"{T}/cache", XCLUSTER_TEST="1")
 failed = False
 
-def check(name, ok, detail: str = "") -> None:
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
-def ask(request):
+def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(10)
     s.connect(f"{T}/sock")
@@ -37,7 +37,7 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-def core(env):
+def core(env: dict) -> subprocess.Popen:
     proc = subprocess.Popen([BIN, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
         try:
@@ -47,7 +47,7 @@ def core(env):
             time.sleep(0.2)
     return proc
 
-def stop(proc):
+def stop(proc: subprocess.Popen) -> None:
     proc.terminate()
     try:
         proc.wait(10)
@@ -58,7 +58,7 @@ def stop(proc):
             break
         time.sleep(0.1)
 
-def web_on():
+def web_on() -> bool:
     return bool((ask({"cmd": "web"}).get("data") or {}).get("on"))
 
 for folder in ("cfg", "data", "run", "cache"):

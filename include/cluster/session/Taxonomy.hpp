@@ -47,7 +47,7 @@ class Taxonomy {
         std::map<std::string, std::string> _parents;    // node -> its parent ("": under the root); a label of a session missing here is under the root
 
     public:
-        // ---------- Function -------- //
+        // ---------- Pre-Function -------- //
         _cold _nodiscard static cluster::Taxonomy from_json(const cluster::Json& json); // {"parents": {node: parent}}; cycles and bad names dropped
         _cold _nodiscard cluster::Json json(void) const;
 

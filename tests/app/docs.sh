@@ -5,7 +5,7 @@
 # `xcluster docs` and the MCP tool `docs`. Isolated core (own config / data / socket / port), no network needed (the index seeded).
 # Usage: tests/app/docs.sh [path/to/xcluster]   (default: <repository>/xcluster)
 # shellcheck disable=SC2319 # the $? given to check is the result of the condition before it, on purpose
-set -uo pipefail   # no -e: a failed check is reported, the others still run
+set -uo pipefail   # xstyle: ignore-file SH-STRICT (no -e: a failed check is reported, the others still run)
 BIN="${1:-$(dirname "${BASH_SOURCE[0]}")/../../xcluster}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$(mktemp -d)"

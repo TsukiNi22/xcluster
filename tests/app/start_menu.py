@@ -25,7 +25,7 @@ ENV.update(XDG_CONFIG_HOME=f"{T}/config", XDG_DATA_HOME=f"{T}/share", XDG_RUNTIM
 
 failed = False
 
-def check(name, ok, detail=""):
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
@@ -39,7 +39,7 @@ class Term:
         self.screen = pyte.Screen(140, 40)
         self.stream = pyte.ByteStream(self.screen)
 
-    def pump(self, sec):
+    def pump(self, sec: float) -> None:
         end = time.time() + sec
         while time.time() < end:
             if select.select([self.fd], [], [], 0.05)[0]:
@@ -48,13 +48,13 @@ class Term:
                 except OSError:
                     return
 
-    def text(self):
+    def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
-    def send(self, data):
+    def send(self, data: bytes) -> None:
         os.write(self.fd, data)
 
-    def kill(self):
+    def kill(self) -> None:
         try:
             os.kill(self.pid, signal.SIGKILL)
         except OSError:

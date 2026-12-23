@@ -15,37 +15,37 @@ File Description:
     #define _Attribute
     #define _Encapsulation
     #define _SManip
-    #include <utils/utils.hpp>
-    #include "cluster/tools/ToolManager.hpp"
-    #include "cluster/session/Session.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/tools/Plugins.hpp"
-    #include "cluster/app/Showcase.hpp"
-    #include "cluster/agent/Models.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Wire.hpp"
-    #include <sys/epoll.h>
-    #include <filesystem>
-    #include <functional>
-    #include <algorithm>
-    #include <unistd.h>
-    #include <signal.h>
-    #include <fstream>
-    #include <sstream>
-    #include <fcntl.h>
-    #include <cstring>
-    #include <chrono>
-    #include <poll.h>
-    #include <cstdio>
-    #include <cctype>
-    #include <random>
-    #include <regex>
-    #include <tuple>
-    #include <array>
-    #include <cmath>
-    #include <set>
-    #include <map>
+    #include <utils/utils.hpp>                 // _cold, _nodiscard, utils::exception::*, utils::encapsulation::*, utils::smanip::*
+    #include "cluster/tools/ToolManager.hpp"   // cluster::tools_catalog_note, cluster::tools_stat_name
+    #include "cluster/session/Session.hpp"     // cluster::Session, cluster::Queued, cluster::Event, cluster::Kind, ...
+    #include "cluster/session/Display.hpp"     // cluster::took, cluster::display_prepare, cluster::resume_line
+    #include "cluster/tools/Plugins.hpp"       // cluster::unprefix_skill
+    #include "cluster/app/Showcase.hpp"        // cluster::showcase
+    #include "cluster/agent/Models.hpp"        // cluster::models_learn, cluster::effort_args
+    #include "cluster/usage/Usage.hpp"         // cluster::File, cluster::CodexReport, cluster::codex_rollout, cluster::codex_report, ...
+    #include "cluster/base/Tools.hpp"          // cluster::one_line, cluster::split, cluster::expand_home, cluster::trim, ...
+    #include "cluster/base/Wire.hpp"           // Wire.hpp
+    #include <sys/epoll.h>                     // epoll
+    #include <filesystem>                      // std::filesystem
+    #include <functional>                      // std::function
+    #include <algorithm>                       // std::max, std::find_if, std::any_of, std::none_of, ...
+    #include <unistd.h>                        // read, close, write, fork, ...
+    #include <signal.h>                        // signal
+    #include <fstream>                         // std::ifstream, std::ofstream
+    #include <sstream>                         // std::istringstream
+    #include <fcntl.h>                         // open, fcntl, O_NONBLOCK
+    #include <cstring>                         // std::strlen
+    #include <chrono>                          // std::chrono
+    #include <poll.h>                          // poll, pollfd
+    #include <cstdio>                          // std::snprintf
+    #include <cctype>                          // isalnum, tolower
+    #include <random>                          // std::random_device, std::mt19937_64
+    #include <regex>                           // std::regex, std::regex_search, std::smatch, std::sregex_iterator
+    #include <tuple>                           // std::tuple
+    #include <array>                           // std::array
+    #include <cmath>                           // std::isfinite
+    #include <set>                             // std::set
+    #include <map>                             // std::map
 
 namespace cluster::session_detail { // namespace start
 

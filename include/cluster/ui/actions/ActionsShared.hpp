@@ -13,37 +13,37 @@ File Description:
     #define ACTIONSSHARED_H
     #define _Exception
     #define _Attribute
-    #include <utils/utils.hpp>
-    #include "cluster/session/External.hpp"
-    #include "cluster/usage/TokenStats.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/session/Context.hpp"      // cluster::context_cap, context_text
-    #include "cluster/desktop/Machine.hpp"
-    #include "cluster/app/StartMenu.hpp"
-    #include "cluster/tools/Plugins.hpp"
-    #include "cluster/agent/Models.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/base/Match.hpp"
-    #include "cluster/base/Paths.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/ui/Vision.hpp"
-    #include "cluster/base/Cron.hpp"
-    #include "cluster/app/Docs.hpp"
-    #include "cluster/web/Web.hpp"
-    #include <filesystem>
-    #include <algorithm>
-    #include <fstream>
-    #include <sstream>
-    #include <cstdlib>
-    #include <cctype>
-    #include <chrono>
-    #include <ctime>
-    #include <regex>
-    #include <mutex>
-    #include <set>
+    #include <utils/utils.hpp>                // _cold, _nodiscard, utils::exception::*
+    #include "cluster/session/External.hpp"   // cluster::Conversation, cluster::external_conversations, cluster::external_conversation
+    #include "cluster/usage/TokenStats.hpp"   // cluster::token_stats, cluster::token_stats_text, cluster::token_stats_export
+    #include "cluster/config/Settings.hpp"    // cluster::Setting, cluster::SettingsPage, cluster::settings_pages, cluster::settings_search, ...
+    #include "cluster/session/Display.hpp"    // cluster::resumable, cluster::took
+    #include "cluster/session/Context.hpp"    // cluster::context_cap, context_text
+    #include "cluster/desktop/Machine.hpp"    // cluster::projects, cluster::Project, cluster::resolve_folder
+    #include "cluster/app/StartMenu.hpp"      // StartMenu.hpp
+    #include "cluster/tools/Plugins.hpp"      // Plugins.hpp
+    #include "cluster/agent/Models.hpp"       // cluster::effort_levels_of
+    #include "cluster/usage/Stats.hpp"        // cluster::stats_open, cluster::stats_note
+    #include "cluster/usage/Usage.hpp"        // cluster::File, cluster::live_total, cluster::turn_cost, cluster::running_cost, ...
+    #include "cluster/ui/Actions.hpp"         // cluster::Action, cluster::MdSpanKind, cluster::ActionResult, cluster::MdBlockKind, ...
+    #include "cluster/base/Match.hpp"         // cluster::match_score, cluster::match_words
+    #include "cluster/base/Paths.hpp"         // cluster::PathLink, cluster::path_links, cluster::path_link
+    #include "cluster/base/Tools.hpp"         // cluster::trim, cluster::lower, cluster::human_tokens, cluster::one_line, ...
+    #include "cluster/ui/Vision.hpp"          // cluster::vision_data, cluster::vision_text, cluster::vision_svg, cluster::vision_gists
+    #include "cluster/base/Cron.hpp"          // cluster::schedule_rule
+    #include "cluster/app/Docs.hpp"           // cluster::DocOpened, cluster::url_encode, cluster::docs_search, cluster::docs_page, ...
+    #include "cluster/web/Web.hpp"            // cluster::Web, cluster::WebDevice, cluster::WebStatus
+    #include <filesystem>                     // std::filesystem
+    #include <algorithm>                      // std::min, std::max, std::sort, std::find, ...
+    #include <fstream>                        // std::ofstream, std::ifstream
+    #include <sstream>                        // std::stringstream, std::ostringstream, std::istringstream
+    #include <cstdlib>                        // std::atoi, std::atoll, std::strtoul
+    #include <cctype>                         // isalnum, isdigit, toupper
+    #include <chrono>                         // std::chrono
+    #include <ctime>                          // localtime_r, std::time_t, std::mktime, std::tm
+    #include <regex>                          // std::regex, std::regex_match, std::smatch
+    #include <mutex>                          // std::mutex, std::lock_guard
+    #include <set>                            // std::set
 
 namespace cluster::actions_detail { // namespace start
 

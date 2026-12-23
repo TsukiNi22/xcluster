@@ -410,6 +410,7 @@ class Manager {
         std::atomic<bool> _restoreAsk{false};           // started alone (a core of its own): the previous run asked by its first interface; off once its answer is done
         std::atomic<bool> _restoreAnswered{false};      // the first answer taken: another interface showing the question changes nothing
         std::string _lastActive;                        // a replica: the session shown, told to the core once
+        std::unique_ptr<cluster::Orchestrator> _orch;   // the core: the queue of the heavy jobs (null: an interface of another core)
 
         // ---------- Pre-Function -------- //
         _cold _nodiscard std::shared_ptr<cluster::Session> get_(const std::string& id) const;
@@ -417,7 +418,6 @@ class Manager {
         _cold void event_(const cluster::Event& event);
         void replyUndo_(const std::string& id);
         void archiveOneShot_(const std::string& id);        // a one-shot session whose answer was relayed: closed to the trash when nothing keeps it
-        std::unique_ptr<cluster::Orchestrator> _orch;   // the core: the queue of the heavy jobs (null: an interface of another core)
         void relayFlush_(void);                         // the answers waiting for the global session sent together (each second)
         void replyEnd_(const cluster::Event& event, const std::string& name, const bool all = false);   // an end of turn: the global session told
         _cold bool describe_(const std::string& id, const std::string& text, const bool given); // false: no such session
@@ -747,7 +747,6 @@ class Manager {
         /* heavy jobs (Manager-Jobs.cpp) */
         _cold _nodiscard cluster::Json jobsCommand(const std::string& cmd, const cluster::Json& request = cluster::Json::object());  // job_list, job_kill...: the core's orchestrator (a replica: through the core)
         _cold _nodiscard cluster::Json jobsState(void) const;                      // the gauges, limits and jobs the interfaces show
-        _nodiscard inline cluster::Orchestrator* orchestrator(void) const {return this->_orch.get();};
 
         _nodiscard std::optional<cluster::Snapshot> snapshot(const std::string& id) const;
         _nodiscard std::vector<cluster::SessionSpec> trash(void) const;
@@ -806,7 +805,6 @@ class Manager {
             const std::string& otherLabel = "", const std::function<void(void)>& other = {});  // other: a third choice (its label on its button)
         _cold _nodiscard std::vector<cluster::Failure> failures(void) const;
         _cold void failureAnswer(const std::string& id, const std::string& answer);   // ok | retry | other
-        _cold inline void failureAnswer(const std::string& id, const bool retry) {this->failureAnswer(id, std::string(retry ? "retry" : "ok"));};
         _cold _nodiscard std::optional<cluster::Progress> progress(void) const;    // the one shown (the first of the queue running 0.4 s, or its result)
         _cold _nodiscard std::vector<cluster::Progress> progressAll(void) const;   // this process's ones (running, results < 1.5 s)
         _cold _nodiscard std::optional<cluster::Queued> unqueue(const std::string& id); // last queued prompt (of the user when protected), removed
@@ -840,6 +838,8 @@ class Manager {
         _nodiscard std::vector<cluster::Json> statsEvents(const std::int64_t since) const;                  // the events since (unix s)
 
         // ---------- Function -------- //
+        _nodiscard inline cluster::Orchestrator* orchestrator(void) const                                       {return this->_orch.get();};
+        _cold inline void failureAnswer(const std::string& id, const bool retry)                                {this->failureAnswer(id, std::string(retry ? "retry" : "ok"));};
         _nodiscard inline cluster::CodeMode& codeMode(void)                                                     {return this->_codeMode;}; // the code mode of its MCP: profile and rules
         _nodiscard inline bool replica(void) const                                                              {return this->_replica != nullptr;};
         _nodiscard inline bool hadClients(void) const                                                           {return this->_hadClients.load();};

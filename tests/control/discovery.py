@@ -19,12 +19,12 @@ PORT = 18799
 FIND = 18789
 failed = False
 
-def check(name, ok, detail: str = "") -> None:
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
-def ask(text, wait: float = 1.5):
+def ask(text: str, wait: float = 1.5) -> dict | None:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(wait)
     s.sendto(text.encode(), ("127.0.0.1", FIND))
@@ -35,7 +35,7 @@ def ask(text, wait: float = 1.5):
     finally:
         s.close()
 
-def core(folder, discovery):
+def core(folder: str, discovery: bool) -> subprocess.Popen:
     for name in ("cfg", "data", "run", "cache"):
         os.makedirs(f"{folder}/{name}")
     with open(f"{folder}/cfg/config.toml", "w", encoding="utf-8") as config:
@@ -52,7 +52,7 @@ def core(folder, discovery):
     time.sleep(2)
     return process
 
-def stop(process, folder):
+def stop(process: subprocess.Popen, folder: str) -> None:
     process.terminate()
     try:
         process.wait(10)

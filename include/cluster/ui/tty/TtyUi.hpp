@@ -16,69 +16,69 @@ File Description:
     #define _Attribute
     #define _Encapsulation
     #define _SManip
-    #include <utils/utils.hpp>
-    #include "cluster/ui/tty/RewindChooser.hpp"
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/ui/tty/LineEditor.hpp"
-    #include "cluster/ui/tty/StashPopup.hpp"
-    #include "cluster/session/PromptNav.hpp"
-    #include "cluster/desktop/Clipboard.hpp"
-    #include "cluster/manager/Services.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/ui/tty/TtyGraph.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/session/Context.hpp"      // cluster::context_cap
-    #include "cluster/session/Session.hpp"
-    #include "cluster/desktop/Machine.hpp"
-    #include "cluster/session/Origin.hpp"
-    #include "cluster/session/Reveal.hpp"
-    #include "cluster/app/StartMenu.hpp"
-    #include "cluster/ask/AskLayout.hpp"
-    #include "cluster/tools/Plugins.hpp"
-    #include "cluster/desktop/Icons.hpp"
-    #include "cluster/app/Showcase.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/base/Worker.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Paths.hpp"
-    #include "cluster/ui/Simple.hpp"
-    #include "cluster/ui/Editor.hpp"
-    #include "cluster/base/Cron.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/app/Docs.hpp"
-    #include "cluster/app/Demo.hpp"
-    #include "cluster/app/Core.hpp"
-    #include "cluster/base/Git.hpp"
-    #include <ftxui/component/screen_interactive.hpp>
-    #include <ftxui/component/component.hpp>
-    #include <ftxui/component/event.hpp>
-    #include <ftxui/component/mouse.hpp>
-    #include <ftxui/screen/terminal.hpp>
-    #include <ftxui/screen/string.hpp>
-    #include <ftxui/dom/elements.hpp>
-    #include <functional>
-    #include <termios.h>
-    #include <algorithm>
-    #include <unistd.h>
-    #include <optional>
-    #include <iostream>
-    #include <csignal>
-    #include <fstream>
-    #include <sstream>
-    #include <numeric>
-    #include <memory>
-    #include <thread>
-    #include <cerrno>
-    #include <atomic>
-    #include <chrono>
-    #include <limits>
-    #include <deque>
-    #include <regex>
-    #include <cmath>
-    #include <set>
-    #include <map>
+    #include <utils/utils.hpp>                          // _cold, _nodiscard, utils::exception::*, utils::encapsulation::*, utils::smanip::*
+    #include "cluster/ui/tty/RewindChooser.hpp"         // cluster::RewindResult, cluster::RewindChooser
+    #include "cluster/session/Attachments.hpp"          // cluster::json, cluster::Attachment, cluster::attach_store, cluster::attach_file
+    #include "cluster/ui/tty/LineEditor.hpp"            // cluster::Row, cluster::LineEditor, cluster::editing_key, cluster::LineColors
+    #include "cluster/ui/tty/StashPopup.hpp"            // cluster::StashResult, cluster::StashPopup, cluster::append_draft
+    #include "cluster/session/PromptNav.hpp"            // cluster::visual_row_of, cluster::VisualRow, cluster::VisualGoal, cluster::visual_move
+    #include "cluster/desktop/Clipboard.hpp"            // cluster::Clipboard, cluster::clipboard_read
+    #include "cluster/manager/Services.hpp"             // cluster::services, cluster::ServiceLine, cluster::service_act, cluster::service_summary, ...
+    #include "cluster/config/Settings.hpp"              // cluster::Setting, cluster::SettingKind, cluster::SettingsPage, cluster::settings_pages, ...
+    #include "cluster/ui/tty/TtyGraph.hpp"              // cluster::GraphKind, cluster::GraphNode, cluster::Hit, cluster::GraphTone, ...
+    #include "cluster/session/Display.hpp"              // cluster::Cell, cluster::took, cluster::resumable, cluster::display_bytes, ...
+    #include "cluster/session/Context.hpp"              // cluster::context_cap
+    #include "cluster/session/Session.hpp"              // cluster::Event, cluster::Session, cluster::Queued, cluster::Kind, ...
+    #include "cluster/desktop/Machine.hpp"              // cluster::MachineProgress, cluster::ProfileQuestion, cluster::machine_days_old, cluster::projects, ...
+    #include "cluster/session/Origin.hpp"               // cluster::origin_colors, cluster::prompt_origin, cluster::origin_color
+    #include "cluster/session/Reveal.hpp"               // cluster::State, cluster::Frame, cluster::Reveal
+    #include "cluster/app/StartMenu.hpp"                // cluster::Kind
+    #include "cluster/ask/AskLayout.hpp"                // cluster::flow_rows, cluster::ask_rooms, cluster::AskRooms, cluster::AskWindow, ...
+    #include "cluster/tools/Plugins.hpp"                // cluster::plugin_kind
+    #include "cluster/desktop/Icons.hpp"                // cluster::Face, cluster::AppFace, cluster::dock_badge
+    #include "cluster/app/Showcase.hpp"                 // cluster::showcase
+    #include "cluster/usage/Usage.hpp"                  // cluster::File, cluster::live_total, cluster::running_cost, cluster::percent_label
+    #include "cluster/usage/Stats.hpp"                  // cluster::stats_note
+    #include "cluster/base/Worker.hpp"                  // cluster::Worker
+    #include "cluster/ui/Actions.hpp"                   // cluster::key_action, cluster::Action, cluster::actions, cluster::SessionCard, ...
+    #include "cluster/base/Tools.hpp"                   // cluster::one_line, cluster::trim, cluster::split, cluster::short_path, ...
+    #include "cluster/base/Paths.hpp"                   // cluster::PathLink, cluster::path_links, cluster::path_url, cluster::PathOpen, ...
+    #include "cluster/ui/Simple.hpp"                    // cluster::simple_on, cluster::simple_lang, cluster::simple_word, cluster::simple_fill, ...
+    #include "cluster/ui/Editor.hpp"                    // cluster::VimMode, cluster::CompletionKind, cluster::Candidate, cluster::Atom, ...
+    #include "cluster/base/Cron.hpp"                    // cluster::schedule_rule, cluster::planned_schedules, cluster::task_traits
+    #include "cluster/app/Name.hpp"                     // cluster::display_name, cluster::display_named, cluster::display_version
+    #include "cluster/app/Docs.hpp"                     // cluster::DocOpened, cluster::docs_open
+    #include "cluster/app/Demo.hpp"                     // cluster::demo_enabled
+    #include "cluster/app/Core.hpp"                     // cluster::start, cluster::stop, cluster::Command, cluster::App, ...
+    #include "cluster/base/Git.hpp"                     // cluster::Git, cluster::GitInfo
+    #include <ftxui/component/screen_interactive.hpp>   // ftxui::ScreenInteractive, ftxui::Loop
+    #include <ftxui/component/component.hpp>            // ftxui::Button, ftxui::Component, ftxui::CatchEvent, ftxui::Renderer
+    #include <ftxui/component/event.hpp>                // ftxui::Event
+    #include <ftxui/component/mouse.hpp>                // ftxui::Mouse
+    #include <ftxui/screen/terminal.hpp>                // ftxui::Terminal, ftxui::Dimensions
+    #include <ftxui/screen/string.hpp>                  // ftxui::to_string, ftxui::string_width
+    #include <ftxui/dom/elements.hpp>                   // ftxui::text, ftxui::color, ftxui::bold, ftxui::Element, ...
+    #include <functional>                               // std::function, std::hash
+    #include <termios.h>                                // termios, tcsetattr, tcgetattr
+    #include <algorithm>                                // std::max, std::min, std::clamp, std::find_if, ...
+    #include <unistd.h>                                 // read, close, write, access
+    #include <optional>                                 // std::optional, std::nullopt
+    #include <iostream>                                 // std::cout, std::cerr, std::cin
+    #include <csignal>                                  // signal, kill, raise, sigaction
+    #include <fstream>                                  // std::ifstream, std::ofstream
+    #include <sstream>                                  // std::istringstream, std::ostringstream
+    #include <numeric>                                  // std::accumulate, std::iota
+    #include <memory>                                   // std::shared_ptr, std::make_shared
+    #include <thread>                                   // std::this_thread, std::thread
+    #include <cerrno>                                   // errno
+    #include <atomic>                                   // std::atomic
+    #include <chrono>                                   // std::chrono
+    #include <limits>                                   // std::numeric_limits
+    #include <deque>                                    // std::deque
+    #include <regex>                                    // std::regex, std::regex_match, std::smatch
+    #include <cmath>                                    // std::round, std::floor, std::ceil, std::abs, ...
+    #include <set>                                      // std::set
+    #include <map>                                      // std::map
 
 namespace cluster::tty_ui { // namespace start
 //----------------------------------------------------------------//
@@ -296,6 +296,7 @@ _cold inline std::string ask_text_(const cluster::Json& value)
 _cold cluster::Json ask_question_(const cluster::Json& given);
 
 class TtyUi {
+
     private:
         cluster::App& _app;
         const bool _webTty = std::getenv("XCLUSTER_WEB_TTY") != nullptr; // run for the terminal page: its rules (the shell, the settings, the services, the keys)
@@ -535,61 +536,17 @@ class TtyUi {
         std::vector<cluster::ProfileQuestion> _questions;   // about the user, before a scan
         std::size_t _question = 0;
         std::string _answer;
-
-        void profileNext_(const bool save);
         std::uint64_t _scanHidden = 0;              // the scan whose box was closed (Esc: it goes on)
         std::uint64_t _scanReported = 0;            // the scan whose end was told in the status line
-
-        _nodiscard std::optional<cluster::MachineProgress> scanShown_(void) const;
-
-        _nodiscard ftxui::Element scanBox_(const cluster::MachineProgress& p) const;
         int _upgradeFocus = 0;                      // the choice of the update popup under the cursor: 0 Update, 1 Ignore, 2 Quit (arrows, Tab, Enter)
         std::uint64_t _progressHidden = 0;          // the popup of a long operation hidden (Esc)
 
-        ftxui::Element failureBox_(const std::vector<cluster::Failure>& failed);
-
-        _nodiscard ftxui::Element progressBox_(const cluster::Progress& p) const;
-
         Mode _machineReturn = Mode::Normal;         // where its question goes back to
-
-        void terminalModes_(void);
-
-        void settingsAction_(const std::string& key);
         std::string _styleSeen;                     // style of the theme
         int _historyAt = -1;                        // Up / Down: -1 the prompt being written, else an index of the history
         std::vector<cluster::Draft> _historyList;   // the history when the browsing started (newest first)
         std::string _historySession;                // the session of that list
         std::map<int, cluster::Draft> _historyEdits;    // the prompts left while browsing, their images and pastes (forgotten when a prompt is sent)
-
-        bool historyStep_(const int delta);
-
-        void rewind_(const int back = 1);
-
-        void takeBackRunning_(const bool sent = false);
-
-        bool armed_(const std::string& key, const std::string& hint);
-
-        bool queuedBack_(void);
-
-        void takeBack_(void);
-
-        void openRewind_(void);
-
-        bool rewindKey_(const ftxui::Event& event);
-
-        bool stashKey_(const ftxui::Event& event);
-
-        _nodiscard bool rowsKnown_(void) const {return cluster::visual_rows_valid(this->_visualRows, this->_editor.text());};
-
-        _nodiscard bool onFirstRow_(void) const {return this->rowsKnown_() ? cluster::visual_row_of(this->_visualRows, this->_editor.cursor()) == 0 : this->_editor.onFirstLine();};
-
-        _nodiscard bool onLastRow_(void) const {return this->rowsKnown_() ? cluster::visual_row_of(this->_visualRows, this->_editor.cursor()) + 1 >= this->_visualRows.size() : this->_editor.onLastLine();};
-
-        bool visualStep_(const int dy, const bool select);
-
-        void historyReset_(void);
-
-        void vimSync_(void);
         std::string _search;                        // Ctrl+F in the transcript of the active session
         std::vector<std::size_t> _matches;          // entries matching
         int _hit = 0;                               // the current one (index in _matches)
@@ -674,15 +631,6 @@ class TtyUi {
         std::string _status;
         bool _statusError = false;
         std::int64_t _statusTime = 0;
-
-        // ---------- Pre-Function -------- //
-        _nodiscard bool grouped_(void) const                            {return this->_manager.ui("group_by_category", this->_manager.config().groupByCategory ? "true" : "false") == "true";};
-        // the bar over the first session of a tree (the name of its global) or of the annexes, as wide as given
-        _nodiscard ftxui::Element groupBar_(const std::string& head, const int width) const;
-        // the sessions in the order of the lists: copied from the core's state once per version (not at each call: their
-        // transcripts are big), refreshed at the start of a frame or of a key only (never under a loop walking them)
-        _nodiscard const std::vector<cluster::Snapshot>& sessions_(void) const;
-        void shownRefresh_(void) const;
         struct SlowLog { // a frame / a key over 30 ms: its time in the debug log (topic render), to find what is slow
             const char* what;
             std::string detail;
@@ -704,10 +652,70 @@ class TtyUi {
             ShownHold& operator=(const ShownHold&) = delete;
         };
 
+        struct CodeSpan {
+            int first = -1;     // the rows of code of a block around a row, the cells of its text
+            int last = -1;
+            int xMin = 0;
+            int xMax = 0;
+        };
+
+        struct LinkShown {
+            int click = -1;         // its index in _clicks (a popup)
+            std::string view;       // else the transcript it is in: its line, the cell it starts at
+            int y = 0;
+            int from = 0;
+            std::string label;
+        };
+        std::pair<std::string, std::string> _voiceWords;   // the words said to send / drop (shown in the voice bar)
+        std::int64_t _voiceWordsAt = 0;
+
+        // ---------- Pre-Function -------- //
+        void profileNext_(const bool save);
+
+        _nodiscard std::optional<cluster::MachineProgress> scanShown_(void) const;
+
+        _nodiscard ftxui::Element scanBox_(const cluster::MachineProgress& p) const;
+
+        ftxui::Element failureBox_(const std::vector<cluster::Failure>& failed);
+
+        _nodiscard ftxui::Element progressBox_(const cluster::Progress& p) const;
+
+        void terminalModes_(void);
+
+        void settingsAction_(const std::string& key);
+
+        bool historyStep_(const int delta);
+
+        void rewind_(const int back = 1);
+
+        void takeBackRunning_(const bool sent = false);
+
+        bool armed_(const std::string& key, const std::string& hint);
+
+        bool queuedBack_(void);
+
+        void takeBack_(void);
+
+        void openRewind_(void);
+
+        bool rewindKey_(const ftxui::Event& event);
+
+        bool stashKey_(const ftxui::Event& event);
+
+        bool visualStep_(const int dy, const bool select);
+
+        void historyReset_(void);
+
+        void vimSync_(void);
+        // the bar over the first session of a tree (the name of its global) or of the annexes, as wide as given
+        _nodiscard ftxui::Element groupBar_(const std::string& head, const int width) const;
+        // the sessions in the order of the lists: copied from the core's state once per version (not at each call: their
+        // transcripts are big), refreshed at the start of a frame or of a key only (never under a loop walking them)
+        _nodiscard const std::vector<cluster::Snapshot>& sessions_(void) const;
+        void shownRefresh_(void) const;
+
         // a chip of a label: a color made from its text (the same label, the same color everywhere)
         _nodiscard static ftxui::Color chip_color_(const std::string& label);
-
-        std::string draftKey_(void) const {return this->_webTty ? "tty-web" : "tty";};
 
         void draftKeep_(const bool now);
 
@@ -786,15 +794,11 @@ class TtyUi {
 
         void historyFilter_(void);
 
-        _nodiscard cluster::LineColors lineColors_(void) const {return {this->_theme.text, this->_theme.accent, this->_theme.bg, this->_theme.muted};};
-
         cluster::LineEditor& field_(const std::string& value) const;
 
         bool fieldKey_(std::string& value, const ftxui::Event& event);
 
         _nodiscard ftxui::Element lineView_(cluster::LineEditor& editor, const int width, const int rows, const bool focused = true) const;
-
-        _nodiscard ftxui::Element fieldView_(const std::string& value, const int width, const bool focused = true) const {return this->lineView_(this->field_(value), width, 1, focused);};
 
         bool copy_(const std::string& text) const;
 
@@ -816,13 +820,6 @@ class TtyUi {
 
         _nodiscard std::optional<std::size_t> promptAt_(const int x, const int y) const;
 
-        struct CodeSpan {
-            int first = -1;     // the rows of code of a block around a row, the cells of its text
-            int last = -1;
-            int xMin = 0;
-            int xMax = 0;
-        };
-
         _nodiscard static CodeSpan codeSpan_(const View& view, const int y);
 
         _nodiscard std::string selectedText_(void) const;
@@ -833,8 +830,6 @@ class TtyUi {
         ftxui::Element tap_(ftxui::Element element, const int layer, const std::function<void(void)>& act, const int clip = -1);
 
         _nodiscard int clip_(void);
-
-        _nodiscard ftxui::Decorator clipBox_(const int clip) {return ftxui::reflect(this->_clicks[static_cast<std::size_t>(clip)].box);};
 
         bool plugEvent_(const ftxui::Event& event);
 
@@ -874,12 +869,6 @@ class TtyUi {
         void choose_(void);
 
         void scrollEdge_(const bool top);
-
-        /* the simple mode */
-        _nodiscard std::string sw_(const std::string& key, const std::map<std::string, std::string>& values = {}) const
-        {
-            return cluster::simple_fill(cluster::simple_word(key, cluster::simple_lang(this->_manager)), values);
-        }
 
         void simpleOpen_(const std::string& id);
 
@@ -925,8 +914,6 @@ class TtyUi {
 
         void plugLoad_(void);
 
-        _nodiscard cluster::Json plugSources_(void) const {return this->_plug.value("sources", cluster::Json::array());};
-
         _nodiscard cluster::Json plugOpened_(void) const;
 
         void openPlugins_(void);
@@ -947,11 +934,6 @@ class TtyUi {
         _nodiscard std::string servicesSetting_(const std::string& key) const;
 
         void servicesRead_(const bool force = false);
-
-        _nodiscard std::vector<std::pair<std::string, std::string>> svcButtons_(const std::string& name) const
-        {
-            return cluster::service_buttons(name, this->_services); // its buttons: <label, action>
-        }
 
         void svcRun_(const std::string& name, const std::string& action, const std::string& label);
 
@@ -987,21 +969,11 @@ class TtyUi {
         _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0,
             std::size_t* body = nullptr) const;
 
-        _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows) {return this->askScrolled_(this->askPreviewRows_(source, width, maxRows), maxRows);};
-
         _nodiscard ftxui::Element askScrolled_(ftxui::Elements rows, const int maxRows);
 
         _nodiscard bool onLink_(void) const;
 
         void openPath_(const cluster::PathLink& link);
-
-        struct LinkShown {
-            int click = -1;         // its index in _clicks (a popup)
-            std::string view;       // else the transcript it is in: its line, the cell it starts at
-            int y = 0;
-            int from = 0;
-            std::string label;
-        };
 
         _nodiscard std::vector<LinkShown> linksShown_(void) const;
 
@@ -1039,12 +1011,6 @@ class TtyUi {
 
         _nodiscard std::string whereOf_(const cluster::Snapshot& s);
 
-        /* the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude) */
-        _nodiscard static int running_agents_(const cluster::Snapshot& s)
-        {
-            return static_cast<int>(std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";}));
-        }
-
         _nodiscard static std::string agents_mark_(const cluster::Snapshot& s);
 
         _nodiscard static std::string agent_time_(const cluster::SubAgent& a);
@@ -1064,8 +1030,6 @@ class TtyUi {
         _nodiscard ftxui::Element session_(const cluster::Snapshot& s, const int width, const int height, const bool compact);
 
         _nodiscard std::pair<ftxui::Element, int> pin_(const cluster::Snapshot& s, const int width, const int room);
-        std::pair<std::string, std::string> _voiceWords;   // the words said to send / drop (shown in the voice bar)
-        std::int64_t _voiceWordsAt = 0;
 
         _nodiscard const std::pair<std::string, std::string>& voiceWords_(void);
 
@@ -1124,11 +1088,6 @@ class TtyUi {
 
         _nodiscard bool popupOver_(void) const;
 
-        void pasteRefused_(void)
-        {
-            this->status_("a paste is not taken here (this popup waits for a key)", false);
-        }
-
         void fieldPaste_(std::string& value, const std::string& text);
 
         void pasted_(std::string text);
@@ -1143,9 +1102,54 @@ class TtyUi {
 
         bool vimKey_(const ftxui::Event& event, const std::string& key);
 
+        // ------------ Function ---------- //
+        _nodiscard bool rowsKnown_(void) const {return cluster::visual_rows_valid(this->_visualRows, this->_editor.text());};
+
+        _nodiscard bool onFirstRow_(void) const {return this->rowsKnown_() ? cluster::visual_row_of(this->_visualRows, this->_editor.cursor()) == 0 : this->_editor.onFirstLine();};
+
+        _nodiscard bool onLastRow_(void) const {return this->rowsKnown_() ? cluster::visual_row_of(this->_visualRows, this->_editor.cursor()) + 1 >= this->_visualRows.size() : this->_editor.onLastLine();};
+
+        _nodiscard bool grouped_(void) const                            {return this->_manager.ui("group_by_category", this->_manager.config().groupByCategory ? "true" : "false") == "true";};
+
+        std::string draftKey_(void) const {return this->_webTty ? "tty-web" : "tty";};
+
+        _nodiscard cluster::LineColors lineColors_(void) const {return {this->_theme.text, this->_theme.accent, this->_theme.bg, this->_theme.muted};};
+
+        _nodiscard ftxui::Element fieldView_(const std::string& value, const int width, const bool focused = true) const {return this->lineView_(this->field_(value), width, 1, focused);};
+
+        _nodiscard ftxui::Decorator clipBox_(const int clip) {return ftxui::reflect(this->_clicks[static_cast<std::size_t>(clip)].box);};
+
+        /* the simple mode */
+        _nodiscard std::string sw_(const std::string& key, const std::map<std::string, std::string>& values = {}) const
+        {
+            return cluster::simple_fill(cluster::simple_word(key, cluster::simple_lang(this->_manager)), values);
+        }
+
+        _nodiscard cluster::Json plugSources_(void) const {return this->_plug.value("sources", cluster::Json::array());};
+
+        _nodiscard std::vector<std::pair<std::string, std::string>> svcButtons_(const std::string& name) const
+        {
+            return cluster::service_buttons(name, this->_services); // its buttons: <label, action>
+        }
+
+        _nodiscard ftxui::Element askPreview_(const std::string& source, const int width, const int maxRows) {return this->askScrolled_(this->askPreviewRows_(source, width, maxRows), maxRows);};
+
+        /* the agents of a session: the ones it made itself (its Agent tool, sub-agents of claude) */
+        _nodiscard static int running_agents_(const cluster::Snapshot& s)
+        {
+            return static_cast<int>(std::count_if(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";}));
+        }
+
+        void pasteRefused_(void)
+        {
+            this->status_("a paste is not taken here (this popup waits for a key)", false);
+        }
+
     public:
+        // ---------- Pre-Function -------- //
         int run(void);
 
+        // ---------- Constructor --------- //
         TtyUi(cluster::App& app): _app(app), _manager(*app.manager) { /* Nothing */ };
 };
 

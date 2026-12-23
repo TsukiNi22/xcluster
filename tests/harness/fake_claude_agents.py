@@ -6,13 +6,13 @@ log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 SID = "00000000-0000-0000-0000-000000000002"
 BG_DESC = os.environ.get("FAKE_BG_DESC", "Watch the tests")  # the background agent (a dangerous one: deploy, push...)
 
-def out(event):
+def out(event: dict) -> None:
     print(json.dumps(event), flush=True)
 
-def assistant(content, parent=None, model="claude-sonnet-5-5"):
+def assistant(content: list, parent: str | None = None, model: str = "claude-sonnet-5-5") -> None:
     out({"type": "assistant", "parent_tool_use_id": parent, "message": {"role": "assistant", "model": model, "content": content, "usage": {"input_tokens": 1, "output_tokens": 1}}})
 
-def result_of(call, text, parent=None):
+def result_of(call: str, text: str, parent: str | None = None) -> None:
     out({"type": "user", "parent_tool_use_id": parent, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call, "content": text}]}})
 
 out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd()})
@@ -64,7 +64,7 @@ for line in sys.stdin:
     out({"type": "result", "subtype": "success", "is_error": False, "result": "ok", "session_id": SID, "total_cost_usd": 0, "duration_ms": 1, "num_turns": 1,
          "usage": {"input_tokens": 1, "output_tokens": 1}})
 
-    def shell_ends():  # the shell ends after the turn: its output written (line by line, FAKE_SHELL_SECONDS), its notification (the session idle: woken by xcluster)
+    def shell_ends() -> None:  # the shell ends after the turn: its output written (line by line, FAKE_SHELL_SECONDS), its notification (the session idle: woken by xcluster)
         output = os.path.join(os.environ.get("FAKE_CLAUDE_OUT", "/tmp"), "task-sh.output")
         seconds = float(os.environ.get("FAKE_SHELL_SECONDS", "1.0"))
         with open(output, "w", encoding="utf-8") as file:

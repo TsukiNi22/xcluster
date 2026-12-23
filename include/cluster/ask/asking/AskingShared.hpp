@@ -13,19 +13,19 @@ File Description:
     #define ASKINGSHARED_H
     #define _Exception
     #define _Attribute
-    #include <utils/utils.hpp>
-    #include "cluster/voice/Vocabulary.hpp"
-    #include "cluster/manager/Manager.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/ask/Asking.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Paths.hpp"
-    #include <functional>
-    #include <algorithm>
-    #include <chrono>
-    #include <thread>
-    #include <regex>
-    #include <map>
+    #include <utils/utils.hpp>                // _cold, utils::exception::*
+    #include "cluster/voice/Vocabulary.hpp"   // cluster::vocabulary_key, cluster::VoiceWords, cluster::voice_words
+    #include "cluster/manager/Manager.hpp"    // GLOBAL_ID, cluster::Manager, cluster::autonome_window
+    #include "cluster/session/Display.hpp"    // cluster::took, cluster::turn_state
+    #include "cluster/ask/Asking.hpp"         // cluster::Ask, cluster::Asking, cluster::AskCategory, cluster::ask_categories, ...
+    #include "cluster/base/Tools.hpp"         // cluster::trim, cluster::lower, cluster::one_line, cluster::head_utf8, ...
+    #include "cluster/base/Paths.hpp"         // cluster::path_previews, cluster::path_refs_json
+    #include <functional>                     // std::function, std::hash
+    #include <algorithm>                      // std::clamp, std::any_of, std::min, std::transform, ...
+    #include <chrono>                         // std::chrono
+    #include <thread>                         // std::this_thread
+    #include <regex>                          // std::regex, std::regex_match, std::smatch
+    #include <map>                            // std::map
 
 namespace cluster::asking_detail { // namespace start
 

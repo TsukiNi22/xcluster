@@ -43,12 +43,12 @@ elif "serve" in sys.argv:
 '''
 failed = False
 
-def check(name, ok, detail: str = "") -> None:
+def check(name: str, ok: bool, detail: str = "") -> None:
     global failed
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
-def ask(request):
+def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
     s.settimeout(10)
     s.connect(f"{T}/sock")
@@ -62,7 +62,7 @@ def ask(request):
     s.close()
     return json.loads(data)
 
-def install(version):
+def install(version: str) -> None:
     # a newer binary put in place of the running one (renamed over it, like an install)
     path = f"{T}/bin/new"
     with open(path, "w", encoding="utf-8") as file:
@@ -79,7 +79,7 @@ class Term:
         self.screen = pyte.Screen(200, 50)
         self.stream = pyte.ByteStream(self.screen)
 
-    def pump(self, sec) -> None:
+    def pump(self, sec: float) -> None:
         end = time.time() + sec
         while time.time() < end:
             if select.select([self.fd], [], [], 0.05)[0]:
@@ -91,14 +91,14 @@ class Term:
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
-    def send(self, data, wait: float = 0.5) -> None:
+    def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
         self.pump(wait)
 
-    def alive(self):
+    def alive(self) -> bool:
         return os.waitpid(self.pid, os.WNOHANG) == (0, 0)
 
-    def wait_for(self, text, sec):
+    def wait_for(self, text: str, sec: float) -> bool:
         end = time.time() + sec
         while time.time() < end and text not in self.text():
             self.pump(0.3)

@@ -514,6 +514,7 @@ class Config {
         std::map<std::string, cluster::Style> styles;
         std::map<std::string, cluster::Profile> profiles;
         std::map<std::string, cluster::ProviderConf> providers;
+        cluster::OrchConf orch;
 
         // ---------- Pre-Function -------- //
         _cold void load(void);                              // this object read from the file, in place: not yet in use by other threads (creates the default files on the first run)
@@ -524,7 +525,6 @@ class Config {
         _cold _nodiscard static std::optional<std::string> contextWindow(const std::string& value); // auto | 100k..1M (200 = 200k, 500000, 1M): "auto" or "<n>k" / "1M"; nullopt: not one
         _cold _nodiscard static std::string check(const std::string& text);   // a config.toml text: its parse error ("" valid)
 
-        cluster::OrchConf orch;
         // ---------- Function -------- //
         _nodiscard inline const std::filesystem::path& path(void) const {return this->_path;};
         _nodiscard inline const std::string& error(void) const          {return this->_error;};   // last parse error (the previous values are kept)

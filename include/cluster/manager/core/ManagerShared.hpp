@@ -13,44 +13,44 @@ File Description:
     #define MANAGERSHARED_H
     #define _Exception
     #define _Attribute
-    #include <utils/utils.hpp>
-    #include "cluster/orchestrator/Orchestrator.hpp"
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/tools/CodeExternal.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/manager/Manager.hpp"
-    #include "cluster/session/Context.hpp"      // cluster::context_cap
-    #include "cluster/desktop/Machine.hpp"
-    #include "cluster/manager/Method.hpp"
-    #include "cluster/tools/Plugins.hpp"
-    #include "cluster/tools/Skills.hpp"
-    #include "cluster/session/Tree.hpp"
-    #include "cluster/app/Showcase.hpp"
-    #include "cluster/agent/Models.hpp"
-    #include "cluster/usage/Stats.hpp"
-    #include "cluster/control/Mcp.hpp"
-    #include "cluster/usage/Usage.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/Templates.hpp"
-    #include "cluster/base/Wire.hpp"
-    #include "cluster/app/Name.hpp"
-    #include <sys/prctl.h>
-    #include <filesystem>
-    #include <sys/wait.h>
-    #include <algorithm>
-    #include <malloc.h>
-    #include <unistd.h>
-    #include <fcntl.h>
-    #include <csignal>
-    #include <fstream>
-    #include <sstream>
-    #include <cstdio>
-    #include <thread>
-    #include <chrono>
-    #include <regex>
-    #include <cmath>
+    #include <utils/utils.hpp>                         // _cold, _nodiscard, utils::exception::*
+    #include "cluster/orchestrator/Orchestrator.hpp"   // GLOBAL_ID
+    #include "cluster/session/Attachments.hpp"         // cluster::json, cluster::attach_purge
+    #include "cluster/tools/CodeExternal.hpp"          // cluster::code_route, cluster::codemode_script, cluster::codemode_servers_sync, cluster::codemode_entry
+    #include "cluster/session/Display.hpp"             // cluster::took, cluster::continue_text
+    #include "cluster/config/Settings.hpp"             // cluster::SettingKind, cluster::Setting, cluster::settings_set, cluster::settings_write, ...
+    #include "cluster/manager/Manager.hpp"             // cluster::Manager, GLOBAL_ID, cluster::cache_ttl, cluster::Notice, ...
+    #include "cluster/session/Context.hpp"             // cluster::context_cap
+    #include "cluster/desktop/Machine.hpp"             // cluster::MachineProgress, cluster::projects, cluster::machine_scan, cluster::resolve_folder, ...
+    #include "cluster/manager/Method.hpp"              // cluster::method_text
+    #include "cluster/tools/Plugins.hpp"               // cluster::plugin_slug, cluster::plugin_auto, cluster::PluginRepo, cluster::PluginSetup, ...
+    #include "cluster/tools/Skills.hpp"                // cluster::skills_link
+    #include "cluster/session/Tree.hpp"                // cluster::SessionKind, cluster::kind_name, cluster::kind_of, cluster::KindView, ...
+    #include "cluster/app/Showcase.hpp"                // cluster::showcase
+    #include "cluster/agent/Models.hpp"                // cluster::effort_levels_of
+    #include "cluster/usage/Stats.hpp"                 // cluster::stats_refresh
+    #include "cluster/control/Mcp.hpp"                 // cluster::mcp_servers
+    #include "cluster/usage/Usage.hpp"                 // cluster::File, cluster::Price, cluster::price_of
+    #include "cluster/ui/Actions.hpp"                  // cluster::actions, cluster::session_groups_note
+    #include "cluster/base/Tools.hpp"                  // cluster::lower, cluster::detach, cluster::guarded, cluster::debug, ...
+    #include "cluster/Templates.hpp"                   // Templates
+    #include "cluster/base/Wire.hpp"                   // Wire.hpp
+    #include "cluster/app/Name.hpp"                    // cluster::display_named, cluster::display_name, cluster::NameApplied, cluster::name_installed, ...
+    #include <sys/prctl.h>                             // prctl, PR_SET_PDEATHSIG
+    #include <filesystem>                              // std::filesystem
+    #include <sys/wait.h>                              // wait, waitpid
+    #include <algorithm>                               // std::max, std::any_of, std::transform, std::none_of, ...
+    #include <malloc.h>                                // malloc
+    #include <unistd.h>                                // read, close, fork, sleep, ...
+    #include <fcntl.h>                                 // open, O_CLOEXEC, O_WRONLY
+    #include <csignal>                                 // signal, SIGKILL, kill, raise
+    #include <fstream>                                 // std::ifstream
+    #include <sstream>                                 // std::stringstream
+    #include <cstdio>                                  // std::snprintf
+    #include <thread>                                  // std::this_thread
+    #include <chrono>                                  // std::chrono
+    #include <regex>                                   // std::regex, std::regex_replace
+    #include <cmath>                                   // std::isfinite
 
 namespace cluster::manager_detail { // namespace start
 

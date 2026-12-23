@@ -15,58 +15,58 @@ File Description:
     #define _Attribute
     #define _Encapsulation
     #define _SManip
-    #include <utils/utils.hpp>
-    #include "cluster/session/Attachments.hpp"
-    #include "cluster/config/Settings.hpp"
-    #include "cluster/control/Control.hpp"
-    #include "cluster/session/Display.hpp"
-    #include "cluster/manager/Manager.hpp"
-    #include "cluster/app/Supervisor.hpp"
-    #include "cluster/session/Origin.hpp"
-    #include "cluster/desktop/Icons.hpp"
-    #include "cluster/ui/Actions.hpp"
-    #include "cluster/base/Tools.hpp"
-    #include "cluster/base/Paths.hpp"
-    #include "cluster/Templates.hpp"
-    #include "cluster/base/Wire.hpp"
-    #include "cluster/ui/Simple.hpp"
-    #include "cluster/app/Name.hpp"
-    #include "cluster/app/Docs.hpp"
-    #include "cluster/app/Demo.hpp"
-    #include "cluster/app/Apk.hpp"
-    #include "cluster/web/Web.hpp"
+    #include <utils/utils.hpp>                   // _cold, utils::exception::*, utils::encapsulation::*, utils::smanip::*
+    #include "cluster/session/Attachments.hpp"   // cluster::json, cluster::attach_sniff, cluster::AttachScope, cluster::Attachment, ...
+    #include "cluster/config/Settings.hpp"       // cluster::settings_set, cluster::Setting, cluster::settings_search, cluster::install_package
+    #include "cluster/control/Control.hpp"       // cluster::Control
+    #include "cluster/session/Display.hpp"       // cluster::turn_state, cluster::resume_line, cluster::display_pinned
+    #include "cluster/manager/Manager.hpp"       // GLOBAL_ID, cluster::Manager, cluster::UpgradeOffer, TASKS_ID
+    #include "cluster/app/Supervisor.hpp"        // cluster::supervisor_scan, cluster::supervisor_json, cluster::supervisor_act
+    #include "cluster/session/Origin.hpp"        // cluster::OriginColors, cluster::origin_colors, cluster::prompt_origin
+    #include "cluster/desktop/Icons.hpp"         // cluster::Face, cluster::Notification, cluster::AppFace, cluster::face_svg
+    #include "cluster/ui/Actions.hpp"            // cluster::SessionNames, cluster::session_names_text, cluster::sent_shown, cluster::SentPart, ...
+    #include "cluster/base/Tools.hpp"            // cluster::lower, cluster::capture, cluster::trim, cluster::config_dir, ...
+    #include "cluster/base/Paths.hpp"            // cluster::path_refs_json
+    #include "cluster/Templates.hpp"             // Templates
+    #include "cluster/base/Wire.hpp"             // Wire.hpp
+    #include "cluster/ui/Simple.hpp"             // cluster::simple_words, cluster::simple_json
+    #include "cluster/app/Name.hpp"              // cluster::display_name, cluster::display_named
+    #include "cluster/app/Docs.hpp"              // CLUSTER_DOCS_URL, cluster::url_encode, cluster::docs_url, cluster::docs_origin, ...
+    #include "cluster/app/Demo.hpp"              // cluster::demo_enabled, cluster::demo_web_allows
+    #include "cluster/app/Apk.hpp"               // cluster::apk_dir
+    #include "cluster/web/Web.hpp"               // cluster::Web, cluster::WebDevice, cluster::WebStatus, cluster::Access, ...
     #ifdef CLUSTER_TLS
-        #include <openssl/x509.h>
-        #include <openssl/ssl.h>
-        #include <openssl/pem.h>
-        #include <openssl/err.h>
-        #include <openssl/evp.h>
+        #include <openssl/x509.h>                // x509
+        #include <openssl/ssl.h>                 // ssl
+        #include <openssl/pem.h>                 // pem
+        #include <openssl/err.h>                 // err
+        #include <openssl/evp.h>                 // evp
     #endif
-    #include <netinet/tcp.h>
-    #include <netinet/in.h>
-    #include <sys/socket.h>
-    #include <sys/epoll.h>
-    #include <arpa/inet.h>
-    #include <sys/stat.h>
-    #include <functional>
-    #include <algorithm>
-    #include <ifaddrs.h>
-    #include <unistd.h>
-    #include <net/if.h>
-    #include <iterator>
-    #include <fcntl.h>
-    #include <cstring>
-    #include <sstream>
-    #include <fstream>
-    #include <cctype>
-    #include <poll.h>
-    #include <atomic>
-    #include <random>
-    #include <chrono>
-    #include <array>
-    #include <mutex>
-    #include <set>
-    #include <map>
+    #include <netinet/tcp.h>                     // tcp
+    #include <netinet/in.h>                      // sockaddr_in, htons
+    #include <sys/socket.h>                      // send, socket, listen, accept, ...
+    #include <sys/epoll.h>                       // epoll
+    #include <arpa/inet.h>                       // inet_pton, inet_ntop
+    #include <sys/stat.h>                        // chmod
+    #include <functional>                        // std::function, std::hash
+    #include <algorithm>                         // std::find, std::any_of, std::max, std::clamp, ...
+    #include <ifaddrs.h>                         // ifaddrs, getifaddrs
+    #include <unistd.h>                          // access, close, read, write, ...
+    #include <net/if.h>                          // if
+    #include <iterator>                          // std::istreambuf_iterator, std::next
+    #include <fcntl.h>                           // open, fcntl, O_NONBLOCK
+    #include <cstring>                           // std::strerror
+    #include <sstream>                           // std::istringstream
+    #include <fstream>                           // std::ifstream, std::ofstream
+    #include <cctype>                            // isalnum, isdigit
+    #include <poll.h>                            // poll, POLLIN, pollfd
+    #include <atomic>                            // std::atomic
+    #include <random>                            // std::random_device, std::uniform_int_distribution
+    #include <chrono>                            // std::chrono
+    #include <array>                             // std::array
+    #include <mutex>                             // std::mutex, std::lock_guard, std::unique_lock
+    #include <set>                               // std::set
+    #include <map>                               // std::map
 
 namespace cluster::web_detail { // namespace start
 

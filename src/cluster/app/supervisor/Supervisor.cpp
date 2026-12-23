@@ -55,25 +55,25 @@ File Description:
 
 namespace cluster::supervisor_detail { // namespace start
 
-    // the settings as config.toml has them (a Config made bare holds the defaults only)
-    cluster::Config loaded_(void)
+// the settings as config.toml has them (a Config made bare holds the defaults only)
+cluster::Config loaded_(void)
 {
-        cluster::Config config;
-        config.load();
-        return config;
-    }
+    cluster::Config config;
+    config.load();
+    return config;
+}
 
-    // the socket and the data of the main xcluster: the ones of this process when it is not an instance; the core of the web access
-    // of the supervisor (an instance of its own) is given them at its start
-    const std::filesystem::path& main_socket_(void)
+// the socket and the data of the main xcluster: the ones of this process when it is not an instance; the core of the web access
+// of the supervisor (an instance of its own) is given them at its start
+const std::filesystem::path& main_socket_(void)
 {
-        static const std::filesystem::path socket = []() {
-            if (const char* given = std::getenv("XCLUSTER_MAIN_SOCKET")) return std::filesystem::path(given);
-            if (std::getenv("XCLUSTER_INSTANCE") == nullptr) return cluster::socket_path();
-            return cluster::runtime_dir() / "control.sock"; // the one a core without an instance takes
-        }();
-        return socket;
-    }
+    static const std::filesystem::path socket = []() {
+        if (const char* given = std::getenv("XCLUSTER_MAIN_SOCKET")) return std::filesystem::path(given);
+        if (std::getenv("XCLUSTER_INSTANCE") == nullptr) return cluster::socket_path();
+        return cluster::runtime_dir() / "control.sock"; // the one a core without an instance takes
+    }();
+    return socket;
+}
 
 } // namespace end
 

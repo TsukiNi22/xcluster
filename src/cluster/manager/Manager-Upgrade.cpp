@@ -238,7 +238,7 @@ _cold void cluster::Manager::holdAsk_(const cluster::Snapshot& s)
     if (what.empty()) return;
     const std::string text = "[xcluster] xcluster was updated while you waited for the user on:\n" + what
         + "\nThat request was cancelled by the restart, nothing was answered: ask it again now, the same way (the same question or the same "
-          "tool call), if it is still needed.";
+            "tool call), if it is still needed.";
     (void)this->hold_(s.spec.id, text, {}, "update");
     this->notice_(s.spec.id, "its permission held for the update: asked again by the new version");
     try {
