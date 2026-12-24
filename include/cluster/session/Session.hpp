@@ -90,6 +90,9 @@ struct Launch {
 };
 
 //----------------------------------------------------------------//
+/* why this backend has no Remote Control (empty: it has) */
+_cold _nodiscard std::string remote_unavailable(const cluster::Backend& backend);
+
 /* CLASS */
 
 class Session {

@@ -267,7 +267,7 @@ _cold void cluster::Session::start(void)
         // its initialize answered once it is loaded (its tools, MCP): "ready" (xcluster ready, its notification)
         if (this->_launch.backend.provider.driver == "claude" && this->_in != -1)
             this->write_({{"type", "control_request"}, {"request_id", "init-" + std::to_string(cluster::now())}, {"request", {{"subtype", "initialize"}}}});
-        if (!this->_launch.remoteName.empty() && this->_launch.backend.provider.driver == "claude" && this->_in != -1)
+        if (!this->_launch.remoteName.empty() && cluster::remote_unavailable(this->_launch.backend).empty() && this->_in != -1)
             this->write_({{"type", "control_request"}, {"request_id", "rc-on-" + std::to_string(cluster::now())},
                 {"request", {{"subtype", "remote_control"}, {"enabled", true}, {"name", this->_launch.remoteName}}}});
     }

@@ -135,13 +135,23 @@ _cold void cluster::Session::setClaudeId(const std::string& id)
     this->touch_();
 }
 
+// why this backend has no Remote Control, empty: it has (claude on its own login only: not with a key, another endpoint or a cloud)
+_cold std::string cluster::remote_unavailable(const cluster::Backend& backend)
+{
+    if (backend.provider.driver != "claude") return "only for the sessions of Claude Code";
+    if (backend.provider.name != "anthropic")
+        return "only with the claude.ai login of Claude Code, not with the provider " + backend.provider.name + " (API key or another endpoint)";
+    return "";
+}
+
 _cold void cluster::Session::remoteControl(const bool on, const std::string& name)
 {
     // the session itself on claude.ai (control_request remote_control of the SDK): the prompts of both sides go to this
     // claude, its events come here (live); kept over the restarts of the process (Launch::remoteName)
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (this->_launch.backend.provider.driver != "claude" || !this->persistent())
-        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "Remote Control: only for the sessions of Claude Code");
+    if (const std::string why = cluster::remote_unavailable(this->_launch.backend); on && (!why.empty() || !this->persistent()))
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction,
+            "Remote Control: " + (why.empty() ? std::string("only for the sessions of Claude Code") : why));
     this->_launch.remoteName = on ? name : "";
     if (this->_in != -1) {
         cluster::Json request = {{"subtype", "remote_control"}, {"enabled", on}};
