@@ -37,7 +37,7 @@ void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const clus
     const cluster::Json kind = cluster::kind_style_json(s.spec); // its kind: a badge in its colour after its name
     QString head = "<span style=\"font-size:11.5pt\"><b>" + esc_(s.spec.name) + "</b></span>&nbsp;"
         + pill_(kind.value("icon", std::string()) + " " + kind.value("label", std::string()), st.bg, kind.value("color", st.muted), false, true, 8.5) + "&nbsp;"
-        + (manager.stayAwake() ? pill_("☾ awake", st.bg, st.warn, false, true, 8.5) + "&nbsp;" : QString()) + "&nbsp;" + chip(tone, busy ? std::string("~_~ background") : std::string(cluster::state_name(s.state))) + "&nbsp; "
+        + (manager.stayAwake() ? pill_("☾ awake", st.bg, st.warn, false, true, 8.5) + "&nbsp;" : QString()) + "&nbsp;" + chip(tone, busy ? std::string("~_~ background") : std::string(cluster::state_label(s))) + "&nbsp; "
         + chip(st.accent, model) + "&nbsp; " + chip(manager.authKind(s.spec.backend) == "api" ? st.warn : st.ok, manager.authKind(s.spec.backend))
         + "&nbsp; " + chip(st.muted, cluster::effort_label(s.spec.effort, manager.config().effort, s.spec.backend, s.modelUsed)) + "&nbsp; " + chip(st.muted, "mode " + s.spec.mode)
         + (compact ? QString() : "&nbsp;&nbsp;<a href=\"cluster-folder:\" style=\"color:" + q_(st.muted) + ";text-decoration:none;font-family:monospace;font-size:9pt\">"
@@ -391,13 +391,13 @@ void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const clus
     }
 
     // permission bar (a question of this sub-session shown on the global session: it waits there)
-    this->permBar->setVisible(!s.permissions.empty());
+    this->permBar->setVisible(s.asked() > 0);
     const std::optional<cluster::Ask> asked = manager.asking().current();
     if (asked && asked->session == s.spec.id && s.spec.id != GLOBAL_ID && manager.config().questionsToGlobal) {
         this->permLabel->setText(span_(st.muted, q_(s.spec.name + " waits for your answer: its question is on the global session ("
             + manager.config().keys.at("global") + ")"), true));
-    } else if (!s.permissions.empty()) {
-        const cluster::Permission& p = s.permissions.front();
+    } else if (const cluster::Permission* first = s.firstAsked()) {
+        const cluster::Permission& p = *first;
         this->permLabel->setText(span_(p.safety ? st.error : st.warn, p.safety ? "safety check" : "permission", true) + "  " + esc_(p.tool + ": " + cluster::one_line(p.description, 140))
             + (p.reason.empty() ? QString() : "<br>" + span_(st.muted, esc_("why: " + cluster::one_line(p.reason, 240)))));
     }

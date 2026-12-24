@@ -375,7 +375,7 @@ _cold void cluster::Manager::taskDone_(const std::string& session, const bool er
                 std::this_thread::sleep_for(std::chrono::seconds(2));
                 const std::optional<cluster::Snapshot> snap = this->snapshot(session);
                 const bool shown = this->active() == session && this->_focused != 0;
-                if (!snap || shown || snap->state != cluster::State::Idle || snap->queued > 0 || !snap->permissions.empty()) return;
+                if (!snap || shown || snap->state != cluster::State::Idle || snap->queued > 0 || snap->asked() > 0) return;
                 try {
                     this->close(session);
                 } catch (const utils::exception::IException&) {}

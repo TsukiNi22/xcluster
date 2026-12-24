@@ -278,7 +278,7 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionList_(const std::vector<cluster::S
     for (std::size_t i = 0; i < list.size(); ++i) {
         const cluster::Snapshot& s = list[i];
         if (s.spec.id == this->_active) shown = i;
-        const bool idle = s.state != cluster::State::Working && s.state != cluster::State::Waiting && s.state != cluster::State::Error && s.permissions.empty()
+        const bool idle = s.state != cluster::State::Working && s.state != cluster::State::Waiting && s.state != cluster::State::Error && s.asked() == 0
             && !cluster::background_busy(s);
         lines.push_back({static_cast<int>(heads(i, false).size()), static_cast<int>(heads(i, true).size()), this->chipped_(s.spec) ? 3 : 2, idle});
     }
@@ -329,7 +329,7 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionRow_(const cluster::Snapshot& s, c
     const bool warm = cluster::keep_warm_on(this->_manager.config(), s);
     const std::string tasks = todo.total > 0 ? "✓" + std::to_string(todo.done) + "/" + std::to_string(todo.total) : std::string();
     const ftxui::Color tasksColor = todo.stale ? this->_theme.warn : this->_theme.accent;
-    const std::string waits = s.permissions.empty() ? std::string() : "[" + std::to_string(s.permissions.size()) + "]";
+    const std::string waits = s.asked() == 0 ? std::string() : "[" + std::to_string(s.asked()) + "]";
     const cluster::RowFit fit = cluster::row_fit(LIST_WIDTH - 1, 4 + (warm ? 2 : 0), cluster::one_line(s.spec.name, std::string::npos), tasks,
         this->_manager.tokensLabel(s, true), waits.size()); // the badge of this row only: the others use the whole width
     row.push_back(ftxui::text(fit.name) | (active ? ftxui::bold : ftxui::nothing) | ftxui::color(this->_theme.text));

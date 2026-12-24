@@ -327,6 +327,7 @@ class Config {
         std::string autonomeGlobalQuestions = "wait";   // the global's own questions: wait | answer
         int autonomeRetries = 0;                        // a stopped session started again: 0 = no limit
         int autonomeIdleMinutes = 60;                   // on by itself after so long without the user while work runs (0: never)
+        int autonomeSilentMinutes = 10;                 // an agent silent this long, while on: stopped by force, started again (0: never)
         std::string languageAnswers = "english";        // [language] answers: english (every session, the translated view for you) | user (your language)
         std::string languageView = "hybrid";            // [language] view: off | local | model | hybrid (local at once, the model on what you read) | fallback (the model where the engine failed)
         std::string languageTarget = "fr";              // [language] target: the language you read

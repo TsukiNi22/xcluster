@@ -181,7 +181,8 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"name", str_("global_prompt | sessions_prompt | vocabulary | voice_words | config")}, {"content", str_("the whole new content")}}, {"name", "content"}),
         tool_("machine_sync", "Ask the user to map this computer again (when asked to, or the map is clearly outdated): its question is shown "
             "in the interface (yes / no), the scan then runs as started by hand.", {}, {}),
-        tool_("session_interrupt", "Stop the running turn of a session.", {{"session", session}}, {"session"}),
+        tool_("session_interrupt", "Stop the running turn of a session. force: its agent stopped by force (hung, deaf to the interrupt), the session left open, its queue "
+            "waiting for the user; never on yourself, only when the user asks or the interrupt did nothing.", {{"session", session}, {"force", {{"type", "boolean"}}}}, {"session"}),
         tool_("session_close", "Close a session: it goes to the trash, restorable with session_restore.", {{"session", session}}, {"session"}),
         tool_("session_restore", "Restore a closed session from the trash (with its conversation).", {{"session", str_("id or name in the trash")}}, {"session"}),
         tool_("session_trash", "Closed sessions that can still be restored.", nullptr, {}),
@@ -268,7 +269,8 @@ _cold cluster::Json cluster::mcp_tools(void)
             "the user, not a question in text. Existing paths in any text become links; an option naming an image shows it. As many questions / options as the choice "
             "needs (the popup scrolls), within the user's sizes. Option preview (shown beside the list under the cursor): markdown, a ```diff block, an image path, a "
             "display block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - one for EVERY option compared. Recommended option "
-            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). A message of the user while it waits: the call returns "
+            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). The user may put it on later: the call returns at "
+            "once, the answers come later as a message. A message of the user while it waits: the call returns "
             "it and the popup id (still open); call again with update: <id> and the questions as they should be now - an answer is "
             "kept on a question of the same text, \"was\" names the question (from 1) a rewritten one replaces, \"answer\": keep | adapt (kept, to check) | reset; "
             "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes): "
@@ -352,7 +354,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "dashboard): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
             "ask them its options first). Options: permissions global|deny|allow|auto, models deny|allow|global, questions later|recommended|global|mixed, "
             "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Every night: schedule_add action autonome. "
-            "aside (questions mixed): leave a question you were given to the user (session, request_id, why). Only the user quits it.",
+            "aside: leave a question or a permission request you were given to the user (session, request_id, why). Only the user quits it.",
             {{"action", {{"type", "string"}, {"enum", {"state", "start", "aside"}}}}, {"options", {{"type", "object"}}}, {"session", session},
              {"request_id", str_("aside: of the question")}, {"why", str_("aside: in one line")}}, {"action"}),
         tool_("session_pin_get", "What is pinned on a session: {kind, id, title, by}, or nothing.", {{"session", session}}, {"session"}),
@@ -564,6 +566,11 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
         if (state.value("parked", false)) // an update of xcluster: the question stays open, its answers come as a prompt
             return text("xcluster is being updated: these questions stay open in the user's popup with what they already chose (id " + id + "), and their "
                 "answers come as your next message. Stop here: do not ask them again, do nothing until then.");
+        if (state.value("later", false)) { // put on later by the user: no call waits for it
+            const cluster::Json given = state.value("answers", cluster::Json());
+            return text("question " + id + " will be answered later; treat it as half answered: go on with what you were doing, what depends on it waits or takes a "
+                "reversible default, do not ask it again." + (given.is_null() ? std::string() : " Answered so far: " + cluster::answers_text(given)));
+        }
         if (state.value("gone", false)) return error("the question was closed without an answer (the session moved on or xcluster restarted): ask again if you still need it");
         if (state.value("declined", false)) return error("The user declined to answer the questions (closed the popup). Do not ask the same thing again right away: go on with what you know, or ask in text.");
         const cluster::Json answers = state.value("answers", cluster::Json::object()); // by category when they were sorted in categories

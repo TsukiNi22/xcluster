@@ -223,7 +223,7 @@ _cold void cluster::Manager::notesTick_(void)
                     this->_restartIdle.erase(s.spec.id);
                 }
             }
-            const bool idle = s.state == cluster::State::Idle && s.permissions.empty() && s.queued == 0 && !cluster::background_busy(s);
+            const bool idle = s.state == cluster::State::Idle && s.asked() == 0 && s.queued == 0 && !cluster::background_busy(s);
             const bool cold = s.spec.cachedAt <= 0 || cluster::now() - s.spec.cachedAt > cluster::cache_ttl(config, s);
             std::string state = "up to date";
             std::string detail = "every setting it is concerned by is told and loaded";

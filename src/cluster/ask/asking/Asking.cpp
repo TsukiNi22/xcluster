@@ -64,10 +64,16 @@ _cold bool cluster::Asking::check(void)
         }
         return false;
     }
-    for (const cluster::Snapshot& snap: this->_manager.list(true))
+    const std::vector<cluster::Snapshot> all = this->_manager.list(true);
+    if (!this->_wanted.empty() && std::none_of(all.begin(), all.end(), [this](const cluster::Snapshot& snap) {
+        return std::any_of(snap.permissions.begin(), snap.permissions.end(), [this](const cluster::Permission& p) {return p.requestId == this->_wanted;});
+    })) this->_wanted.clear(); // gone meanwhile
+    for (const cluster::Snapshot& snap: all)
         for (const cluster::Permission& p: snap.permissions) {
-            if (p.tool != "AskUserQuestion" || this->_offered.contains(p.requestId) || !p.input.contains("questions") || !p.input["questions"].is_array()
-                || p.input["questions"].empty()) continue;
+            // the one asked from the pending list, else the next one never opened and not in that list
+            if (this->_wanted.empty() ? p.hidden || this->_offered.contains(p.requestId) : p.requestId != this->_wanted) continue;
+            if (p.tool != "AskUserQuestion" || !p.input.contains("questions") || !p.input["questions"].is_array() || p.input["questions"].empty()) continue;
+            this->_wanted.clear();
             this->_offered.insert(p.requestId);
             cluster::Ask ask;
             ask.session = snap.spec.id;

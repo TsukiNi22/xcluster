@@ -38,6 +38,9 @@ the agents, a new session, a session closed.
   (the same popup in the page inside the app; nothing in a browser). The same page in an app: the computer trusted once (its authority pinned after its fingerprint is
   shown: no warning), its notifications, its microphone; a newer app on the computer is offered (never an older one),
   and an app too old for this xcluster says so.
+  **Its last crash** is kept on the phone (where it stopped in the code, the versions, the screen, the phone model;
+  never a text of a conversation) and offered at the next start: *Send* puts it in `crashes.log` beside the app on
+  the computer (`~/.local/share/xcluster/app/`) and tells the global session.
   **It finds the computer by itself** on the LAN (`[web] discovery`, on by default): its setup page lists the
   xcluster of this network whose web access is open (*Search this network*, at once when it shows: one tap
   connects; the computer trusted already marked), and when the address it knows no longer answers (the computer got

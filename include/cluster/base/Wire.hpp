@@ -27,9 +27,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Usage, input, output, cacheRead,
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Metrics, last, current, total, contextUsed, estimated, contextWindow, cost, lastCost, costKnown, limit5h, limit7d,
     reset5h, reset7d, turns, limitAt, unsplit, earlier, agents)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Entry, kind, text, tool, time, origin)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Permission, requestId, tool, description, input, suggestions, time, reason, safety, agent)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Permission, requestId, tool, description, input, suggestions, time, reason, safety, agent, later, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ToolRun, id, name, summary, done, error, time, image)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SessionSpec, id, name, cwd, backend, claudeId, leaf, resumeAt, fork, model, mode, effort, profile, extraArgs,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SessionSpec, id, name, cwd, backend, claudeId, leaf, resumeAt, fork, halted, model, mode, effort, profile, extraArgs,
     panels, pinFolded, global, created, deleted, cost, tokens, summary, summaryAuto, summaryTurns, category, tags, turns, pin, keepWarm, context, cachedAt, usedAt, held, lead, kind,
     parent, connectors, oneShot)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Todo, id, content, status, activeForm)
@@ -45,7 +45,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SubAgent, kind, taskId, toolUseI
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextPart, id, name, tokens, kind)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextUsage, parts, total, window, threshold, messages, at)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Snapshot, spec, state, stopped, failure, metrics, entries, permissions, tools, skillsLoaded, skillsAvailable,
-    slashCommands, commandHelp, files, partial, thinking, step, stepSince, stepDetail, turnSince, streamed, thinkingTokens, steps, modelUsed, pid,
+    slashCommands, commandHelp, files, partial, thinking, step, stepSince, stepDetail, turnSince, heard, streamed, thinkingTokens, steps, modelUsed, pid,
     lastError, remoteUrl, bridgeState, queued, queue, queueGiven, queueFrom, version, warning, warningAt, todos, agents, older, context, turnOrigin, turnTools, turnCompacted, mcpServers, todoCalls)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TaskEvent, type, arg, arg2, base, checked, met, match)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TaskSpawn, cwd, name, backend, mode, effort, profile, oneShot)

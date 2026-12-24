@@ -240,9 +240,12 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::replace_(const std::st
         old->hold(false); // a change that waited for its turn: its queue given again to it
         session = old;
     }
-    if (session)
+    if (session) {
+        const bool halted = session->spec().halted; // stopped by force by the user: what waited before never starts it
         for (const cluster::Queued& queued: unfinished)
-            this->giveBack_(session, queued);
+            if (halted) session->keep(queued);
+            else this->giveBack_(session, queued);
+    }
     for (;;) { // in their order; a prompt sent while they are given goes after them
         std::vector<cluster::Queued> kept;
         {
@@ -411,7 +414,7 @@ _cold void cluster::Manager::contextTick_(void)
                     + cluster::human_tokens(snap.context.window));
             }
             if (!changed) continue;
-            if (snap.state != cluster::State::Idle || session->busy() || !snap.permissions.empty() || cluster::background_busy(snap)) continue;
+            if (snap.state != cluster::State::Idle || session->busy() || snap.asked() > 0 || cluster::background_busy(snap)) continue;
             const bool costly = this->changeCost_(snap, tokens, false).tokens > 0;
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);

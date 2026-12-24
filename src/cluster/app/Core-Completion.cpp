@@ -87,6 +87,7 @@ _cold const std::vector<cluster::Command>& cluster::commands(void)
         {"usage", "[vendor]", "tokens and cost per vendor: today, last 7 days, lifetime; limits left", {}},
         {"tokens", "[md|rtk|json|html|pdf] [sections] [file]", "where the tokens go: by kind, origin, context part, tool, session, model, day; hot spots (html / pdf: a file)", {}},
         {"interrupt", "<s>", "stop the running turn", {"session"}},
+        {"kill-session", "<s>", "session stays open, its agent is stopped by force", {"session"}},
         {"rename", "<s> <name>", "rename a session", {"session", "text"}},
         {"describe", "<s> [text]", "the short description of a session (none: written again by xcluster)", {"session", "text"}},
         {"label", "<s> --category <c> --tag <a,b>", "category (one word) and tags of a session (empty: removed); list filters: --category, --tag, --state", {"session"}},

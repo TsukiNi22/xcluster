@@ -33,6 +33,7 @@ File Description:
     #include <atomic>               // std::atomic
     #include <chrono>               // std::chrono
     #include <string>               // std::string
+    #include <set>                  // std::set
     #include <vector>               // std::vector
 
 namespace cluster { // namespace start
@@ -214,6 +215,28 @@ _cold void regex_check(const std::string& pattern);
 _cold _nodiscard bool regex_found(const std::string& pattern, const std::string& text);
 _cold _nodiscard std::string regex_changed(const std::string& pattern, const std::string& text, const std::string& format, const bool icase, const bool all);
 _cold void stop_group(const int pid, const bool force);             // a command and everything it started (its process group): TERM, KILL (force)
+
+/* process tree (the force stop of an agent) */
+struct ProcessInfo {
+    int pid = 0;
+    int ppid = 0;
+    int sid = 0;                // its session (setsid)
+    char state = '?';
+    std::uint64_t start = 0;    // start time (/proc/<pid>/stat): the same process later, never one that took its number
+    std::string command;
+};
+_cold _nodiscard std::vector<cluster::ProcessInfo> process_table(const std::filesystem::path& proc = "/proc");
+// root, what descends from it and what is in its session; never pid 1, never one of `keep` nor what is under it, never one of `spared` (alone)
+_cold _nodiscard std::vector<cluster::ProcessInfo> process_tree(const std::vector<cluster::ProcessInfo>& table, const int root,
+    const std::set<int>& keep = {}, const std::set<int>& spared = {});
+_cold _nodiscard std::set<int> process_ancestors(const std::vector<cluster::ProcessInfo>& table, const int pid); // pid and everything above it
+_cold _nodiscard std::uint64_t process_start(const int pid);                                // its start time now (0: no such process)
+_cold _nodiscard bool process_alive(const cluster::ProcessInfo& process);                  // that one still runs (a zombie: ended)
+_cold bool process_signal(const cluster::ProcessInfo& process, const int sig);             // that one still (its start time), else nothing sent
+// SIGTERM to each, graceMs at most, then SIGKILL to what is left (and what it started meanwhile); exactly those pids
+_cold void process_end(std::vector<cluster::ProcessInfo>& tree, const std::set<int>& keep, const std::set<int>& spared, const int graceMs);
+// the processes holding NAME=value in their environment (started by an agent marked with it, wherever they went)
+_cold _nodiscard std::vector<cluster::ProcessInfo> process_marked(const std::vector<cluster::ProcessInfo>& table, const std::string& variable);
 _cold _nodiscard std::string interactive_program(const std::string& command);   // vim, less, top, ssh, a REPL...: the program that needs a terminal in a shell command ("" none)
 _cold _nodiscard std::string open_terminal_command(const std::filesystem::path& folder, const std::string& command); // an emulator running it there: its name ("" none found)
 _cold void detach(const std::vector<std::string>& args);            // run without waiting (notify-send...)

@@ -62,6 +62,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"retry", "a failed turn (or an API error waiting) retried now (= /continue, F4)"},
         {"close", "close the session (to the trash)"},
         {"interrupt", "stop the running turn"},
+        {"kill-session", "[session]: session stays open, its agent is stopped by force (hung, deaf to the interrupt)"},
         {"export", "[file]: conversation as Markdown"},
         {"restore", "<session>: reopen a closed session"},
         {"clear", "a new conversation for the session (the context again from 0; the transcript emptied, archived for the search)"},
@@ -78,7 +79,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"jobs", "everything running in the background (!commands, heavy jobs, tasks, working sessions) in a popup; /kill <id> stops one"},
         {"agents", "the background work of this session by kind: agents, shells, monitors and wake-ups, heavy jobs; open one, stop one (a popup, F7)"},
         {"shells", "the !commands running in the background (and the last ended ones), then the agents and shells of this session: a popup; /kill <id|all> stops them"},
-        {"kill", "<id|all>: stop a background shell (and everything it started)"},
+        {"kill", "<id|all>: stop one background command (and everything it started)"},
         {"status", "the same as /info"},
         {"mcp", "the MCP servers given to the sessions: a popup"},
         {"plugins", "the plugins browser: sources (repositories, folders, .zip), install / remove, on / off, their files"},
@@ -620,6 +621,9 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             result.message = "closed (Ctrl+Shift+T / Alt+T to reopen)";
         } else if (name == "interrupt") {
             manager.interrupt(session);
+        } else if (name == "kill-session") {
+            const std::string said = manager.killSession(cluster::trim(arg).empty() ? session : manager.resolve(cluster::trim(arg)));
+            result.message = said.substr(0, said.find('\n'));
         } else if (name == "export") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
             const std::string path = arg.empty() ? cluster::actions_detail::export_file_(snap ? snap->spec.name : session) : arg;

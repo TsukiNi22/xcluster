@@ -18,6 +18,7 @@ File Description:
 #include "cluster/tools/ToolManager.hpp"
 #include "cluster/session/Session.hpp"
 #include "cluster/session/Display.hpp"
+#include "cluster/session/Origin.hpp"
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/app/Showcase.hpp"
 #include "cluster/agent/Models.hpp"
@@ -124,6 +125,15 @@ _cold bool cluster::Session::send(const std::string& text, const std::vector<std
     return this->give_(prompt);
 }
 
+_cold void cluster::Session::keep(const cluster::Queued& prompt)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_pending.push_back(prompt);
+    this->_pending.back().given = false;
+    this->queue_();
+    this->touch_();
+}
+
 _cold bool cluster::Session::wake(void)
 {
     // known by this flag, set only here (reached by Manager::wake_ alone): a prompt written the same way by anyone else stays a prompt, told and kept
@@ -156,11 +166,24 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         prompt.context = this->_note + (prompt.context.empty() ? std::string() : "\n\n" + prompt.context);
         this->noteGiven_();
     };
-    if (this->persistent()) {
-        {
-            std::lock_guard<std::mutex> lock(this->_mutex);
-            if (this->_retired) return false;
+    {
+        // stopped by force by the user: only a prompt of theirs starts it again, the rest waits in the queue (no agent started)
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_retired) return false;
+        if (this->_data.spec.halted) {
+            const std::string from = cluster::prompt_origin(prompt.origin, prompt.text);
+            if (prompt.warm) return true;
+            if (from != "user" && from != "continue") {
+                context();
+                this->_pending.push_back(prompt);
+                this->queue_();
+                this->touch_();
+                return true;
+            }
+            this->_data.spec.halted = false;
         }
+    }
+    if (this->persistent()) {
         if (this->down_()) {
             // its reader itself never joins itself (and never waits for what is joining it)
             if (std::this_thread::get_id() == this->_workerId.load()) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "session " + this->_data.spec.id + " just stopped");
@@ -192,7 +215,8 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
             if (this->_retired) return false;
             if (prompt.warm && this->_data.state == cluster::State::Working) return true; // its turn keeps the cache
             context();
-            this->_pending.push_back(prompt);
+            if (this->_data.state == cluster::State::Working) this->_pending.push_back(prompt);
+            else this->_pending.push_front(prompt); // none running: it first, before what a forced stop kept
             this->queue_();
             if (this->_data.state != cluster::State::Working) this->_data.state = cluster::State::Working;
         }
@@ -250,6 +274,7 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_data.state = cluster::State::Working;
     this->_turnOver = this->_interrupted = false; // a late result of the turn before: never this one's
     this->_interruptAt = this->_interruptDue = 0;
+    this->_cutAfterCompaction = false;
     this->_turn = {};
     this->clearRunning_();
     this->turnStart_();

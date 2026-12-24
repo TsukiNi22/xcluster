@@ -115,8 +115,12 @@ void cluster::gui_ui::Window::askBack(void)
         return;
     }
     const std::optional<cluster::Ask> ask = this->manager.asking().current();
-    if (!ask) {
-        this->message("no question waits", false);
+    if (!ask) { // none open: the first of the pending list
+        try {
+            this->message(this->manager.askOpen("", ""), false);
+        } catch (const utils::exception::IException& e) {
+            this->message(e.info(), true);
+        }
         return;
     }
     this->askLater.clear();
@@ -164,8 +168,8 @@ void cluster::gui_ui::Window::askCheck(void)
     cluster::Asking& questions = this->manager.asking();
     (void)questions.check();
     const std::optional<cluster::Ask> ask = questions.current();
+    if (!this->askLater.empty() && (!ask || ask->requestId != this->askLater || this->active != this->askLaterOn)) this->askLater.clear(); // left: back next time
     if (!ask || this->asked.contains(ask->requestId)) return;
-    if (!this->askLater.empty() && (ask->requestId != this->askLater || this->active != this->askLaterOn)) this->askLater.clear(); // left: back next time
     if (!this->askLater.empty() || !this->askShownHere(*ask)) return;
     this->asked.insert(ask->requestId);
     this->asking = true;
@@ -452,7 +456,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     buttons->button(QDialogButtonBox::Cancel)->setText("Decline");
     // Later: put aside, the question waiting (the window stays usable anyway: this dialog is not modal)
     QPushButton* later = buttons->addButton("Later", QDialogButtonBox::ActionRole);
-    later->setToolTip(q_("It waits: shown again when you come back to its session, or " + this->questionKey() + " / the bar"));
+    later->setToolTip(q_("To the pending list, the session goes on: " + this->questionKey() + " or the bar to answer it any time"));
     QObject::connect(later, &QPushButton::clicked, &dialog, [&dialog]() {dialog.done(4);});
     QShortcut* laterKey = new QShortcut(QKeySequence(q_(this->questionKey())), &dialog);
     QObject::connect(laterKey, &QShortcut::activated, &dialog, [&dialog]() {dialog.done(4);});
@@ -790,11 +794,15 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     timer.stop();
     this->askDialog = nullptr;
     if (quitting) return; // the application quits: the question waits (asked again at the next start)
-    if (result == 4) { // Later: it waits, shown again once its session is left and shown again (or the question key, the bar)
+    if (result == 4) { // Later: it goes to the pending list, its session goes on (the question key or the bar to answer it)
         this->askLater = ask.requestId;
         this->askLaterOn = this->active;
         this->asked.erase(ask.requestId);
-        this->message("the question of " + ask.name + " waits: " + this->questionKey() + " or the bar to answer it", false);
+        try {
+            this->message(ask.name + ": " + this->manager.askLater(ask.session, ask.requestId) + " (" + this->questionKey() + " or the bar)", false);
+        } catch (const utils::exception::IException& e) {
+            this->message(e.info(), true);
+        }
         return;
     }
     if (result == 2) {

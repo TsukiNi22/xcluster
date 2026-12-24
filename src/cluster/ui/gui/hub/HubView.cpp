@@ -235,7 +235,7 @@ void cluster::gui_ui::HubView::populateRing_(const std::vector<cluster::Snapshot
     for (const cluster::Snapshot& s: sessions)
         (s.spec.id == GLOBAL_ID ? global : others.emplace_back()) = &s;
     const std::function<QColor(const cluster::Snapshot&)> color = [&st](const cluster::Snapshot& s) {
-        return QColor(QString::fromStdString(!s.permissions.empty() ? st.warn : s.state == cluster::State::Working || s.state == cluster::State::Starting ? st.ok
+        return QColor(QString::fromStdString(s.asked() > 0 ? st.warn : s.state == cluster::State::Working || s.state == cluster::State::Starting ? st.ok
             : s.state == cluster::State::Error ? st.error : cluster::background_busy(s) ? busy_color_(st) : st.muted));
     };
     const double radius = std::max(170.0, static_cast<double>(others.size()) * 92.0 / (2.0 * M_PI));
@@ -245,15 +245,15 @@ void cluster::gui_ui::HubView::populateRing_(const std::vector<cluster::Snapshot
         QGraphicsEllipseItem* circle = this->_scene.addEllipse(x - r, y - r, 2 * r, 2 * r, QPen(color(s), s.spec.id == active ? 3.5 : 2), QBrush(QColor(QString::fromStdString(st.surface))));
         circle->setData(0, QString::fromStdString(s.spec.id));
         circle->setCursor(Qt::PointingHandCursor);
-        circle->setToolTip(QString::fromStdString(s.spec.name + " · " + cluster::state_name(s.state) + " · " + cluster::short_path(s.spec.cwd)));
-        const char* face = !s.permissions.empty() ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
+        circle->setToolTip(QString::fromStdString(s.spec.name + " · " + cluster::state_label(s) + " · " + cluster::short_path(s.spec.cwd)));
+        const char* face = s.asked() > 0 ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
         QGraphicsSimpleTextItem* faceItem = this->_scene.addSimpleText(face, QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont).family(), r > 40 ? 13 : 10));
         faceItem->setBrush(color(s));
         faceItem->setPos(x - faceItem->boundingRect().width() / 2, y - faceItem->boundingRect().height() / 2);
         faceItem->setData(0, QString::fromStdString(s.spec.id));
         spots.push_back({x, y, r, QString::fromStdString(cluster::one_line(s.spec.global ? std::string("global") : s.spec.name, 22)),
             QString::fromStdString(s.state == cluster::State::Working ? cluster::turn_state(s).value("verb", std::string("working")) : cluster::background_busy(s)
-                ? std::string("~_~ background") : cluster::state_name(s.state)),
+                ? std::string("~_~ background") : cluster::state_label(s)),
             s.spec.id == active || s.spec.global, QString::fromStdString(s.spec.id)});
     };
     for (std::size_t i = 0; i < others.size(); ++i) {
@@ -571,7 +571,7 @@ void cluster::gui_ui::HubView::populateTree_(const std::vector<cluster::Snapshot
     const std::function<double(const Node&)> X = [&](const Node& n) {return ox + left[static_cast<std::size_t>(n.depth)];};
     const std::function<double(const Node&)> Y = [&](const Node& n) {return oy + n.y;};
     const std::function<QColor(const cluster::Snapshot&)> color = [&st](const cluster::Snapshot& s) {
-        return QColor(QString::fromStdString(!s.permissions.empty() ? st.warn : s.state == cluster::State::Working || s.state == cluster::State::Starting ? st.ok
+        return QColor(QString::fromStdString(s.asked() > 0 ? st.warn : s.state == cluster::State::Working || s.state == cluster::State::Starting ? st.ok
             : s.state == cluster::State::Error ? st.error : cluster::background_busy(s) ? busy_color_(st) : st.muted));
     };
     const QColor surface(QString::fromStdString(st.surface));
@@ -596,7 +596,7 @@ void cluster::gui_ui::HubView::populateTree_(const std::vector<cluster::Snapshot
             QGraphicsEllipseItem* circle = this->_scene.addEllipse(x, y - 22, 44, 44, QPen(c, 2), QBrush(surface));
             circle->setZValue(1);
             circle->setToolTip(global != nullptr ? QString("the global session (click: open it)") : q_(cluster::display_name()));
-            const char* face = global == nullptr ? "^_^" : !global->permissions.empty() ? "•_•" : global->state == cluster::State::Working ? ">_<" : global->state == cluster::State::Error ? "o_o" : cluster::background_busy(*global) ? "~_~" : "-_-";
+            const char* face = global == nullptr ? "^_^" : global->asked() > 0 ? "•_•" : global->state == cluster::State::Working ? ">_<" : global->state == cluster::State::Error ? "o_o" : cluster::background_busy(*global) ? "~_~" : "-_-";
             QGraphicsSimpleTextItem* faceItem = this->_scene.addSimpleText(face, QFont(QFontDatabase::systemFont(QFontDatabase::FixedFont).family(), 10));
             faceItem->setBrush(c);
             faceItem->setPos(x + 22 - faceItem->boundingRect().width() / 2, y - faceItem->boundingRect().height() / 2);

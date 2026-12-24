@@ -402,6 +402,8 @@ _cold int cluster::Core::headless_(void)
         request.update({{"session", word(1, "session")}, {"name", value("name")}});
     } else if (cmd == "status" || cmd == "read" || cmd == "close" || cmd == "interrupt") {
         request["session"] = word(1, "session");
+    } else if (cmd == "kill-session") {
+        request.update({{"cmd", "kill_session"}, {"session", word(1, "session")}});
     } else if (cmd == "spawn") {
         request.update({{"cwd", w.size() > 1 ? w[1] : "."}, {"name", value("name")}, {"backend", this->_options.backend}, {"mode", value("mode")},
             {"profile", value("profile")}, {"prompt", value("prompt")}});

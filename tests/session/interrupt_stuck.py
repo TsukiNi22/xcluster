@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # An interrupt always ends. A question of the tool ask put on hold by an update, its turn over, then answered: the session idle, never working
 # with no turn (the update waited for it for ever). A turn the agent never ends: idle after a few seconds, one line for six presses, its queue
-# sent; an agent that answers nothing: stopped by a second interrupt, started again by the next prompt.
+# sent; an agent that answers nothing: stopped by force by a second interrupt, started again by the next prompt.
 # Usage: tests/session/interrupt_stuck.py [path/to/xcluster]   (default: <repository>/xcluster)
 """Interrupts that always end, and no update waiting for a turn that is over."""
 import json
@@ -117,10 +117,10 @@ try:
     c.ask({"cmd": "send", "session": sid, "text": "deaf me"})
     c.wait(lambda: any("deaf me" in p for p in c.prompts()), 10)
     press(sid, 2)
-    check("no answer at all: idle, the next step said", c.wait(lambda: lines(sid, "interrupt once more to stop its agent") == 1, 9) and state(sid) == "idle",
+    check("no answer at all: idle, the next step said", c.wait(lambda: lines(sid, "/kill-session stops its agent by force") == 1, 9) and state(sid) == "idle",
           c.session_log(sid)[-600:])
     press(sid)
-    check("interrupted again: its agent stopped, no error", c.wait(lambda: lines(sid, "agent stopped: it did not take the interrupt") == 1, 5)
+    check("interrupted again: its agent stopped, no error", c.wait(lambda: lines(sid, "stopped by force:") == 1, 5)
           and c.wait(lambda: state(sid) == "idle", 5), f"{state(sid)} {c.session_log(sid)[-600:]}")
     time.sleep(1)
     c.ask({"cmd": "send", "session": sid, "text": "are you back"})

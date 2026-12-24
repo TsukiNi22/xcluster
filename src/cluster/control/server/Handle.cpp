@@ -460,6 +460,11 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                     return {{"ok", true}, {"data", {{"id", id}, {"local", true}, {"message", asked.empty() ? std::string("done") : asked + " (asked to the user)"}}}};
                 }
             }
+            if (const std::string typed = cluster::trim(text); from_global || from_sub) {
+                // the force stop and the release of a session stopped by force stay the user's
+                if (typed.starts_with("/kill-session")) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "/kill-session is the user's (the global session: session_interrupt with force)");
+                if (typed.starts_with("/continue") || typed.starts_with("/retry")) cluster::control_detail::userReleases_(manager, id, true);
+            }
             const std::optional<cluster::ActionResult> local = cluster::run_slash(manager, id, cluster::trim(text));
             if (local) {
                 if (local->error) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, local->message);
@@ -490,6 +495,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             }
             manager.send(id, global ? "[from the global session] " + sent : sent, request.value("force", false) && !from_global, images, from_global ? "mcp" : asker.empty() ? "" : "session");   // typed by the user (CLI, page): no origin; the limits of the user never lifted by the global session
             data = {{"id", id}, {"queued", true}, {"reply", reply ? "its answer comes back to you as a message [reply from ...] when done: no need to poll it" : "no"}};
+            if (const std::optional<cluster::Snapshot> held = manager.snapshot(id); held && held->spec.halted)
+                data["held"] = "the user stopped this session: your message waits in its queue until their next prompt";
         } else if (cmd == "wait") {
             // until the session is done (idle, nothing queued) or the time is over: its last answer only, not its context
             const std::string id = session();
@@ -515,7 +522,8 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (outcome == "cancelled") data["note"] = "its last turn was interrupted before it finished: not done (send it again or ask what is left)";
             else if (outcome == "error") data["note"] = "its last turn ended with an error: not done (" + cluster::one_line(snap->lastError, 200) + ")";
             if (busy()) data["note"] = "still working: wait again, or send with reply and go on (its answer will come back)";
-            if (!snap->permissions.empty()) data["permission"] = snap->permissions.front().tool + ": " + cluster::one_line(snap->permissions.front().description, 200);
+            if (snap->spec.halted) data["note"] = "stopped by the user: its queue waits for their next prompt, do not wait for it";
+            if (const cluster::Permission* p = snap->firstAsked()) data["permission"] = p->tool + ": " + cluster::one_line(p->description, 200);
         } else if (cmd == "close") {
             manager.close(session());
         } else if (cmd == "restore") {
@@ -587,8 +595,11 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (!s) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no such session");
             data = cluster::background_collect(*s, manager.jobsState(), manager.schedules(), cluster::now_ms(), cluster::background_tail);
         } else if (cmd == "send_next") {
-            manager.sendNext(session(), request.value("at", 0));
+            const std::string target = session();
+            cluster::control_detail::userReleases_(manager, target, from_global || from_sub);
+            manager.sendNext(target, request.value("at", 0));
         } else if (cmd == "resume") {
+            if (from_global || from_sub) cluster::control_detail::userReleases_(manager, session(), true);
             data = {{"done", manager.resume(cluster::control_detail::arg_(request, "session"))}};
         } else if (cmd == "describe") {
             // the description (text; none given with labels: kept) and / or the category and tags (given by the global session or the user)
@@ -727,7 +738,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 if (rid.empty() && request.contains("answers")) // none given: the one answerQuestions would take
                     if (const std::optional<cluster::Snapshot> snap = manager.snapshot(session()))
                         for (const cluster::Permission& p: snap->permissions)
-                            if (p.tool == "AskUserQuestion") {
+                            if (p.tool == "AskUserQuestion" && !p.hidden) {
                                 rid = p.requestId;
                                 break;
                             }
@@ -741,8 +752,15 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (!filled.empty()) data = {{"filled", filled}, {"sent", false}, {"note", "filled in the user's popup on its review: the user checks and submits (nothing sent yet)"}};
             else if (request.contains("answers") && request["answers"].is_object()) manager.answerQuestions(session(), cluster::control_detail::arg_(request, "request_id"), request["answers"]);
             else manager.answer(session(), cluster::control_detail::arg_(request, "request_id"), cluster::control_detail::arg_(request, "behavior", "allow"));
-        } else if (cmd == "interrupt") {
-            manager.interrupt(session());
+        } else if (cmd == "interrupt" || cmd == "kill_session") {
+            const std::string target = session();
+            if (cmd == "kill_session" || request.value("force", false)) {
+                // a forced stop: the user's, or the global session's on another one
+                if (from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a sub-session may not force a stop: the user types /kill-session");
+                if (from_global && target == asker) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not on yourself: the user types /kill-session");
+                data = {{"message", manager.killSession(target)}};
+            } else
+                manager.interrupt(target);
         } else if (cmd == "cd") {
             manager.cd(session(), cluster::control_detail::arg_(request, "cwd"));
         } else if (cmd == "trash") {
@@ -1087,14 +1105,28 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             } else if (action == "tell") data = {{"done", asking.tell(cluster::control_detail::arg_(request, "text"))}}; // Alt+R: told to the session asking (its own conversation)
             else if (action == "fill") data = {{"done", asking.fill(request.value("allow", false))}}; // what the chat would fill: allowed or ignored
             else if (action == "say") data = {{"done", asking.spoken(cluster::control_detail::arg_(request, "text"))}}; // as said to the voice
+            else if (action == "later" || action == "open") { // the pending list: put on later, asked again (the popup open by default)
+                if (from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "not allowed: the pending list is the user's");
+                std::string id = request.value("session", std::string());
+                std::string wanted = request.value("request_id", std::string());
+                if (id.empty() && action == "open") { // the first of the pending list, of any session
+                    data = {{"done", manager.askOpen("", "")}};
+                } else if (id.empty()) {
+                    const std::optional<cluster::Ask> current = asking.current();
+                    if (!current) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "no question open: give its session");
+                    data = {{"done", manager.askLater(current->session, current->requestId)}};
+                } else {
+                    data = {{"done", action == "later" ? manager.askLater(manager.resolve(id), wanted) : manager.askOpen(manager.resolve(id), wanted)}};
+                }
+            }
             else if (action == "next") {
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument,
-                    "ask: choose | toggle | other | next | back | decline | cancel | category | menu | submit | global | chat | session | fill | tell | note");
+                    "ask: choose | toggle | other | next | back | decline | cancel | category | menu | submit | global | chat | session | fill | tell | note | later | open");
             }
-            if (action != "say" && action != "vet" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward" && action != "cancel") data = asking.json();
+            if (action != "say" && action != "vet" && action != "global" && action != "chat" && action != "session" && action != "fill" && action != "tell" && action != "forward" && action != "cancel" && action != "later" && action != "open") data = asking.json();
         } else if (cmd == "external") {
             // the conversations of the agents opened outside xcluster, not the ones opened here
             data = cluster::Json::array();

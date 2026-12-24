@@ -97,3 +97,62 @@ _cold cluster::Json cluster::Manager::runHeavy_(const std::string& command, cons
     }
     return {{"exit", state.value("exit", -1)}, {"tail", state.value("tail", std::string())}, {"message", state.value("message", std::string())}};
 }
+
+/* the force stop of the agent of a session (/kill-session) */
+_cold static std::string killed_list_(const std::vector<cluster::ProcessInfo>& processes)
+{
+    constexpr std::size_t shown = 8;
+    std::string list;
+    for (std::size_t i = 0; i < processes.size() && i < shown; ++i)
+        list += (list.empty() ? "" : ", ") + std::to_string(processes[i].pid) + " " + cluster::one_line(processes[i].command, 60);
+    if (processes.size() > shown) list += ", " + std::to_string(processes.size() - shown) + " more";
+    return list;
+}
+
+_cold std::string cluster::Manager::killSession(const std::string& id, const bool hold)
+{
+    if (this->_replica) return this->call({{"cmd", "kill_session"}, {"session", id}}).value("message", std::string());
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    std::set<int> keep; // the agents of the other sessions: never signaled
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[other, held]: this->_sessions)
+            if (other != id && held->agentPid() > 0) keep.insert(held->agentPid());
+    }
+    // its heavy jobs, read before: those of its shell (xcluster-run) end with it, those of the core go on
+    std::string again;
+    std::string going;
+    if (this->_orch) {
+        try {
+            for (const cluster::Json& job: this->_orch->handle("job_list", {{"session", id}, {"state", "active"}}, {}).value("jobs", cluster::Json::array())) {
+                const std::string jid = job.value("id", std::string());
+                if (job.value("origin", std::string()) == "wrap")
+                    again += "\n  xcluster-run -- " + this->_orch->handle("job_status", {{"id", jid}}, {}).value("command", job.value("command", std::string()));
+                else
+                    going += (going.empty() ? "" : ", ") + jid + " " + cluster::one_line(job.value("name", job.value("command", std::string())), 40) + " (/kill " + jid + ")";
+            }
+        } catch (const utils::exception::IException& e) {
+            cluster::debug("session", std::string("the jobs of a session stopped by force not read: ") + e.info());
+        }
+    }
+    const cluster::ForceStop report = session->forceStop(keep, hold);
+    if (!report.asks.empty()) {
+        {
+            std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+            for (const std::string& ask: report.asks)
+                this->_toolAsks.erase(ask);
+        }
+        this->_toolAskDone.notify_all();
+    }
+    std::string said = report.agent
+        ? "stopped by force: " + std::to_string(report.stopped.size()) + " process(es) of its agent ended" + (report.stopped.empty() ? "" : " (" + killed_list_(report.stopped) + ")")
+        : std::string("stopped by force: no agent was running");
+    if (!report.survivors.empty()) said += "\nleft running, detached from it (kill <pid> when not wanted): " + killed_list_(report.survivors);
+    if (!again.empty()) said += "\nheavy commands of its shell stopped with it, to start them again:" + again;
+    if (!going.empty()) said += "\nheavy jobs of the core still running: " + going;
+    if (hold) said += "\nqueue held: a prompt or /continue-work starts its agent again, same conversation";
+    session->mark(said);
+    ++this->_version;
+    this->save();
+    return said;
+}

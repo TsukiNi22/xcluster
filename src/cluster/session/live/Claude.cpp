@@ -214,6 +214,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         }
         this->_compactFresh = true;
         this->askContext_(500); // its parts no longer the ones told: what is left of them
+        this->compacted_();
     } else if (type == "system" && subtype == "status") {
         // the request sent / the context being compacted (a null status: only its permission mode told)
         const std::string status = event.contains("status") && event["status"].is_string() ? event["status"].get<std::string>() : "";
@@ -616,12 +617,13 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->_data.partial.clear();
         if (this->persistent()) {
             this->_turnOver = true;
+            this->_cutAfterCompaction = false; // its turn over: the queue goes out below
             this->_interruptAt = this->_interruptDue = 0;
             // an interrupted turn answers nothing it asked any more (claude dropped its question / permission): never Waiting on it
-            if (interrupted && std::erase_if(this->_data.permissions, [](const cluster::Permission& p) {return !p.safety;}) > 0)
+            if (interrupted && std::erase_if(this->_data.permissions, [](const cluster::Permission& p) {return !p.safety && !p.later;}) > 0)
                 this->entry_(cluster::EntryKind::System, "permission request cancelled by the interrupt");
             // a stop of the safety check or a popup of xcluster itself shown to the user is no request claude waits for: the turn is over
-            const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety && !p.core();});
+            const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety && !p.core() && !p.later;});
             this->_data.state = asked ? cluster::State::Waiting : cluster::State::Idle;
             this->_data.stopped = error || interrupted; // to continue (Continue / F4)
             this->_data.failure = failure;
@@ -633,7 +635,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             this->askContext_(500); // what fills its context now, the last answer counted
             if (std::erase_if(this->_pending, [](const cluster::Queued& q) {return q.given;}) > 0) this->queue_(); // given: claude has them
             this->_idleAt = cluster::now_ms();
-            if (!this->_pending.empty() && this->_data.state == cluster::State::Idle && !this->_hold) this->dispatchNext_(); // held: for the new agent
+            if (!this->_pending.empty() && this->_data.state == cluster::State::Idle && !this->held_()) this->dispatchNext_(); // held: for the new agent
         } else {
             this->_lastText = text;
         }

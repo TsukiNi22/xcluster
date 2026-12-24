@@ -958,6 +958,8 @@ _cold std::string cluster::took(const std::int64_t ms)
     return std::to_string(sec / 3600) + "h " + std::to_string(sec / 60 % 60) + "m";
 }
 
+static constexpr std::int64_t QUIET_AGENT_MS = 5 * 60 * 1000; // no word of an agent with no tool running: said
+
 _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
 {
     const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -996,7 +998,8 @@ _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
     std::string why = s.stepDetail;
     if (why.empty()) {
         const std::int64_t context = s.metrics.contextUsed;
-        if (step.empty()) why = "Claude Code prepares the request (its hooks, the files of the prompt)";
+        if (step.empty()) why = "no step told by the agent";
+        else if (step == "model" && s.steps.empty()) why = "Claude Code prepares the request (its hooks, the files of the prompt)";
         else if (step == "requesting") why = "sent, no answer of the API yet" + (context > 0 ? ": ~" + cluster::human_tokens(context) + " tokens of context to read" : std::string());
         else if (step == "reading") why = "the model reads the request before its first words";
         else if (step == "model" && justCalled && tools.empty())
@@ -1007,6 +1010,10 @@ _cold cluster::Json cluster::turn_state(const cluster::Snapshot& s)
     }
     if ((step == "requesting" || step == "reading") && stepMs >= 15000)
         why += (why.empty() ? "" : "; ") + std::string("slow: the API is busy, or a long context read again in full (its cache expires after some idle minutes)");
+    // nothing read from the agent for long, no tool running: said, with what ends it
+    if (const std::int64_t quiet = now - std::max(s.heard, s.turnSince); s.state == cluster::State::Working && s.turnSince > 0 && tools.empty() && step != "tools"
+        && quiet >= QUIET_AGENT_MS)
+        why += (why.empty() ? "" : "; ") + std::string("nothing heard from the agent for ") + cluster::took(quiet) + ": /kill-session stops it by force";
     const double limit5h = s.metrics.reset5h > 0 && s.metrics.reset5h <= cluster::now() ? -1.0 : s.metrics.limit5h; // a window over: nothing
     const double limit7d = s.metrics.reset7d > 0 && s.metrics.reset7d <= cluster::now() ? -1.0 : s.metrics.limit7d;
     if (const double limit = std::max(limit5h, limit7d); limit >= 0.9 && (step == "requesting" || step == "reading" || step == "retry"))

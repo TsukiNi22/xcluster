@@ -23,6 +23,7 @@ File Description:
     #include <utils/utils.hpp>        // _cold, _nodiscard, utils::encapsulation::Process
     #include "../base/Types.hpp"      // cluster::Snapshot, cluster::Json
     #include "../agent/Auth.hpp"      // cluster::Backend, cluster::Env
+    #include "../base/Tools.hpp"      // cluster::ProcessInfo
     #include <functional>             // std::function
     #include <filesystem>             // std::filesystem::path
     #include <optional>               // std::optional
@@ -90,10 +91,19 @@ struct Launch {
 };
 
 //----------------------------------------------------------------//
+/* CLASS */
+
 /* why this backend has no Remote Control (empty: it has) */
 _cold _nodiscard std::string remote_unavailable(const cluster::Backend& backend);
 
-/* CLASS */
+/* what a forced stop of an agent did */
+struct ForceStop {
+    bool agent = false;                             // an agent ran
+    bool turn = false;                              // a turn was cut
+    std::vector<cluster::ProcessInfo> stopped;      // signaled: the agent and what it started
+    std::vector<cluster::ProcessInfo> survivors;    // started by it, detached from it: left running
+    std::vector<std::string> asks;                  // the questions of its turn closed (the tool ask)
+};
 
 class Session {
     private:
@@ -141,11 +151,15 @@ class Session {
         std::string _heldContext;           // a !command waiting for its choice (given or not)
         bool _interrupted = false;          // an interrupt was asked: the end of the turn is not an error
         bool _turnOver = false;             // its last turn ended (result), nothing of a new one since: never Working again for an answer given now
+        bool _cutAfterCompaction = false;   // a queued prompt asked while it compacts: its turn interrupted once it is done
         std::int64_t _interruptAt = 0;      // an interrupt asked during a turn (ms, 0: none): the turn over by _interruptDue, else the session idle again
         std::int64_t _interruptDue = 0;
         bool _interruptAcked = false;       // the agent answered it
         bool _deaf = false;                 // it answered nothing: interrupted again, it is stopped (started again by the next prompt)
         bool _killing = false;              // stopped on purpose for that: its end is no failure
+        std::atomic<std::int64_t> _forcedAt{0};   // a forced stop under way since (ms): nothing its agent says is read any more
+        std::string _marker;                // XCLUSTER_AGENT of its agent: what it started, even detached from it
+        std::uint64_t _agentStart = 0;      // the start time of that process: never another one that took its pid
         std::int64_t _heard = 0;            // the last line read from its agent (ms)
         struct LateWake {                   // the end of a task never seen starting (a Monitor?): claude may start a turn by itself; if not, woken
             cluster::Queued prompt;
@@ -231,12 +245,15 @@ class Session {
         _cold void emit_(const cluster::Event::Kind kind, const std::string& text = "", const bool error = false, const bool interrupted = false, const bool spontaneous = false);
         _cold void agentEnded_(cluster::SubAgent& agent, const std::string& status, const bool unseen); // (locked) a task of claude over, the first time: said, told
         _cold _nodiscard bool wakeLast_(void) const;       // (locked) nothing but a keep-warm wake-up over: it can be taken back
+        _cold void cutTurn_(void);                         // (locked) the running turn interrupted for the next queued prompt
+        _cold void compacted_(void);                       // (locked) a compaction over: what waited for it goes out
         _cold void unblock_(void);                         // (locked) nothing left waiting on the user: its turn goes on, idle when it is over already
         _cold void idle_(void);                            // (locked) no turn runs: idle, its queue sent
         _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
 
         // ------------ Function ---------- //
-        _cold inline void touch_(void) {++this->_version;};
+        _nodiscard inline bool held_(void) const {return this->_hold || this->_data.spec.halted;}; // (locked) its queue not to be sent: a change of its agent waits, or the user stopped it
+        _cold inline void touch_(void)           {++this->_version;};
 
     public:
         // ---------- Pre-Function -------- //
@@ -254,10 +271,16 @@ class Session {
         _cold void updateQuestion(const cluster::Permission& permission); // a question of the tool ask rewritten by its agent: the same request, its new questions
         _cold void dropQuestion(const std::string& requestId);                // that call cancelled: its popup closed, nothing sent to the agent
         _cold void questionAside(void);                                       // that call returned, its question still open (told, on hold): its turn goes on
+        // put on later: out of the way, kept in the pending list; a request of its agent is answered no with that message (a question
+        // takes the id given, a tool request then runs again when allowed); false: no such request, or already there
+        _cold bool putLater(const std::string& requestId, const std::string& message, const std::string& newId = {});
+        _cold void showLater(const std::string& requestId = {});             // pending ones asked again: one, or all (empty)
         _cold void showcaseState(const cluster::State state);
         _cold void limitLog(const std::uintmax_t maxBytes);                    // its transcript kept within maxBytes (its oldest entries dropped)                 // the showcase: its state shown (its icon, the titles)
         _cold void setMode(const std::string& mode);
-        _cold void interrupt(void);
+        _cold bool interrupt(void);                                           // true: its agent takes no interrupt, only a forced stop ends it
+        _cold _nodiscard cluster::ForceStop forceStop(const std::set<int>& keep, const bool hold); // its agent and what it started ended, never waiting for it; hold: its queue kept
+        _cold void keep(const cluster::Queued& prompt);                       // queued again without starting anything (restored, the session stopped by the user)
         _cold bool park(const std::string& requestId, const std::string& message); // its question put on hold (an update): answered no with why, its turn stopped
         _cold void sendNext(const int at = 0);                             // the next queued prompt (at > 0: that one) now: the turn interrupted, it sent
         _cold void protectQueue(const bool on);                            // [sessions] queue_protect
@@ -324,6 +347,7 @@ class Session {
 
         // ---------- Function -------- //
         _cold _nodiscard inline std::string contextCap(void) const {return this->_launch.contextCap;}; // the one its agent runs with, never changed once it runs
+        _nodiscard inline int agentPid(void) const                {return this->_running.load();};
         _nodiscard inline std::uint64_t version(void) const        {return this->_version;};
         _nodiscard inline bool persistent(void) const              {return this->_launch.backend.provider.driver == "claude";};   // claude driver: one process for the whole session
         _nodiscard inline const std::string& id(void) const        {return this->_launch.spec.id;};

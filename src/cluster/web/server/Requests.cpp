@@ -256,7 +256,7 @@ _cold void cluster::Web::attach_(void* connection, const void* parsed, const clu
 _cold void cluster::Web::request_(void* connection, const std::string& peer, const bool toHttps, const bool tty)
 {
     // The right host, no other site; the page, the code; the browser connected for the API
-    static const std::set<std::string> allowed = {"list", "read", "status", "send", "allow", "interrupt", "unqueue", "rewind", "spawn", "close", "rename", "describe", "resume", "apply", "mode",
+    static const std::set<std::string> allowed = {"list", "read", "status", "send", "allow", "interrupt", "kill_session", "unqueue", "rewind", "spawn", "close", "rename", "describe", "resume", "apply", "mode",
         "model", "autonome", "helper", "improve", "translate", "notices", "usage", "task_add", "task_list", "trash", "restore", "external", "import", "fork", "transcript", "older", "keep_warm", "supervisor", "supervisor_act", "ask", "display_act", "display_get", "pin", "unpin", "ui_pin_fold", "settings_get", "simple_words", "settings_suggest", "ask_preview", "settings_search", "settings_set", "ui_state", "delete",
         "projects", "agents", "agent_stop", "work","send_next", "install_package", "failure", "services", "service_act", "profiles", "profile", "showcase", "task_act", "orch_state", "job_status", "job_kill", "job_stop", "job_resume", "job_prio", "schedule_act", "schedule_add", "schedule_list", "todos", "task_cancel", "schedule_cancel", "schedule_edit",
         "plugins", "plugins_set", "plugins_refresh", "popup"};

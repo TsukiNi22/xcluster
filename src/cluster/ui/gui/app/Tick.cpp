@@ -78,7 +78,7 @@ void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>&
     html += "</tr></table><table cellspacing=\"2\">";
     for (const cluster::Snapshot& s: sessions)
         if (s.state != cluster::State::Stopped)
-            html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_name(s.state)) + (s.spec.summary.empty() ? ""
+            html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_label(s)) + (s.spec.summary.empty() ? ""
                 : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, "&nbsp;&nbsp;" + q_(this->manager.tokensLabel(s, true)).toHtmlEscaped().replace(" ", "&nbsp;")) + "</td></tr>";
     html += "</table>";
     const cluster::Json log = a.value("log", cluster::Json::array());
@@ -123,11 +123,11 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 std::string labels = s->spec.category;
                 for (const std::string& tag: s->spec.tags)
                     labels += (labels.empty() ? "#" : " #") + tag;
-                QTreeWidgetItem* row = new QTreeWidgetItem(top, {q_(s->spec.global ? "global" : s->spec.name), q_(!s->permissions.empty() ? "waiting for you"
-                    : cluster::background_busy(*s) ? "~_~ background" : cluster::state_name(s->state)), q_(labels), q_(cluster::one_line(s->spec.summary, 80))});
+                QTreeWidgetItem* row = new QTreeWidgetItem(top, {q_(s->spec.global ? "global" : s->spec.name), q_(s->asked() > 0 ? "waiting for you"
+                    : cluster::background_busy(*s) ? "~_~ background" : cluster::state_label(*s)), q_(labels), q_(cluster::one_line(s->spec.summary, 80))});
                 row->setData(0, Qt::UserRole, q_(s->spec.id));
                 if (chosen == q_(s->spec.id)) this->folders->setCurrentItem(row);
-                row->setForeground(1, QColor(q_(!s->permissions.empty() ? st.warn : s->state == cluster::State::Working ? st.ok : s->state == cluster::State::Error
+                row->setForeground(1, QColor(q_(s->asked() > 0 ? st.warn : s->state == cluster::State::Working ? st.ok : s->state == cluster::State::Error
                     ? st.error : cluster::background_busy(*s) ? busy_color_(st) : st.muted)));
             }
             top->setExpanded(!closed.contains(q_(folder)));
@@ -213,9 +213,9 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 chips += (chips.isEmpty() ? "<br>" : " ") + pill_(s.spec.role + "·" + s.spec.backend.substr(0, s.spec.backend.find('/')), st.muted, st.bg, false, false, 8.2, true);
             for (const std::string& tag: s.spec.tags)
                 chips += (chips.isEmpty() ? "<br>" : " ") + pill_("#" + tag, chip_color_(tag), st.bg, false, false, 8.2, true);
-            const std::string dot = s.state == cluster::State::Working ? st.ok : s.state == cluster::State::Waiting || !s.permissions.empty() ? st.warn
+            const std::string dot = s.state == cluster::State::Working ? st.ok : s.state == cluster::State::Waiting || s.asked() > 0 ? st.warn
                 : s.state == cluster::State::Error ? st.error : cluster::background_busy(s) ? busy_color_(st) : st.muted;
-            const char* face = !s.permissions.empty() ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
+            const char* face = s.asked() > 0 ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
             const cluster::TodoCount todo = cluster::todo_count(s); // its task list (stale: warn)
             QLabel* row = new QLabel(this->list);
             row->setTextFormat(Qt::RichText);
@@ -224,7 +224,7 @@ void cluster::gui_ui::Window::refresh(const bool force)
             row->setWordWrap(true);
             // the name gives way to what follows it on its line (its face, task list, badge, tokens): a number never wrapped nor cut
             const QString counted = q_(this->manager.tokensLabel(s, false));
-            const int beside = static_cast<int>(smallMetrics.horizontalAdvance(counted)) + (todo.total > 0 ? 48 : 0) + (s.permissions.empty() ? 0 : 20);
+            const int beside = static_cast<int>(smallMetrics.horizontalAdvance(counted)) + (todo.total > 0 ? 48 : 0) + (s.asked() == 0 ? 0 : 20);
             const QString name = boldMetrics.elidedText(q_(s.spec.name), Qt::ElideRight, std::max(40, room - 72 - beside));
             const QString what = smallMetrics.elidedText(q_(s.spec.summary.empty() ? s.spec.backend.substr(0, s.spec.backend.find('/')) + " · " + cluster::short_path(s.spec.cwd)
                 : cluster::one_line(s.spec.summary, 400)), Qt::ElideRight, room);
@@ -234,7 +234,7 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 + pill_(face, dot, mix_(st.surface, dot, 0.22))
                 + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
                 + (todo.total > 0 ? "&nbsp;&nbsp;" + span_(todo.stale ? st.warn : st.accent, "✓" + QString::number(todo.done) + "/" + QString::number(todo.total)) : QString())
-                + (s.permissions.empty() ? QString() : "&nbsp;&nbsp;" + span_(st.warn, "<b>" + QString::number(s.permissions.size()) + "</b>"))
+                + (s.asked() == 0 ? QString() : "&nbsp;&nbsp;" + span_(st.warn, "<b>" + QString::number(s.asked()) + "</b>"))
                 + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">&nbsp;&nbsp;" + counted.toHtmlEscaped().replace(" ", "&nbsp;")
                 + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()
                 + "</span>") + chips);
@@ -338,6 +338,13 @@ void cluster::gui_ui::Window::refresh(const bool force)
     if (const std::optional<cluster::Ask> question = this->manager.asking().current(); question && this->askDialog == nullptr) // put aside, or on another session
         voiceText += QString(voiceText.isEmpty() ? "" : "&nbsp;&nbsp;") + "<a href=\"ask-open\" style=\"text-decoration:none\">"
             + span_(st.warn, esc_("? " + question->name + " asks (" + this->questionKey() + ")"), true) + "</a>";
+    else if (!question) { // none waits: the ones put on later, counted
+        std::size_t pending = 0;
+        for (const cluster::Snapshot& s: this->manager.listLight(true)) pending += s.pendingLater();
+        if (pending > 0)
+            voiceText += QString(voiceText.isEmpty() ? "" : "&nbsp;&nbsp;") + "<a href=\"ask-open\" style=\"text-decoration:none\">"
+                + span_(st.warn, esc_("? " + std::to_string(pending) + " later (" + this->questionKey() + ")")) + "</a>";
+    }
     // the web access: its address and code shown while it is open
     const std::optional<cluster::WebStatus> webState = cluster::web_status(this->manager);
     const std::string web = webState ? cluster::web_line(*webState) : "";

@@ -36,7 +36,7 @@ for - a subscription costs nothing more per turn - or `all`), **Block at the lim
 
 > [!IMPORTANT]
 > The **claude** driver is the complete one: one process per session, live permissions in the interface, the MCP
-> server, Remote Control. The other drivers start one process per turn (the conversation is resumed with its id):
+> server, Remote Control (only with the claude.ai login of Claude Code). The other drivers start one process per turn (the conversation is resumed with its id):
 > their permissions follow the mode (`plan` read-only ... `bypassPermissions`), they can't be asked live.
 
 > [!NOTE]

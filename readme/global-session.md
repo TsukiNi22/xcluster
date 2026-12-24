@@ -75,7 +75,7 @@ A session of its own (`[global]`: folder, model; its provider is `[agent] provid
   the answers of a sub-session to the global session (`[from the global session]`, a task of a group, `[questions from ...]`)
   terse `key: value` lines with quiet commands, the prompts of the global session the task only; what the user reads stays normal;
 - the **MCP server** `xcluster mcp`: `session_list`, `session_status`, `session_spawn`, `session_send`,
-  `session_allow`, `session_set_mode`, `session_set_context`, `session_interrupt`, `session_close`, `session_restore`, `session_trash`, `work_method`,
+  `session_allow`, `session_set_mode`, `session_set_context`, `session_interrupt` (`force: true`: as `/kill-session`, never on itself), `session_close`, `session_restore`, `session_trash`, `work_method`,
   `session_rename`, `session_cd`, `task_add`, `task_list`, `task_cancel`, `search`, `export`, `providers`,
   `session_wait` (until a session is done: its last answer only), `schedule_add` / `schedule_list` / `schedule_cancel`,
   `notify` (a desktop notification), `session_fanout` / `group_status` / `group_cancel` (below), and for

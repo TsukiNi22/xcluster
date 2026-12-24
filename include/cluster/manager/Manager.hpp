@@ -280,6 +280,9 @@ class Manager {
             std::int64_t polled = 0;               // the last wait of a call (ms): one waits for it (a call of the agent alive)
             bool parked = false;                   // put on hold by an update: its call returns that (once), the popup stays, answered later by a prompt
             bool cancelled = false;                // what the user told it, read then cancelled: its rewrite dropped (until its turn ends)
+            bool later = false;                    // put on later by the user: its answers come as a prompt
+            bool laterDue = false;                 // the call waiting is told so (once)
+            cluster::Json given = cluster::Json::object(); // the answers given when it was put on later
         };
         std::map<std::string, ToolAsk> _toolAsks; // by request id (under _toolAskMutex)
         cluster::Json _asksKept = cluster::Json::array(); // the questions of the last run (asks.json) not open again yet: their session not running (under _toolAskMutex)
@@ -384,6 +387,7 @@ class Manager {
         cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
         std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
+        std::map<std::string, int> _autoHung;           // a silent agent stopped by force: how many times in a row
         std::atomic<std::int64_t> _userAt{0};           // the user's last prompt (the idle trigger)
         std::int64_t _scaleAt = 0;
         cluster::Json _burn;                            // burn(): the burn rate (burnTick_, burn_compute)
@@ -479,6 +483,8 @@ class Manager {
         _cold void repairCost_(cluster::SessionSpec& spec) const;           // its total without the turns counted twice (_mutex held)
         _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
+        _cold void autonomeBrief_(const std::int64_t until, const std::string& by);    // the global session told how to run it, once per change
+        _cold void autonomeEnd_(const std::string& reason); // and told its end, with what still waits for the user
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);
         _cold void autonomeSave_(void);
         _cold void autonomeAnswered_(const cluster::Json& answers);    // the answers of its activation popup: started, or scheduled
@@ -591,6 +597,8 @@ class Manager {
             const cluster::Json& categories = {}); // the MCP tool ask: shown like AskUserQuestion (its request id); update: its popup open rewritten; categories: its questions sorted (a menu)
         _cold _nodiscard std::string askToolTell(const std::string& requestId, const std::string& text, const cluster::Json& answers); // Alt+R: told to the session asking ("" done)
         // what the popup of requestId sent that session, cancelled: not read yet taken back; read: note given to it between two steps
+        _cold std::string askLater(const std::string& session, const std::string& requestId = {}); // the pending list: its call returns at once
+        _cold std::string askOpen(const std::string& session, const std::string& requestId = {});  // one of the pending list, asked again now
         _cold void askWithdraw(const std::string& session, const std::string& requestId, const std::string& note);
         _cold void askTurnOver(const std::string& session); // its turn ended: a rewrite it makes from now on is taken again
         _cold _nodiscard cluster::Json askToolWait(const std::string& requestId, const int seconds, const std::string& owner); // {done, declined, answers}, waited up to seconds
@@ -819,6 +827,8 @@ class Manager {
         _cold void showcasePermission(const std::string& id, const cluster::Permission& permission); // the showcase (Showcase.cpp)
         _cold void showcaseState(const std::string& id, const cluster::State state);
         _cold void interrupt(const std::string& id);
+        // /kill-session: its agent and what it started ended without waiting for it, the session kept open; hold: its queue waits for the user. What was done
+        _cold std::string killSession(const std::string& id, const bool hold = true);
         _cold void sendNext(const std::string& id, const int at = 0); // its next queued prompt (at > 0: that one) now (the running turn interrupted)
         _cold void stopAgent(const std::string& id, const std::string& task);   // one sub-agent of the session stopped (the session goes on)
         // a long operation: its popup in every interface (begin, what it does now, a line of its log, its end)

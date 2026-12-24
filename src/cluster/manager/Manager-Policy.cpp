@@ -24,6 +24,7 @@ File Description:
 #include "cluster/agent/Models.hpp"
 #include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Wire.hpp"
 #include <algorithm>
 #include <cctype>
 #include <thread>
@@ -119,6 +120,91 @@ _cold std::string cluster::Manager::askToolTell(const std::string& requestId, co
         return e.what();
     }
     return "";
+}
+
+_cold std::string cluster::Manager::askLater(const std::string& id, const std::string& requestId)
+{
+    // "later": the request goes to the pending list, answered any time; the call waiting for it returns now and the agent goes on
+    if (this->_replica) return this->call({{"cmd", "ask"}, {"action", "later"}, {"session", id}, {"request_id", requestId}}).value("done", std::string());
+    const std::shared_ptr<cluster::Session> session = this->get_(id);
+    const cluster::Snapshot snap = session->snapshot();
+    const auto found = std::find_if(snap.permissions.begin(), snap.permissions.end(),
+        [&requestId](const cluster::Permission& p) {return requestId.empty() ? !p.hidden : p.requestId == requestId;});
+    if (found == snap.permissions.end()) return "no question or request waiting there";
+    const cluster::Permission p = *found;
+    const bool toolAsk = p.requestId.starts_with("core-ask-");
+    const bool question = p.tool == "AskUserQuestion";
+    const std::string newId = question && !toolAsk && !cluster::showcase_request(p.requestId) ? "core-ask-" + std::to_string(++this->_coreAskN) : std::string();
+    const cluster::Json partial = this->asking().later(p.requestId, newId);
+    const std::function<std::string(const std::string&)> laterText = [&partial, &p](const std::string& qid) {
+        return "question " + qid + " will be answered later; treat it as half answered: go on with what you were doing, what depends on it waits or takes a "
+            "reversible default, do not ask it again." + (partial.empty() ? std::string() : " Answered so far: "
+                + cluster::answers_text(cluster::answers_grouped(p.input.value("questions", cluster::Json::array()), partial)));
+    };
+    std::string message;
+    std::string news;
+    if (toolAsk) {
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        if (const auto it = this->_toolAsks.find(p.requestId); it != this->_toolAsks.end() && !it->second.done) {
+            const bool waiting = cluster::now_ms() - it->second.polled <= 8000;
+            // no call to tell (put on later before, answered in part since): the new answers as a prompt
+            if (!waiting && it->second.later && !partial.empty() && partial != it->second.given)
+                news = cluster::answers_text(cluster::answers_grouped(it->second.questions, partial));
+            it->second.later = true;
+            it->second.laterDue = waiting;
+            it->second.given = partial;
+        }
+    } else if (!newId.empty()) { // AskUserQuestion of claude: answered no with why, a question of xcluster from now on
+        message = laterText(newId);
+        std::lock_guard<std::mutex> lock(this->_toolAskMutex);
+        ToolAsk fresh;
+        fresh.session = id;
+        fresh.questions = p.input.value("questions", cluster::Json::array());
+        fresh.later = true;
+        fresh.given = partial;
+        this->_toolAsks[newId] = fresh;
+    } else if (question && !toolAsk && !p.hidden) { // a popup of xcluster: its asker was answered already, the global one told
+        try {
+            this->get_(GLOBAL_ID)->tellPlace("The user put on later the question of xcluster \"" + cluster::one_line(p.description, 200) + "\" (" + p.requestId
+                + "): go on with what you were doing, what depends on it waits, do not ask it again.", "question " + p.requestId + " put on later", this->config().changeNotes);
+        } catch (const utils::exception::IException&) {} // no global session
+    } else if (!question) {
+        message = "The user will decide later on this (" + p.tool + "): treat it as not allowed for now, go on with what does not need it, do not try it again; "
+            "you are told if they allow it.";
+    }
+    if (!session->putLater(p.requestId, message, newId)) return "no question or request waiting there";
+    this->_toolAskDone.notify_all();
+    ++this->_version;
+    if (!news.empty()) {
+        try {
+            this->send(id, "[question " + p.requestId + " you asked, put on later: answered so far: " + news + " The rest comes later: do not ask it again.]", true, {}, "wake");
+        } catch (const std::exception& e) {
+            this->notice_(id, std::string("the answers of its questions not sent: ") + e.what(), true);
+        }
+    }
+    return "in the pending list: answer it any time";
+}
+
+_cold std::string cluster::Manager::askOpen(const std::string& id, const std::string& requestId)
+{
+    if (this->_replica) return this->call({{"cmd", "ask"}, {"action", "open"}, {"session", id}, {"request_id", requestId}}).value("done", std::string());
+    std::string where = id;
+    if (where.empty()) // any session with one pending
+        for (const cluster::Snapshot& s: this->listLight(true))
+            if (s.pendingLater() > 0) {
+                where = s.spec.id;
+                break;
+            }
+    if (where.empty()) return "nothing in the pending list";
+    const std::shared_ptr<cluster::Session> session = this->get_(where);
+    const cluster::Snapshot snap = session->snapshot();
+    const auto found = std::find_if(snap.permissions.begin(), snap.permissions.end(),
+        [&requestId](const cluster::Permission& p) {return requestId.empty() ? p.hidden : p.requestId == requestId;});
+    if (found == snap.permissions.end()) return "nothing in the pending list there";
+    if (found->tool == "AskUserQuestion") this->asking().open(found->requestId);
+    else session->showLater(found->requestId);
+    ++this->_version;
+    return "asked again";
 }
 
 _cold void cluster::Manager::askWithdraw(const std::string& session, const std::string& requestId, const std::string& note)
@@ -237,6 +323,7 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
                 return update;
             }
             it->second.questions = questions;
+            it->second.laterDue = it->second.later;
             it->second.told.clear();
             it->second.polled = cluster::now_ms();
         }
@@ -264,8 +351,15 @@ _cold std::string cluster::Manager::askTool(const std::string& session, const cl
     std::vector<std::string> stale;
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
-        for (const auto &[id, asked]: this->_toolAsks)
-            if (asked.session == session && !asked.done && textsOf(asked.questions) == textsOf(questions)) stale.push_back(id);
+        for (auto &[id, asked]: this->_toolAsks) {
+            if (asked.session != session || asked.done || textsOf(asked.questions) != textsOf(questions)) continue;
+            if (asked.later) { // asked again while the user put it on later: told so again, no second popup
+                asked.laterDue = true;
+                asked.polled = cluster::now_ms();
+                return id;
+            }
+            stale.push_back(id);
+        }
     }
     cluster::Permission permission;
     permission.requestId = "core-ask-" + std::to_string(++this->_coreAskN);
@@ -304,7 +398,7 @@ _cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, 
     const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(seconds, 0, 100));
     this->_toolAskDone.wait_until(lock, end, [&]() {
         const auto it = this->_toolAsks.find(requestId);
-        return it == this->_toolAsks.end() || it->second.done || !it->second.told.empty() || it->second.parked;
+        return it == this->_toolAsks.end() || it->second.done || !it->second.told.empty() || it->second.parked || it->second.laterDue;
     });
     const auto it = this->_toolAsks.find(requestId);
     if (it == this->_toolAsks.end()) return {{"done", true}, {"declined", true}, {"gone", true}};
@@ -321,6 +415,12 @@ _cold cluster::Json cluster::Manager::askToolWait(const std::string& requestId, 
         it->second.polled = 0;
         aside(it->second.session);
         return {{"done", true}, {"parked", true}, {"id", requestId}};
+    }
+    if (it->second.laterDue) { // the user put it on later: its call ends with that, the answers given so far with it
+        it->second.laterDue = false;
+        it->second.polled = 0;
+        return {{"done", true}, {"later", true}, {"id", requestId},
+            {"answers", it->second.given.empty() ? cluster::Json() : cluster::answers_grouped(it->second.questions, it->second.given)}};
     }
     it->second.polled = cluster::now_ms(); // a call waits for it: its answer goes to that call
     if (!it->second.told.empty()) { // the user wrote to the session (Alt+R): the call returns it, the question stays open
@@ -341,7 +441,7 @@ _cold void cluster::Manager::askToolCancel(const std::string& requestId, const s
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
         const auto it = this->_toolAsks.find(requestId);
-        if (it == this->_toolAsks.end() || it->second.session != owner) return;
+        if (it == this->_toolAsks.end() || it->second.session != owner || it->second.later) return; // put on later: it stays
         session = it->second.session;
         this->_toolAsks.erase(it);
     }
@@ -358,6 +458,8 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
 {
     std::string orphan; // a question no call waits for (it died with the agent at a restart, it returned what the user told it): its answers given as a prompt
     bool restored = false;
+    bool later = false;
+    std::string declinedLater;
     cluster::Json grouped;
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
@@ -371,13 +473,22 @@ _cold void cluster::Manager::toolAnswered_(const std::string& requestId, const b
         if (cluster::now_ms() - it->second.polled > 8000) { // a call waiting asks every 2 s
             orphan = declined ? std::string() : it->second.session; // declined: nothing to go on with, no turn spent
             restored = it->second.restored;
+            later = it->second.later;
+            if (declined && later) declinedLater = it->second.session;
             this->_toolAsks.erase(it);
         }
     }
     this->_toolAskDone.notify_all();
+    if (!declinedLater.empty()) { // told with what comes next: what waited for it needs its default now
+        try {
+            this->get_(declinedLater)->tellPlace("The user closed question " + requestId + " (put on later) without answering it: decide it yourself or drop what depends on it.",
+                "question " + requestId + " closed unanswered", this->config().changeNotes);
+        } catch (const utils::exception::IException&) {} // the session closed meanwhile
+    }
     if (orphan.empty()) return;
     const std::string said = cluster::answers_text(grouped);
-    const std::string text = std::string(restored ? "[xcluster restarted while you were asking the user (an update, a crash): your questions were put on hold"
+    const std::string text = later ? "[question " + requestId + " you asked, which the user put on later: they answered it now: " + said
+        + " Go on with these answers in mind - do not ask them again.]" : std::string(restored ? "[xcluster restarted while you were asking the user (an update, a crash): your questions were put on hold"
         : "[your call to the tool ask ended before the user answered (it returned what the user wrote to you, or it was dropped)") + "; they stayed open "
         "in their popup and the user answered them now: " + said + " Go on with these answers in mind - do not ask them again.]";
     cluster::guarded([this, orphan, text]() { // never under the lock of the popup that answered
@@ -398,20 +509,33 @@ _cold void cluster::Manager::keepAsks_(const bool force)
     std::set<std::string> seen;
     {
         std::lock_guard<std::mutex> lock(this->_toolAskMutex);
-        for (const auto &[id, asked]: this->_toolAsks)
-            if (!asked.done && seen.insert(id).second) asks.push_back({{"id", id}, {"session", asked.session}, {"questions", asked.questions}});
+        for (const auto &[id, asked]: this->_toolAsks) {
+            if (asked.done || !seen.insert(id).second) continue;
+            asks.push_back({{"id", id}, {"session", asked.session}, {"questions", asked.questions}});
+            if (!asked.later) continue;
+            asks.back()["later"] = true;
+            asks.back()["given"] = asked.given;
+        }
         for (const cluster::Json& kept: this->_asksKept) // not open again yet: kept for the run after
             if (seen.insert(kept.value("id", std::string())).second) asks.push_back(kept);
     }
-    for (const cluster::Snapshot& snap: this->list(true)) // AskUserQuestion of the agents (questions = claude)
-        for (const cluster::Permission& p: snap.permissions)
-            if (p.tool == "AskUserQuestion" && !cluster::showcase_request(p.requestId) && p.input.contains("questions") && p.input["questions"].is_array()
-                && seen.insert(p.requestId).second)
+    for (const cluster::Snapshot& snap: this->list(true)) // AskUserQuestion of the agents (questions = claude), what the user put on later
+        for (const cluster::Permission& p: snap.permissions) {
+            const bool question = p.tool == "AskUserQuestion" && p.input.contains("questions") && p.input["questions"].is_array();
+            if (question && !cluster::showcase_request(p.requestId) && seen.insert(p.requestId).second)
                 asks.push_back({{"id", p.requestId}, {"session", snap.spec.id}, {"questions", p.input["questions"]}});
+            else if (p.later && !p.requestId.starts_with("core-ask-") && seen.insert(p.requestId).second) {
+                asks.push_back({{"id", p.requestId}, {"session", snap.spec.id}, {"later", true}});
+                if (question) asks.back()["questions"] = p.input["questions"]; // a popup of xcluster: asked again, its answers as a prompt
+                else asks.back()["permission"] = p;
+            }
+        }
     const cluster::Json popup = this->asking().keep();
-    if (popup.is_object())
-        for (cluster::Json& ask: asks)
-            if (ask.value("id", std::string()) == popup.value("request_id", std::string())) ask["popup"] = popup;
+    for (cluster::Json& ask: asks) {
+        const std::string id = ask.value("id", std::string());
+        if (popup.is_object() && id == popup.value("request_id", std::string())) ask["popup"] = popup;
+        else if (const cluster::Json kept = this->asking().kept(id); !kept.is_null()) ask["popup"] = kept;
+    }
     const std::filesystem::path file = cluster::data_dir() / "asks.json";
     const std::string dump = asks.dump(-1, ' ', false, cluster::JSON_LENIENT);
     if (dump == this->_asksWritten) return;
@@ -442,7 +566,8 @@ _cold void cluster::Manager::restoreAsks_(void)
             const cluster::Json kept = cluster::read_json(cluster::data_dir() / "asks.json").value_or(cluster::Json());
             if (kept.is_object() && kept.contains("asks") && kept["asks"].is_array())
                 for (const cluster::Json& ask: kept["asks"])
-                    if (ask.is_object() && ask.contains("questions") && ask["questions"].is_array() && !ask["questions"].empty()
+                    if (ask.is_object() && ((ask.contains("questions") && ask["questions"].is_array() && !ask["questions"].empty())
+                        || (ask.contains("permission") && ask["permission"].is_object()))
                         && !ask.value("session", std::string()).empty() && !ask.value("id", std::string()).empty())
                         this->_asksKept.push_back(ask);
             for (const cluster::Json& ask: this->_asksKept) { // its ids never given again to a new question
@@ -463,7 +588,19 @@ _cold void cluster::Manager::restoreAsks_(void)
     }
     for (cluster::Json ask: ready) {
         const std::string session = ask.value("session", std::string());
+        if (ask.contains("permission") && ask["permission"].is_object()) { // a tool request put on later
+            try {
+                cluster::Permission pending = ask["permission"].get<cluster::Permission>();
+                pending.later = pending.hidden = pending.safety = true;
+                this->get_(session)->showcasePermission(pending);
+            } catch (const std::exception& e) {
+                cluster::debug("core", std::string("a request put on later not restored: ") + e.what());
+            }
+            continue;
+        }
+        const bool later = ask.value("later", false);
         cluster::Permission permission;
+        permission.later = permission.hidden = later;
         permission.requestId = ask.value("id", std::string());
         if (!permission.requestId.starts_with("core-ask-")) permission.requestId = "core-ask-" + std::to_string(++this->_coreAskN); // an AskUserQuestion: the ask of xcluster now
         permission.tool = "AskUserQuestion";
@@ -481,11 +618,17 @@ _cold void cluster::Manager::restoreAsks_(void)
             restored.session = session;
             restored.questions = ask["questions"];
             restored.restored = true;
+            restored.later = later;
+            restored.given = ask.value("given", cluster::Json::object());
             this->_toolAsks[permission.requestId] = restored;
         }
         try {
-            this->get_(session)->toolQuestion(permission);
-            this->notice_(session, "its question of the last run open again (xcluster restarted): your answers go to it");
+            if (later) // still in the pending list: no popup, no notification
+                this->get_(session)->showcasePermission(permission);
+            else {
+                this->get_(session)->toolQuestion(permission);
+                this->notice_(session, "its question of the last run open again (xcluster restarted): your answers go to it");
+            }
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> lock(this->_toolAskMutex);
             this->_toolAsks.erase(permission.requestId);

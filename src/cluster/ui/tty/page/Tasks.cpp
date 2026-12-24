@@ -52,9 +52,9 @@ ftxui::Element cluster::tty_ui::TtyUi::graph_(const ftxui::Dimensions& size)
         node.id = s.spec.id;
         node.name = s.spec.global ? "global" : s.spec.name;
         node.kind = kind == cluster::SessionKind::Global ? cluster::GraphKind::Global : cluster::GraphKind::Session;
-        node.tone = !s.permissions.empty() ? cluster::GraphTone::Waiting : s.state == cluster::State::Working || s.state == cluster::State::Starting ? cluster::GraphTone::Working
+        node.tone = s.asked() > 0 ? cluster::GraphTone::Waiting : s.state == cluster::State::Working || s.state == cluster::State::Starting ? cluster::GraphTone::Working
             : s.state == cluster::State::Error ? cluster::GraphTone::Error : cluster::background_busy(s) ? cluster::GraphTone::Busy : cluster::GraphTone::Idle;
-        node.detail = !s.permissions.empty() ? "waiting for you" : cluster::background_busy(s) ? "~_~ background" : cluster::state_name(s.state);
+        node.detail = s.asked() > 0 ? "waiting for you" : cluster::background_busy(s) ? "~_~ background" : cluster::state_label(s);
         node.info = cluster::short_path(s.spec.cwd) + (kind == cluster::SessionKind::Global ? std::string() : " · " + cluster::kind_name(kind));
         node.tokens = s.spec.tokens;
         node.parent = kind == cluster::SessionKind::Global ? "" : kind != cluster::SessionKind::Annex && present.contains(s.spec.parent) ? s.spec.parent : "annexes";
@@ -164,11 +164,11 @@ ftxui::Element cluster::tty_ui::TtyUi::tree_(const ftxui::Dimensions& size)
             }();
             const std::string id = s.spec.id;
             const bool busy = cluster::background_busy(s); // its background runs: active, purple
-            ftxui::Element row = ftxui::hbox({ftxui::text(branch) | ftxui::color(this->_theme.border), ftxui::text(!s.permissions.empty() ? "!" : s.state == cluster::State::Working || busy ? "●"
-                : s.state == cluster::State::Error ? "✖" : "○") | ftxui::color(!s.permissions.empty() ? this->_theme.warn : s.state == cluster::State::Working ? this->_theme.ok
+            ftxui::Element row = ftxui::hbox({ftxui::text(branch) | ftxui::color(this->_theme.border), ftxui::text(s.asked() > 0 ? "!" : s.state == cluster::State::Working || busy ? "●"
+                : s.state == cluster::State::Error ? "✖" : "○") | ftxui::color(s.asked() > 0 ? this->_theme.warn : s.state == cluster::State::Working ? this->_theme.ok
                 : s.state == cluster::State::Error ? this->_theme.error : busy ? this->_theme.busy : this->_theme.muted),
                 ftxui::text(" "),
-                ftxui::text(s.spec.global ? "global" : s.spec.name) | ftxui::bold, ftxui::text(std::string("  ") + (busy ? "~_~ background" : cluster::state_name(s.state)))
+                ftxui::text(s.spec.global ? "global" : s.spec.name) | ftxui::bold, ftxui::text(std::string("  ") + (busy ? "~_~ background" : cluster::state_label(s)))
                 | ftxui::color(busy ? this->_theme.busy : this->_theme.muted),
                 ftxui::text(labels) | ftxui::color(this->_theme.accent), ftxui::text(s.spec.summary.empty() ? "" : "  · " + cluster::one_line(s.spec.summary, 60)) | ftxui::color(this->_theme.muted) | ftxui::dim});
             rows.push_back(this->tap_(on ? row | ftxui::inverted : row, 0, [this, id]() {

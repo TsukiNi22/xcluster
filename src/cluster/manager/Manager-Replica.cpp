@@ -751,7 +751,7 @@ _cold void cluster::Manager::interrupt(const std::string& id)
         (void)this->call({{"cmd", "interrupt"}, {"session", id}});
         return;
     }
-    this->get_(id)->interrupt();
+    if (this->get_(id)->interrupt()) (void)this->killSession(id); // a second interrupt of an agent that takes none
 }
 
 _cold std::optional<cluster::Queued> cluster::Manager::unqueue(const std::string& id)

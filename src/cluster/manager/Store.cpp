@@ -330,12 +330,14 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"cost_usd", m.costKnown ? cluster::Json(cluster::live_cost(this->config(), snap)) : cluster::Json("local / unknown")},
         {"turn_cost", turn_cost_json_(this->config(), snap)},
     };
+    if (snap.spec.halted) json["halted"] = true; // stopped by force by the user: its queue waits for their next prompt
     if (const cluster::TodoCount todo = cluster::todo_count(snap); todo.total > 0) json["todo"] = {{"done", todo.done}, {"total", todo.total}, {"stale", todo.stale}}; // its task list
     json["permissions"] = cluster::Json::array();
     for (const cluster::Permission& p: snap.permissions) {
         json["permissions"].push_back({{"request_id", p.requestId}, {"tool", p.tool}, {"description", cluster::one_line(p.description, 200)}});
         if (!p.reason.empty()) json["permissions"].back()["reason"] = cluster::one_line(p.reason, 300);
         if (p.safety) json["permissions"].back()["safety"] = true;
+        if (p.hidden) json["permissions"].back()["later"] = true; // in the pending list: nothing waits for it
         // a question of the agent: its questions and options (answered with session_allow answers {question: label})
         if (p.tool == "AskUserQuestion" && p.input.contains("questions")) json["permissions"].back()["questions"] = p.input["questions"];
     }

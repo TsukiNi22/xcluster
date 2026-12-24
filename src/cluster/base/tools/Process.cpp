@@ -72,6 +72,140 @@ _cold void cluster::stop_group(const int pid, const bool force)
     (void)::kill(pid, force ? SIGKILL : SIGTERM);
 }
 
+_cold static bool process_read_(const std::filesystem::path& folder, cluster::ProcessInfo& process)
+{
+    // /proc/<pid>/stat: "pid (name) state ppid pgrp session ... starttime" - the name may hold spaces and parentheses: read after its last one
+    const std::string line = cluster::read_small(folder / "stat");
+    const std::size_t open = line.find('(');
+    const std::size_t close = line.rfind(')');
+    if (open == std::string::npos || close == std::string::npos || close < open) return false;
+    std::istringstream fields(line.substr(close + 1));
+    std::string field;
+    std::vector<std::string> values;
+    while (values.size() < 20 && fields >> field)
+        values.push_back(field);
+    if (values.size() < 20 || values[0].empty()) return false;
+    process.pid = static_cast<int>(std::strtol(line.c_str(), nullptr, 10));
+    process.state = values[0][0];
+    process.ppid = static_cast<int>(std::strtol(values[1].c_str(), nullptr, 10));
+    process.sid = static_cast<int>(std::strtol(values[3].c_str(), nullptr, 10));
+    process.start = std::strtoull(values[19].c_str(), nullptr, 10);
+    process.command = line.substr(open + 1, close - open - 1);
+    return true;
+}
+
+_cold std::vector<cluster::ProcessInfo> cluster::process_table(const std::filesystem::path& proc)
+{
+    std::vector<cluster::ProcessInfo> table;
+    std::error_code error;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(proc, error)) {
+        const std::string name = entry.path().filename().string();
+        if (name.empty() || name.find_first_not_of("0123456789") != std::string::npos) continue;
+        cluster::ProcessInfo process;
+        if (!process_read_(entry.path(), process)) continue;
+        std::string command = cluster::read_small(entry.path() / "cmdline");
+        std::replace(command.begin(), command.end(), '\0', ' ');
+        if (!cluster::trim(command).empty()) process.command = cluster::trim(command);
+        table.push_back(std::move(process));
+    }
+    return table;
+}
+
+_cold std::vector<cluster::ProcessInfo> cluster::process_tree(const std::vector<cluster::ProcessInfo>& table, const int root,
+    const std::set<int>& keep, const std::set<int>& spared)
+{
+    std::vector<cluster::ProcessInfo> tree;
+    if (root <= 1 || keep.contains(root)) return tree;
+    std::map<int, const cluster::ProcessInfo*> byPid;
+    for (const cluster::ProcessInfo& process: table)
+        byPid[process.pid] = &process;
+    for (const cluster::ProcessInfo& process: table) {
+        if (process.pid <= 1 || spared.contains(process.pid)) continue;
+        // up its parents: under the root (or in its session) and never through one that is kept
+        bool under = process.sid == root;
+        bool kept = false;
+        const cluster::ProcessInfo* at = &process;
+        for (std::size_t steps = 0; at != nullptr && at->pid > 1 && steps <= table.size(); ++steps) {
+            if (keep.contains(at->pid)) {
+                kept = true;
+                break;
+            }
+            if (at->pid == root) {
+                under = true;
+                break;
+            }
+            const auto parent = byPid.find(at->ppid);
+            at = parent == byPid.end() ? nullptr : parent->second;
+        }
+        if (under && !kept) tree.push_back(process);
+    }
+    return tree;
+}
+
+_cold std::set<int> cluster::process_ancestors(const std::vector<cluster::ProcessInfo>& table, const int pid)
+{
+    std::map<int, int> parents;
+    for (const cluster::ProcessInfo& process: table)
+        parents[process.pid] = process.ppid;
+    std::set<int> above;
+    for (int at = pid; at > 1 && above.insert(at).second; at = parents.contains(at) ? parents.at(at) : 0) {}
+    return above;
+}
+
+_cold std::uint64_t cluster::process_start(const int pid)
+{
+    cluster::ProcessInfo now;
+    return pid > 0 && process_read_("/proc/" + std::to_string(pid), now) ? now.start : 0;
+}
+
+_cold bool cluster::process_alive(const cluster::ProcessInfo& process)
+{
+    cluster::ProcessInfo now;
+    return process_read_("/proc/" + std::to_string(process.pid), now) && now.start == process.start && now.state != 'Z' && now.state != 'X';
+}
+
+_cold bool cluster::process_signal(const cluster::ProcessInfo& process, const int sig)
+{
+    if (process.pid <= 1 || process.pid == ::getpid() || !cluster::process_alive(process)) return false;
+    return ::kill(process.pid, sig) == 0;
+}
+
+_cold void cluster::process_end(std::vector<cluster::ProcessInfo>& tree, const std::set<int>& keep, const std::set<int>& spared, const int graceMs)
+{
+    for (const cluster::ProcessInfo& process: tree)
+        (void)cluster::process_signal(process, SIGTERM);
+    const std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now() + std::chrono::milliseconds(graceMs);
+    while (std::chrono::steady_clock::now() < end && std::any_of(tree.begin(), tree.end(), cluster::process_alive))
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    // what one of them started meanwhile (its parent still there, or its session): in the tree too
+    const std::vector<cluster::ProcessInfo> table = cluster::process_table();
+    std::set<int> known;
+    for (const cluster::ProcessInfo& process: tree)
+        known.insert(process.pid);
+    for (const cluster::ProcessInfo& root: std::vector<cluster::ProcessInfo>(tree)) {
+        if (!cluster::process_alive(root)) continue;
+        for (const cluster::ProcessInfo& process: cluster::process_tree(table, root.pid, keep, spared))
+            if (known.insert(process.pid).second) tree.push_back(process);
+    }
+    for (const cluster::ProcessInfo& process: tree)
+        (void)cluster::process_signal(process, SIGKILL);
+}
+
+_cold std::vector<cluster::ProcessInfo> cluster::process_marked(const std::vector<cluster::ProcessInfo>& table, const std::string& variable)
+{
+    std::vector<cluster::ProcessInfo> marked;
+    for (const cluster::ProcessInfo& process: table) {
+        if (process.pid <= 1 || process.pid == ::getpid()) continue;
+        std::ifstream file("/proc/" + std::to_string(process.pid) + "/environ", std::ios::binary); // another user's: not read
+        for (std::string value; std::getline(file, value, '\0');)
+            if (value == variable) {
+                marked.push_back(process);
+                break;
+            }
+    }
+    return marked;
+}
+
 _cold void cluster::Abort::started(const int running)
 {
     this->pid = running;

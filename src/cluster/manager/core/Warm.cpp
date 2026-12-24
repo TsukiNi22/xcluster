@@ -176,7 +176,7 @@ _cold void cluster::Manager::keepWarm_(void)
                     "warms it again by itself");
             continue;
         }
-        if (s.state != cluster::State::Idle || !s.permissions.empty() || s.queued > 0) continue;
+        if (s.state != cluster::State::Idle || s.asked() > 0 || s.queued > 0) continue;
         const std::int64_t last = s.spec.cachedAt; // answered requests only: a wake-up sent and failed is tried again until the cache expires
         const std::int64_t ttl = cluster::cache_ttl(config, s); // 5 or 60 min, auto: as its turns write it
         const int due = cluster::keep_warm_due(ttl, config.keepWarmMargin, last, now);

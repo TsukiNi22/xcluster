@@ -907,6 +907,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 [](const cluster::Config& cf) {return std::to_string(cf.autonomeRetries);}},
             {"autonome", "idle_minutes", "On by itself after (minutes)", SettingKind::Int, {}, "the mode turns itself on after so long without a prompt of the "
                 "user while sessions still work (0: never)", false, [](const cluster::Config& cf) {return std::to_string(cf.autonomeIdleMinutes);}},
+            {"autonome", "silent_minutes", "Silent agent stopped after (minutes)", SettingKind::Int, {}, "while the mode is on, an agent that sends nothing for so "
+                "long (6x while a tool runs) is stopped by force (/kill-session) and started again, within the retries (0: never)", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.autonomeSilentMinutes);}},
         }},
         {"debug", "Debug", {
             {"debug", "showcase_all", "Show everything", SettingKind::Action, {}, "every popup below in a row (the sounds apart), on this interface: the display blocks in the "

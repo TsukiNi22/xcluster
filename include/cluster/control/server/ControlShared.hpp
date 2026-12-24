@@ -160,6 +160,7 @@ _cold cluster::Json sub_schedule_(cluster::Manager& manager, const cluster::Json
 _cold void subGate_(cluster::Manager& manager, const std::string& owner, const cluster::Json& request);
 
 _cold void treeGate_(cluster::Manager& manager, const std::string& asker, const std::string& cmd, const cluster::Json& request);
+_cold void userReleases_(cluster::Manager& manager, const std::string& target, const bool agent); // stopped by the user: no agent starts it again
 
 } // namespace end
 #endif /* CONTROLSHARED_H */

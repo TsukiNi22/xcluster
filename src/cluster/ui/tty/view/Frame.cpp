@@ -24,7 +24,7 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         const ftxui::Color mark = s.state == cluster::State::Waiting ? this->_theme.warn : s.state == cluster::State::Error ? this->_theme.error : busy ? this->_theme.busy : this->_theme.muted;
         return ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold | ftxui::color(this->_theme.text),
             this->_manager.stayAwake() ? ftxui::text("☾ ") | ftxui::bold | ftxui::color(this->_theme.warn) : ftxui::emptyElement(), // run while asleep
-            ftxui::text(busy ? std::string("~_~ background") : state_mark_(s.state) + " " + cluster::state_name(s.state)) | ftxui::color(mark),
+            ftxui::text(busy ? std::string("~_~ background") : state_mark_(s.state) + " " + cluster::state_label(s)) | ftxui::color(mark),
             running.empty() ? ftxui::emptyElement() : ftxui::text(" " + running) | ftxui::color(this->_theme.accent),
             ftxui::filler(), ftxui::text("  " + s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
     }
@@ -45,7 +45,7 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         path = level >= 5 ? std::string() : level >= 3 ? std::filesystem::path(cluster::expand_home(s.spec.cwd)).filename().string() : cluster::short_path(s.spec.cwd);
         where = this->whereOf_(s);
         if (level >= 3 && where.find(" · " + this->_host) != std::string::npos) where = where.substr(0, where.find(" · " + this->_host)); // the branch only
-        const int rest = ftxui::string_width(" " + s.spec.name + " " + " " + cluster::kind_style(s.spec).icon + " " + cluster::kind_style(s.spec).label + " " + " " + std::string(cluster::background_busy(s) ? "~_~ background" : cluster::state_name(s.state)) + " " + model + "  " + auth + "  " + effort + "  "
+        const int rest = ftxui::string_width(" " + s.spec.name + " " + " " + cluster::kind_style(s.spec).icon + " " + cluster::kind_style(s.spec).label + " " + " " + std::string(cluster::background_busy(s) ? "~_~ background" : cluster::state_label(s)) + " " + model + "  " + auth + "  " + effort + "  "
             + mode + agents + "  " + where + " ");
         if (rest + ftxui::string_width(path) <= width) break;
         // the folder shortened first, from its start (its end is what tells it): the rest kept whole while it still says something
@@ -63,7 +63,7 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         this->_manager.stayAwake() ? this->tap_(ftxui::text(" ☾ awake ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn), 0,
             [this]() {this->run_({"awake", "", "", "", false}, "");}) : ftxui::emptyElement(),
         cluster::background_busy(s) ? ftxui::text(" ~_~ background ") | ftxui::color(this->_theme.busy)
-            : ftxui::text(" " + std::string(cluster::state_name(s.state)) + " ") | ftxui::color(s.state == cluster::State::Error ? this->_theme.error : this->_theme.text),
+            : ftxui::text(" " + std::string(cluster::state_label(s)) + " ") | ftxui::color(s.state == cluster::State::Error ? this->_theme.error : this->_theme.text),
         this->tap_(ftxui::text(model) | ftxui::color(this->_theme.muted), 0, [this]() {this->pick_("model:");}),
         // how it is billed: api (an API key, per token) | auth (a login, a subscription) | local; its thinking and mode; each one a click away
         this->tap_(ftxui::text("  " + auth) | ftxui::bold | ftxui::color(auth == "api" ? this->_theme.warn : this->_theme.ok), 0, [this]() {this->pick_("backend:");}),
@@ -100,8 +100,9 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
 
 ftxui::Element cluster::tty_ui::TtyUi::permission_(const cluster::Snapshot& s)
 {
-    if (s.permissions.empty()) return ftxui::emptyElement();
-    const cluster::Permission& p = s.permissions.front();
+    const cluster::Permission* first = s.firstAsked();
+    if (first == nullptr) return ftxui::emptyElement();
+    const cluster::Permission& p = *first;
     const cluster::Config& c = this->_manager.config();
     const std::string id = s.spec.id;
     // its answers clicked (on this session, the one shown or not)

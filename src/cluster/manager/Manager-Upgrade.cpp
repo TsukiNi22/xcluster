@@ -181,7 +181,7 @@ _cold bool cluster::Manager::hold_(const std::string& id, const std::string& tex
 _cold void cluster::Manager::holdAsks_(std::set<std::string>& asked)
 {
     for (const cluster::Snapshot& s: this->list(true))
-        if (s.state == cluster::State::Waiting && !s.permissions.empty() && !asked.contains(s.spec.id)) {
+        if (s.state == cluster::State::Waiting && s.asked() > 0 && !asked.contains(s.spec.id)) {
             asked.insert(s.spec.id);
             this->holdAsk_(s);
         }
@@ -199,6 +199,7 @@ _cold void cluster::Manager::holdAsk_(const cluster::Snapshot& s)
     std::string what;
     std::size_t kept = 0;
     for (const cluster::Permission& p: s.permissions) {
+        if (p.later) continue; // in the pending list: kept in asks.json, nothing waits for it
         const bool question = p.tool == "AskUserQuestion" && p.input.contains("questions") && p.input["questions"].is_array() && !p.input["questions"].empty();
         if (question && p.requestId.starts_with("core-ask-")) { // the tool ask: its call returns that, the question stays as it is
             std::lock_guard<std::mutex> lock(this->_toolAskMutex);

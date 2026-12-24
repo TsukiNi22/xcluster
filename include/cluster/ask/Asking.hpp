@@ -139,6 +139,7 @@ class Asking {
         mutable std::mutex _mutex;
         std::optional<cluster::Ask> _ask;
         std::set<std::string> _offered;         // the requests opened once (declined or answered: not again)
+        std::string _wanted;                    // the one asked to open (from the pending list)
         std::map<std::string, cluster::Json> _kept; // a popup of the last run (asks.json), by request id: as it was when it opens again
         std::pair<std::string, std::string> _toRead; // <session, prompt>: a free text to give to its reader, out of the lock (_mutex)
         std::set<std::string> _cancelled;       // the requests given to the global session then cancelled: its late answers refused
@@ -166,6 +167,7 @@ class Asking {
         _cold _nodiscard std::string interpret_(void); // under the lock: the free text of the question given to its reader ("" or why not)
         _cold void read_(void);                     // the prompt waiting sent to its reader
         _cold void readDone_(const std::string& session); // the turn of the reader over: its values put in the popup, never sent
+        _cold _nodiscard static cluster::Json state_(const cluster::Ask& ask); // a popup, all of it (kept, restored)
         _cold void flush_(void);                     // an interface: the commands sent in the background are done
         _cold _nodiscard cluster::Json work_(const cluster::Ask& ask) const; // the live turn of the session at it (telling / global)
         _cold void post_(cluster::Json request);     // an interface: sent to the core by a worker, in order
@@ -212,6 +214,11 @@ class Asking {
         _cold _nodiscard cluster::Json json(void) const;  // the question shown (null: none): the web page, the commands
         _nodiscard std::uint64_t version(void) const;      // a replica: the version of its core
         _cold _nodiscard cluster::Json keep(void) const;   // the popup open, all of it (what is chosen, typed, chatted on each question): kept over a restart
+        _cold _nodiscard cluster::Json kept(const std::string& requestId) const; // the state of a popup not open, null: none
+        // put on later: the popup closed, its state kept (under newId when given), the answers given so far
+        _cold _nodiscard cluster::Json later(const std::string& requestId, const std::string& newId = {});
+        _cold void open(const std::string& requestId); // one of the pending list: its popup next, the one open kept for after
+        _cold void offer(const std::string& requestId); // opened in its turn again (the autonomous mode over)
         _cold void restore(const cluster::Json& state);    // a popup kept: as it was when its question opens again
 
         // ---------- Constructor -------- //

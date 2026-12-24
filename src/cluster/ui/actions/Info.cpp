@@ -179,7 +179,7 @@ _cold std::string session_info_(cluster::Manager& manager, const std::string& id
     for (const cluster::UsageWindow& w: usage.windows)
         if (w.used >= 0) put("account", w.name + " window " + account_share_(manager, usage.vendor, w) + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
     if (snap->queued > 0) put("queued", std::to_string(snap->queued) + " prompt(s)");
-    if (!snap->permissions.empty()) put("waiting", std::to_string(snap->permissions.size()) + " permission(s)");
+    if (snap->asked() > 0) put("waiting", std::to_string(snap->asked()) + " permission(s)");
     if (!snap->remoteUrl.empty()) put("remote", snap->remoteUrl);
     return text;
 }
@@ -318,7 +318,7 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
     std::string text = "# Context · " + label(s) + "\n\n";
     if (window <= 0) // another agent than Claude Code: not told, never a gauge against a guess
         return text + "used: " + (used > 0 ? cluster::human_tokens(used) : std::string("not available")) + "\nwindow: not available\nmodel: " + model
-            + "\nstate: " + cluster::state_name(s.state);
+            + "\nstate: " + cluster::state_label(s);
     text += "used: " + gauge_(static_cast<double>(used) / static_cast<double>(window), 20) + " · " + guess + cluster::human_tokens(used) + " / " + cluster::human_tokens(window);
     if (parts && c.threshold > 0)
         text += "\nauto-compact: at " + cluster::human_tokens(c.threshold) + " (" + std::to_string(c.threshold * 100 / window) + "%) · "
@@ -328,7 +328,7 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
         text += "\nat most: " + cluster::context_text(cluster::context_cap(manager.config(), s.spec)) + " (/context <size>: this session's own)";
     if (const std::string waits = cluster::overview_waits(s.spec.id); !waits.empty())
         text += "\nwaits: " + waits + " (/update session: now)";
-    text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_name(s.state);
+    text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_label(s);
     if (parts) {
         // what fills it, as claude tells it (its /context): the parts in it - what came since counted in its messages (~: guessed until it tells
         // them again) -, the room kept for the compaction, the free room

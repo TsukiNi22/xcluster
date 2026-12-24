@@ -169,7 +169,7 @@ _cold std::string web_action_refused_(const cluster::Config& config, const std::
     // a key of the terminal page (the palette, a click): what the API of the page lets a device do (Web.cpp), under the same gates, and the moves of its interface.
     // Never the web access itself, the voice, the keys of the providers, the desktop of this computer, an update, the trash emptied. Why, "" allowed
     static const std::set<std::string> open = {"new_session", "new", "profile", "send", "close_session", "delete_ask", "delete_session", "restore", "rename", "describe", "category", "tags", "cd", "fork",
-        "resume", "send_next", "interrupt", "allow", "always", "deny", "mode", "model", "effort", "context_size", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper", "improve",
+        "resume", "send_next", "interrupt", "kill_session", "allow", "always", "deny", "mode", "model", "effort", "context_size", "apply", "model_go", "share", "export", "keep_warm", "keep_warm_force", "compact_go", "vision", "helper", "improve",
         "task_add", "task_act", "task_menu", "sched_new", "sched_pick", "sched_when", "sched_text", "sched_make", "sched_act", "sched_edit", "sched_menu", "job_act",
         "display_tick", "display_click", "display_form", "display_play", "pin_display", "pin_entry", "pin_last", "unpin", "import", "importer", "importer_agent",
         "focus", "tasks_view", "cancel", "trash_view", "trash_item", "panel", "stats", "jobs", "shells", "info", "group", "vim"};
@@ -364,11 +364,18 @@ _cold void subGate_(cluster::Manager& manager, const std::string& owner, const c
     }
 }
 
+_cold void userReleases_(cluster::Manager& manager, const std::string& target, const bool agent)
+{
+    if (const std::optional<cluster::Snapshot> snap = manager.snapshot(manager.resolve(target)); agent && snap && snap->spec.halted)
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the user stopped " + snap->spec.name
+            + " by force: only a prompt of theirs or /continue-work starts it again (your messages wait in its queue)");
+}
+
 _cold void treeGate_(cluster::Manager& manager, const std::string& asker, const std::string& cmd, const cluster::Json& request)
 {
     // the session policy ([sessions] session_policy, annex_to_global): what a session may do to the other ones (you: everything); its reports and the
     // answers relayed by the core never pass here
-    static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
+    static const std::set<std::string> acting = {"send", "slash", "read", "status", "close", "interrupt", "kill_session", "wait", "model", "mode", "connectors", "allow", "rename", "describe", "pin",
         "unpin", "pin_get", "fork", "restore", "purge", "delete", "rewind", "keep_warm", "unqueue", "send_next", "agent_stop", "work", "transcript","messages", "older",
         "export", "context", "set_context", "todos", "spawn", "task_add", "fanout", "schedule_add", "schedule_edit", "review_request", "lead_push", "cd", "resume", "wipe",
         "background", "edit", "compact_ask", "compact_go"};

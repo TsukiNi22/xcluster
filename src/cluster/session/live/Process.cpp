@@ -46,6 +46,8 @@ File Description:
 #include <set>
 #include <map>
 
+static constexpr std::int64_t FORCE_READ_MS = 2000; // a forced stop: its pipes read that long at most
+
 namespace cluster::session_detail { // namespace start
 
 _cold void add_(cluster::Usage& to, const cluster::Usage& from)
@@ -106,13 +108,24 @@ _cold void cluster::Session::read_(void)
     std::string errBuffer;
     std::array<char, 16384> chunk{};
     int open = 2;
+    std::set<int> closed;
     while (open > 0) {
+        // a forced stop: its agent is dead, a process detached from it may hold these pipes for ever
+        if (const std::int64_t forced = this->_forcedAt; forced != 0 && cluster::now_ms() - forced > FORCE_READ_MS) {
+            for (const int fd: {outFd, errFd})
+                if (!closed.contains(fd)) {
+                    poll.unlink(fd);
+                    ::close(fd);
+                }
+            break;
+        }
         for (const epoll_event& event: poll.wait(500)) {
             const int fd = event.data.fd;
             const ssize_t size = ::read(fd, chunk.data(), chunk.size());
             if (size <= 0) {
                 poll.unlink(fd);
                 ::close(fd);
+                closed.insert(fd);
                 --open;
                 continue;
             }
@@ -156,7 +169,7 @@ _cold void cluster::Session::runTurns_(void)
         std::string prompt;
         {
             std::lock_guard<std::mutex> lock(this->_mutex);
-            if (this->_pending.empty()) {
+            if (this->_pending.empty() || this->_data.spec.halted) {
                 this->_busy = false;
                 return;
             }
@@ -168,6 +181,7 @@ _cold void cluster::Session::runTurns_(void)
             this->_pending.pop_front();
             this->queue_();
             this->_data.state = cluster::State::Working;
+            this->_interruptAt = this->_interruptDue = 0; // of the turn before
             this->_turn = {};
             this->clearRunning_();
             this->turnStart_();
@@ -218,7 +232,7 @@ _cold void cluster::Session::finished_(int code)
             this->_data.metrics.current = {};
             this->clearRunning_();
             const bool turning = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting;
-            const bool killed = std::exchange(this->_killing, false); // stopped by a second interrupt: no failure, started by the next prompt
+            const bool killed = std::exchange(this->_killing, false); // stopped on purpose (a forced stop): no failure, started by the next prompt
             this->_interruptAt = this->_interruptDue = 0;
             this->_data.state = this->_stopping ? cluster::State::Stopped : killed ? cluster::State::Idle : cluster::State::Error;
             if (!this->_stopping && !killed) {
@@ -271,7 +285,7 @@ _cold void cluster::Session::tell_(const std::vector<cluster::Event>& events)
 /* parsing */
 _cold void cluster::Session::line_(const std::string& line)
 {
-    if (cluster::trim(line).empty()) return;
+    if (this->_forcedAt != 0 || cluster::trim(line).empty()) return; // being stopped by force: its last words change nothing
     cluster::Json event;
     try {
         event = cluster::json_parse(line);
@@ -281,7 +295,7 @@ _cold void cluster::Session::line_(const std::string& line)
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         const std::string& driver = this->_launch.backend.provider.driver;
-        this->_heard = cluster::now_ms();
+        this->_heard = this->_data.heard = cluster::now_ms();
         this->_deaf = false;
         try {
             if (driver == "opencode") this->opencode_(event);

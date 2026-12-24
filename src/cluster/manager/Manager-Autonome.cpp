@@ -15,7 +15,9 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/manager/Manager.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/session/Display.hpp"
 #include <filesystem>
+#include <cstdlib>
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -37,6 +39,13 @@ constexpr const char* AUTONOME_DENY = "The user is away (autonomous mode of xclu
     "and say so in your final answer.";
 
 _cold std::filesystem::path file_(void) {return cluster::data_dir() / "autonome.json";}
+
+_cold std::string end_(const std::int64_t until)
+{
+    // when the mode ends, as known
+    if (until <= 0) return "It lasts until the user quits it.";
+    return "It ends at " + cluster::clock_time(until) + " (in " + cluster::took(std::max<std::int64_t>(0, until - cluster::now()) * 1000) + "), or when the user quits it.";
+}
 
 _cold cluster::Json recommended_(const cluster::Json& questions)
 {
@@ -67,6 +76,16 @@ _cold std::int64_t retry_delay_(const int done)
 }
 
 } // namespace
+
+_cold static bool silent_(const cluster::Snapshot& snap, const int minutes)
+{
+    // at work, waiting on nobody, nothing read from its agent for so long (6x while a tool runs: a long command tells nothing)
+    std::int64_t limit = static_cast<std::int64_t>(minutes) * 60000;
+    if (const char* test = std::getenv("XCLUSTER_TEST_SILENT_MS"); test != nullptr) limit = std::atoll(test);
+    if (limit <= 0 || snap.state != cluster::State::Working || snap.asked() > 0 || snap.turnSince <= 0) return false;
+    if (std::any_of(snap.tools.begin(), snap.tools.end(), [&snap](const cluster::ToolRun& run) {return !run.done && run.time * 1000 >= snap.turnSince - 2000;})) limit *= 6;
+    return cluster::now_ms() - std::max(snap.heard, snap.turnSince) >= limit;
+}
 
 _cold cluster::Json cluster::Manager::autonome(void) const
 {
@@ -99,6 +118,63 @@ _cold void cluster::Manager::autonomeSave_(void)
         cluster::debug("autonome", std::string("not saved: ") + e.what());
     }
     ++this->_version;
+}
+
+_cold void cluster::Manager::autonomeBrief_(const std::int64_t until, const std::string& by)
+{
+    // the global session told once per change (start, new window), hidden: with what it receives next, not repeated at each request
+    try {
+        this->get_(GLOBAL_ID)->tellPlace("<xcluster-autonomous>The autonomous mode of xcluster is on (by " + by + "): the user is away. " + end_(until)
+            + " Until then manage alone. Be critical with every request, question and report: accept nothing without checking its proof (result, test, file), "
+            "refuse or send back what is weak or unclear. Take the safe, reversible choice and keep a list of your decisions for the user. What is destructive "
+            "or outside the user's rules still waits for them: never do or allow it (a request: autonome {action: \"aside\"}).</xcluster-autonomous>",
+            "[autonomous mode] on", this->config().changeNotes);
+    } catch (const utils::exception::IException&) {} // no global session
+}
+
+_cold void cluster::Manager::autonomeEnd_(const std::string& reason)
+{
+    // one message at its end: why, and what still waits for the user. A prompt when the global session worked meanwhile, else with its next one
+    const std::vector<cluster::Snapshot> all = this->listLight(true);
+    std::vector<std::string> waiting;
+    std::int64_t before = 0;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        before = this->_autonome.value("global_turns", static_cast<std::int64_t>(0));
+        for (const cluster::Json& a: this->_autonome.value("aside", cluster::Json::array()))
+            waiting.push_back(a.value("name", std::string()) + ": " + a.value("what", std::string()));
+    }
+    for (const cluster::Snapshot& s: all)
+        for (const cluster::Permission& p: s.permissions) {
+            const std::string one = s.spec.name + ": " + cluster::one_line(p.description, 120);
+            if (std::none_of(waiting.begin(), waiting.end(), [&one](const std::string& w) {return w.starts_with(one.substr(0, 60));})) waiting.push_back(one);
+        }
+    std::string text = "[autonomous mode over: " + reason + "] ";
+    if (waiting.empty()) text += "Nothing waits for the user.";
+    else {
+        text += "Still waiting for the user:";
+        for (std::size_t i = 0; i < waiting.size() && i < 10; ++i)
+            text += "\n- " + waiting[i];
+        if (waiting.size() > 10) text += "\n- and " + std::to_string(waiting.size() - 10) + " more";
+    }
+    text += "\nGive them the list of your decisions when they are there.";
+    for (const cluster::Snapshot& s: all) // what was put on later: asked again, the user is back
+        for (const cluster::Permission& p: s.permissions) {
+            if (!p.hidden) continue;
+            try {
+                this->get_(s.spec.id)->showLater(p.requestId);
+                this->asking().offer(p.requestId);
+            } catch (const utils::exception::IException&) {} // closed meanwhile
+        }
+    for (const cluster::Snapshot& s: all) {
+        if (s.spec.id != GLOBAL_ID) continue;
+        try {
+            if (s.state != cluster::State::Stopped && (s.state == cluster::State::Working || s.metrics.turns > before)) this->send(GLOBAL_ID, text, false, {}, "mcp");
+            else this->get_(GLOBAL_ID)->tellPlace("<xcluster-autonomous>" + text + "</xcluster-autonomous>", "[autonomous mode] over", this->config().changeNotes);
+        } catch (const std::exception& e) {
+            cluster::debug("autonome", std::string("its end not told: ") + e.what());
+        }
+    }
 }
 
 _cold void cluster::Manager::autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule)
@@ -134,8 +210,10 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
         if (renewed) {
             this->_autoSeen.clear();
             this->_autoRetry.clear();
+            this->_autoHung.clear();
             this->autonomeLog_("", "a new window, until " + cluster::clock_time(until), "on", "by " + by);
             this->autonomeSave_();
+            this->autonomeBrief_(until, by);
             return this->autonome();
         }
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -163,6 +241,9 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
     const std::int64_t minutes = options.is_object() ? options.value("minutes", static_cast<std::int64_t>(0)) : 0;
     if (minutes > 0) until = now + minutes * 60;
     const std::vector<cluster::Snapshot> all = this->listLight(true);
+    std::int64_t globalTurns = 0;
+    for (const cluster::Snapshot& s: all)
+        if (s.spec.id == GLOBAL_ID) globalTurns = s.metrics.turns;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_autonome.value("on", false)) {
@@ -172,10 +253,11 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
         }
         this->_autonome = {{"on", true}, {"by", by.empty() ? std::string("user") : by}, {"since", now}, {"until", until}, {"over", false}, {"finished", false},
             {"options", chosen}, {"counts", {{"allowed", 0}, {"denied", 0}, {"answered", 0}, {"global", 0}, {"waiting", 0}, {"retried", 0}, {"models", 0}}},
-            {"tokens_at", spent_(all)}, {"hypotheses", cluster::Json::array()}, {"log", cluster::Json::array()}, {"modes", cluster::Json::object()}};
+            {"tokens_at", spent_(all)}, {"global_turns", globalTurns}, {"hypotheses", cluster::Json::array()}, {"log", cluster::Json::array()}, {"modes", cluster::Json::object()}};
     }
     this->_autoSeen.clear();
     this->_autoRetry.clear();
+    this->_autoHung.clear();
     if (chosen["permissions"] == "auto") {
         // the auto mode of Claude Code (its classifier) on every session that asks: its own mode back at the return
         cluster::Json modes = cluster::Json::object();
@@ -195,6 +277,7 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
     this->autonomeLog_("", "started (" + summary + (until > 0 ? ", until " + cluster::clock_time(until) : std::string()) + ")", "on", "by " + (by.empty() ? std::string("user") : by));
     this->autonomeSave_();
     this->notice_("", "autonomous mode on (" + summary + ")");
+    this->autonomeBrief_(until, by.empty() ? std::string("user") : by);
     return this->autonome();
 }
 
@@ -237,6 +320,7 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
             recap += "\n- " + a.value("name", std::string()) + ": " + a.value("what", std::string()) + (a.value("why", std::string()).empty() ? "" : " (" + a.value("why", std::string()) + ")");
     }
     if (counts.value("waiting", 0) > 0) recap += "\nThe questions left for you still wait in their popups.";
+    if (!state.value("over", false)) this->autonomeEnd_("the user quit it");
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         state["on"] = false;
@@ -246,6 +330,7 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
     }
     this->_autoSeen.clear();
     this->_autoRetry.clear();
+    this->_autoHung.clear();
     this->_userAt = cluster::now();
     this->autonomeSave_();
     this->notice_("", "autonomous mode off");
@@ -389,6 +474,7 @@ _cold std::string cluster::Manager::autonomeAside(const std::string& session, co
     }
     this->autonomeLog_(snap->spec.id, what, "set aside for you" + (why.empty() ? std::string() : ": " + cluster::one_line(why, 200)), "questions mixed");
     this->autonomeSave_();
+    (void)this->askLater(snap->spec.id, requestId); // in the pending list: the session goes on with what does not need it
     (void)this->notify({"autonome", "Autonomous mode: " + snap->spec.name + " waits for you", what, cluster::Face::Attentive, true, "message-new-instant"}, "autonome");
     return "set aside: it waits for the user";
 }
@@ -439,6 +525,7 @@ _cold void cluster::Manager::autonomeTick_(void)
         }
         this->autonomeLog_("", "its window is over", "decisions stopped", "until " + cluster::clock_time(until));
         this->autonomeSave_();
+        this->autonomeEnd_("its time window is over (" + cluster::clock_time(until) + ")");
         (void)this->notify({"autonome", "Autonomous mode: window over", "nothing more is decided for you; the screens stay locked until you quit it", cluster::Face::Attentive, false,
             "message-new-instant"}, "autonome");
         return;
@@ -458,7 +545,7 @@ _cold void cluster::Manager::autonomeTick_(void)
     for (const cluster::Snapshot& snap: all) {
         const std::string id = snap.spec.id;
         for (const cluster::Permission& p: snap.permissions) {
-            if (!this->_autoSeen.insert(id + "/" + p.requestId).second) continue;
+            if (p.later || !this->_autoSeen.insert(id + "/" + p.requestId).second) continue; // in the pending list: the user decides
             bool coreAsk = false;
             bool told = false;
             {
@@ -489,6 +576,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                         } else {
                             tally("waiting");
                             this->autonomeLog_(id, p.description, "left for the user", "global_questions wait");
+                            (void)this->askLater(id, p.requestId); // its call returns: it goes on with the rest
                             (void)this->notify({GLOBAL_ID, "Autonomous mode: the global session asks", cluster::one_line(p.description, 200) + " (it waits for you, the rest goes on)",
                                 cluster::Face::Attentive, true, "message-new-instant"}, "autonome");
                         }
@@ -529,8 +617,8 @@ _cold void cluster::Manager::autonomeTick_(void)
                         this->send(GLOBAL_ID, "[autonomous mode: permission request from " + snap.spec.name + " (" + id + ")] " + std::string(p.safety ? "stopped by the safety check of "
                             "Claude Code: " : "") + p.tool + ": " + cluster::one_line(p.description, 400) + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")")
                             + " - request_id \"" + p.requestId + "\"\nThe user is away. Decide it with session_allow {session: \"" + id + "\", request_id, behavior: allow | deny}: "
-                            "refuse what is really dangerous or implies too much (destroying data, spending tokens or money, rewriting the rules of a whole project), "
-                            "allow ordinary work. Never ask the user now.", false, {}, "mcp");
+                            "refuse what is weak, dangerous or implies too much (destroying data, spending tokens or money, rewriting the rules of a whole project), "
+                            "allow ordinary work; or leave it for the user with autonome {action: \"aside\", session, request_id, why}. Never ask the user now.", false, {}, "mcp");
                     tally("global");
                     this->autonomeLog_(id, p.tool + ": " + p.description, "given to the global session to judge", "permissions " + permissions);
                 }
@@ -538,9 +626,27 @@ _cold void cluster::Manager::autonomeTick_(void)
                 this->autonomeLog_(id, p.description, std::string("failed: ") + e.what(), "-");
             }
         }
+        // an agent that sends nothing for long: hung, stopped by force and started again, the retries limit kept
+        if (snap.state == cluster::State::Idle && !snap.stopped) this->_autoHung.erase(id);
+        if (silent_(snap, config.autonomeSilentMinutes)) {
+            int& hung = this->_autoHung[id];
+            const int limit = options.value("retries", 0);
+            if (limit > 0 && hung >= limit) continue;
+            try {
+                (void)this->killSession(id, false);
+                (void)this->resume(id);
+                ++hung;
+                tally("retried");
+                this->autonomeLog_(id, "silent for " + cluster::took(cluster::now_ms() - std::max(snap.heard, snap.turnSince)), "stopped by force, started again (try "
+                    + std::to_string(hung) + ")", "silent_minutes " + std::to_string(config.autonomeSilentMinutes));
+            } catch (const std::exception& e) {
+                this->autonomeLog_(id, "silent agent", std::string("failed: ") + e.what(), "-");
+            }
+            continue;
+        }
         // a stopped session (an API error, a cut, a usage limit): started again after growing delays
         if (snap.state == cluster::State::Stopped) continue;
-        if (!snap.stopped || (snap.state != cluster::State::Idle && snap.state != cluster::State::Error)) {
+        if (!snap.stopped || snap.spec.halted || (snap.state != cluster::State::Idle && snap.state != cluster::State::Error)) {
             if (!snap.stopped) this->_autoRetry.erase(id);
             continue;
         }

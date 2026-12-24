@@ -170,7 +170,7 @@ _cold cluster::SimpleCard cluster::simple_card(const cluster::Snapshot& snap, co
     card.since = snap.entries.empty() ? 0 : snap.entries.back().time;
     // its state in one word: a permission waits > an error > a turn runs > starting > answered (done) / never asked (ready)
     const bool answered = std::any_of(snap.entries.begin(), snap.entries.end(), [](const cluster::Entry& e) {return e.kind == cluster::EntryKind::Assistant;});
-    if (!snap.permissions.empty() || snap.state == cluster::State::Waiting) card.state = "needs";
+    if (snap.asked() > 0 || snap.state == cluster::State::Waiting) card.state = "needs";
     else if (snap.state == cluster::State::Error || (!snap.lastError.empty() && snap.state != cluster::State::Working)) card.state = "stuck";
     else if (snap.state == cluster::State::Working || snap.state == cluster::State::Remote) card.state = "working";
     else if (snap.state == cluster::State::Starting) card.state = "starting";
@@ -178,9 +178,10 @@ _cold cluster::SimpleCard cluster::simple_card(const cluster::Snapshot& snap, co
     // what it does now, in words: its todo in progress, else its step; done: the start of its last answer
     if (card.state == "needs") {
         // a question (AskUserQuestion: its own popup) said as one, a tool by its name
-        const bool question = !snap.permissions.empty() && snap.permissions.front().tool == "AskUserQuestion";
+        const cluster::Permission* first = snap.firstAsked();
+        const bool question = first != nullptr && first->tool == "AskUserQuestion";
         card.doing = question ? simple_word("do_question", lang)
-            : simple_word("do_wait", lang) + (snap.permissions.empty() ? std::string() : " · " + snap.permissions.front().tool);
+            : simple_word("do_wait", lang) + (first == nullptr ? std::string() : " · " + first->tool);
     } else if (card.state == "stuck") {
         card.doing = snap.lastError.empty() ? simple_word("do_stuck", lang) : cluster::one_line(snap.lastError, 90);
     } else if (card.state == "working") {
@@ -210,7 +211,7 @@ _cold std::vector<cluster::SimpleAsk> cluster::simple_asks(const std::vector<clu
     std::vector<cluster::SimpleAsk> asks;
     for (const cluster::Snapshot& snap: sessions)
         for (const cluster::Permission& p: snap.permissions) {
-            if (p.tool == "AskUserQuestion") continue; // a question: its own card (Answer), never an Allow of a tool
+            if (p.hidden || p.tool == "AskUserQuestion") continue; // put on later; a question: its own card (Answer), never an Allow of a tool
             cluster::SimpleAsk ask;
             ask.session = snap.spec.id;
             ask.name = snap.spec.global ? simple_word("assistant", lang) : snap.spec.name;

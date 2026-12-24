@@ -93,7 +93,7 @@ _cold static cluster::Json task_(const cluster::Snapshot& s, const cluster::SubA
     state_(item, task_state_(a));
     std::string permission;
     for (const cluster::Permission& p: s.permissions)
-        if (running && !p.agent.empty() && (p.agent == a.taskId || p.agent == a.toolUseId)) permission = p.tool + " · " + cluster::one_line(p.description, 300);
+        if (running && !p.hidden && !p.agent.empty() && (p.agent == a.taskId || p.agent == a.toolUseId)) permission = p.tool + " · " + cluster::one_line(p.description, 300);
     if (!permission.empty()) state_(item, "waiting");
     if (a.started > 0) item["time"] = span_(((a.ended > 0 ? a.ended : now_ms) - a.started) / 1000);
 

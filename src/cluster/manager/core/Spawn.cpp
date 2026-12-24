@@ -84,6 +84,7 @@ _cold cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
         {"pin_folded", spec.pinFolded}, // the view of its kind (3.1.0: state.json views)
         {"connectors", spec.connectors}, // the claude.ai connectors given to it (3.2.0)
+        {"halted", spec.halted}, // stopped by force by the user (3.24.0)
     };
 }
 
@@ -97,6 +98,7 @@ _cold cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.claudeId = json.value("claude_id", std::string());
     spec.leaf = json.value("leaf", std::string());
     spec.resumeAt = json.value("resume_at", std::string());
+    spec.halted = json.value("halted", false);
     spec.fork = json.value("fork", false);
     spec.model = json.value("model", std::string());
     spec.mode = json.value("mode", std::string("default"));

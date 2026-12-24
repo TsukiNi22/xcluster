@@ -1887,17 +1887,17 @@ function render(state) {
             warm.title = "kept warm: woken up a little before its prompt cache expires (Settings > Sessions > Keep warm, /keepwarm)";
             name.append(warm);
         }
-        if (s.permissions && s.permissions.length) {
+        if (waitingFor(s).length || pendingOf(s).length) {
             const badge = document.createElement("span");
             badge.className = "badge";
-            badge.textContent = s.permissions.length;
+            badge.textContent = waitingFor(s).length || pendingOf(s).length + " later";
             name.append(badge);
         }
         const todo = todoBadge(s);
         if (todo) name.append(todo);
         const sub = document.createElement("div");
         sub.className = "sub";
-        sub.textContent = s.summary || s.state + " · " + (s.cwd || "");
+        sub.textContent = s.summary || (s.halted ? "stopped by you" : s.state) + " · " + (s.cwd || "");
         item.title = [s.summary, s.cwd, labelText(s)].filter(Boolean).join("\n");
         item.append(name, sub);
         const chips = chipsOf(s);
@@ -1923,7 +1923,7 @@ function render(state) {
     $("sessionName").textContent = s.id === "g" ? "global" : s.name || s.id;
     kindBadge(s);
     $("awakeBadge").classList.toggle("hidden", !state.stay_awake); // run while asleep: in sight while on
-    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : "", s.tokens && s.tokens.label ? s.tokens.label + " tok" : "", turnCostText(s), burnText(state.burn)].filter(Boolean).join(" · ");
+    $("sessionInfo").textContent = [s.warning ? "⚠ " + s.warning : "", s.halted ? "stopped by you" : s.state, s.model_label || s.model, s.auth, s.effort_label || (s.effort ? "think " + s.effort : ""), s.mode, s.queued ? s.queued + " queued" : "", s.tokens && s.tokens.label ? s.tokens.label + " tok" : "", turnCostText(s), burnText(state.burn)].filter(Boolean).join(" · ");
     $("sessionInfo").title = (s.tokens && s.tokens.tooltip) || "";
     // its prompt cache: counted down here (the time it unloads), "in use" during a turn
     cacheOf = typeof s.cache_left === "number" ? {left: s.cache_left, at: Date.now(), running: s.state === "working", warm: !!s.keep_warm} : null;
@@ -3314,6 +3314,13 @@ function askAside(a) {
     askDrawn = "";
     renderQuestionLater(a);
 }
+function askPutLater(a) {
+    // later: it goes to the pending list of its session, which goes on
+    askAside(a);
+    act({cmd: "ask", action: "later", session: a.session, request_id: a.request_id}).then((d) => { if (d && d.done) toast(d.done); });
+}
+function waitingFor(s) { return (s.permissions || []).filter((x) => !x.later); }  // what waits for the user now
+function pendingOf(s) { return (s.permissions || []).filter((x) => x.later); }    // what they put on later
 function renderQuestionLater(a) {
     // the question put aside: one line, it waits; Answer shows it again
     const box = $("ask");
@@ -3570,7 +3577,7 @@ function renderQuestion(a) {
         const row = el("div", "row");
         row.append(make(all ? "Review all" : "Next", "primary", () => act({cmd: "ask", action: "category", option: -1})),
             make("Submit" + (all ? "" : " (" + (a.questions.length - answered) + " left)"), "", () => act({cmd: "ask", action: "submit"})),
-            make("Decline", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)), ...askMore(a));
+            make("Decline", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askPutLater(a)), ...askMore(a));
         const {chat, chatInput, tellInput} = askChat(a);
         const hint = el("small", "", "a category: answer its questions, Done brings you back here · Next: the next one not finished · Submit sends every answer at once");
         hint.style.color = "var(--muted)";
@@ -3611,10 +3618,10 @@ function renderQuestion(a) {
         const actions = el("div", "row");
         if (categories.length) // a category: Done (back to the menu); all of them: Submit; the menu either way
             actions.append(make(a.whole ? "Submit" : "Done", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
-                make("Menu", "", () => act({cmd: "ask", action: "menu"})), make("Later", "", () => askAside(a)));
+                make("Menu", "", () => act({cmd: "ask", action: "menu"})), make("Later", "", () => askPutLater(a)));
         else
             actions.append(make("Submit", "primary", () => act({cmd: "ask", action: "next"})), make("Back", "", () => act({cmd: "ask", action: "back"})),
-                make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askAside(a)));
+                make("Cancel", "danger", () => act({cmd: "ask", action: "decline"})), make("Later", "", () => askPutLater(a)));
         box.append(actions);
         return;
     }
@@ -3769,7 +3776,7 @@ function renderQuestion(a) {
     row.append(...(count > 1 || multi || categories.length ? [button(last ? (count > 1 ? "Review" : categories.length ? "Done" : "Answer") : "Next", multi ? "primary" : "", async () => {
         if (multi && other.value && other.value !== (a.other || "")) await cmd({cmd: "ask", action: "other", text: other.value});
         act({cmd: "ask", action: "forward"});
-    })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})), button("Later", "", () => askAside(a)));
+    })] : []), button("Decline", "danger", () => act({cmd: "ask", action: "decline"})), button("Later", "", () => askPutLater(a)));
     row.append(...askMore(a));
     const {chat, chatInput, tellInput} = askChat(a);
     const hint = document.createElement("small");
@@ -3867,12 +3874,27 @@ const linkedPathLine = (node) => { linkPathRefs(node, askPathRefs, "ask=1"); ret
 
 function renderAsk(s) {
     const box = $("ask");
-    const p = (s.permissions || []).find((x) => x.tool !== "AskUserQuestion");
-    if (!p) { box.classList.add("hidden"); box.textContent = ""; shownAsk = ""; return; }
-    if (shownAsk === s.id + p.request_id) return;
-    shownAsk = s.id + p.request_id;
+    const p = waitingFor(s).find((x) => x.tool !== "AskUserQuestion");
+    const pending = pendingOf(s);
+    if (!p && !pending.length) { box.classList.add("hidden"); box.textContent = ""; shownAsk = ""; return; }
+    const drawn = s.id + (p ? p.request_id : "") + "|" + pending.map((x) => x.request_id).join(",");
+    if (shownAsk === drawn) return;
+    shownAsk = drawn;
     box.textContent = "";
     box.classList.remove("hidden");
+    // the ones put on later: answered any time from here
+    const pendingRows = () => {
+        for (const x of pending) {
+            const line = el("div", "row");
+            line.append(el("div", "what", "Put on later: " + x.tool + " " + x.description));
+            const now = el("button", "", "Answer now");
+            now.type = "button";
+            now.addEventListener("click", () => act({cmd: "ask", action: "open", session: s.id, request_id: x.request_id}));
+            line.append(now);
+            box.append(line);
+        }
+    };
+    if (!p) { pendingRows(); return; }
     const what = document.createElement("div");
     what.className = "what";
     const row = document.createElement("div");
@@ -3917,8 +3939,10 @@ function renderAsk(s) {
             p.questions.forEach((q, i) => { result[q.question] = answers[i](); });
             if (Object.values(result).some((v) => !v)) { toast("Answer every question"); return null; }
             return {cmd: "allow", session: s.id, request_id: p.request_id, answers: result};
-        }), button("Decline", "", {cmd: "allow", session: s.id, request_id: p.request_id, behavior: "deny"}));
+        }), button("Decline", "", {cmd: "allow", session: s.id, request_id: p.request_id, behavior: "deny"}),
+            button("Later", "", {cmd: "ask", action: "later", session: s.id, request_id: p.request_id}));
         box.append(row);
+        pendingRows();
         return;
     }
     what.textContent = "Permission: " + p.tool;
@@ -3927,8 +3951,10 @@ function renderAsk(s) {
     desc.textContent = p.description + (p.reason ? "\nwhy: " + p.reason : "");
     if (p.safety) what.textContent = "Stopped by the safety check of Claude Code: run it anyway?";
     row.append(button("Allow", "primary", {cmd: "allow", session: s.id, request_id: p.request_id, behavior: "allow"}),
-        button("Deny", "danger", {cmd: "allow", session: s.id, request_id: p.request_id, behavior: "deny"}));
+        button("Deny", "danger", {cmd: "allow", session: s.id, request_id: p.request_id, behavior: "deny"}),
+        button("Later", "", {cmd: "ask", action: "later", session: s.id, request_id: p.request_id}));
     box.append(what, desc, row);
+    pendingRows();
 }
 
 async function act(request) {
@@ -5736,7 +5762,7 @@ function kindBadge(s) {
     badge.style.background = k.color || "";
 }
 const shortName = (s) => (s.id === "g" ? "global" : s.name || s.id);
-const faceOf = (s) => (s.permissions && s.permissions.length ? "•_•" : s.state === "working" || s.state === "starting" ? ">_<" : s.state === "error" ? "o_o" : s.background_busy ? "~_~" : "-_-");
+const faceOf = (s) => (waitingFor(s).length ? "•_•" : s.state === "working" || s.state === "starting" ? ">_<" : s.state === "error" ? "o_o" : s.background_busy ? "~_~" : "-_-");
 const shortPath = (p) => (p || "").replace(/^\/home\/[^/]+/, "~");
 
 function setView(next) {
@@ -5929,12 +5955,12 @@ function todoBadge(s) {
 
 function card(s, tools) {
     // a session: its state, its model and folder, its last messages, its turn, a prompt sent to it from here
-    const c = el("article", "card " + stateClass(s.state, s) + (s.permissions && s.permissions.length ? " waiting" : ""));
+    const c = el("article", "card " + stateClass(s.state, s) + (waitingFor(s).length ? " waiting" : ""));
     c.dataset.id = s.id;
     const head = el("div", "card-head");
     const dot = el("span", "dot " + stateClass(s.state, s));
     head.append(dot, el("span", "name", shortName(s)), el("span", "face", faceOf(s)));
-    if (s.permissions && s.permissions.length) head.append(el("span", "badge", String(s.permissions.length)));
+    if (waitingFor(s).length) head.append(el("span", "badge", String(waitingFor(s).length)));
     const todo = todoBadge(s);
     if (todo) head.append(todo);
     if (tools) head.append(tools);
@@ -6086,7 +6112,7 @@ function renderHub(pane, sessions) {
     const svg = svgOf("svg", {viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "xMidYMid meet", role: "img", "aria-label": "The sessions around the global session", tabindex: 0});
     const world = svgOf("g", {class: "world"});
     svg.append(world);
-    const color = (s) => (s.permissions && s.permissions.length ? "var(--warn)" : s.state === "working" || s.state === "starting" ? "var(--ok)"
+    const color = (s) => (waitingFor(s).length ? "var(--warn)" : s.state === "working" || s.state === "starting" ? "var(--ok)"
         : s.state === "error" ? "var(--error)" : s.background_busy ? "var(--busy)" : "var(--muted)");   // its background runs: purple
     const radius = Math.max(170, others.length * 92 / (2 * Math.PI)); // the nodes never glued (zoom out for many)
     let moved = false; // a drag: no session opened at its end
@@ -6411,7 +6437,7 @@ function renderHubTree(pane, sessions, graph) {
     const edges = svgOf("g", {}), nodes = svgOf("g", {});
     world.append(edges, nodes);
     svg.append(world);
-    const color = (s) => (s.permissions && s.permissions.length ? "var(--warn)" : s.state === "working" || s.state === "starting" ? "var(--ok)"
+    const color = (s) => (waitingFor(s).length ? "var(--warn)" : s.state === "working" || s.state === "starting" ? "var(--ok)"
         : s.state === "error" ? "var(--error)" : s.background_busy ? "var(--busy)" : "var(--muted)");   // its background runs: purple
     const drag = {moved: false};
     const toggle = (name) => {
@@ -6626,7 +6652,7 @@ function watchAlerts(state) {
     const now = {};
     // only the sessions whose last prompt came from this device: the computer (or another device) notifies the others
     for (const s of state.sessions || [])
-        now[s.id] = {state: s.state, perms: (s.permissions || []).length, name: shortName(s), last: (s.recent || []).slice(-1)[0], mine: s.origin === "web:" + state.device,
+        now[s.id] = {state: s.state, perms: waitingFor(s).length, name: shortName(s), last: (s.recent || []).slice(-1)[0], mine: s.origin === "web:" + state.device,
             warming: !!s.warming};
     if (alertsPrev) {
         for (const [id, s] of Object.entries(now)) {

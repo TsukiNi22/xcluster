@@ -141,6 +141,7 @@ set(SRC
     src/cluster/session/live/Answer.cpp
     src/cluster/session/live/Settings.cpp
     src/cluster/session/live/History.cpp
+    src/cluster/session/live/Stop.cpp
     src/cluster/manager/core/Spawn.cpp
     src/cluster/manager/core/Manager.cpp
     src/cluster/manager/core/Events.cpp

@@ -361,8 +361,62 @@ _cold void cluster::Asking::turnOver(const std::string& session)
 _cold cluster::Json cluster::Asking::keep(void) const
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
-    if (!this->_ask) return nullptr;
-    const cluster::Ask& a = *this->_ask;
+    return this->_ask ? cluster::Asking::state_(*this->_ask) : cluster::Json();
+}
+
+_cold cluster::Json cluster::Asking::kept(const std::string& requestId) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const auto it = this->_kept.find(requestId);
+    return it == this->_kept.end() ? cluster::Json() : it->second;
+}
+
+_cold cluster::Json cluster::Asking::later(const std::string& requestId, const std::string& newId)
+{
+    const std::string id = newId.empty() ? requestId : newId;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_ask && this->_ask->requestId == requestId) {
+        this->_kept[requestId] = cluster::Asking::state_(*this->_ask);
+        this->_ask.reset();
+        ++this->_version;
+    }
+    if (this->_wanted == requestId) this->_wanted.clear();
+    cluster::Json answers = cluster::Json::object();
+    if (auto it = this->_kept.find(requestId); it != this->_kept.end()) {
+        cluster::Json state = it->second;
+        answers = state.value("answers", cluster::Json::object());
+        state["request_id"] = id;
+        this->_kept.erase(it);
+        this->_kept[id] = std::move(state);
+    }
+    this->_offered.insert(id);
+    return answers;
+}
+
+_cold void cluster::Asking::open(const std::string& requestId)
+{
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_ask) {
+            if (this->_ask->requestId == requestId) return;
+            this->_kept[this->_ask->requestId] = cluster::Asking::state_(*this->_ask);
+            this->_offered.erase(this->_ask->requestId);
+            this->_ask.reset();
+        }
+        this->_wanted = requestId;
+        ++this->_version;
+    }
+    (void)this->check();
+}
+
+_cold void cluster::Asking::offer(const std::string& requestId)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_offered.erase(requestId);
+}
+
+_cold cluster::Json cluster::Asking::state_(const cluster::Ask& a)
+{
     cluster::Json chat = cluster::Json::array();
     for (const auto &[role, text]: a.chat)
         chat.push_back({{"role", role}, {"text", text}});

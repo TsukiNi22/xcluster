@@ -237,6 +237,7 @@ _cold void cluster::Config::load(void)
     this->autonomeGlobalQuestions = pick("global_questions", "wait", {"wait", "answer"});
     this->autonomeRetries = std::clamp(static_cast<int>(table["autonome"]["retries"].value_or(this->autonomeRetries)), 0, 1000);
     this->autonomeIdleMinutes = std::clamp(static_cast<int>(table["autonome"]["idle_minutes"].value_or(this->autonomeIdleMinutes)), 0, 1440);
+    this->autonomeSilentMinutes = std::clamp(static_cast<int>(table["autonome"]["silent_minutes"].value_or(this->autonomeSilentMinutes)), 0, 1440);
     const std::function<std::string(const char*, const std::string&, const std::vector<std::string>&)> word
         = [&table](const char* key, const std::string& fallback, const std::vector<std::string>& allowed) {
             const std::string value = cluster::lower(cluster::trim(table["language"][key].value_or(fallback)));

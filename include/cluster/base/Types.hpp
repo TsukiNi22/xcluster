@@ -194,6 +194,8 @@ struct Permission {
     std::string reason{};           // why claude asks (decision_reason: its safety check...)
     bool safety = false;            // not a request: a command the safety check stopped without asking (auto mode); allowed, it runs again
     std::string agent{};            // the task of the sub-agent asking (agent_id), empty: the session itself / not told
+    bool later = false;             // put on later by the user: no call waits for it, nothing blocked by it, answered any time
+    bool hidden = false;            // in the pending list: no popup of its own until it is opened from there
     _nodiscard inline bool core(void) const {return this->requestId.starts_with("core-q");}; // a popup of xcluster itself: no agent waits for it
 };
 
@@ -209,6 +211,7 @@ struct ToolRun {
 
 // Description of a session, saved in state.json (restore / trash)
 struct SessionSpec {
+    bool halted = false;        // stopped by force by the user: its queue kept until their next prompt or /continue-work
     std::string id;                 // short id (s1, s2...), stable
     std::string name;               // renamable
     std::string modeExtern;         // permission mode for the files outside its folder (bypassPermissions: allowed, auto: the global decides, else asked; empty: [agent] extern_mode)
@@ -505,6 +508,7 @@ struct Snapshot {
     std::int64_t stepSince = 0;         // its start (ms)
     std::string stepDetail;             // what it waits on: the request (its context), the API retried (its error), a hook...
     std::int64_t turnSince = 0;         // the start of the turn (ms)
+    std::int64_t heard = 0;             // the last line read from its agent (ms)
     std::size_t streamed = 0;           // characters streamed this turn (text, thinking, tool inputs): ~4 per token
     std::int64_t thinkingTokens = 0;    // thinking tokens of the turn (its text may be hidden by the model)
     std::vector<std::pair<std::string, std::int64_t>> steps;   // the steps done this turn, their duration (ms)
@@ -539,15 +543,24 @@ struct Snapshot {
     }
     // the context its conversation holds: what its agent tells, else what it held before that agent
     _nodiscard std::int64_t held(void) const {const std::int64_t told = std::max(metrics.contextUsed, context.total); return told > 0 ? told : spec.held;};
+    // its requests asked to the user now (the ones in the pending list left out): "waits for you"
+    _nodiscard std::size_t asked(void) const        {return static_cast<std::size_t>(std::count_if(permissions.begin(), permissions.end(), [](const cluster::Permission& p) {return !p.hidden;}));}
+    _nodiscard std::size_t pendingLater(void) const {return permissions.size() - this->asked();};
+    _nodiscard const cluster::Permission* firstAsked(void) const
+    {
+        const auto it = std::find_if(permissions.begin(), permissions.end(), [](const cluster::Permission& p) {return !p.hidden;});
+        return it == permissions.end() ? nullptr : &*it;
+    }
 };
 
 //----------------------------------------------------------------//
 /* FUNCTION */
 
 _nodiscard const char* state_name(cluster::State state);
+_nodiscard inline const char* state_label(const cluster::Snapshot& snap) {return snap.spec.halted && snap.state == cluster::State::Idle ? "stopped by you" : cluster::state_name(snap.state);}; // shown in the lists
 
 // its turn over, but shells / tasks / agents of it still running in the background (shown purple, ~_~): idle only once all of them ended
-_nodiscard inline bool background_busy(const cluster::Snapshot& s) {return s.state == cluster::State::Idle && s.permissions.empty() && std::any_of(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});};
+_nodiscard inline bool background_busy(const cluster::Snapshot& s) {return s.state == cluster::State::Idle && s.asked() == 0 && std::any_of(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});};
 
 // its task list in the lists: done / total, stale when an item is open and the list untouched for 10 tool calls
 struct TodoCount {long done = 0; long total = 0; bool stale = false;};

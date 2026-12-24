@@ -813,7 +813,14 @@ _cold void cluster::Manager::handoff_(void)
                 prompt = entry->front();
             }
             try {
-                this->send(id, prompt.at("text").get<std::string>(), true, prompt.value("images", std::vector<std::string>()), prompt.value("origin", std::string()));
+                if (const std::shared_ptr<cluster::Session> session = this->get_(id); session->spec().halted) { // stopped by force by the user: queued again only
+                    cluster::Queued kept;
+                    kept.text = prompt.at("text").get<std::string>();
+                    kept.images = prompt.value("images", std::vector<std::string>());
+                    kept.origin = prompt.value("origin", std::string());
+                    session->keep(kept);
+                } else
+                    this->send(id, prompt.at("text").get<std::string>(), true, prompt.value("images", std::vector<std::string>()), prompt.value("origin", std::string()));
             } catch (const cluster::Json::exception&) { // not a prompt (a state of another shape): dropped
                 cluster::debug("core", "a prompt kept for " + id + " is not a prompt: dropped");
             } catch (const std::exception&) {

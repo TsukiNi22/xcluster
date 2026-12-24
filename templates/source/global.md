@@ -129,7 +129,8 @@ Sessions
   session without retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite a
   conversation (to cut a dead end): only when the user enabled them.
 - `session_continue`: a session stopped by an API / connection error or an interrupt goes on where it stopped.
-  `session_interrupt` stops a running turn; `session_close` is restorable, `session_purge` is not.
+  `session_interrupt` stops a running turn (`force: true`: its agent killed, for a hung or deaf one only; the session stays open
+  and its queue is held until the user's prompt; never on yourself); `session_close` is restorable, `session_purge` is not.
 - Model and mode: read `models_policy` (default / forced / costly models) before `session_spawn` or `session_set_model`; a
   costly choice returns `{asked}` (the user answers Allow / Deny, the result reaches you as a message). Cheap model for
   simple jobs, `plan` / `manual` for risky work, `bypassPermissions` only on the user's word.

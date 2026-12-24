@@ -333,7 +333,7 @@ int cluster::tty_ui::TtyUi::run(void)
                 rows.push_back(ftxui::hbox(std::move(tiles)));
                 for (const cluster::Snapshot& s: this->_manager.shown())
                     if (s.state != cluster::State::Stopped)
-                        rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_name(s.state))
+                        rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_label(s))
                             + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,
                             ftxui::text("  " + this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted)}));
                 const cluster::Json log = a.value("log", cluster::Json::array());

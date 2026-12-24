@@ -153,12 +153,16 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
     };
 
     if (snap) {
-        if (!snap->permissions.empty()) {
-            list.push_back({"allow", "Allow: " + cluster::one_line(snap->permissions.front().tool + " " + snap->permissions.front().description, 70), "", "", false});
+        if (const cluster::Permission* p = snap->firstAsked()) {
+            list.push_back({"allow", "Allow: " + cluster::one_line(p->tool + " " + p->description, 70), "", "", false});
             list.push_back({"always", "Always allow (this rule)", "", "", false});
             list.push_back({"deny", "Deny the permission", "", "", false});
+            list.push_back({"ask_later", "Answer later: it goes to the pending list, the session goes on", "", "", false});
         }
+        for (const cluster::Permission& p: snap->permissions)
+            if (p.hidden) list.push_back({"ask_open:" + p.requestId, "Pending (put on later), answer now: " + cluster::one_line(p.tool + " " + p.description, 70), "", "", false});
         list.push_back({"interrupt", "Interrupt the running turn", "", "", false});
+        list.push_back({"kill_session", "Kill session: session stays open, its agent is stopped by force", "", "", false});
         list.push_back({"rename", "Rename the session", "name", snap->spec.name, false});
         list.push_back({"describe", "Describe the session (its short description: " + (snap->spec.summary.empty() ? std::string("none yet") : cluster::one_line(snap->spec.summary, 50)) + ")",
             "a few words (empty: written again)", snap->spec.summary, false});
@@ -459,12 +463,20 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             const bool on = manager.ui("vim", manager.config().vim ? "true" : "false") != "true";
             manager.setUi("vim", on ? "true" : "false");
             result.message = on ? "vim mode on (Esc: Normal, i: Insert)" : "vim mode off";
+        } else if (base == "ask_later") {
+            result.message = manager.askLater(session);
+        } else if (base == "ask_open") {
+            result.message = manager.askOpen(session, arg);
         } else if (base == "allow" || base == "always" || base == "deny") {
             manager.answer(session, "", base);
             result.message = base == "deny" ? "denied" : "allowed";
         } else if (base == "interrupt") {
             manager.interrupt(session);
             voice.mute(); // the answer stopped: its reading too
+        } else if (base == "kill_session") {
+            const std::string said = manager.killSession(session);
+            voice.mute();
+            result.message = said.substr(0, said.find('\n'));
         } else if (base == "send_next") {
             manager.sendNext(session);
             result.message = "the next queued prompt sent now";

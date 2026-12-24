@@ -86,7 +86,7 @@ _cold static std::string last_image_(const std::string& root, const std::int64_t
 
 _cold static std::string session_state_(const cluster::Snapshot& s, const cluster::TodoCount& todos)
 {
-    if (!s.permissions.empty() || s.state == cluster::State::Waiting) return "waiting";
+    if (s.asked() > 0 || s.state == cluster::State::Waiting) return "waiting";
     if (s.state == cluster::State::Error) return "error";
     if (s.state == cluster::State::Working) return "working";
     if (cluster::background_busy(s)) return "background";
@@ -115,8 +115,8 @@ _cold static void shown_(cluster::Json& item, const std::string& state)
 _cold static std::string request_(const cluster::Snapshot& s)
 {
     // what waits for the user: the question of a popup, else the tool asked and what for
-    if (s.permissions.empty()) return "";
-    const cluster::Permission& p = s.permissions.front();
+    if (s.asked() == 0) return "";
+    const cluster::Permission& p = *s.firstAsked();
     if (p.input.is_object() && p.input.contains("questions") && p.input["questions"].is_array() && !p.input["questions"].empty()) {
         const cluster::Json& question = p.input["questions"].front();
         if (question.is_object() && question.contains("question") && question["question"].is_string())

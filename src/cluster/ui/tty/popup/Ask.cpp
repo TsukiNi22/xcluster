@@ -85,16 +85,21 @@ void cluster::tty_ui::TtyUi::askToggle_(void)
 {
     // the question key: its popup put aside (the question waits, a chip in the bar), back on it, or taken to the session where it is answered
     const std::optional<cluster::Ask> ask = this->_manager.asking().current();
-    if (!ask) {
-        this->status_("no question waits");
-        return;
-    }
-    if (this->_mode == Mode::Question) {
-        this->_askLater = ask->requestId;
-        this->_askLaterOn = this->_active;
-        this->_askChat = false;
-        this->_mode = Mode::Normal;
-        this->status_("the question of " + ask->name + " waits: " + this->firstKey_("question") + " or the chip in the bar to answer it");
+    try {
+        if (!ask) { // none open: the first of the pending list
+            this->status_(this->_manager.askOpen("", ""));
+            return;
+        }
+        if (this->_mode == Mode::Question) { // later: it goes to the pending list, its session goes on
+            this->_askLater = ask->requestId;
+            this->_askLaterOn = this->_active;
+            this->_askChat = false;
+            this->_mode = Mode::Normal;
+            this->status_(ask->name + ": " + this->_manager.askLater(ask->session, ask->requestId) + " (" + this->firstKey_("question") + " or the chip in the bar)");
+            return;
+        }
+    } catch (const utils::exception::IException& e) {
+        this->status_(e.info(), true);
         return;
     }
     this->_askLater.clear(); // its popup at the next drawing, on the session where it is answered
@@ -105,7 +110,14 @@ ftxui::Element cluster::tty_ui::TtyUi::askChip_(void)
 {
     // a question waiting, its popup not shown (put aside, another session shown, a dialog open): a chip in the bar, a click (or the question key) to answer it
     const std::optional<cluster::Ask> ask = this->_manager.asking().current();
-    if (!ask || this->_mode == Mode::Question) return ftxui::emptyElement();
+    if (this->_mode == Mode::Question) return ftxui::emptyElement();
+    if (!ask) { // none waits: the ones put on later, counted
+        std::size_t pending = 0;
+        for (const cluster::Snapshot& s: this->_manager.listLight(true)) pending += s.pendingLater();
+        if (pending == 0) return ftxui::emptyElement();
+        return this->tap_(ftxui::text(" ? " + std::to_string(pending) + " later (" + this->firstKey_("question") + ") ") | ftxui::color(this->_theme.warn), 0,
+            [this]() {this->askToggle_();});
+    }
     return this->tap_(ftxui::text(" ? " + ask->name + " asks (" + this->firstKey_("question") + ") ") | ftxui::bold | ftxui::color(this->_theme.bg)
         | ftxui::bgcolor(this->_theme.warn), 0, [this]() {this->askToggle_();});
 }

@@ -170,6 +170,8 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
         variables += "CLAUDE_CODE_ENABLE_TODO_TOOLS=true\n";
     for (const auto &[name, value]: this->_launch.env)
         if (name.find('\n') == std::string::npos && value.find('\n') == std::string::npos) variables += name + "=" + value + "\n";
+    const std::string marker = std::to_string(::getpid()) + ":" + this->_data.spec.id + ":" + std::to_string(cluster::now_ms());
+    variables += "XCLUSTER_AGENT=" + marker + "\n"; // inherited by all it starts: found again by a forced stop
     std::vector<std::string> envArgs = {"-c", "while IFS= read -r v; do export \"$v\"; done <&3; exec 3<&-; cd \"$1\" || exit 126; shift; exec \"$@\"", "sh",
         cluster::expand_home(this->_data.spec.cwd).string()};
     envArgs.insert(envArgs.end(), args.begin(), args.end());
@@ -229,6 +231,9 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     this->_in = stdinFd;
     this->_data.pid = pid;
     this->_running = pid;
+    this->_marker = marker;
+    this->_agentStart = cluster::process_start(pid);
+    this->_forcedAt = 0;
     this->_data.lastError.clear();
     this->_stderr.clear();
     this->_costBase = this->_data.metrics.cost;
@@ -347,8 +352,8 @@ cluster::SessionSpec cluster::Session::spec(void) const
 std::tuple<cluster::State, std::size_t, bool> cluster::Session::brief(void) const
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
-    const bool safety = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return p.safety;});
-    return {this->_data.state, this->_data.permissions.size(), safety};
+    const bool safety = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return p.safety && !p.hidden;});
+    return {this->_data.state, this->_data.asked(), safety};
 }
 
 cluster::State cluster::Session::state(void) const

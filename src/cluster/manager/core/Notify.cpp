@@ -292,7 +292,7 @@ _cold void cluster::Manager::notifyAction_(const cluster::Notification& n, const
         } else if (chosen == "global") {
             const std::optional<cluster::Ask> ask = this->asking().current();
             if (ask && ask->session == n.session) (void)this->asking().toGlobal();
-            else if (const std::optional<cluster::Snapshot> s = this->snapshot(n.session); s && !s->permissions.empty())
+            else if (const std::optional<cluster::Snapshot> s = this->snapshot(n.session); s && !s->permissions.empty() && !s->permissions.back().hidden)
                 this->askGlobal(n.session, s->permissions.back().requestId, s->permissions.back().input.value("questions", cluster::Json::array()));
         } else if (chosen.starts_with("opt")) {
             const std::optional<cluster::Ask> ask = this->asking().current();
@@ -504,7 +504,7 @@ void cluster::Manager::archiveOneShot_(const std::string& id)
     }
     if (!this->config().archiveOneShot) return;
     const std::optional<cluster::Snapshot> snap = this->snapshot(id);
-    if (!snap || snap->state != cluster::State::Idle || snap->queued > 0 || !snap->permissions.empty() || cluster::background_busy(*snap)) return; // its background
+    if (!snap || snap->state != cluster::State::Idle || snap->queued > 0 || snap->asked() > 0 || cluster::background_busy(*snap)) return; // its background
                                                                                      // still runs: its result to come (woken)
     try {
         this->close(id);
