@@ -205,7 +205,6 @@ inline constexpr std::size_t DISPLAY_ROWS_FULL = 4000;
 inline constexpr std::size_t TERMINAL_TAIL = 1024 * 1024;   // the output of a terminal display: its end
 inline constexpr std::size_t DISPLAY_COLUMNS = 72;          // more than the widest terminal shows (500 cells, a cell of 4 and its borders)
 inline constexpr const char* WEB_PASTE = "the clipboard of this computer is not read from the page: paste from your device (Ctrl+Shift+V, its menu)";
-inline constexpr const char* WEB_READ_ONLY = "read only from the web page: the computer allows it in its settings (Web > Settings from the page)";
 
 _nodiscard inline std::int64_t now_ms_(void) {return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();};
 

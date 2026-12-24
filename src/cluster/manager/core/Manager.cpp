@@ -117,33 +117,33 @@ _cold void cluster::Manager::load(void)
     };
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        (void)::read("next", [&]() {this->_next = state->value("next", 1);});
+        (void)read("next", [&]() {this->_next = state->value("next", 1);});
         (void)read("quit", [&]() {this->_previousQuit = state->value("quit", false);});
-        (void)::read("next_task", [&]() {this->_nextTask = state->value("next_task", 1);});
-        (void)::read("next_schedule", [&]() {this->_nextSchedule = state->value("next_schedule", 1);});
+        (void)read("next_task", [&]() {this->_nextTask = state->value("next_task", 1);});
+        (void)read("next_schedule", [&]() {this->_nextSchedule = state->value("next_schedule", 1);});
         for (const cluster::Json& w: state->value("schedules", cluster::Json::array()))
-            (void)::read("a schedule", [&]() {this->_schedules.push_back(w.get<cluster::Schedule>());});
+            (void)read("a schedule", [&]() {this->_schedules.push_back(w.get<cluster::Schedule>());});
         for (const cluster::Json& spec: state->value("sessions", cluster::Json::array()))
-            (void)::read("a session", [&]() {
+            (void)read("a session", [&]() {
                 this->_previous.push_back(cluster::manager_detail::spec_from_json_(spec));
                 this->repairCost_(this->_previous.back());
                 if (!this->_previous.back().global) this->adoptProvider_(this->_previous.back());
             });
         for (const cluster::Json& spec: state->value("trash", cluster::Json::array()))
-            (void)::read("a session of the trash", [&]() {
+            (void)read("a session of the trash", [&]() {
                 this->_trash.push_back(cluster::manager_detail::spec_from_json_(spec));
                 this->repairCost_(this->_trash.back());
             });
         for (const cluster::Json& t: state->value("tasks", cluster::Json::array()))
-            (void)::read("a task", [&]() {
+            (void)read("a task", [&]() {
                 cluster::Task task = t.get<cluster::Task>();
                 if (task.status == "running") task.status = "queued"; // interrupted by the end of the previous run
                 this->_tasks.push_back(task);
             });
-        (void)::read("ui", [&]() {this->_ui = state->value("ui", std::map<std::string, std::string>());});
-        (void)::read("replies", [&]() {this->_replies = state->value("replies", std::map<std::string, int>());});
-        (void)::read("followed", [&]() {this->_followed = state->value("followed", std::map<std::string, std::set<std::string>>());});
-        (void)::read("one_shot", [&]() {this->_oneShot = state->value("one_shot", std::set<std::string>());});
+        (void)read("ui", [&]() {this->_ui = state->value("ui", std::map<std::string, std::string>());});
+        (void)read("replies", [&]() {this->_replies = state->value("replies", std::map<std::string, int>());});
+        (void)read("followed", [&]() {this->_followed = state->value("followed", std::map<std::string, std::set<std::string>>());});
+        (void)read("one_shot", [&]() {this->_oneShot = state->value("one_shot", std::set<std::string>());});
         if (state->contains("queued") && (*state)["queued"].is_object() && !(*state)["queued"].empty()) // sent again once their session runs (handoff_)
             this->_handoff = {{"turns", cluster::Json::array()}, {"queued", (*state)["queued"]}, {"at", cluster::now()}};
         // a counter left out: the next ids still never one of a session, a task or a schedule kept

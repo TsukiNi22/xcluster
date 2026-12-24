@@ -45,6 +45,8 @@ File Description:
 #include <set>
 #include <map>
 
+#define JSON_DEPTH 512 // far more than any message; far less than a stack
+
 /* json files */
 _cold std::optional<cluster::Json> cluster::read_json(const std::filesystem::path& path)
 {

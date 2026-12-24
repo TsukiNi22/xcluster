@@ -57,7 +57,7 @@ void cluster::gui_ui::AtomHighlighter::highlightBlock(const QString& text)
     }
 }
 
-PromptEdit::PromptEdit(Window* owner, QWidget* parent)
+cluster::gui_ui::PromptEdit::PromptEdit(Window* owner, QWidget* parent)
     : QPlainTextEdit(parent), window(owner)
 {
     this->completion.setProvider(cluster::completion_provider(owner->manager, [this, owner]() {return this->asker.empty() ? owner->active : this->asker;}));
@@ -91,13 +91,13 @@ PromptEdit::PromptEdit(Window* owner, QWidget* parent)
     this->fit();
 }
 
-void PromptEdit::fit(void)
+void cluster::gui_ui::PromptEdit::fit(void)
 {
     const int lines = std::clamp(static_cast<int>(this->document()->size().height()), 1, 8);
     this->setFixedHeight(lines * this->fontMetrics().lineSpacing() + 2 * this->frameWidth() + static_cast<int>(2 * this->document()->documentMargin()) + 4);
 }
 
-void PromptEdit::refreshCompletion(void)
+void cluster::gui_ui::PromptEdit::refreshCompletion(void)
 {
     // the completion of the shared editor on the text of Qt (UTF-8 bytes <-> UTF-16 positions)
     const std::string text = this->text().toStdString();
@@ -141,7 +141,7 @@ void PromptEdit::refreshCompletion(void)
     this->popup->setVisible(true);
 }
 
-void PromptEdit::apply(const bool final)
+void cluster::gui_ui::PromptEdit::apply(const bool final)
 {
     // the word replaced through a selection + insert: the undo of Qt keeps working
     if (!this->completion.completing()) return;
@@ -165,7 +165,7 @@ void PromptEdit::apply(const bool final)
     }
 }
 
-std::optional<std::pair<int, int>> PromptEdit::atomNear(const int pos, const int where) const
+std::optional<std::pair<int, int>> cluster::gui_ui::PromptEdit::atomNear(const int pos, const int where) const
 {
     // a label of an atom: ending at pos (-1), starting at pos (1), or around pos (0); <start, end> in UTF-16
     const QString text = this->text();
@@ -180,14 +180,14 @@ std::optional<std::pair<int, int>> PromptEdit::atomNear(const int pos, const int
     return std::nullopt;
 }
 
-void PromptEdit::attachOne(const cluster::Attachment& item)
+void cluster::gui_ui::PromptEdit::attachOne(const cluster::Attachment& item)
 {
     // an image as the atom [Image #N] (given to the agent as a picture), the others as @path (read by the agent)
     if (item.image) this->addImage(item.path);
     else this->insert(q_("@" + item.path + " "));
 }
 
-void PromptEdit::attachJob(const std::string& name, std::function<cluster::Attachment(const std::string&)> make)
+void cluster::gui_ui::PromptEdit::attachJob(const std::string& name, std::function<cluster::Attachment(const std::string&)> make)
 {
     // in the worker: a big file, a big picture (its conversion takes seconds) never stops the window; its popup when it takes time, its result back here
     const std::string session = this->asker.empty() ? this->window->active : this->asker; // a field of a question: stored with the session asking
@@ -213,14 +213,14 @@ void PromptEdit::attachJob(const std::string& name, std::function<cluster::Attac
     });
 }
 
-void PromptEdit::attachBytes(const std::string& name, std::string bytes)
+void cluster::gui_ui::PromptEdit::attachBytes(const std::string& name, std::string bytes)
 {
     this->attachJob(name, [this, name, bytes = std::move(bytes)](const std::string& session) {
         return cluster::attach_store(this->window->manager.config(), session, name, bytes);
     });
 }
 
-bool PromptEdit::attachPicture(const QMimeData* mime, const std::string& name)
+bool cluster::gui_ui::PromptEdit::attachPicture(const QMimeData* mime, const std::string& name)
 {
     // as its source gives it when it is a file format (never decoded to be coded again: seconds on a big picture), else coded in the worker
     for (const auto &[format, extension]: std::array<std::pair<const char*, const char*>, 4>{{{"image/png", ".png"}, {"image/jpeg", ".jpg"}, {"image/webp", ".webp"}, {"image/gif", ".gif"}}}) {
@@ -244,7 +244,7 @@ bool PromptEdit::attachPicture(const QMimeData* mime, const std::string& name)
     return true;
 }
 
-void PromptEdit::attachFiles(const QStringList& paths, const int mode)
+void cluster::gui_ui::PromptEdit::attachFiles(const QStringList& paths, const int mode)
 {
     const cluster::Config& config = this->window->manager.config();
     if (!config.attach.enabled) {
@@ -281,14 +281,14 @@ void PromptEdit::attachFiles(const QStringList& paths, const int mode)
     }
 }
 
-void PromptEdit::say(const std::string& why)
+void cluster::gui_ui::PromptEdit::say(const std::string& why)
 {
     this->window->message(why, true);
     if (this->QWidget::window() != this->window->QWidget::window()) // a field of a dialog: its status line is behind it
         QToolTip::showText(this->mapToGlobal(this->cursorRect().bottomLeft()), q_(why), this);
 }
 
-std::string PromptEdit::pasteRefusal(const QMimeData* mime) const
+std::string cluster::gui_ui::PromptEdit::pasteRefusal(const QMimeData* mime) const
 {
     if (mime == nullptr || mime->formats().isEmpty()) return "the clipboard is empty";
     if (mime->hasUrls()) return "";
@@ -297,7 +297,7 @@ std::string PromptEdit::pasteRefusal(const QMimeData* mime) const
     return "the clipboard holds " + mime->formats().mid(0, 3).join(", ").left(80).toStdString() + ": not a text, a picture or files";
 }
 
-void PromptEdit::insertFromMimeData(const QMimeData* source)
+void cluster::gui_ui::PromptEdit::insertFromMimeData(const QMimeData* source)
 {
     const std::function<void(const std::string&)> paste = [this](const std::string& text) {
         this->insertPlainText(QString::fromStdString(this->completion.shown(this->completion.newPaste(text))));
@@ -329,7 +329,7 @@ void PromptEdit::insertFromMimeData(const QMimeData* source)
     QPlainTextEdit::insertFromMimeData(source);
 }
 
-bool PromptEdit::addImage(const std::string& path, const bool insert)
+bool cluster::gui_ui::PromptEdit::addImage(const std::string& path, const bool insert)
 {
     // the same image (file named by its content) again: one more reference to it, one image sent
     const std::string label = this->completion.shown(this->completion.newImage(path));
@@ -339,7 +339,7 @@ bool PromptEdit::addImage(const std::string& path, const bool insert)
     return !present;
 }
 
-void PromptEdit::refreshChips(void)
+void cluster::gui_ui::PromptEdit::refreshChips(void)
 {
     // one button per atom of the prompt, dim when out of the text: click puts it back, right click opens the image,
     // hover shows the image / the pasted text
@@ -388,7 +388,7 @@ void PromptEdit::refreshChips(void)
     this->chipsBar->setVisible(!atoms.empty());
 }
 
-void PromptEdit::setText(const QString& text)
+void cluster::gui_ui::PromptEdit::setText(const QString& text)
 {
     this->setPlainText(text);
     this->moveCursor(QTextCursor::End);
@@ -396,7 +396,7 @@ void PromptEdit::setText(const QString& text)
     if (this->popup) this->popup->setVisible(false);
 }
 
-void PromptEdit::loadDraft(const cluster::Draft& draft)
+void cluster::gui_ui::PromptEdit::loadDraft(const cluster::Draft& draft)
 {
     // its images (labels in the order of the text) and its pasted texts as blocks
     this->reset();
@@ -414,7 +414,7 @@ void PromptEdit::loadDraft(const cluster::Draft& draft)
     this->setText(q_(text));
 }
 
-void PromptEdit::reset(void)
+void cluster::gui_ui::PromptEdit::reset(void)
 {
     this->clear();
     this->completion.clear();
@@ -422,7 +422,7 @@ void PromptEdit::reset(void)
     if (this->popup) this->popup->setVisible(false);
 }
 
-const std::set<std::string>& PromptEdit::knownSlash(void)
+const std::set<std::string>& cluster::gui_ui::PromptEdit::knownSlash(void)
 {
     const std::pair<std::string, std::uint64_t> key{this->asker.empty() ? this->window->active : this->asker, this->window->manager.version()};
     if (key != this->knownKey) {
@@ -432,7 +432,7 @@ const std::set<std::string>& PromptEdit::knownSlash(void)
     return this->known;
 }
 
-void PromptEdit::vimSync(void)
+void cluster::gui_ui::PromptEdit::vimSync(void)
 {
     const bool on = this->window->manager.ui("vim", this->window->manager.config().vim ? "true" : "false") == "true";
     this->completion.setVim(on);
@@ -447,7 +447,7 @@ void PromptEdit::vimSync(void)
     if (vim != cluster::VimMode::Off) this->vimLabel->setText(names.at(vim) + " " + q_(this->completion.vimPending()));
 }
 
-bool PromptEdit::vimKey(QKeyEvent* event)
+bool cluster::gui_ui::PromptEdit::vimKey(QKeyEvent* event)
 {
     // the shared editor runs the vim command on the text of Qt, the result goes back as one edit (undo of Qt kept)
     this->vimSync();
@@ -504,7 +504,7 @@ bool PromptEdit::vimKey(QKeyEvent* event)
     return used;
 }
 
-void PromptEdit::keyPressEvent(QKeyEvent* event)
+void cluster::gui_ui::PromptEdit::keyPressEvent(QKeyEvent* event)
 {
     if (!(this->popup && this->popup->isVisible()) && this->vimKey(event)) return;
     {
@@ -607,14 +607,14 @@ void PromptEdit::keyPressEvent(QKeyEvent* event)
     if (!undo) this->settle(before);
 }
 
-void PromptEdit::inputMethodEvent(QInputMethodEvent* event)
+void cluster::gui_ui::PromptEdit::inputMethodEvent(QInputMethodEvent* event)
 {
     const std::string before = this->text().toStdString();
     QPlainTextEdit::inputMethodEvent(event);
     if (!event->commitString().isEmpty()) this->settle(before);
 }
 
-void PromptEdit::settle(const std::string& before)
+void cluster::gui_ui::PromptEdit::settle(const std::string& before)
 {
     // the marks of the pastes after an edit (tag characters glued to the letter before them: the cursor at the start of a paste is inside
     // it): only the part that changes is replaced, in the undo step of the edit

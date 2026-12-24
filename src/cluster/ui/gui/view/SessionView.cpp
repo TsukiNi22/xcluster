@@ -23,7 +23,7 @@ void cluster::gui_ui::SessionView::resizeEvent(QResizeEvent* event)
     }
 }
 
-SessionView::SessionView(Window* window, const std::string& sessionId, const bool compact)
+cluster::gui_ui::SessionView::SessionView(Window* window, const std::string& sessionId, const bool compact)
     : QFrame(window), id(sessionId)
 {
     this->setObjectName("session");
@@ -284,7 +284,7 @@ SessionView::SessionView(Window* window, const std::string& sessionId, const boo
     this->outline->raise();
 }
 
-std::optional<cluster::SessionCard> SessionView::sessionCard(cluster::Manager& manager, const std::string& name)
+std::optional<cluster::SessionCard> cluster::gui_ui::SessionView::sessionCard(cluster::Manager& manager, const std::string& name)
 {
     // read from the sessions the core holds, kept 2 s (a transcript drawn again does not list them for each link)
     const std::string key = cluster::lower(name);
@@ -300,7 +300,7 @@ std::optional<cluster::SessionCard> SessionView::sessionCard(cluster::Manager& m
     return card;
 }
 
-QString SessionView::sessionLinks(cluster::Manager& manager, const std::string& written, const std::string& color, const std::string& cwd,
+QString cluster::gui_ui::SessionView::sessionLinks(cluster::Manager& manager, const std::string& written, const std::string& color, const std::string& cwd,
     const std::vector<std::string>& folders)
 {
     // the ::names of a known session (open or closed): links (cluster-session:<name>), the others left as typed; a folder given: the files and
@@ -339,7 +339,7 @@ QString SessionView::sessionLinks(cluster::Manager& manager, const std::string& 
     return out + upTo(text.size());
 }
 
-void SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at)
+void cluster::gui_ui::SessionView::entryMenu(Window* window, QTextBrowser* from, const QPoint& at)
 {
     // the entry under the mouse: the last anchor (xc-e<index>) before the cursor; Pin it, Unpin, Copy
     QMenu menu(from);

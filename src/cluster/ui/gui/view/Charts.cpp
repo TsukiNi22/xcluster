@@ -189,7 +189,7 @@ QImage cluster::gui_ui::heatmap_(const cluster::Json& d, const cluster::Style& s
     return image;
 }
 
-void SessionView::displayForm(Window* window, const std::string& displayId)
+void cluster::gui_ui::SessionView::displayForm(Window* window, const std::string& displayId)
 {
     // its fields (text, number, a choice, yes / no, a date), its values sent to the global session
     const std::optional<cluster::Json> found = window->manager.displayOf(this->id, displayId);
@@ -241,7 +241,7 @@ void SessionView::displayForm(Window* window, const std::string& displayId)
     }
 }
 
-QString SessionView::displayHtml(const cluster::Json& d, const std::string& key, const cluster::Style& st, const bool expanded)
+QString cluster::gui_ui::SessionView::displayHtml(const cluster::Json& d, const std::string& key, const cluster::Style& st, const bool expanded)
 {
     // a rich display: markdown by Qt, a table, a chart drawn, a picture as it is (image, diagram, SVG), a callout, a progress
     const std::string type = d.value("type", std::string());

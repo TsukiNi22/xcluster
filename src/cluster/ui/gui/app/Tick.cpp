@@ -315,7 +315,7 @@ void cluster::gui_ui::Window::refresh(const bool force)
     const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     int waiting = 0;
     if (const std::string silent = voice.silent(); !silent.empty()) // muted or at volume 0: said as long as it stays
-        voiceText += "  " + this->span_(st.error, this->esc_("⚠ " + silent), true);
+        voiceText += "  " + span_(st.error, esc_("⚠ " + silent), true);
     for (const cluster::Pending& p: voice.pending()) {
         if (p.target.empty()) { // live: what is being said, its end
             voiceText += "  <i>" + span_(st.muted, esc_("🎙 " + cluster::tail_utf8(p.text, 160))) + "</i>";
@@ -324,10 +324,10 @@ void cluster::gui_ui::Window::refresh(const bool force)
         ++waiting;
         const std::string when = p.paused ? " (paused while you speak)" : p.deadline > 0 ? " (sent in " + std::to_string(std::max<std::int64_t>(0, (p.deadline - now + 999) / 1000)) + "s)"
             : " (F5 to end)";
-        voiceText += "  " + this->span_(st.accent, this->esc_("→ " + [this, &p]() {
+        voiceText += "  " + span_(st.accent, esc_("→ " + [this, &p]() {
             const std::optional<cluster::Snapshot> snap = this->manager.snapshot(p.target);
             return p.target == GLOBAL_ID ? std::string("global") : snap && !snap->spec.name.empty() ? snap->spec.name : p.target;
-        }() + ":")) + " " + this->span_(st.text, this->esc_("\"" + p.text + "\""), true)
+        }() + ":")) + " " + span_(st.text, esc_("\"" + p.text + "\""), true)
             + span_(p.paused ? st.warn : st.muted, esc_(when));
     }
     if (waiting > 0) // its validation: clicked, or Escape (the last one) / Ctrl+C (all)

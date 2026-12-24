@@ -114,6 +114,7 @@ _cold _nodiscard std::string install_package(const std::string& package, cluster
 _cold _nodiscard cluster::SettingsPage code_mode_settings_page(const cluster::Config& config);
 _cold _nodiscard bool setting_protected(const std::string& section, const std::string& key);
 _cold _nodiscard bool web_may(const cluster::Config& config, const std::string& section);   // a device of the web page may change this section ([web] settings)
+inline constexpr const char* WEB_READ_ONLY = "read only from the web page: the computer allows it in its settings (Web > Settings from the page)";
 _cold _nodiscard std::vector<std::string> protected_changes(const std::string& oldToml, const std::string& newToml); // "section.key" changed
 _cold void settings_write(const cluster::Config& config, const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes);
 

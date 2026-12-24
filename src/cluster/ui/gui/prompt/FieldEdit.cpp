@@ -14,7 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
 
-FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder)
+cluster::gui_ui::FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, const bool chat, const QString& placeholder)
     : PromptEdit(owner, parent)
 {
     this->asker = asking;
@@ -44,7 +44,7 @@ FieldEdit::FieldEdit(Window* owner, QWidget* parent, const std::string& asking, 
     });
 }
 
-std::string FieldEdit::plain(void) const
+std::string cluster::gui_ui::FieldEdit::plain(void) const
 {
     std::string text = PromptEdit::plain();
     for (const auto &[label, path]: this->completion.imagesIn(this->raw()))
@@ -53,14 +53,14 @@ std::string FieldEdit::plain(void) const
     return text;
 }
 
-void FieldEdit::setPlain(const QString& text)
+void cluster::gui_ui::FieldEdit::setPlain(const QString& text)
 {
     this->_putting = true;
     this->setText(text);
     this->_putting = false;
 }
 
-void FieldEdit::keyPressEvent(QKeyEvent* event)
+void cluster::gui_ui::FieldEdit::keyPressEvent(QKeyEvent* event)
 {
     // the keys of the prompt (completion, blocks, vim), never the ones of the window (send, history, grid, modes, stop)
     const int key = event->key();

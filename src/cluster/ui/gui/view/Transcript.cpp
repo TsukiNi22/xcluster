@@ -15,7 +15,7 @@ File Description:
 #include "cluster/ui/Background.hpp"
 #include "cluster/ui/gui/GuiUi.hpp"
 
-void SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
+void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {
     this->drawnBy = &manager;
     static cluster::Git git; // lives as long as the program (its refresh threads)
