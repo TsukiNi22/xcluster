@@ -79,7 +79,7 @@ _cold cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
         {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens}, {"usage", spec.usage},
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"labels_auto", spec.labelsAuto}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
-        {"pin", spec.pin}, {"context", spec.context}, {"one_shot", spec.oneShot}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt},
+        {"pin", spec.pin}, {"context", spec.context}, {"one_shot", spec.oneShot}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt}, {"held", spec.held},
         {"keep_warm", spec.keepWarm}, // chosen (/keepwarm): kept over a restart or an update
         {"kind", spec.kind}, {"parent", spec.parent}, // its place in the trees (3.0.0)
         {"pin_folded", spec.pinFolded}, // the view of its kind (3.1.0: state.json views)
@@ -127,6 +127,7 @@ _cold cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.oneShot = json.value("one_shot", false);
     spec.cachedAt = json.value("cached_at", std::int64_t{0});
     spec.cacheTtl = json.value("cache_ttl", 0);
+    spec.held = json.value("held", std::int64_t{0});
     spec.usedAt = std::max(json.value("used_at", std::int64_t{0}), json.value("rewound_at", std::int64_t{0}));
     spec.keepWarm = json.value("keep_warm", false);
     spec.connectors = json.value("connectors", std::vector<std::string>());
@@ -387,7 +388,7 @@ _cold std::string cluster::Manager::spawn(const cluster::SpawnRequest& request)
     spec.effort = req.effort.empty() ? config.effort : req.effort;
     if (!req.context.empty()) {
         const std::optional<std::string> window = cluster::Config::contextWindow(req.context);
-        if (!window) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: auto, or 100k to 1M tokens (200k, 500000, 1M)");
+        if (!window) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: auto, or " + cluster::context_expected());
         spec.context = *window;
     }
     if (req.cheap) { // nothing of these asks for a big model: the smallest one, no thinking to speak of

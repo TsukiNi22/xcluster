@@ -233,8 +233,7 @@ class Session {
         _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
 
         // ------------ Function ---------- //
-        _cold _nodiscard inline std::string contextCap(void) const {return this->_launch.contextCap;}; // the one its agent runs with, never changed once it runs
-        _cold inline void touch_(void)                             {++this->_version;};
+        _cold inline void touch_(void) {++this->_version;};
 
     public:
         // ---------- Pre-Function -------- //
@@ -321,10 +320,11 @@ class Session {
         _nodiscard std::tuple<cluster::State, std::size_t, bool> brief(void) const; // state, permissions waiting, one of them a safety check
 
         // ---------- Function -------- //
-        _nodiscard inline std::uint64_t version(void) const {return this->_version;};
-        _nodiscard inline bool persistent(void) const       {return this->_launch.backend.provider.driver == "claude";};   // claude driver: one process for the whole session
-        _nodiscard inline const std::string& id(void) const {return this->_launch.spec.id;};
-        _nodiscard inline std::int64_t madeAt(void) const   {return this->_made;};                 // when this object was made (its launch: the settings of then)
+        _cold _nodiscard inline std::string contextCap(void) const {return this->_launch.contextCap;}; // the one its agent runs with, never changed once it runs
+        _nodiscard inline std::uint64_t version(void) const        {return this->_version;};
+        _nodiscard inline bool persistent(void) const              {return this->_launch.backend.provider.driver == "claude";};   // claude driver: one process for the whole session
+        _nodiscard inline const std::string& id(void) const        {return this->_launch.spec.id;};
+        _nodiscard inline std::int64_t madeAt(void) const          {return this->_made;};                 // when this object was made (its launch: the settings of then)
 
         // ------------ Operator ---------- //
         Session& operator=(const Session&) = delete;

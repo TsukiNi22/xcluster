@@ -472,6 +472,7 @@ void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const clus
                     : line("auto-compact", "off"))
                 + (cluster::context_cap(manager.config(), s.spec).size == "auto" ? QString() : line("at most " + cluster::context_cap(manager.config(), s.spec).size,
                     "from: " + cluster::context_cap(manager.config(), s.spec).from))
+                + (cluster::overview_waits(s.spec.id).empty() ? QString() : line("waits", cluster::overview_waits(s.spec.id) + " (/update session: now)"))
                 + legend + line("free", cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer))) + "</table>";
         }
     }

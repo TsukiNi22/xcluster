@@ -251,6 +251,7 @@ struct SessionSpec {
     std::int64_t cachedAt = 0;      // the last request of its agent (each message it gets back): its prompt cache counted from it, kept over a rewind (the cut prefix stays cached)
     int cacheTtl = 0;               // minutes its prompt cache lives, as its last turns wrote it (5 / 60: ephemeral_5m / ephemeral_1h); 0: not seen
     std::int64_t usedAt = 0;        // its last real use (a prompt that is not a keep-warm wake-up, a take-back of the user, /keepwarm on): keep_warm_hours counts from it
+    std::int64_t held = 0;          // tokens its conversation holds, at its last request: a new agent on it tells none before its next turn; 0: unknown
 };
 
 // A shell command checked by a trigger (on_event command of a task, if.command of a schedule): what it must print or return, how
@@ -536,6 +537,8 @@ struct Snapshot {
             if (i >= queueFrom.size() || queueFrom[i].empty()) return true;
         return false;
     }
+    // the context its conversation holds: what its agent tells, else what it held before that agent
+    _nodiscard std::int64_t held(void) const {const std::int64_t told = std::max(metrics.contextUsed, context.total); return told > 0 ? told : spec.held;};
 };
 
 //----------------------------------------------------------------//

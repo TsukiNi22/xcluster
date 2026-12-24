@@ -71,9 +71,9 @@ _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::Set
             return std::to_string(reads->size()) + " settings · " + std::to_string(changed) + " changed · " + std::to_string(behind) + " behind · "
                 + std::to_string(waits) + " waiting · " + std::to_string(now.value("notes", cluster::Json::array()).size()) + " notes";
         }});
-    page.settings.push_back({"overview", "ov_restart", "Restart the sessions behind", cluster::SettingKind::Action, {}, "the sessions whose agent misses a change it takes at its start "
-        "only (its tools, its system prompt): the idle ones started again now, the others once their turn is over. Each one reads its whole context again at its "
-        "next turn (cached again: the cost shown); without it, an idle one starts again by itself once its cache is cold (free)", false,
+    page.settings.push_back({"overview", "ov_restart", "Restart the sessions behind", cluster::SettingKind::Action, {}, "the sessions waiting for a change that costs tokens now "
+        "(their tools, a compaction size under what they hold) or taken at their start: applied now, the busy ones once their turn is over (the cost shown; also "
+        "/update sessions). Without it, each one takes it by itself once it is free: cache expired, /clear, compaction", false,
         [](const cluster::Config&) {
             const std::string behind = cluster::overview_status_get().value("behind", std::string());
             return behind.empty() ? std::string("none: every session has every setting") : behind;
@@ -123,8 +123,8 @@ _cold static cluster::SettingsPage overview_page_(const std::vector<cluster::Set
 _cold static std::vector<cluster::Setting> compaction_(void)
 {
     using cluster::SettingKind;
-    const std::string meaning = "compacted past it: smaller = cheaper at each step but forgets sooner, bigger = the reverse (100k to 1M, any value like 180k; "
-        "auto: the window of the model)";
+    const std::string meaning = "compacted past it: smaller = cheaper at each step but forgets sooner, bigger = the reverse (" + cluster::Config::contextBounds()
+        + ", any value like 180k; auto: the window of the model)";
     const std::function<std::string(const std::string&)> about = [&meaning](const std::string& type) {
         const std::string measured = cluster::context_measured(type);
         return meaning + (measured.empty() ? std::string() : " · " + measured);
@@ -557,7 +557,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "45: room for a slow start)", false, [](const cluster::Config& cf) {return std::to_string(cf.keepWarmMargin);}},
             {"sessions", "keep_warm_hours", "Keep warm: for (hours)", SettingKind::Int, {}, "kept warm so long after its last real use (a prompt, a take-back, /keepwarm), then "
                 "left to cool, its ♨ gone (0: never stops)", false, [](const cluster::Config& cf) {return std::to_string(cf.keepWarmHours);}},
-            {"sessions", "task_queue", "Task queue", SettingKind::Int, {}, "tasks waiting for a free place, at most (a new one past it is refused)", false,
+            {"sessions", "update_ask_tokens", "Apply to all: ask over (tokens)", SettingKind::Int, {}, "/update sessions asks first when the sessions concerned "
+                "would read more than this again (cached context written anew, a compaction)", false, [](const cluster::Config& cf) {return std::to_string(cf.updateAskTokens);}},
+            {"sessions", "task_queue", "Task queue", SettingKind::Int, {},"tasks waiting for a free place, at most (a new one past it is refused)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.taskQueue);}},
             {"sessions", "task_result_chars", "Task result size", SettingKind::Int, {}, "the answer kept in a task (its result, chained into the prompt of the "
                 "next one with {{tN.result}}): its first characters, at most", false, [](const cluster::Config& cf) {return std::to_string(cf.taskResultChars);}},

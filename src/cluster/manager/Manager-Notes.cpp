@@ -15,6 +15,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/tools/CodeExternal.hpp"
 #include "cluster/config/Settings.hpp"
+#include "cluster/session/Context.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/base/Tools.hpp"
 #include <fstream>
@@ -196,12 +197,17 @@ _cold void cluster::Manager::notesTick_(void)
     if (restartNow) checked = now;
     std::vector<std::string> restart;
     std::map<std::string, std::int64_t> made; // when the agent of each one was made: a change older than it is in it
+    std::map<std::string, std::int64_t> sizes; // a compaction size it waits for: over what it holds now
     for (const cluster::Snapshot& s: sessions) {
         try {
-            made[s.spec.id] = this->get_(s.spec.id)->madeAt();
+            const std::shared_ptr<cluster::Session> session = this->get_(s.spec.id);
+            made[s.spec.id] = session->madeAt();
+            const std::int64_t size = this->waitingSize_(*session, s);
+            if (size > 0 && !s.stopped && this->changeCost_(s, size, false).tokens > 0) sizes[s.spec.id] = size;
         } catch (const std::exception&) {}
     }
     cluster::Json rows = cluster::Json::array();
+    std::vector<std::pair<std::string, std::string>> waiting_told; // session -> the size it now waits for, told once
     std::int64_t tokens = 0;
     int behind = 0;
     {
@@ -227,16 +233,29 @@ _cold void cluster::Manager::notesTick_(void)
                 for (const auto &[key, item]: this->_notes.at(s.spec.id))
                     detail += (detail.empty() ? "" : "; ") + item.value("label", std::string());
             }
-            if (stale != this->_stale.end()) {
+            const std::int64_t size = sizes.contains(s.spec.id) && !this->forced_(s.spec.id, cluster::context_cap(config, s.spec).size) ? sizes.at(s.spec.id) : 0;
+            if (size == 0) this->_contextWaiting.erase(s.spec.id);
+            else if (const std::string text = cluster::context_cap(config, s.spec).size; this->_contextWaiting[s.spec.id] != text) {
+                this->_contextWaiting[s.spec.id] = text;
+                waiting_told.emplace_back(s.spec.id, "context at most " + text + " waits: ~" + cluster::human_tokens(s.held())
+                    + " tokens held, compacted if applied now (/autocompact " + text + " or /update session)");
+            }
+            if (stale != this->_stale.end() || size > 0) {
                 ++behind;
-                tokens += s.metrics.contextUsed;
-                std::string keys;
-                for (const auto &[key, when]: stale->second)
-                    keys += (keys.empty() ? "" : ", ") + key;
-                state = "behind until its next start (" + keys + ")";
+                std::string keys = size > 0 ? "its compaction size" : "";
+                bool tools = false;
+                if (stale != this->_stale.end())
+                    for (const auto &[key, when]: stale->second) {
+                        keys += (keys.empty() ? "" : ", ") + key;
+                        tools = tools || !key.ends_with("prompt"); // a system prompt: kept by --resume, its restart is free
+                    }
+                const cluster::ChangeCost cost = cluster::change_cost(s.held(), !cold, size, tools);
+                tokens += cost.tokens;
+                state = "behind until it is free (" + keys + ")";
                 detail = s.stopped || s.state == cluster::State::Stopped ? std::string("stopped: it takes them when it starts again")
-                    : idle ? (cold ? "idle, cache cold: started again in a moment" : "idle, cache warm: started again once it is cold (or Restart)") : std::string("working: once idle");
-                if (restartNow && idle && s.state != cluster::State::Stopped && !this->_restarting.contains(s.spec.id) && (cold || this->_restartIdle.contains(s.spec.id))) {
+                    : cost.tokens > 0 ? std::string(cost.why) + " (~" + cluster::human_tokens(cost.tokens) + "): once free, or Restart" : std::string(idle ? "started again in a moment" : "once idle");
+                if (stale != this->_stale.end() && restartNow && idle && s.state != cluster::State::Stopped && !this->_restarting.contains(s.spec.id)
+                    && (cost.tokens == 0 || this->_restartIdle.contains(s.spec.id))) {
                     restart.push_back(s.spec.id);
                     this->_restarting.insert(s.spec.id);
                 }
@@ -264,37 +283,66 @@ _cold void cluster::Manager::notesTick_(void)
             this->_restarting.erase(id);
         }).detach();
     }
+    for (const auto &[id, text]: waiting_told) // in its transcript, no token
+        this->notice_(id, text);
     std::lock_guard<std::mutex> lock(this->_mutex);
     cluster::Json log = cluster::Json::array();
     for (const cluster::Json& n: this->_noteLog)
         log.push_back(n);
-    cluster::overview_status_set({{"sessions", rows}, {"notes", log}, {"behind", behind == 0 ? std::string() : std::to_string(behind) + " session(s) behind · ~"
-        + cluster::human_tokens(tokens) + " tokens read again at their next turn"}, {"behind_count", behind}, {"behind_tokens", tokens}});
+    cluster::overview_status_set({{"sessions", rows}, {"notes", log}, {"behind", behind == 0 ? std::string() : "applied to "
+        + std::to_string(sessions.size() - static_cast<std::size_t>(behind)) + ", waiting in " + std::to_string(behind) + " (~" + cluster::human_tokens(tokens) + " tokens now)"},
+        {"behind_count", behind}, {"behind_tokens", tokens}});
 }
 
-_cold cluster::Json cluster::Manager::restartBehind(const bool apply)
+_cold cluster::Json cluster::Manager::restartBehind(const bool apply, const std::string& only, const bool ask)
 {
-    // Overview > Restart: every session behind started again, the idle ones now (by the next tick), the others once idle
-    if (this->_replica) return this->call({{"cmd", "restart_behind"}, {"apply", apply}});
+    // Overview > Restart, /update: every session behind started again, the idle ones now (by the next tick), the others once idle
+    if (this->_replica) return this->call({{"cmd", "restart_behind"}, {"apply", apply}, {"session", only}, {"ask", ask}});
     int now = 0;
     int later = 0;
     std::int64_t tokens = 0;
-    std::vector<std::string> ids;
-    {
-        std::lock_guard<std::mutex> lock(this->_mutex);
-        for (const auto &[id, keys]: this->_stale)
-            if (!keys.empty()) ids.push_back(id);
+    std::vector<std::string> behind;
+    std::vector<std::pair<std::string, std::string>> resized; // <session, size>
+    const std::string wanted = only.empty() ? std::string() : this->resolve(only);
+    for (const cluster::Snapshot& s: this->listLight(true)) {
+        const std::string& id = s.spec.id;
+        if (!wanted.empty() && id != wanted) continue;
+        std::int64_t size = 0;
+        try {
+            size = this->waitingSize_(*this->get_(id), s);
+        } catch (const std::exception&) {}
+        if (s.stopped || this->changeCost_(s, size, false).tokens == 0) size = 0; // free: applied by itself
+        bool stale = false;
+        bool tools = false;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            if (const auto keys = this->_stale.find(id); keys != this->_stale.end())
+                for (const auto &[key, when]: keys->second) {
+                    stale = true;
+                    tools = tools || !key.ends_with("prompt");
+                }
+        }
+        if (!stale && size == 0) continue;
+        tokens += this->changeCost_(s, size, tools).tokens;
+        (s.state == cluster::State::Idle ? now : later) += 1;
+        if (stale) behind.push_back(id);
+        if (size > 0) resized.emplace_back(id, cluster::context_cap(this->config(), s.spec).size);
     }
-    for (const std::string& id: ids) {
-        const std::optional<cluster::Snapshot> s = this->snapshot(id);
-        if (!s) continue;
-        tokens += s->metrics.contextUsed;
-        (s->state == cluster::State::Idle ? now : later) += 1;
-        if (!apply) continue;
-        std::lock_guard<std::mutex> lock(this->_mutex);
-        this->_restartIdle.insert(id);
+    const std::string cost = "~" + cluster::human_tokens(tokens) + " tokens read again at their next turn";
+    std::string message = now + later == 0 ? std::string(only.empty() && !ask ? "no session is behind" : "up to date")
+        : (apply ? std::string("started again: ") : std::string("would start again: ")) + std::to_string(now) + " now, " + std::to_string(later) + " once idle; " + cost;
+    const std::int64_t most = this->config().updateAskTokens;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (apply && ask && tokens > most && cluster::now_ms() - this->_updateAsked > 120000) {
+        this->_updateAsked = cluster::now_ms();
+        message = cost + " (" + std::to_string(now + later) + " session(s), over " + cluster::human_tokens(most) + "): /update sessions again within 2 min to apply";
+    } else if (apply) {
+        this->_updateAsked = 0;
+        this->_restartIdle.insert(behind.begin(), behind.end());
+        for (const auto &[id, size]: resized) {
+            this->_contextForced[id] = size;
+            this->_contextTried.erase(id);
+        }
     }
-    const std::string message = ids.empty() ? std::string("no session is behind") : (apply ? std::string("started again: ") : std::string("would start again: "))
-        + std::to_string(now) + " now, " + std::to_string(later) + " once idle; ~" + cluster::human_tokens(tokens) + " tokens read again at their next turn";
-    return {{"sessions", ids.size()}, {"now", now}, {"later", later}, {"tokens", tokens}, {"message", message}};
+    return {{"sessions", now + later}, {"now", now}, {"later", later}, {"tokens", tokens}, {"message", message}};
 }

@@ -248,6 +248,8 @@ ftxui::Element cluster::tty_ui::TtyUi::panels_(const cluster::Snapshot& s, const
             else put(body, "auto-compact", "off");
             if (const cluster::ContextCap cap = cluster::context_cap(this->_manager.config(), s.spec); cap.size != "auto") // the rule that set it
                 put(body, "at most " + cap.size, "from: " + cap.from);
+            if (const std::string waits = cluster::overview_waits(s.spec.id); !waits.empty())
+                put(body, "waits", waits + " (/update session: now)");
             // what came since claude told them (the turn running, the last answer) counted in its messages, ~: guessed until it tells them again
             std::int64_t since = std::max<std::int64_t>(0, used - told);
             for (const cluster::ContextPart& part: c.parts) {

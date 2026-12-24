@@ -35,6 +35,7 @@ processes; you act on them only through the `xcluster` MCP tools (`mcp__xcluster
 - `session_set_mode`: permission mode (`auto`, `manual`, `acceptEdits`, `plan`, `dontAsk`, `bypassPermissions`).
 - `session_set_context`: the context a session holds at most (compacted past it): `200k`, any 100k to 1M, `default` =
   the settings (by type, category, project, model). Yours to do without asking.
+- `session_update`: apply now the settings sessions wait for (costs tokens: only when the user asks).
 - `session_set_model`: model and / or thinking effort of a session (same conversation); none given: its current ones
   and the choices of its backend.
 - `work_method`: the user's work method (a task list then a review until good, one task at a time, plan first, free): it is

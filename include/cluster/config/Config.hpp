@@ -465,6 +465,7 @@ class Config {
         int keepWarmTtl = 5;                    // minutes the prompt cache of the agent lives: 5 or 60 (a 1 h cache); 0: auto (as each session's turns write it)
         int keepWarmMargin = 45;                // seconds before it expires: the wake-up then
         int keepWarmHours = 2;                  // kept warm for so long after the last real prompt (0: always)
+        int updateAskTokens = 100000;           // /update sessions reading more than that again: asked first
         bool queueProtect = true;               // queued prompts not typed by the user never taken back from the prompt line (↑, Esc)
         std::string queueGiven = "auto";        // a prompt queued while the turn runs: given to claude while a tool runs, taken at its next step - auto (all of them when they go
                                                 // together, else one a step) | one (one a step) | step (all at once) - | end (kept here, editable, F8 sends it now; after the turn)
@@ -523,7 +524,8 @@ class Config {
         _nodiscard cluster::Config& current(void) const;    // the version to read now (from any version of this config)
         _cold _nodiscard const cluster::Style& currentStyle(void) const;
         _cold _nodiscard std::string command(const std::string& driver) const;
-        _cold _nodiscard static std::optional<std::string> contextWindow(const std::string& value); // auto | 100k..1M (200 = 200k, 500000, 1M): "auto" or "<n>k" / "1M"; nullopt: not one
+        _cold _nodiscard static std::optional<std::string> contextWindow(const std::string& value); // auto | a size in contextBounds() (200 = 200k, 500000, 1M): "auto" or "<n>k" / "1M"; nullopt: not one
+        _cold _nodiscard static std::string contextBounds(void); // "100k to 1M": the sizes contextWindow takes
         _cold _nodiscard static std::string check(const std::string& text);   // a config.toml text: its parse error ("" valid)
 
         // ---------- Function -------- //

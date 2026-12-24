@@ -31,6 +31,7 @@ File Description:
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <cmath>
 
 /* tools */
 // Built-in styles: html-style (light / dark tokens of the docs) and a few classic palettes
@@ -115,9 +116,24 @@ _cold std::string cluster::Config::check(const std::string& text)
     return "";
 }
 
+// the auto-compact window of claude: the bounds it takes, in tokens
+#define CONTEXT_MIN 100000
+#define CONTEXT_MAX 1000000
+
+// a size as written: "<n>k" | "1M"
+_cold static std::string size_text_(const long long tokens)
+{
+    return tokens == 1000000 ? std::string("1M") : std::to_string(tokens / 1000) + "k";
+}
+
+_cold std::string cluster::Config::contextBounds(void) // xstyle: ignore CPP-SINGLE-STATEMENT (the bounds stay with the parser)
+{
+    return size_text_(CONTEXT_MIN) + " to " + size_text_(CONTEXT_MAX);
+}
+
 _cold std::optional<std::string> cluster::Config::contextWindow(const std::string& value)
 {
-    // the auto-compact window of claude: between 100k and 1M tokens (a bare number up to 1000: thousands, like claude reads it)
+    // between the bounds (a bare number up to 1000: thousands, like claude reads it)
     std::string text;
     for (const char c: value)
         if (!std::isspace(static_cast<unsigned char>(c))) text += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -134,9 +150,10 @@ _cold std::optional<std::string> cluster::Config::contextWindow(const std::strin
     else if (unit == "m") tokens *= 1000000;
     else if (!unit.empty()) return std::nullopt;
     else if (tokens <= 1000) tokens *= 1000;
+    if (!(tokens >= 0 && tokens <= 2.0L * CONTEXT_MAX)) return std::nullopt; // inf, nan, too big to round
     const long long rounded = std::llround(tokens / 1000) * 1000;
-    if (rounded < 100000 || rounded > 1000000) return std::nullopt;
-    return rounded == 1000000 ? std::string("1M") : std::to_string(rounded / 1000) + "k";
+    if (rounded < CONTEXT_MIN || rounded > CONTEXT_MAX) return std::nullopt;
+    return size_text_(rounded);
 }
 
 _cold void cluster::Config::load(void)
@@ -381,6 +398,7 @@ _cold void cluster::Config::load(void)
     else this->keepWarmTtl = cluster::keep_warm_ttl_parse(table["sessions"]["keep_warm_ttl"].value_or(std::string()), this->keepWarmTtl);
     this->keepWarmMargin = std::clamp(static_cast<int>(table["sessions"]["keep_warm_margin"].value_or(this->keepWarmMargin)), 16, 600); // 16 at least: checked every 10 s
     this->keepWarmHours = std::clamp(static_cast<int>(table["sessions"]["keep_warm_hours"].value_or(this->keepWarmHours)), 0, 168);
+    this->updateAskTokens = std::max(0, static_cast<int>(table["sessions"]["update_ask_tokens"].value_or(this->updateAskTokens)));
     this->queueGiven = table["sessions"]["queue_given"].value_or(this->queueGiven);
     this->queueProtect = table["sessions"]["queue_protect"].value_or(this->queueProtect);
     this->budget = table["sessions"]["budget_usd"].value_or(this->budget);

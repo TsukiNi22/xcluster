@@ -714,9 +714,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (file.name == "global_prompt") manager.restartGlobalAfterTurn();
             manager.notice(GLOBAL_ID, cluster::short_path(file.path.string()) + " written by the global session");
             data = {{"name", file.name}, {"path", file.path.string()}, {"applied", file.applied}};
-        } else if (cmd == "restart_behind") { // Settings > Overview > Restart: the sessions behind a change taken at the start
-            if (from_global) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the user restarts the sessions (Settings > Overview)");
-            data = manager.restartBehind(request.value("apply", true));
+        } else if (cmd == "restart_behind") { // Settings > Overview > Restart, /update, session_update: the settings waiting, applied now
+            const std::string only = request.value("session", std::string());
+            data = manager.restartBehind(request.value("apply", true), only, request.value("ask", false) || (from_global && only.empty()));
         } else if (cmd == "machine_sync") {
             if (from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the computer is mapped from the computer only");
             manager.requestMachineSync();

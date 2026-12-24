@@ -69,6 +69,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"effort", "[level]: thinking / reasoning effort (default, low, medium, high, xhigh, max: per agent), same conversation; none: pick it"},
         {"cost", "cost and tokens of the session"},
         {"context", "[all|<session>|<size>]: the context of the session in a popup - its gauge, what fills it, its tokens and cost; all: every session of this instance; a size (200k, default): its own context at most"},
+        {"autocompact", "[<size>]: as /context <size> while xcluster sets the size (alone: the list of sizes); at auto: the command of Claude Code"},
         {"usage", "the usage of the account (5 h / 7 d windows) and of this session: a popup, nothing asked to the agent"},
         {"skills", "the skills and plugins loaded for the sessions (yours, the project's, the plugins): a popup"},
         {"info", "everything about the session in focus: agent, model, thinking, api / login, cost, limits (a popup)"},
@@ -81,7 +82,8 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"status", "the same as /info"},
         {"mcp", "the MCP servers given to the sessions: a popup"},
         {"plugins", "the plugins browser: sources (repositories, folders, .zip), install / remove, on / off, their files"},
-        {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup"},
+        {"update", "the newer xcluster installed: updated now (the turns end first, the sessions kept), an ignored one too; 'check': asked again in its popup; "
+            "'session' / 'sessions': the settings waiting, applied now to this one / to all concerned"},
         {"schedule", "a prompt sent at a time or repeated (every N, every day / weekday / week at, a cron) to the global session, this one, another or a new one"},
         {"vision", "every project at a glance: a card per project, those needing you first, and a timeline (local, 0 token)"},
         {"helper", "[question] the helper chat (also ? at the start of a prompt): a read only model beside the sessions, its conversation kept until /clear"},
@@ -149,7 +151,7 @@ _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& 
 // the commands of the agent its CLI answers itself, without the model
 _cold static bool answered_by_cli_(const std::string& name)
 {
-    static const std::set<std::string> agent = {"add-dir", "clear", "config", "context", "cost", "doctor", "exit", "export", "heapdump", "help",
+    static const std::set<std::string> agent = {"add-dir", "autocompact", "clear", "config", "context", "cost", "doctor", "exit", "export", "heapdump", "help",
         "hooks", "login", "logout", "mcp", "memory", "model", "output-style", "permissions", "privacy-settings", "release-notes", "status", "todos",
         "upgrade", "usage", "vim"};
     return agent.contains(name);
@@ -279,6 +281,10 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
     const std::vector<std::pair<std::string, std::string>>& local = cluster::slash_commands();
     const std::string bare = name.ends_with("!") ? name.substr(0, name.size() - 1) : name; // /delete!: forced
     if (std::none_of(local.begin(), local.end(), [&](const std::pair<std::string, std::string>& c) {return c.first == bare;})) return std::nullopt;
+    if (name == "autocompact") { // Claude Code refuses it while xcluster sets the size: then it is /context; at "auto" it stays the agent's own
+        const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
+        if (!snap || cluster::model_info(manager, session).driver != "claude" || cluster::context_cap(manager.config(), snap->spec).size == "auto") return std::nullopt;
+    }
 
     cluster::ActionResult result;
     try {
@@ -366,10 +372,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 manager.setEffort(session, arg);
                 result.message = "effort " + arg + " (same conversation)";
             }
-        } else if (name == "context") {
-            // a size: its own context at most; else the popup (all, a session)
+        } else if (name == "autocompact" && cluster::trim(arg).empty()) {
+            result.ui = "pick:context_size:"; // its sizes to pick from, or one typed
+        } else if (name == "context" || name == "autocompact") {
+            // a size (a refused one told with the bounds): its own context at most; else the popup (all, a session)
             const std::string text = cluster::lower(cluster::trim(arg));
-            if (text == "default" || text == "auto" || (cluster::Config::contextWindow(text) && !text.empty())) result.message = manager.setContext(session, text);
+            static const std::regex size(R"(default|auto|[0-9]+([.,][0-9]+)?\s*[km]?)");
+            if (name == "autocompact" || std::regex_match(text, size)) result.message = manager.setContext(session, text);
             else {
                 result.message = cluster::actions_detail::context_text_(manager, session, arg);
                 result.ui = "message";
@@ -597,7 +606,10 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 result.ui = "pick:warm:" + manager.resolve(session);
             } else result.message = manager.setKeepWarm(session, value);
         } else if (name == "update") { // /update: the update now; /update check: its popup again (an ignored version too), or up to date
-            result.message = manager.upgradeAct(cluster::trim(arg) == "check" ? "offer" : "update");
+            const std::string what = cluster::trim(arg); // session | sessions: the settings waiting, applied now
+            if (what == "session" || what == "sessions")
+                result.message = manager.restartBehind(true, what == "session" ? manager.resolve(session) : std::string(), what == "sessions").value("message", std::string());
+            else result.message = manager.upgradeAct(what == "check" ? "offer" : "update");
         } else if (name == "agents") {
             result.ui = "agents";
         } else if (name == "rewind") {

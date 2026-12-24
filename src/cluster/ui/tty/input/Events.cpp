@@ -575,8 +575,10 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             if (event == ftxui::Event::Escape) {
                 this->_mode = this->_promptReturn; // the settings when asked from them
                 this->_promptReturn = Mode::Normal;
-            } else if (event == ftxui::Event::Return) this->run_(this->_pending, this->_prompt);
-            else if (!this->_popup.field) return true; // a confirmation: nothing to type
+            } else if (event == ftxui::Event::Return) {
+                this->_popup.error = cluster::action_refusal(this->_pending, this->_prompt); // refused: the popup stays, the value kept
+                if (this->_popup.error.empty()) this->run_(this->_pending, this->_prompt);
+            } else if (!this->_popup.field) return true; // a confirmation: nothing to type
             else if (this->_password) { // blind: typed and erased at the end only (no cursor moves, no clipboard)
                 if (event == ftxui::Event::Backspace) {
                     while (!this->_prompt.empty() && (static_cast<unsigned char>(this->_prompt.back()) & 0xC0) == 0x80) this->_prompt.pop_back();

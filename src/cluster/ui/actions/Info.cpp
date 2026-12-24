@@ -326,6 +326,8 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
     else if (parts) text += "\nauto-compact: off";
     if (s.spec.backend.starts_with("anthropic") || s.spec.backend.starts_with("claude") || parts)
         text += "\nat most: " + cluster::context_text(cluster::context_cap(manager.config(), s.spec)) + " (/context <size>: this session's own)";
+    if (const std::string waits = cluster::overview_waits(s.spec.id); !waits.empty())
+        text += "\nwaits: " + waits + " (/update session: now)";
     text += "\nfree: " + cluster::human_tokens(std::max<std::int64_t>(0, window - used - buffer)) + "\nmodel: " + model + "\nstate: " + cluster::state_name(s.state);
     if (parts) {
         // what fills it, as claude tells it (its /context): the parts in it - what came since counted in its messages (~: guessed until it tells

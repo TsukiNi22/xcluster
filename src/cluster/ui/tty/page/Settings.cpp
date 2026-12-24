@@ -130,20 +130,21 @@ std::string cluster::tty_ui::TtyUi::settingValue_(const cluster::Setting& settin
     return it != this->_changes.end() ? it->second.second : setting.value(this->_manager.config());
 }
 
-void cluster::tty_ui::TtyUi::setSetting_(const cluster::Setting& setting, const std::string& value)
+bool cluster::tty_ui::TtyUi::setSetting_(const cluster::Setting& setting, const std::string& value)
 {
     if (this->webReadOnly_(setting.section, setting.key)) {
         this->_note = WEB_READ_ONLY;
-        return;
+        return false;
     }
     const std::string error = cluster::setting_check(setting, value);
     if (!error.empty()) {
         this->_note = setting.label + ": " + error;
-        return;
+        return false;
     }
     if (value == setting.value(this->_manager.config())) this->_changes.erase({setting.section, setting.key});
     else this->_changes[{setting.section, setting.key}] = {setting, value}; // a dangerous one: asked at the save
     this->_note.clear();
+    return true;
 }
 
 std::vector<std::pair<std::pair<cluster::Setting, std::string>, cluster::Requirement>> cluster::tty_ui::TtyUi::missing_(void)

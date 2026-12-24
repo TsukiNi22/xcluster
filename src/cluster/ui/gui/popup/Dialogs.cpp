@@ -171,14 +171,24 @@ void cluster::gui_ui::Window::choose(const cluster::Action& action)
         this->run(action, "");
         return;
     }
-    const cluster::ActionPopup popup = cluster::action_popup(this->manager, action);
+    cluster::ActionPopup popup = cluster::action_popup(this->manager, action);
     std::string value = action.fill;
-    if (this->askAction(popup, action.input, action.id.starts_with("auth_key:"), value)) this->run(action, value);
+    while (this->askAction(popup, action.input, action.id.starts_with("auth_key:"), value)) { // refused: asked again, the value kept
+        popup.error = cluster::action_refusal(action, value);
+        if (!popup.error.empty()) continue;
+        this->run(action, value);
+        return;
+    }
 }
 
 bool cluster::gui_ui::Window::confirmDangers(const std::map<std::pair<std::string, std::string>, std::pair<cluster::Setting, std::string>>& changes, QWidget* parent)
 {
     // the save with dangerous values: one popup listing them with their warning; yes: saved, no: nothing saved
+    for (const auto &[where, change]: changes) // a refused value: told, the page stays with it
+        if (const std::string why = cluster::setting_check(change.first, change.second); !why.empty()) {
+            QMessageBox::warning(parent, "Not saved", q_(change.first.label + " = " + change.second + "\n\n" + why));
+            return false;
+        }
     QString listed;
     std::vector<std::string> packages;
     for (const auto &[where, change]: changes)

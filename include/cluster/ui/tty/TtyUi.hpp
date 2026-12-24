@@ -955,7 +955,7 @@ class TtyUi {
 
         _nodiscard std::string settingValue_(const cluster::Setting& setting) const;
 
-        void setSetting_(const cluster::Setting& setting, const std::string& value);
+        _nodiscard bool setSetting_(const cluster::Setting& setting, const std::string& value); // false: refused (told in the note)
 
         _nodiscard std::vector<std::pair<std::pair<cluster::Setting, std::string>, cluster::Requirement>> missing_(void);
 

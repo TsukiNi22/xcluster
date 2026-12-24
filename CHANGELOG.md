@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sizes 120k, 175k, 250k, 400k, 750k and any value from 100k to 1M.
 - The size is shown with the rule that gave it.
 - A changed size applies to open sessions once idle, same conversation.
+- A size typed from the list (`Custom...` in `Ctrl+K`), min and max shown.
+- `/autocompact <size>` as `/context <size>` while xcluster sets the size; alone: the list of sizes.
+- `/update session` / `sessions`, `Ctrl+K`, MCP `session_update`: settings waiting applied now.
+- A change that would cost tokens waits for a free moment; a setting never compacts a session by itself.
+- `[sessions] update_ask_tokens` (100000): a bigger cost asked before applying to all.
 - Independent instances: a bare start asks which one, the main one preselected.
 - `[ui] start_instance`: `ask` (default), `main`, `last`.
 - `--instance <name>`: that xcluster, no start menu (headless commands too).
@@ -67,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Question popup: `Ctrl+C` or `cancel` stops the request under way (`Alt+C`, `Alt+R`, `Ctrl+G`, free answer being read); the text comes back, no turn stopped.
 
 ### Fixed
+- Window settings: an invalid value was saved, then silently read as `auto`.
+- Terminal settings: a refused value stays in its field, to correct.
 - Voice: noise with no letter nor digit is never pending, shown or sent.
 - Voice: `F5` closing, `Ctrl+C` / `Esc`, a stop or `enabled = false` remove the live line at once (it stayed for ever).
 - Voice: push mode releases the microphone 20 s after `F5` closes (every instance recorded for ever).

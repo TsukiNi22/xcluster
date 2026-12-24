@@ -40,6 +40,7 @@ bool cluster::gui_ui::Window::askAction(const cluster::ActionPopup& popup, const
         field->setPlaceholderText(q_(popup.placeholder));
         if (password) field->setEchoMode(QLineEdit::Password);
         layout->addWidget(field);
+        if (!popup.error.empty()) (void)line(popup.error, "color: " + q_(st.error) + ";");
         if (!popup.receiver.empty()) (void)line(popup.receiver, "color: " + q_(st.muted) + "; font-size: 11px;");
     }
     QDialogButtonBox* buttons = new QDialogButtonBox(&dialog);

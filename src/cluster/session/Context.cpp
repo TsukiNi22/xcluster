@@ -91,6 +91,13 @@ _cold std::vector<std::string> cluster::context_sizes(void)
     return {"auto", "100k", "120k", "150k", "175k", "200k", "250k", "300k", "400k", "500k", "750k", "1M"};
 }
 
+_cold std::optional<std::string> cluster::context_session_choice(const std::string& value)
+{
+    const std::string text = cluster::lower(cluster::trim(value));
+    if (text.empty() || text == "default" || text == "auto") return "";
+    return cluster::Config::contextWindow(text);
+}
+
 _cold std::optional<std::string> cluster::context_choice(const std::string& value)
 {
     const std::string text = cluster::lower(cluster::trim(value));

@@ -274,6 +274,7 @@ _cold void cluster::Manager::clear(const std::string& id)
         spec.resumeAt.clear();
         this->archive_(id);
         spec.pin = nullptr; // the pinned item belonged to the old transcript
+        spec.held = 0;
         spec.cost = 0.0;   // the figures of the list follow the conversation (the usage ledger keeps the spent ones): zero BEFORE the new session reads them
         spec.tokens = 0;
     }, false);
@@ -343,22 +344,38 @@ _cold std::string cluster::Manager::setContext(const std::string& id, const std:
     if (this->_replica) return this->call({{"cmd", "set_context"}, {"session", id}, {"value", value}}).value("message", std::string());
     const std::string session = this->resolve(id);
     const std::shared_ptr<cluster::Session> target = this->get_(session);
-    const std::string text = cluster::lower(cluster::trim(value));
-    std::string size;
-    if (!text.empty() && text != "default" && text != "auto") {
-        const std::optional<std::string> window = cluster::Config::contextWindow(text);
-        if (!window) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: default, or 100k to 1M tokens (180k, 500000, 1M)");
-        size = *window;
-    }
-    target->setContext(size);
-    this->save();
+    const std::optional<std::string> size = cluster::context_session_choice(value);
+    if (!size) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: default, or " + cluster::context_expected());
+    target->setContext(*size);
     const cluster::SessionSpec spec = target->spec();
     const cluster::ContextCap cap = cluster::context_cap(this->config(), spec);
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_contextForced[session] = cap.size; // asked there: applied whatever it costs, the cost told below
+        this->_contextTried.erase(session);
+    }
+    this->save();
     std::string done = "context at most " + cluster::context_text(cap);
     if (this->_auth.resolve(spec.backend).provider.driver != "claude") done += " (only Claude Code sessions are compacted at a size)";
-    else if (cap.size != target->contextCap()) done += target->busy() ? " - applied at the end of its turn" : " - applied now (same conversation)";
+    else if (cap.size != target->contextCap()) {
+        done += target->busy() ? " - applied at the end of its turn" : " - applied now (same conversation)";
+        const cluster::ChangeCost cost = this->changeCost_(target->snapshotLight(), cluster::context_tokens(cap.size), false);
+        if (cost.tokens > 0) done += " - ~" + cluster::human_tokens(cost.tokens) + " tokens: " + cost.why;
+    }
     this->notice_(session, spec.name + ": " + done);
     return done;
+}
+
+_nodiscard cluster::ChangeCost cluster::Manager::changeCost_(const cluster::Snapshot& snap, const std::int64_t size, const bool tools) const
+{
+    const bool warm = snap.spec.cachedAt > 0 && cluster::now() - snap.spec.cachedAt <= cluster::cache_ttl(this->config(), snap);
+    return cluster::change_cost(snap.held(), warm, size, tools);
+}
+
+_nodiscard std::int64_t cluster::Manager::waitingSize_(const cluster::Session& session, const cluster::Snapshot& snap) const
+{
+    const cluster::ContextCap cap = cluster::context_cap(this->config(), snap.spec);
+    return cap.size != session.contextCap() && this->_auth.resolve(snap.spec.backend).provider.driver == "claude" ? cluster::context_tokens(cap.size) : 0;
 }
 
 _cold void cluster::Manager::contextTick_(void)
@@ -379,6 +396,10 @@ _cold void cluster::Manager::contextTick_(void)
         const cluster::ContextCap cap = cluster::context_cap(config, spec);
         const std::int64_t tokens = cluster::context_tokens(cap.size);
         const bool changed = cap.size != session->contextCap();
+        if (!changed) {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            this->_contextForced.erase(spec.id); // what was asked there is applied
+        }
         if (!changed && tokens <= 200000) continue; // nothing to apply, and under every window
         try {
             if (this->_auth.resolve(spec.backend).provider.driver != "claude") continue;
@@ -389,9 +410,13 @@ _cold void cluster::Manager::contextTick_(void)
                 this->notice_(spec.id, spec.name + ": context at most " + cluster::context_text(cap) + " is over the window of its model: kept at "
                     + cluster::human_tokens(snap.context.window));
             }
-            if (!changed || snap.state != cluster::State::Idle || session->busy() || !snap.permissions.empty() || cluster::background_busy(snap)) continue;
+            if (!changed) continue;
+            if (snap.state != cluster::State::Idle || session->busy() || !snap.permissions.empty() || cluster::background_busy(snap)) continue;
+            const bool costly = this->changeCost_(snap, tokens, false).tokens > 0;
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
+                // a setting never compacts a session: its size waits for a /clear, a compaction of its own, or to be asked there
+                if (costly && !this->forced_(spec.id, cap.size)) continue;
                 if (this->_deferred.contains(spec.id) || this->_deferring.contains(spec.id) || this->_contextTried[spec.id] == cap.size) continue;
                 this->_contextTried[spec.id] = cap.size;
             }
@@ -400,7 +425,7 @@ _cold void cluster::Manager::contextTick_(void)
                 std::lock_guard<std::mutex> lock(this->_mutex);
                 this->_deferred[spec.id].emplace_back("context at most " + cluster::context_text(cap), [](cluster::SessionSpec&) {});
             }
-            if (tokens > 0 && std::max(snap.metrics.contextUsed, snap.context.total) > tokens) {
+            if (costly) { // asked there
                 {
                     std::lock_guard<std::mutex> lock(this->_mutex);
                     this->_compactAsked[spec.id] = cluster::now_ms(); // asked by a setting of the user: no cost popup

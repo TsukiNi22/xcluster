@@ -170,6 +170,7 @@ struct ActionPopup {            // what the popup of an action says: the same wo
     std::string escape;         // and Escape: the opposite
     bool field = true;          // false: a confirmation, nothing to type
     bool danger = false;        // cancel, delete, kill...: in the warning colour
+    std::string error{};        // why the value typed was refused: the popup stays, the value kept
 };
 
 //----------------------------------------------------------------//
@@ -178,6 +179,7 @@ struct ActionPopup {            // what the popup of an action says: the same wo
 // The words of the popup of an action (one that asks a text or a confirmation), never a generic "run"
 _cold _nodiscard cluster::ActionPopup action_popup(cluster::Manager& manager, const cluster::Action& action);
 _cold _nodiscard cluster::Json popup_json(const cluster::ActionPopup& popup);
+_cold _nodiscard std::string action_refusal(const cluster::Action& action, const std::string& input); // why the value typed is refused ("": accepted)
 
 _cold _nodiscard std::vector<cluster::Action> actions(cluster::Manager& manager, const std::string& session);
 _cold _nodiscard std::optional<float> action_score(const cluster::Action& action, const std::string& filter); // lower: closer ([ui] matching)

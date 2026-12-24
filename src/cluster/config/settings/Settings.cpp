@@ -225,9 +225,9 @@ _cold std::string cluster::setting_check(const cluster::Setting& setting, const 
         return "one of the choices only";
     if (setting.section == "ui" && setting.key == "name") return cluster::name_check(cluster::trim(value));
     if (setting.key == "context" && (setting.section == "global" || setting.section == "sessions"))
-        return cluster::Config::contextWindow(value) ? "" : "auto, or 100k to 1M tokens (180k, 500000, 1M)";
+        return cluster::Config::contextWindow(value) ? "" : "auto, or " + cluster::context_expected();
     if (setting.section == "compaction" && setting.kind == cluster::SettingKind::Text)
-        return cluster::context_choice(value) ? "" : "auto, 100k to 1M tokens, or same as <" + cluster::settings_detail::join_(cluster::context_types()) + ">";
+        return cluster::context_choice(value) ? "" : "auto, " + cluster::context_expected() + ", or same as <" + cluster::settings_detail::join_(cluster::context_types()) + ">";
     if (setting.section == "compaction" && setting.kind == cluster::SettingKind::List)
         for (const std::string& entry: cluster::split(value, ','))
             if (!cluster::trim(entry).empty() && !cluster::context_override(entry)) return "name=size, comma separated (docs=120k): " + cluster::trim(entry);
@@ -365,6 +365,15 @@ _cold cluster::Json cluster::overview_status_get(void)
 {
     std::lock_guard<std::mutex> lock(overview_mutex_);
     return overview_json_.is_object() ? overview_json_ : cluster::Json::object();
+}
+
+_cold std::string cluster::overview_waits(const std::string& session)
+{
+    const cluster::Json status = cluster::overview_status_get(); // a replica: the core's one
+    for (const cluster::Json& row: status.value("sessions", cluster::Json::array()))
+        if (row.value("id", std::string()) == session && row.value("state", std::string()).starts_with("behind"))
+            return row.value("detail", std::string());
+    return {};
 }
 
 /* the accounts */

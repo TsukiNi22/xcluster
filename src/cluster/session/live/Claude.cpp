@@ -210,6 +210,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (const std::int64_t after = meta.is_object() ? meta.value("post_tokens", std::int64_t{0}) : 0; after > 0) {
             this->_data.metrics.contextUsed = after;
             this->_contextReal = after;
+            this->_data.spec.held = after;
         }
         this->_compactFresh = true;
         this->askContext_(500); // its parts no longer the ones told: what is left of them
@@ -296,6 +297,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
     } else if (type == "assistant" && event.contains("message")) {
         if (!event.value("parent_tool_use_id", cluster::Json()).is_null()) return; // inside a sub-agent
         this->_data.spec.cachedAt = cluster::now(); // a request of the agent: its cache written / read now
+        if (const std::int64_t held = cluster::session_detail::usage_of_(event["message"].value("usage", cluster::Json::object())).context(); held > 0) this->_data.spec.held = held;
         this->seenModel_(event["message"].value("model", std::string()));
         if (const int ttl = cluster::cache_ttl_seen(event["message"].value("usage", cluster::Json::object())); ttl > 0) this->_data.spec.cacheTtl = ttl; // keep_warm_ttl auto
         if (event.contains("uuid") && event["uuid"].is_string()) this->_data.spec.leaf = event["uuid"].get<std::string>();
@@ -490,6 +492,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                     {"user", messages.value("userMessageTokens", std::int64_t{0})}};
             usage.at = cluster::now();
             this->_data.context = std::move(usage);
+            if (this->_data.context.total > 0) this->_data.spec.held = this->_data.context.total;
             if (this->_data.context.window > 0) this->_data.metrics.contextWindow = this->_data.context.window; // the real one (settings, its variable)
             if (this->_compactFresh && this->_data.context.total > 0) { // just compacted: its fill is this total until the next turn tells it
                 this->_data.metrics.contextUsed = this->_data.context.total;

@@ -229,6 +229,7 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .ask-popup { overflow-y: auto; }
 .ask-popup.danger { border-color: var(--warn); }
 .ask-popup.danger .picker-title { color: var(--warn); }
+.ask-popup .refused { color: var(--error); }
 .ask-popup:not(.danger) .picker-title { color: var(--accent); }
 .ask-popup .ask-line { padding: 10px 16px 0; overflow-wrap: anywhere; }
 .ask-popup .muted { color: var(--muted); }
@@ -2264,6 +2265,7 @@ async function askPopup(id, options) {
             field.placeholder = p.placeholder;
             field.setAttribute("aria-label", p.label);
             box.append(el("div", "ask-line muted", p.label), field);
+            if (o.refused) box.append(el("div", "ask-line refused", o.refused));
             if (p.receiver) box.append(el("div", "ask-line muted small", p.receiver));
         }
         const close = (value) => { veil.remove(); answer(value); };
@@ -3938,6 +3940,7 @@ async function act(request) {
         else if (data && data.ui === "plugins") pluginsWindow();
         else if (data && data.ui === "helper") helperOpen(data.message || "");
         else if (data && data.ui === "improve") improveStart(data.message || "");
+        else if (data && data.ui === "pick:context_size:") contextSizes();
         else if (data && data.message) toast(data.message);
         shownAsk = "";
         refresh();
@@ -3949,6 +3952,21 @@ async function act(request) {
         renderFailure();
         return null;
     }
+}
+
+// /autocompact typed alone: the compaction sizes of the session (the actions of the core), or one typed
+async function contextSizes() {
+    const session = current;
+    let items;
+    try { items = await cmd({cmd: "actions", session, filter: "pick:context_size:"}); } catch (error) { toast(error.message); return; }
+    pickMenu("Context at most, compacted past it", items.map((a) => ({label: a.title, run: () => a.input ? contextTyped(session, a, a.fill) : act({cmd: "action", id: a.id, session})})));
+}
+// a size typed: asked again with the reason while refused, nothing saved
+async function contextTyped(session, action, value, refused) {
+    const typed = await askPopup(action.id, {title: action.title, input: action.input, value, refused});
+    if (typed === null) return;
+    const data = await act({cmd: "action", id: action.id, session, input: typed});
+    if (data && data.error) contextTyped(session, action, typed, data.message);
 }
 
 // /model, /mode, /effort, /restore typed alone: a list of their choices (like Claude Code), the one picked sent

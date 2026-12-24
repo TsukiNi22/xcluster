@@ -324,6 +324,10 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         if (part.kind == "used" && part.tokens > 0) record.parts[part.id] = part.tokens;
     record.tools = snap->turnTools;
     record.compacted = snap->turnCompacted;
+    if (record.compacted > 0) { // a free moment: what waits for its restart is taken with the compaction
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_stale.contains(session)) this->_restartIdle.insert(session);
+    }
     record.type = cluster::context_type(snap->spec);
     if (vendor == "anthropic") { // h: the account it ran on (a switch of login: the turns after it on the new one)
         const std::pair<std::string, std::string> account = cluster::account_active();

@@ -45,6 +45,7 @@ static void check(const bool ok, const std::string& what, const int line)
 int vision_checks(void); // the vision view: vision_view.cpp
 int burn_checks(void); // the burn rate and run-out: usage/burn.cpp
 int background_checks(void); // the background work of a session: background_view.cpp
+int change_cost_checks(void); // what a pending change costs: session/change_cost.cpp
 
 static ftxui::Event key(const std::string& input)
 {
@@ -789,6 +790,7 @@ int main(void)
     failures += vision_checks();
     failures += burn_checks();
     failures += background_checks();
+    failures += change_cost_checks();
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;
     return failures == 0 ? 0 : 1;
 }

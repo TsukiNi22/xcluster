@@ -318,6 +318,7 @@ _cold cluster::ActionPopup cluster::action_popup(cluster::Manager& manager, cons
         {"category", {"Category of the session", "", "Category", "one word, empty removes it", "set the category", "keep it", false}},
         {"tags", {"Tags of the session", "", "Tags", "words separated by spaces", "set the tags", "keep them", false}},
         {"model", {"", "Used from the next turn.", "Model id", "", "use this model", "keep the model", false}},
+        {"context_size", {"Context at most, compacted past it", "", "Size", "e.g. 180k, 180000, 0.5M", "use this size", "keep it", false}},
         {"cd", {"", "", "New folder", "", "move it there", "stay here", false}},
         {"export", {"", "", "File to write", "", "export it", "export nothing", false}},
         {"send", {"", "", "Prompt", "", "send it", "send nothing", false}},
@@ -445,9 +446,16 @@ _cold cluster::ActionPopup cluster::action_popup(cluster::Manager& manager, cons
                 if (spec.id == rest) name = spec.name;
         }
         if (!name.empty()) popup.title += " " + name;
+        if (base == "context_size") popup.label += " (" + cluster::Config::contextBounds() + ")";
     }
     if (popup.label.empty()) popup.field = false;
     return popup;
+}
+
+_cold std::string cluster::action_refusal(const cluster::Action& action, const std::string& input)
+{
+    if (action.id != "context_size:custom") return "";
+    return !cluster::trim(input).empty() && cluster::context_session_choice(input) ? "" : cluster::context_expected();
 }
 
 _cold std::vector<cluster::Action> cluster::filter_actions(const std::vector<cluster::Action>& actions, const std::string& filter, cluster::Manager* manager)

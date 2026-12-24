@@ -22,6 +22,7 @@ File Description:
     #include <utils/utils.hpp>                    // _cold, _nodiscard
     #include "cluster/voice/VoiceLogic.hpp"       // cluster::Front
     #include "../session/PromptStash.hpp"         // cluster::StashAdd
+    #include "../session/ChangeCost.hpp"          // cluster::ChangeCost
     #include "../tools/ToolManager.hpp"           // cluster::ToolsView
     #include "../session/Taxonomy.hpp"            // cluster::Taxonomy
     #include "../desktop/Machine.hpp"             // cluster::MachineProgress
@@ -347,6 +348,9 @@ class Manager {
         std::map<std::string, std::int64_t> _compactAsked;  // a costly /compact held once (ms): sent again within 2 min, it goes
         std::map<std::string, std::string> _contextTried;   // the context at most last applied to a session by contextTick_ (tried once)
         std::map<std::string, std::string> _contextClamped; // ... last told over the window of its model (told once)
+        std::map<std::string, std::string> _contextForced;  // session -> the size asked there: applied whatever it costs
+        std::map<std::string, std::string> _contextWaiting; // the size a session was last told it waits for (told once)
+        std::int64_t _updateAsked = 0;                      // /update sessions over its cost threshold (ms): again within 2 min, it goes
         std::int64_t _contextAt = 0;                        // the last contextTick_
         std::map<std::string, std::set<std::string>> _toolLift; // the hidden tools / skills a prompt named: given that session until its turn ends
         std::int64_t _toolsAt = 0;                      // the last check of the tool states (toolsTick_)
@@ -515,7 +519,11 @@ class Manager {
         // what: the change as told ("model sonnet"); its answer: what was done
         _cold std::string agentChange_(const std::string& id, const std::string& what, const std::function<void(cluster::SessionSpec&)>& change);
         _cold void deferredTick_(void);                     // each second: the changes waiting for the end of a turn, applied once it ended
-        _cold void contextTick_(void);                      // the context at most changed for a session: applied once idle
+        _cold void contextTick_(void);                      // the context at most changed for a session: applied once idle, when free or asked there
+        // what a change costs that session now (size: its new compaction size, 0 none; tools: they change), its cache as it is
+        _cold _nodiscard cluster::ChangeCost changeCost_(const cluster::Snapshot& snap, const std::int64_t size, const bool tools) const;
+        // its new compaction size not applied yet (tokens), 0: none
+        _cold _nodiscard std::int64_t waitingSize_(const cluster::Session& session, const cluster::Snapshot& snap) const;
         // a session replaced by a new object: its spec changed once its agent stopped; resend: its running turn and queue given to the new one. What is sent meanwhile is kept for it
         _cold std::shared_ptr<cluster::Session> replace_(const std::string& id, const std::function<void(cluster::SessionSpec&)>& change, const bool resend);
         _cold void deliver_(std::shared_ptr<cluster::Session> session, const std::string& text, const std::vector<std::string>& images, const std::string& origin); // given to it, or to the object replacing it
@@ -525,6 +533,10 @@ class Manager {
         _cold _nodiscard std::pair<double, std::string> compactEstimate_(const cluster::Snapshot& snap) const;   // /compact: x a prompt, its cost text
         _cold void mcpCheck_(void);                          // the global session's MCP server lost (seen, then silent): the session started again
         _cold void compactCost_(const std::string& id, const std::string& text, const cluster::Snapshot& snap);    // /compact: its cost told, held once when costly
+
+        // ---------- Function -------- //
+        // that very size was asked on the session itself (under _mutex)
+        _cold _nodiscard inline bool forced_(const std::string& id, const std::string& size) const {const auto it = this->_contextForced.find(id); return it != this->_contextForced.end() && it->second == size;};
 
     public:
         std::function<void(const std::string&)> onGlobalAnswer;   // voice: text of an answer of the global session
@@ -614,9 +626,10 @@ class Manager {
         _cold void shutdown(void);                          // stop every session (kept for the next run)
         _cold void tick(void);                              // every second: config reload, tasks, schedules, purge of the trash
         _cold void changedBy(const std::string& session);   // the next change of settings made by the tool of this session (never told to it)
-        // the sessions whose agent misses a change taken at its start only: started again (the idle ones now, the others once idle); apply false:
-        // what it would do. {sessions, now, later, tokens (re-read at their next turn), message}
-        _cold cluster::Json restartBehind(const bool apply);
+        // what waits (a change taken at a start only, a compaction size over what the session holds) applied now (the idle ones now, the others once
+        // idle); apply false: what it would do. only: one session ("": all); ask: over [sessions] update_ask_tokens, applied the second time only
+        // {sessions, now, later, tokens (re-read at their next turn), message}
+        _cold cluster::Json restartBehind(const bool apply, const std::string& only = "", const bool ask = false);
 
         /* sessions */
         _cold _nodiscard std::string spawn(const cluster::SpawnRequest& request);

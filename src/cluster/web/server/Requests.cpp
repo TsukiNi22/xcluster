@@ -620,8 +620,11 @@ self.addEventListener("notificationclick", (e) => {
             if (!cwd.starts_with("/") && !cwd.starts_with("~")) command["cwd"] = "~/" + cwd;
         }
         // a shell of this computer from the page, the settings, a file written: refused by Control::handle (cluster::prompt_refused, [web] shell, [web] settings)
-        if (!allowed.contains(cmd) || (cluster::demo_enabled() && !cluster::demo_web_allows(cmd))) {
-            cluster::web_detail::json_(conn, 400, {{"ok", false}, {"error", cluster::demo_enabled() && allowed.contains(cmd) ? "the demo is read only from the web: '" + cmd + "' is not available"
+        // of the palette, the page lists and runs the compaction sizes only (/autocompact)
+        const bool sizes = (cmd == "actions" && command.value("filter", std::string()) == "pick:context_size:") || (cmd == "action" && command.value("id", std::string()).starts_with("context_size:"));
+        const bool known = allowed.contains(cmd) || sizes;
+        if (!known || (cluster::demo_enabled() && !cluster::demo_web_allows(cmd))) {
+            cluster::web_detail::json_(conn, 400, {{"ok", false}, {"error", cluster::demo_enabled() && known ? "the demo is read only from the web: '" + cmd + "' is not available"
                 : "command not allowed from the web: '" + cmd + "'"}});
         } else {
             const cluster::Json answer = cluster::Control::handle(this->_manager, command);

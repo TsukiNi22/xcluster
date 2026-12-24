@@ -59,6 +59,22 @@ _cold std::string cost_now_(const cluster::Config& config, const cluster::Snapsh
     return (cluster::running_cost(config, snap) ? "~" : "") + cluster::human_cost(cluster::live_cost(config, snap));
 }
 
+// the sizes of Ctrl+K and /context: the default, the presets, one typed; the one of the session marked
+_cold void context_actions_(std::vector<cluster::Action>& list, const cluster::Config& config, const cluster::SessionSpec& spec)
+{
+    const std::vector<std::string> sizes = cluster::context_sizes();
+    const std::string current = cluster::context_session_choice(spec.context).value_or("");
+    const std::string measured = cluster::context_measured(cluster::context_type(spec));
+
+    list.push_back({"context_size:default", std::string("Context at most: default, the settings") + (current.empty() ? " (current)" : "") + " - now "
+        + cluster::context_text(cluster::context_cap(config, spec)) + (measured.empty() ? "" : "; " + measured), "", "", false});
+    if (!current.empty() && std::find(sizes.begin(), sizes.end(), current) == sizes.end())
+        list.push_back({"context_size:" + current, "Context at most: " + current + " (custom) (current)", "", "", false});
+    for (const std::string& size: sizes)
+        if (size != "auto") list.push_back({"context_size:" + size, "Context at most: " + size + (size == current ? " (current)" : ""), "", "", false});
+    list.push_back({"context_size:custom", "Context at most: Custom... (" + cluster::Config::contextBounds() + ")", "size", current, false});
+}
+
 _cold std::string export_file_(const std::string& name)
 {
     // the file /export and :w write without a path: one file of the home, not hidden. The name of a session is a text anyone renames, never a path (".claude/CLAUDE": the prompt of every agent)
@@ -98,6 +114,8 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
         {"improve", "Improve the prompt being written (Alt+I): the helper model rewrites it, before / after - never sends it", "", "", false},
         {"graph", "Graph (terminal): the global session and the sessions around it, moved / zoomed with the mouse or Z Q S D / A E (Alt+G)", "", "", true},
         {"upgrade", "Update xcluster to the newer version installed (the sessions kept, nothing to restart)", "", "", false},
+        {"update_session", "Apply to this session the settings it waits for (compaction size, tools; /update session)", "", "", false},
+        {"update_sessions", "Apply the waiting settings to every session concerned (a big cost asked first; /update sessions)", "", "", false},
         {"info", "Session info: model, thinking, api / login, cost, limits, everything about the one in focus", "", "", false},
         {"stats", "Statistics: cost and tokens per day / model / provider, sessions ranking, cache, uptime, heatmap, tools, limits (F10)", "", "", false},
         {"tokens", "Token statistics: where the tokens go - by kind, origin (prompts, callbacks, wake-ups...), part of the context, tool; the hot spots (a popup)", "", "", false},
@@ -160,8 +178,7 @@ _cold std::vector<cluster::Action> cluster::actions(cluster::Manager& manager, c
             for (const auto &[model, description]: info.models)
                 list.push_back({"model:" + model, "Model: " + model + (info.model == model ? " (current)" : "") + (info.defaultModel == model ? " (default)" : "") + " - " + description, "", "", false});
             list.push_back({"model", "Model: another one (any id of the provider)", "model", info.model, false});
-            if (info.driver == "claude") list.push_back({"context_size", "Context at most (now " + cluster::context_text(cluster::context_cap(manager.config(), snap->spec))
-                + "): 100k to 1M, default: the settings", "size", snap->spec.context, false});
+            if (info.driver == "claude") cluster::actions_detail::context_actions_(list, manager.config(), snap->spec);
             if (!info.efforts.empty()) list.push_back({"effort:default", std::string("Effort (thinking): default of the agent") + (info.effort.empty() || info.effort == "default" ? " (current)" : "") + (info.defaultEffort.empty() ? " (default)" : ""), "", "", false});
             for (const std::string& level: info.efforts)
                 list.push_back({"effort:" + level, "Effort (thinking): " + level + (info.effort == level ? " (current)" : "") + (info.defaultEffort == level ? " (default)" : ""), "", "", false});
@@ -468,7 +485,9 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             manager.setBackend(session, arg);
             result.message = "billing: " + manager.authKind(arg);
         } else if (base == "context_size") {
-            result.message = manager.setContext(session, arg.empty() ? input : arg);
+            if (arg == "custom" && cluster::trim(input).empty())
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "context: " + cluster::context_expected());
+            result.message = manager.setContext(session, arg.empty() || arg == "custom" ? input : arg);
         } else if (base == "mode" || base == "model" || base == "effort") {
             // the value picked: where it applies is asked next (Enter at once: this session)
             const std::string value = arg.empty() ? cluster::trim(input) : arg;
@@ -711,6 +730,9 @@ _cold static cluster::ActionResult run_action_(cluster::Manager& manager, cluste
             result.message = manager.warmNow(arg.empty() ? session : arg);
         } else if (base == "upgrade") { // the update by hand: its progress popup (waiting for the turns, saving, starting the new version) in every interface
             result.message = manager.upgradeAct("update");
+        } else if (base == "update_session" || base == "update_sessions") {
+            const bool all = base == "update_sessions";
+            result.message = manager.restartBehind(true, all ? std::string() : manager.resolve(session), all).value("message", std::string());
         } else if (base == "pin_display" || base == "pin_entry" || base == "pin_last") {
             // pinned by the user at the bottom of the view: a display (its id), an entry (its index), the last answer
             cluster::Json what = cluster::Json::object();
@@ -880,6 +902,7 @@ _cold cluster::ActionResult cluster::run_action(cluster::Manager& manager, clust
 {
     // run here: its popup while it takes time, its failure (OK / Retry); an interface of the core: run by the core (so)
     if (manager.replica()) return run_action_(manager, voice, id, session, input);
+    if (const std::string why = cluster::action_refusal({id, "", "", "", false}, input); !why.empty()) return {why, true, "", "", ""}; // to correct: no failure popup
     cluster::stats_note(manager, "palette", id.substr(0, id.find(':'))); // the Features page of the stats (the core runs every one: counted once)
     std::string title = id.substr(0, id.find(':'));
     std::replace(title.begin(), title.end(), '_', ' ');

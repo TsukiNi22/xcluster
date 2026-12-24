@@ -42,7 +42,10 @@ struct ContextCap {
 
 _cold _nodiscard const std::vector<std::string>& context_types(void);    // root | global | sub-global | sub-session | one-shot | annex
 _cold _nodiscard std::string context_type(const cluster::SessionSpec& spec);
-_cold _nodiscard std::vector<std::string> context_sizes(void);           // the sizes offered (any other from 100k to 1M typed)
+_cold _nodiscard std::vector<std::string> context_sizes(void);           // the sizes offered (any other within Config::contextBounds typed)
+_cold _nodiscard inline std::string context_expected(void) {return cluster::Config::contextBounds() + " tokens (180k, 500000, 0.5M)";}; // what a refused size should be
+// the size of one session as typed: "" (default | auto: the settings) or "<n>k" / "1M"; nullopt: refused
+_cold _nodiscard std::optional<std::string> context_session_choice(const std::string& value);
 // a value of a type: a size, or "same as <type>"; nullopt: neither
 _cold _nodiscard std::optional<std::string> context_choice(const std::string& value);
 // an override "name=size" (category / tag, project folder, provider or model); nullopt: not one

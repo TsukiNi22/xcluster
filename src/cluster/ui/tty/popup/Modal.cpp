@@ -184,6 +184,7 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 : this->_prompt.empty() && !popup.placeholder.empty() ? ftxui::hbox({ftxui::text("▏") | ftxui::blink, ftxui::text(popup.placeholder) | ftxui::color(this->_theme.muted) | ftxui::dim})
                 : this->fieldView_(this->_prompt, 72);
             lines.push_back(ftxui::hbox({ftxui::text(" > ") | ftxui::color(tone), input}));
+            if (!popup.error.empty()) lines.push_back(ftxui::paragraph("   " + popup.error) | ftxui::color(this->_theme.error));
             if (!popup.receiver.empty()) lines.push_back(ftxui::text("   " + popup.receiver) | ftxui::color(this->_theme.muted) | ftxui::dim);
         }
         lines.push_back(ftxui::separatorLight());

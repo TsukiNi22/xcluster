@@ -229,8 +229,7 @@ bool cluster::tty_ui::TtyUi::settingsEvent_(ftxui::Event event)
                 this->_suggest = 0;
                 return true;
             }
-            this->setSetting_(setting, cluster::trim(this->_edit));
-            this->_editing = false;
+            this->_editing = !this->setSetting_(setting, cluster::trim(this->_edit)); // refused: still edited, the value kept
             this->_suggestOpen = false;
             this->_suggest = 0;
         } else if (event == ftxui::Event::Escape) {
@@ -366,7 +365,7 @@ bool cluster::tty_ui::TtyUi::settingsEvent_(ftxui::Event event)
             this->_edit = this->settingValue_(setting);
             this->_editing = true;
         } else if (cycle || (number && event != ftxui::Event::Return && event != ftxui::Event::Character(' '))) {
-            this->setSetting_(setting, cluster::setting_next(setting, this->settingValue_(setting), event == ftxui::Event::ArrowLeft ? -1 : 1));
+            (void)this->setSetting_(setting, cluster::setting_next(setting, this->settingValue_(setting), event == ftxui::Event::ArrowLeft ? -1 : 1));
         }
     }
     return true;

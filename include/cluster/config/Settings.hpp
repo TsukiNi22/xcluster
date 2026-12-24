@@ -126,6 +126,7 @@ _cold _nodiscard const cluster::Behaviour* setting_behaviour(const std::string& 
 // The state the Overview page shows (computed by the core: the sessions told or behind, the notes given), read by every interface
 _cold void overview_status_set(const cluster::Json& status);
 _cold _nodiscard cluster::Json overview_status_get(void);
+_cold _nodiscard std::string overview_waits(const std::string& session); // why a setting waits in a session, "" when none
 
 // The state of the providers and the spending (computed by the core, read by every interface: the Accounts page)
 _cold void accounts_status_set(const cluster::Json& status);

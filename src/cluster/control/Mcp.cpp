@@ -96,10 +96,10 @@ _cold cluster::Json cluster::mcp_tools(void)
     cluster::Json tools = cluster::Json::array({
         tool_("session_list", "Every session of the cluster: id, name, project folder, backend, state, category, tags, permission mode, tokens, context, cost, pending permissions. "
             "Filters: category, tag (one or several, all required), under (a node of the taxonomy: every session below it), state (open: the live ones, default | "
-            "archived: the trash | all | working, idle...). A category / tag also matches the sessions under the labels below it in the taxonomy (descendants: false: itself only). "
+            "archived: the trash | all | working, idle...). A category / tag matches the labels below it too. "
             "Each session in short (detail: true for every field, its token breakdown, folder, cache...).",
-            {{"category", str_("only this category (and the ones below it in the taxonomy)")}, {"tag", str_("only the sessions with this tag (several: separated by commas; the tags below each included)")},
-             {"under", str_("every session under this category / tag node of the taxonomy")}, {"descendants", bool_("false: category / tag match themselves only, not the labels below them (default true)")},
+            {{"category", str_("only this category")}, {"tag", str_("only the sessions with this tag (several: comma separated)")},
+             {"under", str_("every session under this category / tag node of the taxonomy")}, {"descendants", bool_("false: not the labels below them (default true)")},
              {"state", str_("open (default) | archived (the trash) | all | a state: working, idle, waiting...")}, {"detail", bool_("every field of each session")}}, {}),
         tool_("session_status", "Details of one session and its last 20 messages (skills loaded, files modified).", {{"session", session}}, {"session"}),
         tool_("session_read", "Same as session_status: the last messages of a session.", {{"session", session}}, {"session"}),
@@ -109,8 +109,8 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}, {"profile", str_("profile of the config")}, {"prompt", str_("first prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answers (first prompt, wake-ups) sent back to you as \"[reply from ...]\" (default true)"}}},
              {"one_shot", {{"type", "boolean"}, {"description", "for ONE precise task: trashed (restorable) once its answer is relayed (needs reply and the setting Archive one-shot sessions; kept when the user typed in it, looks at it or it waits for them). Never for a project you will talk to again (default false)"}}},
              {"effort", str_("thinking effort: default | low | medium | high | xhigh | max")},
-             {"context", str_("its context at most, compacted past it: 100k to 1M (200k, 500k) or auto (the setting). Sized to the task: each turn, and a wake-up "
-                 "after its cache expired, costs what it holds")},
+             {"context", str_("its context at most, compacted past it: " + cluster::Config::contextBounds() + " (200k, 500k) or auto (the setting). Sized to the task: "
+                 "each turn, and a wake-up after its cache expired, costs what it holds")},
              {"role", str_("its role in a team (plan, code, review, cheap...: models_policy roles): a badge; the policy's team on and no backend: that role's backend")},
              {"kind", str_("sub-session (default: a worker under its parent) | sub-global (may have sessions under it) | global (root of a new tree) | annex (outside every tree)")},
              {"parent", str_("the global / sub-global it goes under (default: you)")},
@@ -118,19 +118,18 @@ _cold cluster::Json cluster::mcp_tools(void)
                  "names, or \"*\" for all (else none)"}}}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
-            "A local command of xcluster (/clear, /model <m>, /mode <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once, as typed "
-            "in its prompt (no reply): /clear starts a new conversation for the session.",
+            "A local command of xcluster (/clear, /model <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once "
+            "(no reply).",
             {{"session", session}, {"text", str_("the prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answer sent back to you when done (default true)"}}},
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
                  "inside the project folder of the session or the home of the user only, no hidden folder; the number is limited by a setting"}}}},
             {"session", "text"}),
-        tool_("session_wait", "WHEN you need the answer of a short job within this turn (else end your turn: the reply comes back). Wait until a session is done (up to timeout seconds, 110 max) and get only its last answer (not its context); its outcome tells how its "
-            "last turn ended - finished, cancelled (interrupted before it finished), error, closed: only finished is done, never take the others as finished: when you need "
-            "the answer now to go on. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
+        tool_("session_wait", "WHEN you need the answer of a short job within this turn (else end your turn: the reply comes back). Wait until a session is done (up to timeout seconds, 110 max) and get only its last answer (not its context); outcome: finished | cancelled "
+            "| error | closed, only finished is done. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
             {"session"}),
         tool_("session_allow", "Answer a pending permission of a session; a question of its agent (AskUserQuestion, its options in "
-            "session_status): answers {question text: the label chosen, several joined by \", \"} - questions sorted in categories: the same, every question "
-            "of every category by its text (behavior deny: declined).",
+            "session_status): answers {question text: the label chosen, several joined by \", \"} - with categories: every question "
+            "by its text (behavior deny: declined).",
             {{"session", session}, {"request_id", str_("request id (empty: the oldest one)")}, {"behavior", str_("allow | always | deny")},
              {"answers", {{"type", "object"}, {"description", "AskUserQuestion: {question text: answer}"}}},
              {"notes", {{"type", "object"}, {"description", "questions the user gave you: a note on an option {question text: {label: note}}"}}}}, {"session"}),
@@ -138,9 +137,12 @@ _cold cluster::Json cluster::mcp_tools(void)
             "(a new agent on the same conversation, after its running turn); [] takes them all away, [\"*\"] gives all.", {{"session", session},
             {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "connector names (\"Gmail\", \"Canva\") or \"*\""}}}}, {"session", "connectors"}),
         tool_("session_set_context", "The context a session holds at most (compacted past it), over the settings; the same conversation goes on, applied "
-            "once idle. Smaller: cheaper per step, forgets sooner.", {{"session", session}, {"context", str_("100k to 1M (180k, 200k, 500000, 1M); default: back to the settings")}},
+            "once idle. Smaller: cheaper per step, forgets sooner.", {{"session", session}, {"context", str_(cluster::Config::contextBounds() + " (180k, 200k, 500000, 1M); default: back to the settings")}},
             {"session", "context"}),
-        tool_("session_set_mode", "Permission mode of a session.", {{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}}, {"session", "mode"}),
+        tool_("session_update", "Apply now the settings open sessions wait for (a compaction size under what they hold, tools): costs tokens, so only when the "
+            "user asks. Over their threshold it only tells the cost: give it to them, call again (within 2 min) on their yes.",
+            {{"session", str_("one session; none: all concerned")}}, {}),
+        tool_("session_set_mode", "Permission mode of a session.",{{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}}, {"session", "mode"}),
         tool_("models_policy", "The model / thinking policy of the user: the default model and effort, whether they are advised or forced, the allowed ones, "
             "the costly ones (the user is asked first), and the model of the global session. Read it before choosing the model of a sub-session.", {}, {}),
         tool_("session_set_model", "Model and / or thinking effort of a session (the same conversation goes on); none given: its current ones and the "
@@ -149,21 +151,20 @@ _cold cluster::Json cluster::mcp_tools(void)
             {"effort", str_("default | low | medium | high | xhigh | max (claude); minimal... (codex, opencode)")}}, {"session"}),
         tool_("work_method", "The work method of the user (how they like the work organised: a task list then a review repeated until good, one task at a time, "
             "plan first, free): read it (default) to split the requests accordingly. Only the user changes the setting. Detection (when the user turned it on; a spawn "
-            "result tells work_method_due): action sample = counts and a few of their prompts read from the transcripts (no model; cheap, once), then action propose "
+            "result tells work_method_due): action sample (a few of their prompts, no model, once), then action propose "
             "(preset, text, reason in one sentence) ONLY when their habits clearly differ from the current method - the user answers Allow / Deny in a popup, the "
             "answer comes back to you as a message; never apply or repeat a refused one.",
             {{"action", {{"type", "string"}, {"enum", {"read", "sample", "propose"}}, {"description", "read (default) | sample | propose"}}},
              {"preset", str_("propose: free | list-review | one-task | plan-first | plan-verify | tasks-verify | custom")}, {"text", str_("propose: the user's words added to the preset (short; alone with custom)")},
              {"reason", str_("propose: why, one sentence shown to the user")}, {"max", {{"type", "integer"}, {"description", "sample: prompts shown (10, 20 at most)"}}}}, {}),
         tool_("usage", "Tokens and cost used per vendor (anthropic, ollama, openai...) over every session: today, the last 7 days, lifetime; "
-            "the 5 h / 7 d limits left when the vendor tells them; scopes inside each other: by session (yours by default), this run of xcluster (every "
-            "session of this instance since its core started), this instance (every run of it), xcluster over every instance of the computer, and each window of the account - tokens, the ones the limits count, cost, the share of each window; "
+            "the 5 h / 7 d limits left when the vendor tells them; scopes inside each other: by session (yours by default), this run of xcluster, "
+            "this instance (every run of it), every instance of the computer, and each window of the account (tokens, counted ones, cost, share); "
             "scopes.instances: the same by instance (main, the independent ones).", {{"vendor", str_("one vendor (empty: all)")},
             {"session", str_("the session of the scopes (empty: the one that asks)")}}, {}),
         tool_("token_stats", "Where the tokens go (the sessions of xcluster), today / 7 days / 30 days / lifetime: by kind (input, cache "
             "written, cache read, output, thinking), by origin of the turn (prompts, communication between sessions, callbacks, keep-warm "
-            "wake-ups, compactions, turns of the agent itself), by part of the context (system prompt, tools, MCP, memory, skills, "
-            "messages), by tool (built-in, MCP, xcluster's MCP, skills, agents), by session, model and day, the heaviest turns and the hot "
+            "wake-ups, compactions, turns of the agent itself), by part of the context, by tool, session, model and day, the heaviest turns and the hot "
             "spots with what would spend less. Compact by default (total, origin, context, hot); export: a file (md, pdf...), its path.",
             {{"sections", str_("comma separated: total, kind, origin, context, tools, sessions, models, days, heaviest, hot, all (default: total,origin,context,hot)")},
              {"session", str_("one session only (empty: all)")}, {"format", str_("rtk (default, compact), md, json")},
@@ -189,19 +190,19 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("session_rename", "Rename a session.", {{"session", session}, {"name", str_("new name")}}, {"session", "name"}),
         tool_("session_continue", "A session goes on where it stopped (interrupted, an error of the API or of the connection): \"continue\" sent in "
             "the same conversation; a turn waiting for a retry of the API: stopped and asked again at once.", {{"session", session}}, {"session"}),
-        tool_("taxonomy", "The tree of the categories and tags of the sessions: each node (a category or a tag) has an optional parent, none: it hangs under the root \"global\"; "
-            "a session hangs under its category, else its first tag. The graph and the grouped list show it nested, session_list filters work on the descendants. "
+        tool_("taxonomy", "The tree of the categories and tags of the sessions (a node without parent hangs under the root \"global\"; "
+            "a session under its category, else its first tag); session_list filters take the descendants. "
             "action list (default): {parents: {node: parent}, labels: {label: sessions}}; set_parent (node, parent; none or global: the root; a cycle is refused); "
             "rename (node, to: also on every session); merge (node, to: the node it joins); delete (node: its children go to its parent; strip: the label also removed from "
-            "the sessions). Build it as the sessions come: group the tags you reuse (api, ui, db) under one broader node (backend, frontend), not one node per session. "
+            "the sessions). Group the tags you reuse (api, ui, db) under broader nodes (backend, frontend). "
             "Only when the user allowed it (settings: Global session can edit the taxonomy); they edit it by hand too.",
             {{"action", {{"type", "string"}, {"enum", {"list", "set_parent", "rename", "merge", "delete"}}, {"description", "default list"}}},
              {"node", str_("the category / tag to change")}, {"parent", str_("set_parent: its parent node (none or global: under the root)")},
              {"to", str_("rename: the new name; merge: the node it joins")}, {"strip", bool_("delete: also remove the label from the sessions (default false)")}}, {}),
-        tool_("session_describe", "Give a session its short description (a few words: what it works on, holds; shown under its name, the trash too, to find it "
-            "again), its category (ONE word: bugfix, feature, docs, refactor, research, ops...) and its tags (several short words: the topic, the project, the "
-            "kind of work), the way to find and group sessions (session_list filters, search \"#tag\"). Set them when you spawn or route a session and keep them "
-            "true as its topic moves; reuse the ones already in session_list. A text given: kept; empty: xcluster writes it again; no text: untouched. "
+        tool_("session_describe", "Give a session its short description (a few words on what it works on; shown under its name"
+            "), its category (ONE word: bugfix, feature, docs, refactor, research, ops...) and its tags (several short words: the topic, the project, the "
+            "kind of work), the way to find and group sessions (session_list filters, search \"#tag\"). Set them when you spawn or route a session, keep them "
+            "true; reuse the ones already in session_list. A text given: kept; empty: xcluster writes it again; no text: untouched. "
             "category \"\" removes it; tags replaces all of them, add_tags / remove_tags change some. The user can edit them too; no model is called.",
             {{"session", session}, {"text", str_("a few words, empty: written again; leave out to keep it")}, {"category", str_("one word, \"\" removes it")},
              {"tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "all its tags (replaces them)"}}},
@@ -267,11 +268,11 @@ _cold cluster::Json cluster::mcp_tools(void)
             "the user, not a question in text. Existing paths in any text become links; an option naming an image shows it. As many questions / options as the choice "
             "needs (the popup scrolls), within the user's sizes. Option preview (shown beside the list under the cursor): markdown, a ```diff block, an image path, a "
             "display block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - one for EVERY option compared. Recommended option "
-            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). The user may write to you while it waits: the call returns "
-            "their message and the popup id (still open); call ask again with update: <id> and the questions as they should be now (changed in place) - an answer is "
+            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). A message of the user while it waits: the call returns "
+            "it and the popup id (still open); call again with update: <id> and the questions as they should be now - an answer is "
             "kept on a question of the same text, \"was\" names the question (from 1) a rewritten one replaces, \"answer\": keep | adapt (kept, to check) | reset; "
-            "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes, more than one call holds): "
-            "categories [{name, description, questions}] instead, each held to the size of one call; the user answers them in any order from a menu and sends all "
+            "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes): "
+            "categories instead, each held to the size of one call, answered in any order and sent "
             "at once (a question left: \"(not answered)\"); with update, \"was\" counts across the categories in order.",
             {{"update", str_("popup id to rewrite in place (given when the user wrote to you)")},
              {"reply", str_("with update: a short line shown in the popup")},
@@ -672,7 +673,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     if (name == "ask" && std::getenv("XCLUSTER_HELPER") == nullptr) return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
-        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_context", "set_context"}, {"session_connectors", "connectors"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
+        {"session_allow", "allow"}, {"session_set_mode", "mode"}, {"session_set_context", "set_context"}, {"session_update", "restart_behind"},{"session_connectors", "connectors"}, {"session_set_model", "model"}, {"models_policy", "models_policy"}, {"work_method", "work_method"}, {"usage", "usage"}, {"token_stats", "token_stats"}, {"cluster_info", "cluster_info"}, {"config_files", "config_files"}, {"config_read", "config_read"}, {"config_write", "config_write"}, {"machine_sync", "machine_sync"}, {"session_interrupt", "interrupt"}, {"session_close", "close"},
         {"session_restore", "restore"}, {"session_trash", "trash"}, {"session_purge", "purge"}, {"session_rename", "rename"}, {"session_describe", "describe"}, {"taxonomy", "taxonomy"}, {"session_continue", "resume"}, {"session_fanout", "fanout"}, {"group_status", "group_status"}, {"group_cancel", "group_cancel"}, {"session_cd", "cd"},
         {"report_status", "report_status"}, {"task_add", "task_add"}, {"task_list", "task_list"}, {"schedule_add", "schedule_add"}, {"schedule_list", "schedule_list"}, {"schedule_edit", "schedule_edit"}, {"schedule_act", "schedule_act"}, {"schedule_cancel", "schedule_cancel"}, {"notify", "notify"}, {"task_cancel", "task_cancel"}, {"task_act", "task_act"}, {"search", "search"}, {"export", "export"},
         {"providers", "providers"}, {"voice_engines", "voice_engines"}, {"docs", "docs"}, {"web_access", "web"},

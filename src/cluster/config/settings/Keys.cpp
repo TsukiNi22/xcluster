@@ -155,7 +155,7 @@ _cold std::vector<std::string> cluster::setting_suggestions(const cluster::Confi
             for (const std::string& type: cluster::context_types())
                 pool.push_back("same as " + type);
         std::vector<std::string> out;
-        const bool whole = std::find(pool.begin(), pool.end(), cluster::trim(typed)) != pool.end(); // a value picked: the others offered again
+        const bool whole = typed == setting.value(config) || std::find(pool.begin(), pool.end(), cluster::trim(typed)) != pool.end(); // picked or saved: all offered again
         for (const std::string& choice: pool)
             if (whole || cluster::lower(choice).find(word) != std::string::npos) out.push_back(head + choice);
         return out;

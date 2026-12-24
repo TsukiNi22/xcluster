@@ -165,6 +165,7 @@ keep_warm_ttl = 5          # the prompt cache life the wake-ups follow, from the
                            # wake-up comes too late) | "auto" (the cache each session's turns write, 5 until seen)
 keep_warm_margin = 45      # the wake-up this many seconds before it expires (16 to 600: checked every 10 s)
 keep_warm_hours = 2        # kept warm so long after the last real use: a prompt, a take-back, /keepwarm (0: never stops); past it its ♨ goes
+update_ask_tokens = 100000 # /update sessions reading more than that again is asked first
 questions_to_global = true # a question of the agent of a sub-session shown on the global session (its own one greyed);
                            # answered with the keys, the mouse or the voice
 global_answers = false     # the global session is told those questions and may choose their answer
