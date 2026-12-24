@@ -617,8 +617,8 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             // an interrupted turn answers nothing it asked any more (claude dropped its question / permission): never Waiting on it
             if (interrupted && std::erase_if(this->_data.permissions, [](const cluster::Permission& p) {return !p.safety;}) > 0)
                 this->entry_(cluster::EntryKind::System, "permission request cancelled by the interrupt");
-            // a stop of the safety check shown to the user is no request claude waits for: the turn is over
-            const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety;});
+            // a stop of the safety check or a popup of xcluster itself shown to the user is no request claude waits for: the turn is over
+            const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.safety && !p.core();});
             this->_data.state = asked ? cluster::State::Waiting : cluster::State::Idle;
             this->_data.stopped = error || interrupted; // to continue (Continue / F4)
             this->_data.failure = failure;

@@ -194,6 +194,7 @@ struct Permission {
     std::string reason{};           // why claude asks (decision_reason: its safety check...)
     bool safety = false;            // not a request: a command the safety check stopped without asking (auto mode); allowed, it runs again
     std::string agent{};            // the task of the sub-agent asking (agent_id), empty: the session itself / not told
+    _nodiscard inline bool core(void) const {return this->requestId.starts_with("core-q");}; // a popup of xcluster itself: no agent waits for it
 };
 
 struct ToolRun {

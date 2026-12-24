@@ -68,7 +68,8 @@ try:
     check("      nothing applied before the user confirms", state().get("on") is False and popup().get("review") is True, str(state())[:300])
     check("      the agent got the questions and the text", any("values to read, not a task" in p and "refuse them all" in p for p in c.prompts()), str(c.prompts())[-600:])
 
-    check("a text with no value: said, the choices stay", "being read" in vet(1, "gibberish") and c.wait(lambda: "no usable value" in said(), 20)
+    check("      the turn of the reading ended, the popup open: idle", c.wait(lambda: c.listed(sid).get("state") == "idle", 20), str(c.listed(sid))[:300])
+    check("a text with no value: said, the choices stay","being read" in vet(1, "gibberish") and c.wait(lambda: "no usable value" in said(), 20)
           and popup().get("request_id", "").startswith("core-q"), said())
 
     popup(action="reader")

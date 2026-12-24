@@ -192,7 +192,8 @@ _cold void cluster::Session::answer(const std::string& requestId, const std::str
 _cold void cluster::Session::unblock_(void)
 {
     // over already (a question of the tool ask kept open past the end of its turn, an update): no result would come, never Working with no turn
-    if (!this->_data.permissions.empty() || this->_data.state != cluster::State::Waiting) return;
+    const bool asked = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(), [](const cluster::Permission& p) {return !p.core();});
+    if (asked || this->_data.state != cluster::State::Waiting) return;
     if (this->persistent() && this->_turnOver) this->idle_();
     else this->_data.state = cluster::State::Working;
 }
