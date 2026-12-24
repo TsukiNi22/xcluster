@@ -17,6 +17,7 @@ import tempfile
 import termios
 import time
 import zlib
+from collections.abc import Callable
 
 import pyte
 
@@ -72,7 +73,7 @@ class Term:
         os.write(self.fd, data)
         self.pump(wait)
 
-    def until(self, ok, sec: float = 15) -> str:  # the screen once it is as expected (a loaded computer draws late)
+    def until(self, ok: Callable[[str], bool], sec: float = 15) -> str: # the screen once it is as expected (a loaded computer draws late)
         end = time.time() + sec
         while not ok(self.text()) and time.time() < end:
             self.pump(0.2)

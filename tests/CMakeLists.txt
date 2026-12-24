@@ -45,7 +45,7 @@ target_link_libraries(layout_tests PRIVATE ${XCLUSTER_LIBS})
 # =========================
 # Modes
 # =========================
-foreach(test unit_tests tree_tests layout_tests)
+foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests)
     target_compile_options(${test} PRIVATE
         $<$<CONFIG:Debug>:-g -ggdb3>
         $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
