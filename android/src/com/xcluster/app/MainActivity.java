@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
     private WebChromeClient.FileChooserParams chooserParams = null;
     private Uri photo = null;                       // the file the camera app is writing (PhotoProvider)
     private PermissionRequest waitingMic = null;
+    private boolean lostPage = false;               // the renderer of the page ended: opened again when in front
+    private long rendererLost = 0;                  // when it last did: twice in a minute, the setup screen instead of a loop
+    private boolean reportOffered = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -103,6 +106,7 @@ public class MainActivity extends Activity {
             final String moved = near ? null : Net.relocate(prefs, lan, 2500);
             final boolean reached = near;
             ui.post(() -> {
+                if (gone()) return;
                 if (moved != null) open(moved);
                 else {
                     if (!reached) carry(lan, remote);
@@ -121,7 +125,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         front = true;
-        stopService(new Intent(this, WatchService.class));
+        Crashes.screen = web == null ? "setup" : "page";
+        WatchService.halt(this);
+        if (lostPage && !base.isEmpty()) open(base);
         if (!base.isEmpty()) checkUpdate(base); // the computer updated while the app slept: asked again
         // back in front: the state asked again at once (a long poll of the page frozen in the background never holds it)
         if (web != null) web.evaluateJavascript("if (typeof refresh === 'function' && !document.getElementById('app').classList.contains('hidden')) refresh();", null);
@@ -132,14 +138,29 @@ public class MainActivity extends Activity {
         // out of front: the watch service follows the sessions of this phone (its notifications)
         super.onPause();
         front = false;
+        Crashes.screen = "background";
         android.webkit.CookieManager.getInstance().flush(); // on disk: the watch service started again by Android (its process gone) reads them
-        if (!prefs.getString("url", "").isEmpty() && web != null && Alerts.enabled(prefs)) {
-            try {
-                startForegroundService(new Intent(this, WatchService.class).putExtra("fresh", true));
-            } catch (Exception e) {
-                // not allowed now (Android): the notifications while in front only
-            }
-        }
+        if (!prefs.getString("url", "").isEmpty() && !base.isEmpty() && Alerts.enabled(prefs)) WatchService.start(this, true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        closePage();
+        super.onDestroy();
+    }
+
+    // closed or closing: a late answer of a thread shows nothing on it (a dialog then is a crash)
+    private boolean gone() {
+        return isFinishing() || isDestroyed();
+    }
+
+    // the page shown left: its view destroyed (kept alive, it went on polling and holding memory)
+    private void closePage() {
+        if (web == null) return;
+        final WebView old = web;
+        web = null;
+        if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+        old.destroy();
     }
 
     @Override
@@ -164,6 +185,10 @@ public class MainActivity extends Activity {
 
     // ---- the address of the computer: asked once (the one shown at the top of xcluster) ----
     private void showSetup(String error) {
+        if (gone()) return;
+        closePage();
+        lostPage = false;
+        Crashes.screen = "setup";
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(40), dp(20), dp(24)); // in dp: the same room on every screen density
@@ -297,7 +322,8 @@ public class MainActivity extends Activity {
         boolean dark = night();
         edge.setBackgroundColor(Color.parseColor(dark ? "#15171b" : "#f7f7f5"));
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController bars = getWindow().getInsetsController();
+            // of the decor view, made when needed: Window.getInsetsController() throws on Android 11 before a view is set
+            WindowInsetsController bars = getWindow().getDecorView().getWindowInsetsController();
             int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             if (bars != null) bars.setSystemBarsAppearance(dark ? 0 : light, light);
         }
@@ -333,6 +359,10 @@ public class MainActivity extends Activity {
     // ---- the page ----
     @SuppressWarnings("SetJavaScriptEnabled")
     private void open(String url) {
+        if (gone()) return;
+        closePage();
+        lostPage = false;
+        Crashes.screen = "page";
         base = url;
         prefs.edit().putString("active", url).apply(); // the watch service follows the same address
         web = new WebView(this);
@@ -359,6 +389,29 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String loaded) {
+                offerReport(url);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                // the process of the page ended (its crash, or Android short on memory): not handled here, Android kills the whole app
+                if (detail.didCrash()) Crashes.keep(MainActivity.this, "the renderer of the page crashed\n");
+                if (view != web) return true;
+                closePage();
+                lostPage = true;
+                if (!front) return true; // opened again when back in front
+                final long now = System.currentTimeMillis();
+                final boolean again = now - rendererLost < 60000;
+                rendererLost = now;
+                ui.post(() -> {
+                    if (again) showSetup("The page stopped twice in a minute (a very long conversation, or little memory on this phone): connect to try again");
+                    else open(url);
+                });
+                return true;
+            }
+
+            @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 trust(url, handler, error);
             }
@@ -378,6 +431,7 @@ public class MainActivity extends Activity {
                 new Thread(() -> {
                     final String moved = Net.relocate(prefs, lan, 2500);
                     ui.post(() -> {
+                        if (gone()) return;
                         if (moved != null) {
                             open(moved);
                         } else if (!remote.isEmpty() && !remote.equals(lan)) {
@@ -428,7 +482,7 @@ public class MainActivity extends Activity {
         setContentView(inset(web));
         web.loadUrl(url + "/");
         final Intent first = getIntent();
-        web.postDelayed(() -> openSession(first), 2500); // opened by a notification: its session once the page is there
+        ui.postDelayed(() -> openSession(first), 2500); // opened by a notification: its session once the page is there
         checkUpdate(url);
     }
 
@@ -515,6 +569,10 @@ public class MainActivity extends Activity {
             }
             final X509Certificate found = authority;
             ui.post(() -> {
+                if (gone()) {
+                    handler.cancel();
+                    return;
+                }
                 if (found == null || leaf == null || !signedBy(leaf, found)) {
                     handler.cancel();
                     showSetup("This address does not answer as " + BuildConfig.NAME + " (its certificate): check it");
@@ -544,6 +602,7 @@ public class MainActivity extends Activity {
     }
 
     private void askAgain(String url) {
+        if (gone()) return;
         new AlertDialog.Builder(this)
             .setTitle("The computer changed")
             .setMessage("Its certificate is not signed by the one trusted before (another computer, or " + BuildConfig.NAME + " set up again). Trust it again?")
@@ -601,7 +660,7 @@ public class MainActivity extends Activity {
     private AlertDialog updateDialog = null;
 
     private void askUpdate(String url, String title, String message) {
-        if (updateDialog != null && updateDialog.isShowing()) return;
+        if (gone() || (updateDialog != null && updateDialog.isShowing())) return;
         updateDialog = new AlertDialog.Builder(this).setTitle(title).setMessage(message)
             .setPositiveButton("Install", (d, w) -> install(url))
             .setNeutralButton("Another computer", (d, w) -> showSetup(""))
@@ -626,11 +685,44 @@ public class MainActivity extends Activity {
                 }
             } catch (Exception e) {
                 // not installed: told, then asked again (the app stays blocked while it is older)
-                ui.post(() -> new AlertDialog.Builder(this).setTitle("Not installed").setMessage(String.valueOf(e.getMessage()))
-                    .setPositiveButton("Try again", (d, w) -> install(url))
-                    .setNeutralButton("Another computer", (d, w) -> showSetup(""))
-                    .setCancelable(false).show());
+                ui.post(() -> {
+                    if (gone()) return;
+                    new AlertDialog.Builder(this).setTitle("Not installed").setMessage(String.valueOf(e.getMessage()))
+                        .setPositiveButton("Try again", (d, w) -> install(url))
+                        .setNeutralButton("Another computer", (d, w) -> showSetup(""))
+                        .setCancelable(false).show();
+                });
             }
+        }).start();
+    }
+
+    // ---- the last crash of the app: offered once to the computer of the page shown ----
+    private void offerReport(String url) {
+        final String report = Crashes.last(this);
+        if (reportOffered || report.isEmpty() || gone()) return;
+        reportOffered = true;
+        new AlertDialog.Builder(this).setTitle("The app stopped last time")
+            .setMessage("Send the report to your computer? Where it stopped (the code), the versions, the screen and this phone model; no conversation text.")
+            .setPositiveButton("Send", (d, w) -> sendReport(url, report))
+            .setNegativeButton("Delete it", (d, w) -> Crashes.forget(this))
+            .show();
+    }
+
+    private void sendReport(String url, String report) {
+        final X509Certificate ca = pinned();
+        final String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+        new Thread(() -> {
+            boolean sent;
+            try {
+                sent = Net.post(url + "/api/app/crash", ca, cookie, report) == 200;
+            } catch (Exception e) {
+                sent = false;
+            }
+            final boolean done = sent;
+            ui.post(() -> {
+                if (done) Crashes.forget(this);
+                android.widget.Toast.makeText(getApplicationContext(), done ? "Report sent" : "Report not sent: offered again at the next start", android.widget.Toast.LENGTH_LONG).show();
+            });
         }).start();
     }
 

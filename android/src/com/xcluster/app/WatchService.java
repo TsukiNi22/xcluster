@@ -9,6 +9,7 @@ package com.xcluster.app;
 
 import android.app.Notification;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
@@ -34,6 +35,26 @@ public class WatchService extends Service {
     private final Object nap = new Object();             // the waits between two tries: cut short when the network comes back
     private ConnectivityManager.NetworkCallback network; // the network back (out of sleep, another Wi-Fi): the computer asked again at once
 
+    // asked with startForegroundService, its startForeground not reached yet: stopped then, Android crashes the app ("did not then
+    // call Service.startForeground", an activity recreated: paused and resumed at once), so it stops itself once there
+    private static volatile boolean starting = false;
+    private static volatile boolean unwanted = false;
+
+    static void start(Context context, boolean fresh) {
+        unwanted = false;
+        starting = true;
+        try {
+            context.startForegroundService(new Intent(context, WatchService.class).putExtra("fresh", fresh));
+        } catch (Exception e) {
+            starting = false; // not allowed now (Android): the notifications while in front only
+        }
+    }
+
+    static void halt(Context context) {
+        if (starting) unwanted = true;
+        else context.stopService(new Intent(context, WatchService.class));
+    }
+
     @Override
     public IBinder onBind(Intent intent) {
         return null;
@@ -44,8 +65,20 @@ public class WatchService extends Service {
         Alerts.channels(this);
         Notification quiet = Alerts.builder(this, "watch").setContentTitle(BuildConfig.NAME)
             .setContentText("following your sessions").setContentIntent(Alerts.open(this, null)).build();
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, quiet, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        else startForeground(1, quiet);
+        try {
+            if (Build.VERSION.SDK_INT >= 34) startForeground(1, quiet, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else startForeground(1, quiet);
+        } catch (Exception e) {
+            starting = false; // started again by Android where it does not allow it: not followed until the app is opened
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        starting = false;
+        if (unwanted) { // the app came back to the front meanwhile
+            unwanted = false;
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         // started by the app going out of front: from now (what happened in front was seen); started again by Android or at the boot:
         // from the last notification handled (the ones of the last hour missed meanwhile)
         fresh = intent != null && intent.getBooleanExtra("fresh", false);

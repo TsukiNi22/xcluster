@@ -170,6 +170,18 @@ try:
     s.close()
     check("a big body with made up cookies: refused before it is read", " 401 " in reply.split("\r\n")[0], reply[:120])
 
+    # the last crash of the Android app: kept beside the app and told, from a device connected only
+    answer = post("/api/app/crash", {"stack": "java.lang.NullPointerException\n  at com.xcluster.app.MainActivity.themeBars\n", "version": "3.24.0", "android": "11 (API 30)",
+                                     "phone": "Test phone", "screen": "setup", "time": 1})
+    kept = f"{T}/data/app/crashes.log"
+    check("a crash report of the app kept", answer.get("ok") is True and os.path.exists(kept) and "MainActivity.themeBars" in open(kept, encoding="utf-8").read(), json.dumps(answer)[:200])
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/api/app/crash", data=b'{"stack":"x"}', headers={"Content-Type": "application/json"}), timeout=10)
+        code = 200
+    except urllib.error.HTTPError as e:
+        code = e.code
+    check("... never from a device not connected", code == 401, str(code))
+
     # [web] shell on (the computer allows it): the same prompt runs
     ask({"cmd": "settings_set", "section": "web", "key": "shell", "value": "true", "confirmed": True})
     time.sleep(1.5)

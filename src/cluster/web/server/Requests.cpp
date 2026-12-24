@@ -439,6 +439,29 @@ self.addEventListener("notificationclick", (e) => {
         if (body.is_object() && body.contains("rtt") && body["rtt"].is_number()) // clamped first: a number no int holds (1e300) is not cast, ping refuses what is out of its range
             this->ping(cluster::web_detail::cookie_(request, "xc_dev"), static_cast<int>(std::clamp(body["rtt"].get<double>(), -1.0, 200000.0)));
         cluster::web_detail::json_(conn, 200, {{"ok", true}});
+    } else if (post && request.path == "/api/app/crash") {
+        // the last crash of the Android app, sent by its user: the stack, the versions, the screen (no text of a conversation);
+        // kept beside the app, the newest 1 MB
+        const std::filesystem::path kept = cluster::apk_dir() / "crashes.log";
+        const std::string stack = field("stack").substr(0, 8000);
+        if (stack.empty()) {
+            cluster::web_detail::json_(conn, 400, {{"ok", false}, {"error", "no stack"}});
+            return;
+        }
+        std::error_code error;
+        std::filesystem::create_directories(kept.parent_path(), error);
+        if (std::filesystem::file_size(kept, error) > (1u << 20) && !error) std::filesystem::rename(kept, kept.string() + ".old", error);
+        std::ofstream out(kept, std::ios::app);
+        const std::int64_t when = body.contains("time") && body["time"].is_number_integer() ? body["time"].get<std::int64_t>() : 0;
+        out << "== xcluster app " << cluster::one_line(field("version"), 40) << ", Android " << cluster::one_line(field("android"), 40) << ", " << cluster::one_line(field("phone"), 80)
+            << ", screen " << cluster::one_line(field("screen"), 40) << ", time " << when << '\n' << stack << '\n';
+        out.close();
+        if (!out) {
+            cluster::web_detail::json_(conn, 500, {{"ok", false}, {"error", "not written"}});
+            return;
+        }
+        this->_manager.notice(GLOBAL_ID, "android app: crash report of " + cluster::one_line(field("phone"), 80) + " (app " + cluster::one_line(field("version"), 40) + ") kept in " + kept.string(), true);
+        cluster::web_detail::json_(conn, 200, {{"ok", true}});
     } else if (request.method == "GET" && request.path == "/api/notify") {
         // the notifications of the desktop for the Android app: the ones after `since` (a number told by the last answer), waits for one
         // 25 s at most; no number (the app just started): only the current one, nothing replayed

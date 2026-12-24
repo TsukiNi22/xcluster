@@ -15,10 +15,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         SharedPreferences prefs = context.getSharedPreferences("xcluster", Context.MODE_PRIVATE);
         if (prefs.getString("url", "").isEmpty() || !Alerts.enabled(prefs)) return;
-        try {
-            context.startForegroundService(new Intent(context, WatchService.class));
-        } catch (Exception e) {
-            // not allowed now (Android): started when the app is opened
-        }
+        WatchService.start(context, false); // not allowed now (Android): started when the app is opened
     }
 }

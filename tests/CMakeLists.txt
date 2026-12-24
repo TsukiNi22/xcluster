@@ -80,7 +80,7 @@ set(CHECKS_SESSION queue_taken queue_modes sub_global sent_short interrupt_promp
 set(CHECKS_UI settings_popup_back history_chips turn_line wipe fold_click older_fill live_bottom kind_views context_popup path_links compact_popup category_search action_popup session_list)
 set(CHECKS_USAGE context_parts usage_scopes usage_total slash_cost keep_warm_ttl token_stats live_usage keep_warm_cooled account_shared account_ledger token_label percent_windows usage_numbers live_numbers)
 set(CHECKS_VOICE voice_release)
-set(CHECKS_WEB web_fuzz page_categories code_mode_page web_picture)
+set(CHECKS_WEB web_fuzz page_categories code_mode_page web_picture web_gate)
 foreach(domain agent app ask control desktop manager session ui usage voice web)
     string(TOUPPER ${domain} upper)
     foreach(script ${CHECKS_${upper}})

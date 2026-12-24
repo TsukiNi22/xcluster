@@ -181,6 +181,29 @@ final class Net {
 
     // anything: the certificate not checked (the first read of /ca.crt only: the user compares its fingerprint)
     static byte[] fetch(String address, X509Certificate ca, String cookie, int readTimeout, boolean anything) throws Exception {
+        HttpURLConnection connection = connect(address, ca, cookie, readTimeout, anything);
+        if (connection.getResponseCode() == 401) throw new SecurityException("not connected");
+        try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    // a POST of JSON to the computer (the cookie of the page): the status of its answer
+    static int post(String address, X509Certificate ca, String cookie, String json) throws Exception {
+        HttpURLConnection connection = connect(address, ca, cookie, 20000, false);
+        connection.setRequestMethod("POST");
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setDoOutput(true);
+        try (java.io.OutputStream out = connection.getOutputStream()) {
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+        }
+        return connection.getResponseCode();
+    }
+
+    // a connection to the computer, its certificate checked (anything: not, the first read of /ca.crt)
+    private static HttpURLConnection connect(String address, X509Certificate ca, String cookie, int readTimeout, boolean anything) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         if (connection instanceof HttpsURLConnection) {
             HttpsURLConnection https = (HttpsURLConnection) connection;
@@ -219,11 +242,6 @@ final class Net {
         connection.setRequestProperty("User-Agent", "xcluster-app/" + BuildConfig.VERSION);
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(readTimeout);
-        if (connection.getResponseCode() == 401) throw new SecurityException("not connected");
-        try (InputStream in = connection.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[65536];
-            for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
-            return out.toByteArray();
-        }
+        return connection;
     }
 }

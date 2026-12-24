@@ -34,6 +34,25 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     failed = failed or not ok
     print(("ok   " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
 
+def trace_report() -> None:
+    """A crash report names where the app stopped, never the text of an error (it may quote a conversation)."""
+    work = f"{OUT}/trace"
+    os.makedirs(f"{work}/classes")
+    with open(f"{work}/BuildConfig.java", "w", encoding="utf-8") as stub:
+        stub.write('package com.xcluster.app; public final class BuildConfig { public static final String VERSION = "0"; }\n')
+    with open(f"{work}/Trace.java", "w", encoding="utf-8") as main:
+        main.write('package com.xcluster.app; public final class Trace { public static void main(String[] a) { System.out.print(Crashes.trace('
+                   'new RuntimeException("the secret of a session", new IllegalStateException("its other secret")))); } }\n')
+    android = sorted((n for n in os.listdir(f"{SDK}/platforms") if n.startswith("android-")), key=lambda v: [int(x) for x in re.findall(r"\d+", v)])[-1]
+    jar = f"{SDK}/platforms/{android}/android.jar"
+    made = subprocess.run(["javac", "-nowarn", "-classpath", jar, "-d", f"{work}/classes", f"{HERE}/../../android/src/com/xcluster/app/Crashes.java",
+                           f"{work}/BuildConfig.java", f"{work}/Trace.java"], capture_output=True, text=True, timeout=120)
+    ran = subprocess.run(["java", "-cp", f"{work}/classes:{jar}", "com.xcluster.app.Trace"], capture_output=True, text=True, timeout=60)
+    out = ran.stdout
+    check("a crash report: the errors and their frames", "java.lang.RuntimeException" in out and "caused by java.lang.IllegalStateException" in out and "at com.xcluster.app.Trace.main" in out,
+          made.stderr[-500:] + ran.stderr[-500:] + out[:300])
+    check("     never their messages", "secret" not in out, out[:300])
+
 for folder in ("cfg", "data", "run", "cache", "home/.config/xcluster/android", "work"):
     os.makedirs(f"{T}/{folder}")
 status = subprocess.run([BIN, "app"], env=ENV, capture_output=True, text=True, timeout=30)
@@ -61,6 +80,12 @@ if os.path.exists(apk):
     with open(f"{OUT}/version.txt", encoding="utf-8") as version:
         check("its version told to the phones", version.read().strip() == "9.8.7")
     tools = sorted(os.listdir(f"{SDK}/build-tools"), key=lambda v: [int(x) if x.isdigit() else 0 for x in re.split(r"[.-]", v)])[-1]
+    aapt = [f"{SDK}/build-tools/{tools}/aapt2", "dump"]
+    permissions = subprocess.run(aapt + ["permissions", apk], capture_output=True, text=True, timeout=60).stdout
+    check("the network coming back told to it (ACCESS_NETWORK_STATE)", "android.permission.ACCESS_NETWORK_STATE" in permissions, permissions)
+    tree = subprocess.run(aapt + ["xmltree", "--file", "AndroidManifest.xml", apk], capture_output=True, text=True, timeout=60).stdout
+    check("its crashes kept from every entry (the application class)", '".App"' in tree or "com.xcluster.app.App" in tree, tree[-800:])
+    trace_report()
     signer = subprocess.run([f"{SDK}/build-tools/{tools}/apksigner", "verify", "--print-certs", apk], capture_output=True, text=True, timeout=60)
     check("     signed by the key of the old name", "CN=claude-cluster" in signer.stdout, (signer.stdout + signer.stderr)[-500:])
 
