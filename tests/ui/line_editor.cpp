@@ -728,6 +728,8 @@ int main(void)
         CHECK(cluster::list_fit(rows, 3, 0, 80, true).level == 0);                  // room for all: whole rows
         CHECK(cluster::list_fit(rows, 3, 0, 30, true).level > 0 && cluster::list_fit(rows, 3, 0, 30, true).last == 17); // compacted before cut
         CHECK(cluster::list_fit(rows, 0, 0, 10, true).last < 17);
+        CHECK(cluster::list_fit(rows, rows.size(), 12, 2, false).bare && !cluster::list_fit(rows, rows.size(), 12, 6, false).bare); // tiny: the row, not its bar
+        CHECK(cluster::list_fit(rows, 0, 0, 2, true).lines(rows[0], true) == 1 && cluster::list_fit(rows, 0, 0, 2, true).last == 1); // and the "more" line under it
     }
     { // $category: the start of a word, a letter after it; never a variable, a path, an expression or code
         CHECK(cluster::category_word("$bugfix", 0) == 7 && cluster::category_word("see $dev.", 4) == 8 && cluster::category_word("$Bug,", 0) == 4);

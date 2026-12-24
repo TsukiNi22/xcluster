@@ -101,12 +101,13 @@ try:
         term.resize(lines)
         focus(core, term, sids[last])
         harness.check(f"{lines} rows: the last session shown is in the list", last in drawn(term, names), term.text())
-        harness.check("     the ones over it announced", any("↑ " in line and " more" in line for line in term.rows()), term.text())
+        whole = drawn(term, names) == set(names)  # every session in the room: nothing to announce
+        harness.check("     the ones over it announced", whole or any("↑ " in line and " more" in line for line in term.rows()), term.text())
         if lines > 10:
             harness.check("     its description under it", any("the last words" in line for line in term.rows()), term.text())
         focus(core, term, sids["boss"])
         harness.check("     the first one shown: in the list, the ones under it announced",
-                      "boss" in drawn(term, names) and any("↓ " in line and " more" in line for line in term.rows()), term.text())
+                      "boss" in drawn(term, names) and (whole or any("↓ " in line and " more" in line for line in term.rows())), term.text())
         seen = drawn(term, names)
         for _ in range(len(names) + 4):
             term.wheel(True, min(6, lines - 4))

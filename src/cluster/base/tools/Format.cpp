@@ -224,10 +224,15 @@ cluster::ListFit cluster::list_fit(const std::vector<cluster::ListRow>& rows, co
             return fit;
         }
     }
-    fit.level = 2;
+    // tiny: the shown one too on one line when whole it pushes a "more" line out
+    fit.level = shown < count && (shown > 0 ? 1 : 0) + rows[shown].full + (shown + 1 < count ? 1 : 0) > height ? 3 : 2;
+    // a first row whose heads would push it, or a "more" line, out of a tiny room
+    const std::function<bool(const std::size_t)> bare = [&](const std::size_t from) {
+        return (from > 0 ? 1 : 0) + rows[from].top + fit.lines(rows[from], from == shown) + (from + 1 < count ? 1 : 0) > height;
+    };
     // one past the last row drawn from a first one (at least that one)
     const std::function<std::size_t(const std::size_t)> end = [&](const std::size_t from) {
-        int used = (from > 0 ? 1 : 0) + rows[from].top + fit.lines(rows[from], from == shown);
+        int used = (from > 0 ? 1 : 0) + (bare(from) ? 0 : rows[from].top) + fit.lines(rows[from], from == shown);
         std::size_t i = from + 1;
         for (; i < count; ++i) {
             used += rows[i].lead + fit.lines(rows[i], i == shown);
@@ -245,6 +250,7 @@ cluster::ListFit cluster::list_fit(const std::vector<cluster::ListRow>& rows, co
             ++fit.first;
     }
     fit.last = end(fit.first);
+    fit.bare = bare(fit.first);
     return fit;
 }
 

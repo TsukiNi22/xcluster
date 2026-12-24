@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voice: `F5` with the microphone muted or at volume 0 shows an error and the command to fix it.
 - Narrow session list: a pending badge no longer cuts the names and shares of the other rows.
 - Session list: bottom rows were cut without a sign, the session shown among them; its room now counted in real lines, idle rows compacted first, hidden ones announced and clickable.
+- Tiny terminal: the first session and the "more" line are no longer pushed off the list by its group heads.
 - Terminal simple mode: cards under the fold reached. Window: the list keeps its scroll on refresh. Web and phone: the session shown is scrolled into view.
 - `/autonome`: its popup opens at once, no notice box over it.
 - Popups of xcluster show only the controls they handle.

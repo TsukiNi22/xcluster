@@ -305,8 +305,9 @@ ftxui::Element cluster::tty_ui::TtyUi::sessionList_(const std::vector<cluster::S
     };
     if (fit.first > 0) rows.push_back(more("↑", 0, fit.first, -1));
     for (std::size_t i = fit.first; i < fit.last; ++i) {
-        for (ftxui::Element& head: heads(i, i == fit.first))
-            rows.push_back(std::move(head));
+        if (i != fit.first || !fit.bare)
+            for (ftxui::Element& head: heads(i, i == fit.first))
+                rows.push_back(std::move(head));
         rows.push_back(this->sessionRow_(list[i], i == shown, clip, fit.lines(lines[i], i == shown) < lines[i].full));
     }
     if (fit.last < list.size()) rows.push_back(more("↓", fit.last, list.size(), 1));

@@ -104,8 +104,9 @@ struct ListRow {
 struct ListFit {
     std::size_t first = 0;
     std::size_t last = 0;   // one past the last one drawn
-    int level = 0;          // 0: every row whole, 1: the idle ones on one line, 2: every one but the shown
-    _nodiscard inline int lines(const cluster::ListRow& row, const bool shown) const {return !shown && (this->level == 2 || (this->level == 1 && row.idle)) ? 1 : row.full;};
+    int level = 0;          // 0: every row whole, 1: the idle ones on one line, 2: every one but the shown, 3: every one (tiny room)
+    bool bare = false;      // the first one drawn without its heads: no room for them
+    _nodiscard inline int lines(const cluster::ListRow& row, const bool shown) const {return this->level == 3 || (!shown && (this->level == 2 || (this->level == 1 && row.idle))) ? 1 : row.full;};
 };
 // The rows of a list drawn in height lines from first: compacted before anything is left out, the "↑ N more" / "↓ N more" lines counted;
 // follow: first moved for the shown one (shown >= rows: none) to be whole in it
