@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Regression test: with independent instances, a bare xcluster asks which one first (the main one preselected), also after an interrupted
-# run of the main one; --instance, [ui] start_instance and a headless start never ask.
+# Regression test: which instance a start opens: the main one (the menu of the start offers the independent ones), an interrupted run comes back
+# by itself, --instance, [ui] start_instance = last and a headless start.
 # Usage: tests/app/start_choice.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
-"""Which instance at a start: the chooser, and the starts that never ask."""
+"""Which instance a start opens."""
 import fcntl
 import json
 import os
@@ -119,35 +119,31 @@ def left_overs() -> list:
 
 server = None
 try:
-    # nothing runs, one independent instance, the main run interrupted (a reboot): asked, never the main one by itself
-    home = Home("asked")
+    # one independent instance, the main run interrupted (a reboot): its sessions come back by themselves, nothing asked
+    home = Home("interrupted")
     home.state(home.data, "main-session", quit_=False)
-    home.instance("studio", autonomous=True)
+    home.instance("studio")
     term = Term(home)
-    term.until("New independent instance")
-    shown = term.text()
-    check("the chooser before anything starts", "(main) · restore" in shown and "studio" in shown and "New independent instance" in shown, shown[-900:])
-    check("... nothing started yet", not home.runs() and not home.runs("studio"))
-    check("... the main one first and preselected", any("❯" in row and "(main)" in row for row in shown.split("\n")), shown[-900:])
-    check("... each instance: folder, state, autonomous mode, last use", "stopped" in shown and "autonomous on" in shown and "autonomous off" in shown and "last used" in shown
-          and "work" in shown, shown[-900:])
-    term.send(b"\r")
-    check("Enter: the main one, its sessions back", term.until("main-session"), term.text()[-900:])
-    check("... the independent one not started", home.runs() and not home.runs("studio"))
+    check("an interrupted run: restored by itself, no menu", term.until("main-session") and "Independent instances" not in term.text() and not home.runs("studio"),
+          term.text()[-900:])
     check("... recorded as the last one", home.last() == "main", home.last())
     term.kill()
 
-    # the independent one picked by its number; then a bare start with start_instance = last goes there without asking
+    # the main menu first; the independent one from its list; recorded as the last one
     home = Home("picked")
     home.instance("studio")
     term = Term(home)
+    check("the main menu first, no instance asked before it", term.until("Independent instances (1)") and "studio" not in term.text(), term.text()[-900:])
+    check("... nothing started yet", not home.runs() and not home.runs("studio"))
+    term.send(b"i")
     term.until("New independent instance")
-    term.send(b"1")
-    check("1: the independent instance", term.until("studio-session"), term.text()[-900:])
+    term.send(b"\r")
+    check("i then Enter: the independent instance", term.until("studio-session"), term.text()[-900:])
     check("... the main one not started", home.runs("studio") and not home.runs())
     check("... recorded as the last one", home.last() == "studio", home.last())
     term.kill()
 
+    # start_instance = last (opt-in): a bare start goes there without asking
     home = Home("last", 'start_instance = "last"\n')
     home.instance("studio")
     with open(f"{home.data}/last-instance", "w", encoding="utf-8") as file:
@@ -156,19 +152,12 @@ try:
     check("start_instance = last: the one opened last, no question", term.until("studio-session") and not home.runs(), term.text()[-900:])
     term.kill()
 
-    home = Home("main-only-setting", 'start_instance = "main"\n')
+    # "ask" of 3.23 in a config: the default, the menu of the start
+    home = Home("asked-setting", 'start_instance = "ask"\n')
     home.instance("studio")
-    home.state(home.data, "main-session", quit_=False)
     term = Term(home)
-    check("start_instance = main: the main one, no question", term.until("main-session") and not home.runs("studio") and "New independent instance" not in term.text(),
+    check('start_instance = "ask" of an older config: the menu of the start', term.until("Independent instances (1)") and not home.runs() and not home.runs("studio"),
           term.text()[-900:])
-    term.kill()
-
-    # only the main one: no chooser (an interrupted run comes back by itself)
-    home = Home("alone")
-    home.state(home.data, "main-session", quit_=False)
-    term = Term(home)
-    check("only the main one: no chooser", term.until("main-session") and "New independent instance" not in term.text(), term.text()[-900:])
     term.kill()
 
     # an instance named: no menu at all
@@ -182,7 +171,7 @@ try:
     home.instance("studio")
     home.state(home.data, "main-session", quit_=False)
     term = Term(home, "--instance", "main")
-    check("--instance main: the main one, no menu", term.until("main-session") and not home.runs("studio") and "New independent instance" not in term.text(),
+    check("--instance main: the main one, no menu", term.until("main-session") and not home.runs("studio") and "Independent instances" not in term.text(),
           term.text()[-900:])
     term.kill()
 

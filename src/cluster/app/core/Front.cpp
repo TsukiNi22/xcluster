@@ -162,43 +162,46 @@ _cold int cluster::Core::ui_(const bool serve)
         return true;
     };
     if (supervise && !supervisor()) return 0;
-    // a bare start of an interface (no instance named, nothing isolated or headless): the instance and what to start may be asked
+    // the opt-in [ui] start_instance = last: a bare start of an interface (nothing named, nothing isolated or headless) goes to the one opened last
     const bool upgraded = std::getenv("XCLUSTER_UPGRADED_FROM") != nullptr;
-    const bool bare = !supervise && !serve && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
+    if (!supervise && !serve && !upgraded && app.config.startInstance == "last" && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
         && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice") && !this->_options.values.contains("instance")
-        && (frontend == "gui" || std::getenv("XCLUSTER_WEB_TTY") == nullptr);
-    if (bare && !upgraded && app.config.startInstance == "last") // the one opened last, no question
+        && (frontend == "gui" || std::getenv("XCLUSTER_WEB_TTY") == nullptr))
         if (const std::string last = cluster::last_instance(); last != "main") cluster::start_instance(last);
-    const bool menu = bare && app.config.startMenu && std::getenv("XCLUSTER_SOCKET") == nullptr;
-    // independent instances known: which one is asked before anything starts, the main one never picked by itself
-    const bool several = menu && !upgraded && app.config.startInstance == "ask" && cluster::has_instances();
     // the previous run stopped under it (an update, a reboot, a logout, a restart, a crash), not quit by the user: its sessions come back by
     // themselves, as an independent instance's do, never the menu of the start in between (an interface run again by an update: the same)
-    if (!several && !supervise && !serve && this->_options.restore.empty() && app.config.restore != "never"
+    if (!supervise && !serve && this->_options.restore.empty() && app.config.restore != "never"
         && (upgraded || (!cluster::Control::alive() && interrupted_run_()))) {
         cluster::debug("core", "the previous run stopped without a quit of the user: its sessions restored, no start menu");
         this->_options.restore = "always";
         app.options = this->_options;
     }
-    // the menu of the start (always, in a terminal that is really there; the window: the same choices in its dialog): what to open or start
-    if (menu && this->_options.restore.empty()) {
-        std::optional<cluster::StartChoice> choice;
-        if (frontend == "tty") choice = cluster::start_menu(CLUSTER_VERSION, app.config.restore, several);
-        #ifdef CLUSTER_GUI
-            if (frontend == "gui") choice = cluster::start_menu_buttons(CLUSTER_VERSION, app.config.restore, several,
-                [](const std::string& title, const std::string& text, const std::vector<std::string>& buttons, const int preselected) {
-                    return cluster::gui_choice(title, text, buttons, preselected);
-                });
-        #endif
-        if (choice) {
-            if (choice->kind == cluster::StartChoice::Kind::Quit) return 0;
-            if (choice->kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
-            if (choice->kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
-            else if (choice->kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
-            else if (choice->kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice->instance);
+    // the menu of the start (always, in a terminal that is really there): what to open or start; an isolated run (tests, the demo, a web terminal) has none
+    if (!supervise && !serve && frontend == "tty" && app.config.startMenu && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
+        && std::getenv("XCLUSTER_WEB_TTY") == nullptr && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice") && !this->_options.values.contains("instance")) {
+        const cluster::StartChoice choice = cluster::start_menu(CLUSTER_VERSION);
+        if (choice.kind == cluster::StartChoice::Kind::Quit) return 0;
+        if (choice.kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
+        if (choice.kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
+        else if (choice.kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
+        else if (choice.kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice.instance);
+        app.options = this->_options;
+    }
+    #ifdef CLUSTER_GUI
+        // the window: the same choices in its dialog (connect / restore / start new / an independent instance / quit), never opened silently
+        if (!supervise && !serve && frontend == "gui" && app.config.startMenu && this->_options.restore.empty() && !cluster::demo_enabled() && std::getenv("XCLUSTER_SOCKET") == nullptr
+            && std::getenv("XCLUSTER_NO_MENU") == nullptr && !this->_options.values.contains("voice") && !this->_options.values.contains("instance")) {
+            const cluster::StartChoice choice = cluster::start_menu_buttons(CLUSTER_VERSION, [](const std::string& title, const std::string& text, const std::vector<std::string>& buttons) {
+                return cluster::gui_choice(title, text, buttons);
+            });
+            if (choice.kind == cluster::StartChoice::Kind::Quit) return 0;
+            if (choice.kind == cluster::StartChoice::Kind::Supervisor && !supervisor()) return 0;
+            if (choice.kind == cluster::StartChoice::Kind::Restore) this->_options.restore = "always";
+            else if (choice.kind == cluster::StartChoice::Kind::New) this->_options.restore = "never";
+            else if (choice.kind == cluster::StartChoice::Kind::Independent) cluster::start_instance(choice.instance);
             app.options = this->_options;
         }
-    }
+    #endif
     // the instance opened, for [ui] start_instance = last
     if (!serve && !upgraded && !cluster::demo_enabled() && std::getenv("XCLUSTER_WEB_TTY") == nullptr
         && (std::getenv("XCLUSTER_SOCKET") == nullptr || std::getenv("XCLUSTER_INSTANCE") != nullptr))

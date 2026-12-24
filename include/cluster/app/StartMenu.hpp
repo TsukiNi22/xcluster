@@ -15,7 +15,7 @@ File Name:
 
 File Description:
 ##  The menu of the start of a terminal (always shown): open the running xcluster, an independent instance (its own sessions,
-##  its own core), restore the previous run, start new, quit; with independent instances: the chooser of the instance first
+##  its own core), restore the previous run, start new, quit
 \**************************************************************/
 
 #ifndef STARTMENU_H
@@ -48,13 +48,11 @@ struct StartChoice {
 /* FUNCTION */
 
 // The menu in the terminal, over what is there (the core running, its sessions, the independent instances, the previous run to restore); the choice.
-// chooser: the instances listed first, the main one preselected ([ui] start_instance = ask); restore: [ui] restore (never: the main one starts new)
-_cold _nodiscard cluster::StartChoice start_menu(const std::string& version, const std::string& restore, const bool chooser);
-// The same choices asked by buttons (the window: choose(title, text, buttons, preselected) -> the index, -1 closed): the main menu, then the instances
-_cold _nodiscard cluster::StartChoice start_menu_buttons(const std::string& version, const std::string& restore, const bool chooser,
-    const std::function<int(const std::string&, const std::string&, const std::vector<std::string>&, const int)>& choose);
-// Some independent instance is known besides the main one (running, or stopped with something kept)
-_cold _nodiscard bool has_instances(void);
+// The one of 3.22.1, changed only on the word of the user
+_cold _nodiscard cluster::StartChoice start_menu(const std::string& version);
+// The same choices asked by buttons (the window: choose(title, text, buttons) -> the index, -1 closed)
+_cold _nodiscard cluster::StartChoice start_menu_buttons(const std::string& version,
+    const std::function<int(const std::string&, const std::string&, const std::vector<std::string>&)>& choose);
 // The instance opened last ("main" or a name; kept in the data of the main one), and this one recorded as such
 _cold _nodiscard std::string last_instance(void);
 _cold void record_instance(void);

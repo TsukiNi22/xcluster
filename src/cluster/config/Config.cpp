@@ -216,7 +216,7 @@ _cold void cluster::Config::load(void)
     this->notify = table["ui"]["notify"].value_or(this->notify);
     this->startMenu = table["ui"]["start_menu"].value_or(this->startMenu);
     this->startInstance = table["ui"]["start_instance"].value_or(this->startInstance);
-    if (this->startInstance != "main" && this->startInstance != "last") this->startInstance = "ask";
+    if (this->startInstance != "last") this->startInstance = "main"; // "ask" of 3.23: the menu of the start asks
     this->notifyGlobal = table["ui"]["notify_global"].value_or(this->notifyGlobal);
     this->notifyDone = table["ui"]["notify_done"].value_or(this->notifyDone);
     this->notifyPermission = table["ui"]["notify_permission"].value_or(this->notifyPermission);

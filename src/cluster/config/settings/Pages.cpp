@@ -255,8 +255,8 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"ui", "start_menu", "Start menu", SettingKind::Bool, {}, "at each start of the terminal: open the xcluster that runs, an independent instance (its own sessions "
                 "and global session), restore the previous run, start new, or quit (off: the previous run is asked only when there is one)", false,
                 [](const cluster::Config& cf) {return cf.startMenu ? std::string("true") : std::string("false");}},
-            {"ui", "start_instance", "Start: which instance", SettingKind::Choice, {"ask", "main", "last"}, "when independent instances exist: ask which one before anything starts "
-                "(the main one preselected), main (never asked), last (the one opened last); --instance <name> wins, the start menu off: never asked", false,
+            {"ui", "start_instance", "Start: which instance", SettingKind::Choice, {"main", "last"}, "main: a bare start is the main one (the menu of the start offers the "
+                "independent ones); last: it goes to the instance opened last, no question; --instance <name> wins", false,
                 [](const cluster::Config& cf) {return cf.startInstance;}},
             {"ui", "notify_when", "When", SettingKind::Choice, {"unfocused", "always"}, "unfocused: only when xcluster is not in front (its terminal / window "
                 "not focused: its own popups are in front of you); always: also when it is", false,

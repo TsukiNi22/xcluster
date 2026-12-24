@@ -311,7 +311,7 @@ class Config {
         std::string restore = "ask";
         bool notify = true;                     // desktop notifications at all
         bool startMenu = true;                  // the menu at each start of a terminal: open / independent instance / restore / new / quit
-        std::string startInstance = "ask";        // with independent instances: ask which one at a start, main (never asked), last (the one opened last)
+        std::string startInstance = "main";       // the instance of a bare start: main, last (the one opened last, opt-in)
         bool notifyGlobal = true;               // the global session answered
         bool notifyDone = true;                 // a sub-session finished its turn
         bool notifyPermission = true;           // a permission waits

@@ -15,7 +15,7 @@ File Description:
 #include "cluster/ui/gui/GuiUi.hpp"
 
 /* entry */
-_cold int cluster::gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices, const int preselected)
+_cold int cluster::gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices)
 {
     // a question before the window (its own application, gone after)
     int argc = 1;
@@ -28,12 +28,7 @@ _cold int cluster::gui_choice(const std::string& title, const std::string& text,
     std::vector<QAbstractButton*> buttons;
     for (const std::string& choice: choices)
         buttons.push_back(box.addButton(cluster::gui_ui::q_(choice), buttons.empty() ? QMessageBox::AcceptRole : QMessageBox::RejectRole));
-    if (!buttons.empty()) {
-        // Enter: the preselected one (else the last: quit); Escape: the last
-        const std::size_t at = preselected >= 0 && preselected < static_cast<int>(buttons.size()) ? static_cast<std::size_t>(preselected) : buttons.size() - 1;
-        box.setDefaultButton(static_cast<QPushButton*>(buttons[at]));
-        box.setEscapeButton(buttons.back());
-    }
+    if (!buttons.empty()) box.setDefaultButton(static_cast<QPushButton*>(buttons.back()));
     (void)box.exec();
     for (std::size_t i = 0; i < buttons.size(); ++i)
         if (box.clickedButton() == buttons[i]) return static_cast<int>(i);
