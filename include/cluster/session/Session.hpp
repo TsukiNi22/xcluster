@@ -95,6 +95,8 @@ struct Launch {
 
 /* why this backend has no Remote Control (empty: it has) */
 _cold _nodiscard std::string remote_unavailable(const cluster::Backend& backend);
+/* an open descriptor of a pipe (what an agent handed over is checked for) */
+_cold _nodiscard bool is_pipe(const int fd);
 
 /* what a forced stop of an agent did */
 struct ForceStop {
@@ -209,8 +211,14 @@ class Session {
         std::string _toldOf;
         double _toldBefore = 0.0;           // the one of the conversation the current process resumes
         std::ofstream _log;
+        std::string _outBuffer;             // what its reader has of a line not ended yet (stdout, stderr): handed over with its pipes
+        std::string _errBuffer;
+        std::atomic<bool> _detach{false};   // its reader asked to stop, its agent and pipes left as they are (an update)
+        cluster::Json _handed;              // the agent of the version before (Manager::hand_): taken by start() instead of a new one
 
         // ---------- Pre-Function -------- //
+        _cold _nodiscard bool adopt_(void);     // that agent taken back (false: none, or gone: started as usual)
+        _cold void startReader_(void);          // the worker of a claude agent
         _cold _nodiscard std::vector<std::string> args_(const std::string& prompt) const;
         _cold void spawn_(const std::vector<std::string>& args, const bool input);   // starts the process (env -C ...)
         _cold void read_(void);             // loop of the worker: lines of stdout / stderr until the end
@@ -262,6 +270,9 @@ class Session {
     public:
         // ---------- Pre-Function -------- //
         _cold void start(void);
+        _cold _nodiscard bool handable(void) const;          // a claude agent running: an update hands it over, never waits for it
+        _cold _nodiscard cluster::Json detach(void);         // (update) its reader stopped, what it is at returned; never destroyed after (empty: not handed)
+        _cold void hand(const cluster::Json& kept);          // what detach() gave, before start()
         _cold void restart(void);                           // its reader done (process ended): started again
         _cold void interruptExpired(void);                  // an interrupt the agent ended no turn for: the session idle again, told why
         _cold _nodiscard std::optional<cluster::Stall> stalled(const std::int64_t limit); // prompts wait, no sign of life for limit ms: why (each once)

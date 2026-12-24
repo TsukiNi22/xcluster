@@ -568,7 +568,8 @@ _cold void cluster::Manager::restoreAsks_(void)
                 for (const cluster::Json& ask: kept["asks"])
                     if (ask.is_object() && ((ask.contains("questions") && ask["questions"].is_array() && !ask["questions"].empty())
                         || (ask.contains("permission") && ask["permission"].is_object()))
-                        && !ask.value("session", std::string()).empty() && !ask.value("id", std::string()).empty())
+                        && !ask.value("session", std::string()).empty() && !ask.value("id", std::string()).empty()
+                        && !this->_toolAsks.contains(ask.value("id", std::string()))) // handed over with its agent: still open
                         this->_asksKept.push_back(ask);
             for (const cluster::Json& ask: this->_asksKept) { // its ids never given again to a new question
                 const std::string id = ask.value("id", std::string());

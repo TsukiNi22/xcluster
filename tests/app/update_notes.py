@@ -120,11 +120,12 @@ try:
     if "asked again at the next start" in term.text():
         term.send(b"n", 1.5)
     ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "worker", "prompt": "slow work"})
+    ask({"cmd": "job_add", "command": f"sleep 60; : {T}", "class": "custom"})  # what an update still waits for: a job (the agents are handed over)
     term.pump(2)
     install(first)
     check("a newer binary installed: offered with what it brings", term.wait_for("A newer xcluster is installed", 15) and "NOTE-NEW-FEATURE" in term.text()
           and "NOTE-A-FIX" in term.text() and "patch" in term.text() and f"{current}  →  {first}" in term.text(), term.text()[-1500:])
-    term.send(b"u", 2)  # Update: its self-test (the fake opens its socket), then it waits for the turn of worker
+    term.send(b"u", 2)  # Update: its self-test (the fake opens its socket), then it waits for the job running
     check("Update: a mark on the top bar while it waits (what for)", term.wait_for(f"update → {first}", 10) and "waiting for" in term.text(), term.text()[:600])
     install(second)
     check("a newer one while it waits: offered again", term.wait_for("came while the update waits", 15) and f"{current}  →  {second}" in term.text(), term.text()[-1500:])

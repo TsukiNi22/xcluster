@@ -216,6 +216,8 @@ class Manager {
         std::set<std::pair<std::string, std::string>> _written; // (from, to): a session wrote to another one, its answer not sent yet (session_policy)
         cluster::Json _handoff;                         // handoff.json read once at the start: the turns / queued prompts not given back yet
         bool _handoffRead = false;
+        cluster::Json _handed;                          // (under _mutex) the agents of the version before not taken back yet (handover.json), by session
+        std::int64_t _handedAt = 0;
         std::map<std::string, std::set<std::string>> _followed; // session -> who asked it (the global session, a sub-session's task): its wake-up turns come back to them too
         struct Relay {                                  // an answer for the global session not sent yet
             std::string text;
@@ -608,6 +610,11 @@ class Manager {
         _cold void toolAnswered_(const std::string& requestId, const bool declined, const cluster::Json& answers); // a question of the tool ask answered: its call told
         _cold void keepAsks_(const bool force);    // the questions waiting and what the popup holds, in asks.json (a restart, an update: open again)
         _cold void restoreAsks_(void);             // asks.json: each question open again once its session runs, its popup as it was
+        _cold void handOver_(std::vector<std::shared_ptr<cluster::Session>>& sessions); // (update) the claude agents kept for the new version, taken out of the ones to stop
+        _cold void takeOver_(void);                                                   // (start) what the version before handed over
+        _cold void hand_(const std::shared_ptr<cluster::Session>& session);           // a restored session given its agent of before
+        _cold _nodiscard bool handable_(const std::string& id) const;                 // its agent goes on through an update
+        _cold void handedLeft_(void);                                                 // (tick) the agents no session took back: ended
         _cold _nodiscard bool askKeptFor_(const std::string& session); // a question of the last run open again (or to be) there: its answers continue it
         _cold _nodiscard double spent(const std::int64_t since) const;      // what the sessions spent since then (the scope of [limits])
         _cold _nodiscard std::string limitReached(void) const;               // [limits]: the one reached (empty: none)

@@ -25,6 +25,7 @@ File Description:
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Wire.hpp"
 #include <sys/epoll.h>
+#include <sys/wait.h>
 #include <filesystem>
 #include <functional>
 #include <algorithm>
@@ -102,14 +103,16 @@ _cold void cluster::Session::read_(void)
     const int outFd = this->_outFd;
     const int errFd = this->_errFd;
     utils::encapsulation::Poll poll;
-    poll.link(outFd, EPOLLIN);
-    poll.link(errFd, EPOLLIN);
-    std::string outBuffer;
-    std::string errBuffer;
+    int open = 0;
+    for (const int fd: {outFd, errFd})
+        if (fd != -1) {
+            poll.link(fd, EPOLLIN);
+            ++open;
+        }
     std::array<char, 16384> chunk{};
-    int open = 2;
     std::set<int> closed;
     while (open > 0) {
+        if (this->_detach) return; // handed over to the next version: its pipes left open, its process running
         // a forced stop: its agent is dead, a process detached from it may hold these pipes for ever
         if (const std::int64_t forced = this->_forcedAt; forced != 0 && cluster::now_ms() - forced > FORCE_READ_MS) {
             for (const int fd: {outFd, errFd})
@@ -127,9 +130,10 @@ _cold void cluster::Session::read_(void)
                 ::close(fd);
                 closed.insert(fd);
                 --open;
+                (fd == outFd ? this->_outFd : this->_errFd) = -1; // never handed over
                 continue;
             }
-            std::string& buffer = fd == outFd ? outBuffer : errBuffer;
+            std::string& buffer = fd == outFd ? this->_outBuffer : this->_errBuffer;
             buffer.append(chunk.data(), static_cast<std::size_t>(size));
             if (buffer.size() > 512U * 1024U * 1024U) buffer.clear(); // no line without end (an agent gone wrong): never the memory of the computer
             for (std::size_t nl = buffer.find('\n'); nl != std::string::npos; nl = buffer.find('\n')) {
@@ -146,8 +150,12 @@ _cold void cluster::Session::read_(void)
     }
     int code = -1;
     try {
-        const utils::encapsulation::Status status = this->_process->wait();
-        code = status.exited ? status.code : 128 + status.sig;
+        if (this->_process) {
+            const utils::encapsulation::Status status = this->_process->wait();
+            code = status.exited ? status.code : 128 + status.sig;
+        } else if (int status = 0; ::waitpid(this->_running, &status, 0) == this->_running) { // handed over: still a child of this process
+            code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        }
     } catch (const std::exception& e) { // reaped elsewhere: it ended all the same
         cluster::debug("session", this->_data.spec.name + ": the end of its agent not read: " + e.what());
     }

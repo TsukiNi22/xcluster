@@ -228,6 +228,8 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     err.setRead(-1);
     std::lock_guard<std::mutex> lock(this->_mutex);
     this->_process = std::move(process); // under the lock: an interrupt reads it
+    this->_outBuffer.clear();
+    this->_errBuffer.clear();
     this->_in = stdinFd;
     this->_data.pid = pid;
     this->_running = pid;
@@ -248,6 +250,7 @@ _cold void cluster::Session::start(void)
     const std::lock_guard<std::recursive_mutex> life(this->_life);
     if (!this->persistent() || this->_worker.joinable()) return;
     this->_stopping = false;
+    if (this->adopt_()) return; // an update: its agent goes on
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->_data.state = cluster::State::Starting;
@@ -276,6 +279,11 @@ _cold void cluster::Session::start(void)
             this->write_({{"type", "control_request"}, {"request_id", "rc-on-" + std::to_string(cluster::now())},
                 {"request", {{"subtype", "remote_control"}, {"enabled", true}, {"name", this->_launch.remoteName}}}});
     }
+    this->startReader_();
+}
+
+_cold void cluster::Session::startReader_(void)
+{
     this->_worker = cluster::guarded([this]() {
         try {
             this->read_();

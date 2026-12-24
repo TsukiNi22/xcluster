@@ -15,8 +15,8 @@ File Name:
 
 File Description:
 ##  The hot upgrade: a newer binary installed over the running one (its version higher) offered to the user (Update /
-##  Ignore / Quit); Update: the turns running end, the sessions saved, the core runs the new binary again (same pid,
-##  same arguments, the sessions resumed), its terminals and windows follow it
+##  Ignore / Quit); Update: the sessions saved, the core runs the new binary again (same pid, same
+##  arguments), their agents handed over to it as they are, its terminals and windows follow it
 \**************************************************************/
 
 #include "cluster/manager/Services.hpp"
@@ -181,7 +181,7 @@ _cold bool cluster::Manager::hold_(const std::string& id, const std::string& tex
 _cold void cluster::Manager::holdAsks_(std::set<std::string>& asked)
 {
     for (const cluster::Snapshot& s: this->list(true))
-        if (s.state == cluster::State::Waiting && s.asked() > 0 && !asked.contains(s.spec.id)) {
+        if (s.state == cluster::State::Waiting && s.asked() > 0 && !asked.contains(s.spec.id) && !this->handable_(s.spec.id)) { // handed over: its request stays
             asked.insert(s.spec.id);
             this->holdAsk_(s);
         }
@@ -252,7 +252,8 @@ _cold void cluster::Manager::restartYoung_(std::set<std::string>& restarted)
     // a background shell / agent / job started less than a minute ago and labelled safe: stopped now and run again after the update (its
     // session told by the new version) instead of held for; an older one or a dangerous one is waited for (never cut in the middle)
     const std::int64_t now = cluster::now_ms();
-    for (const cluster::Snapshot& s: this->list(true))
+    for (const cluster::Snapshot& s: this->list(true)) {
+        if (this->handable_(s.spec.id)) continue; // its background goes on through the update
         for (const cluster::SubAgent& a: s.agents) {
             const std::string key = s.spec.id + ":" + a.taskId;
             const std::string label = a.label.empty() ? cluster::command_label(a.description + "\n" + a.prompt) : a.label;
@@ -267,6 +268,7 @@ _cold void cluster::Manager::restartYoung_(std::set<std::string>& restarted)
                 + (a.prompt.empty() ? std::string() : " (it was: " + cluster::one_line(a.prompt, 400) + ")") + " if it is still needed.", {}, "update");
             this->notice_(s.spec.id, "its " + what + " (" + cluster::one_line(a.description, 60) + ", " + std::to_string((now - a.started) / 1000) + " s old, safe) stopped for the update, run again after it");
         }
+    }
     for (const cluster::Json& job: this->jobsState().value("jobs", cluster::Json::array())) {
         const std::string id = job.value("id", std::string());
         const std::string command = job.value("command", std::string());
@@ -412,7 +414,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
         if (action == "update") {
             cluster::guarded([this]() {
                 const std::uint64_t id = this->progressBegin("Updating xcluster to 9.9.9 (showcase)");
-                for (const char* step: {"trying the new binary first", "waiting for the turns running", "saving the sessions", "starting xcluster 9.9.9"}) {
+                for (const char* step: {"trying the new binary first", "handing the agents over", "saving the sessions", "starting xcluster 9.9.9"}) {
                     this->progressStep(id, step);
                     std::this_thread::sleep_for(std::chrono::milliseconds(1100));
                 }
@@ -499,7 +501,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
     }
     ++this->_version;
     cluster::guarded([this, version]() {
-        // the turns running end first (their sessions named), the sessions saved, then the new binary run in place of this one
+        // what an exec would cut ends first (named), the sessions saved, their agents handed over, then the new binary run in place of this one
         const std::uint64_t id = this->progressBegin("Updating xcluster to " + version);
         try {
             this->progressStep(id, "trying the new binary first (it must start on its own)");
@@ -515,7 +517,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 return;
             }
             // from now on nothing starts a turn: the prompts, the queued ones, the tasks and the schedules are held (not the keep-warm wake-ups: a session would cool while the update waits) (held.json) and
-            // sent by the new version; only the turns running are waited for (before: their queue started new ones, the update never came)
+            // sent by the new version; only what an exec would cut is waited for: a job, an agent that can not be handed over (before: their queue started new turns, the update never came)
             this->_holding = true;
             this->holdQueues_();
             std::set<std::string> asked; // the sessions whose question / permission is held
@@ -528,6 +530,8 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 this->holdAsks_(asked);
                 this->restartYoung_(restarted);
                 for (const cluster::Snapshot& s: this->list(true)) {
+                    // a claude agent is handed over to the new version as it is (its turn, background shells, Monitors, sub-agents): never waited for
+                    if (this->handable_(s.spec.id)) continue;
                     if (asked.contains(s.spec.id) && s.state != cluster::State::Working) continue; // its request held: stopped, not waited for
                     const bool agents = std::any_of(s.agents.begin(), s.agents.end(), [now, &s, &restarted](const cluster::SubAgent& a) {
                         // its agents and shells in the background too (an hour at most), but not the ones stopped to be run again
@@ -546,7 +550,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                     this->_upgradeWaiting = names.empty() ? std::string() : names + (held > 0 ? " · " + std::to_string(held) + " prompt(s) held" : std::string());
                 }
                 if (names.empty()) break;
-                this->progressStep(id, "waiting for the turns running: " + names + (held > 0 ? " · " + std::to_string(held) + " prompt(s) held, sent after the update" : std::string()));
+                this->progressStep(id, "waiting for: " + names + (held > 0 ? " · " + std::to_string(held) + " prompt(s) held, sent after the update" : std::string()));
                 std::this_thread::sleep_for(std::chrono::milliseconds(500));
             }
             // the binary switched to: the one on disk now (a newer one installed meanwhile), tested again; a problem: nothing switched, what was held sent

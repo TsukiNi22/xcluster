@@ -166,6 +166,7 @@ _cold void cluster::Manager::load(void)
         for (const cluster::Schedule& w: this->_schedules)
             next_past_(this->_nextSchedule, w.id, 'w');
     }
+    this->takeOver_(); // an update: the agents of the version before, its tasks running again
     if (bad.empty()) return;
     std::error_code error;
     std::filesystem::copy_file(state_file_(), cluster::data_dir() / "state.json.bad", std::filesystem::copy_options::overwrite_existing, error); // the next save drops them: kept once
@@ -248,6 +249,7 @@ _cold void cluster::Manager::restorePrevious(const bool restore)
                 this->_sessions[spec.id] = session;
                 this->_order.push_back(spec.id);
             }
+            this->hand_(session);
             session->start();
             if (shown != 0) this->progressLog(shown, "✓ " + spec.name + " · " + spec.backend);
         } catch (const std::exception& e) { // one session: never the others, never the start of the core
@@ -288,6 +290,7 @@ _cold void cluster::Manager::shutdown(void)
         }
     }
     this->save();
+    if (this->_upgrading) this->handOver_(sessions); // their agents go on: not stopped
     for (const std::shared_ptr<cluster::Session>& session: sessions) {
         session->retire(true); // a prompt being sent: refused, never an agent left behind
         session->stop();
@@ -314,6 +317,7 @@ _cold void cluster::Manager::tick(void)
         if (this->config().error().empty()) this->notice_("", "config reloaded");
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
+    this->handedLeft_();
     this->autonomeTick_(); // the autonomous mode: what the user away lets it decide
     this->stallTick_(); // prompts waiting behind a turn that shows no sign of life
     this->tipsTick_(); // a tip once for a feature never used, while the user is there

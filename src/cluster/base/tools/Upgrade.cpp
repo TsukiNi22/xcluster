@@ -70,6 +70,16 @@ _cold bool cluster::upgrade_requested(void)
     return upgrade_wanted_;
 }
 
+_cold static void keep_handed_(void)
+{
+    // the pipes of the agents handed over (handover.json, written by this process): left open through the exec
+    const std::optional<cluster::Json> kept = cluster::read_json(cluster::data_dir() / "handover.json");
+    if (!kept || kept->value("pid", 0) != ::getpid()) return;
+    for (const cluster::Json& one: kept->value("sessions", cluster::Json::object()))
+        for (const char* end: {"in", "out", "err"})
+            if (const int fd = one.value(end, -1), flags = fd < 0 ? -1 : ::fcntl(fd, F_GETFD); flags != -1) (void)::fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC);
+}
+
 _cold void cluster::upgrade_exec(void)
 {
     // the binary on disk (the new one) in place of this process: the same arguments; a core: its sessions restored at once
@@ -82,8 +92,15 @@ _cold void cluster::upgrade_exec(void)
     for (std::string& arg: args)
         argv.push_back(arg.data());
     argv.push_back(nullptr);
+    keep_handed_();
+    if (std::getenv("XCLUSTER_TEST") != nullptr && std::getenv("XCLUSTER_TEST_EXEC_FAILS") != nullptr) args[0] += ".missing"; // the tests: a binary that can't start
+    argv[0] = args[0].data();
     (void)::execv(args[0].c_str(), argv.data());
-    std::cerr << "xcluster: the update failed (" << std::strerror(errno) << "): start it again" << std::endl;
+    std::cerr << "xcluster: the update failed (" << std::strerror(errno) << "): this version goes on" << std::endl;
+    // nothing lost: this version again in this process (its file replaced on disk, /proc/self/exe is still it), the agents taken back
+    (void)::unsetenv("XCLUSTER_UPGRADED_FROM");
+    (void)::execv("/proc/self/exe", argv.data());
+    std::cerr << "xcluster: not started again either (" << std::strerror(errno) << "): start it again" << std::endl;
 }
 
 _cold void cluster::restart_exec(const std::string& crashes)

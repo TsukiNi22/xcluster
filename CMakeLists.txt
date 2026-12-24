@@ -142,6 +142,7 @@ set(SRC
     src/cluster/session/live/Settings.cpp
     src/cluster/session/live/History.cpp
     src/cluster/session/live/Stop.cpp
+    src/cluster/session/live/Handover.cpp
     src/cluster/manager/core/Spawn.cpp
     src/cluster/manager/core/Manager.cpp
     src/cluster/manager/core/Events.cpp
@@ -153,6 +154,7 @@ set(SRC
     src/cluster/manager/Manager-Tasks.cpp
     src/cluster/manager/Manager-Schedules.cpp
     src/cluster/manager/Manager-Stall.cpp
+    src/cluster/manager/Manager-Handover.cpp
     src/cluster/base/Cron.cpp
     src/cluster/manager/Manager-Push.cpp
     src/cluster/manager/Manager-Review.cpp

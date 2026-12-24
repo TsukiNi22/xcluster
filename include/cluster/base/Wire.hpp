@@ -23,7 +23,7 @@ File Description:
 // field of the structures, in JSON both ways (a missing field: its default)
 namespace cluster { // namespace start
 
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Usage, input, output, cacheRead, cacheCreation)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Usage, input, output, cacheRead, cacheCreation, cacheCreation1h, thinking)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Metrics, last, current, total, contextUsed, estimated, contextWindow, cost, lastCost, costKnown, limit5h, limit7d,
     reset5h, reset7d, turns, limitAt, unsplit, earlier, agents)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Entry, kind, text, tool, time, origin)

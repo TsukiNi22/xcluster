@@ -26,6 +26,7 @@ File Description:
 #include <chrono>
 #include <array>
 #include <pty.h>
+#include <fcntl.h>
 
 #define OUT_KEPT 524288
 
@@ -97,6 +98,7 @@ _cold cluster::Pty cluster::pty_spawn(const int cols, const int rows, const bool
         (void)::execve(exe.c_str(), argv, envp.data());
         ::_exit(127);
     }
+    (void)::fcntl(pty.fd, F_SETFD, FD_CLOEXEC); // not held by an agent started later, nor by the version an update execs
     pty.pid = static_cast<int>(pid);
     return pty;
 }

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 # The smooth update and the background of the sessions: each background agent / shell is labelled at its start (safe | dangerous, a
-# tag in the lists); while an update waits, a young safe one (< 1 min) is stopped and run again after it (its session told by the
-# new version, held.json), a dangerous one is never stopped (the update waits for it).
+# tag in the lists); an update stops none of them, young or old: the agent that runs them is handed over to the new version.
 # Usage: tests/app/update_background.py [path/to/xcluster]   (default: <repository>/xcluster)
-"""Young safe background items stopped and run again after an update, dangerous ones waited for."""
+"""Background items left running by an update."""
 import json
 import os
 import socket
@@ -78,13 +77,10 @@ def run(description: str) -> tuple:
 
 label, done, log, kept = run("Watch the tests")
 check("a background agent labelled at its start: safe", label == "safe", str(label))
-check("the update: the young safe agent stopped", '"task_id": "task-bg"' in log and "stop_task" in log, log[-400:])
-check("told to run it again after the update (held for the new version)",
-      any("stopped your background agent" in k.get("text", "") and "Watch the tests" in k.get("text", "") for k in kept), json.dumps(kept)[:400])
-check("its count given", "restarted" in str(done) and not str(done).endswith(" 0 restarted"), str(done))
+check("the update stops no background item: its agent handed over", '"task_id": "task-bg"' not in log and "stop_task" not in log, log[-400:])
+check("nothing held to run again", not any("stopped your background" in k.get("text", "") for k in kept), json.dumps(kept)[:400])
+check("none counted as restarted", str(done).endswith(" 0 restarted"), str(done))
 label, done, log, kept = run("Deploy the site to production")
 check("a dangerous one labelled so", label == "dangerous", str(label))
-check("a dangerous one never stopped by the update", '"task_id": "task-bg"' not in log, log[-400:])
-check("nothing held for it", not any("Deploy the site" in k.get("text", "") for k in kept), json.dumps(kept)[:300])
-check("the young safe shell of the same session stopped all the same", any("background shell" in k.get("text", "") for k in kept), json.dumps(kept)[:300])
+check("and never stopped either", '"task_id": "task-bg"' not in log, log[-400:])
 sys.exit(1 if failed else 0)

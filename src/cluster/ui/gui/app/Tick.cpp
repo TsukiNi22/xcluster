@@ -416,8 +416,8 @@ void cluster::gui_ui::Window::showUpgrade(void)
     QMessageBox box(QMessageBox::Information, q_(cluster::display_name()), q_(std::string(offer.started ? "<b>A newer " + cluster::display_name() + " came while the update waits</b>" : "<b>A newer " + cluster::display_name() + " is installed</b>")
         + "<br>" + std::string(CLUSTER_VERSION) + " → " + offer.version + jump + (offer.started ? "<br>the update waiting goes to " + offer.target + ": Update moves it to " + offer.version : std::string())
         + (notes.empty() ? std::string() : "<br><br><b>What it brings</b>" + notes)
-        + "<br><br>Update: the turns running end first, the sessions are saved, the core and every terminal / window switch to "
-        "the new version by themselves, the sessions resumed."), QMessageBox::NoButton, this);
+        + "<br><br>Update: the agents go on (turns, background shells, Monitors, sub-agents), the core and every terminal / window "
+        "switch to the new version by themselves."), QMessageBox::NoButton, this);
     QPushButton* update = box.addButton("Update", QMessageBox::AcceptRole);
     QPushButton* ignore = box.addButton("Ignore this version", QMessageBox::RejectRole);
     QPushButton* quit = box.addButton("Quit", QMessageBox::DestructiveRole);

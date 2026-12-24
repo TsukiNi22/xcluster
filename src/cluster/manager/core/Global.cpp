@@ -197,6 +197,7 @@ _cold void cluster::Manager::startGlobal(void)
             this->_sessions[GLOBAL_ID] = session;
         }
         listed = true;
+        this->hand_(session);
         session->start();
     } catch (const utils::exception::IException& e) {
         failed(std::string(e.what()) + ": " + e.info());

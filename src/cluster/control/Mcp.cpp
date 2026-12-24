@@ -510,6 +510,13 @@ _cold cluster::Json cluster::mcp_sub_tools(const std::string& session)
     return out;
 }
 
+_cold static void core_back_(void)
+{
+    // xcluster being updated: its socket is back in a moment, the agent went on meanwhile
+    for (int i = 0; i < 50 && !cluster::Control::alive(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
 _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomic<bool>* cancelled)
 {
     // the question put in the popup of every interface, then its answer waited for (a long wait in steps of 50 s, the call
@@ -527,6 +534,7 @@ _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomi
     }
     std::string id;
     try {
+        core_back_();
         const cluster::Json opened = cluster::Control::request(request);
         if (!opened.value("ok", false)) return error(opened.value("error", std::string("refused")));
         id = opened.value("data", cluster::Json::object()).value("id", std::string());
@@ -722,6 +730,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     if (name == "token_stats" && request.value("sections", std::string()).empty() && request.value("format", std::string()) != "json") request["sections"] = "total,origin,context,hot";
     cluster::Json response;
     try {
+        core_back_();
         response = cluster::Control::request(request);
     } catch (const utils::exception::IException& e) {
         return {{"content", {{{"type", "text"}, {"text", e.info()}}}}, {"isError", true}};

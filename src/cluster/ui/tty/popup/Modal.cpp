@@ -70,8 +70,8 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
                 | ftxui::color(this->_theme.muted),
                 ftxui::text(offer.started ? "   the update waiting went to " + offer.target : std::string()) | ftxui::color(this->_theme.warn)}),
             ftxui::text(""), ftxui::vbox(std::move(notes)), ftxui::text(""),
-            ftxui::paragraph(" Update: the turns running end first, the sessions are saved, the core and every terminal / window switch to the new "
-                "version by themselves, the sessions resumed - nothing to start again by hand.") | ftxui::color(this->_theme.text),
+            ftxui::paragraph(" Update: the agents go on (turns, background shells, Monitors, sub-agents), the core and every terminal / window "
+                "switch to the new version by themselves - nothing to start again by hand.") | ftxui::color(this->_theme.text),
             ftxui::text(""),
             ftxui::hbox({choice(0, " Update ", "u", this->_theme.accent, ftxui::Event::Character('u')), ftxui::text("  "),
                 choice(1, " Ignore this version ", "i", this->_theme.text, ftxui::Event::Character('i')), ftxui::text("  "),
