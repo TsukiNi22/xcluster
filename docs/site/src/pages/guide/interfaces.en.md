@@ -51,8 +51,8 @@ Any phone browser works. On Android the page offers an **app** (`/app.apk`): the
 
 An independent instance is a xcluster of its own: its own sessions, its own global session, its own core; nothing shared with the main one but the settings (no web access).
 
-- Once one exists, a bare `xcluster` (terminal or window) asks **which one** before anything starts: the main one first and preselected (`Enter`), then each independent one (`1`-`9`) with its folder, running or stopped, autonomous mode and last use, then `n` a new one; `d` deletes a stopped one. With only the main one, nothing is asked.
-- `[ui] start_instance` (settings page, *Start: which instance*): `ask` (default), `main` (never asked), `last` (the one opened last). `[ui] start_menu = false` asks nothing either.
+- The menu of the start (terminal or window) offers *Independent instances* (`i`): the list of them with their state and last use, `n` a new one, `d` deletes a stopped one.
+- `[ui] start_instance` (settings page, *Start: which instance*): `main` (default), `last` (a bare start goes to the instance opened last, no question). `[ui] start_menu = false` asks nothing either.
 - `xcluster --instance <name>` (or `main`) goes straight to that one, for the headless commands too (`xcluster list --instance studio`). The service, scripts, `serve` and a start without terminal never ask and use the main one.
 - From a running interface: palette (`Ctrl+K`), *Switch instance*; what runs on the one you leave goes on in background.
 

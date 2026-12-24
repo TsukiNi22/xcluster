@@ -31,6 +31,8 @@ Quand l'accès web est ouvert, la page propose une application sur `/app.apk`. E
 - Onglets : *Chat* (le dernier chat ouvert, la session globale d'abord), *Sessions*, *This device* (version, build, ce téléphone ; *Check for updates* : installée depuis votre ordinateur, rien à télécharger ailleurs ; genres de notifications par téléphone).
 - Une application **plus ancienne** que celle que sert l'ordinateur est bloquée par une fenêtre jusqu'à sa mise à jour (*Install*) ; une plus récente sur l'ordinateur est proposée, jamais une plus ancienne ; une application trop ancienne pour ce xcluster le dit.
 
+Après un plantage, le démarrage suivant propose d'**envoyer le rapport** à votre ordinateur : l'endroit du code où elle s'est arrêtée, les versions, l'écran et le modèle du téléphone, jamais un texte d'une conversation. Il est ajouté à `crashes.log` à côté de l'application (`~/.local/share/xcluster/app/`) et la session globale en est informée. Une page dont le processus s'arrête (son plantage, ou peu de mémoire) est rouverte au lieu de fermer l'application.
+
 ## Notifications du téléphone {#phone}
 
 L'application montre **chaque notification du bureau**. Le cœur journalise chacune (les 100 dernières, genres et `[ui] notify_*` comme sur le bureau) et l'application suit ce journal par une longue interrogation, `GET /api/notify?since=N` (réponse immédiate s'il y en a une nouvelle, sinon après 25 s). `[ui] notify_app = false` n'en publie aucune. Chaque téléphone choisit pour lui dans *This device* : activé / désactivé et quels genres, *Send a test*, *Allow notifications* (Android 13+, `POST_NOTIFICATIONS`) et *Keep running in the background*.

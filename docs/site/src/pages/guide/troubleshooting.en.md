@@ -46,6 +46,8 @@ A popup *Reconnecting* means the core was lost (killed, crashed, restarting): it
 
 Since 3.5.0 the sessions come back by themselves after an update, a crash or a restart of the computer: the start menu and the restore question show only after a real *Quit* (`[ui] restore = never` keeps them closed).
 
+Since 3.24.0 an update cuts nothing: each Claude Code agent is handed over to the new version as it is (its turn, background shells, Monitors, sub-agents, pending permissions and questions). It waits only for jobs and for agents that can not be handed over (the bar names them). The update from 3.23.1 or older is still done by the old version: it cuts once more.
+
 ## The global session lost its xcluster tools {#mcp}
 
 Claude Code never starts a stopped MCP server again. Since 3.5.0 the core watches the one of the global session (it polls every 3 s): seen, then silent for 90 s while the agent runs, the global session is started again on the same conversation (at the end of its turn), told in its transcript; once per 10 minutes at most.

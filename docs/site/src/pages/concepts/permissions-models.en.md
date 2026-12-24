@@ -27,6 +27,16 @@ xcluster's own tools (`mcp__xcluster__*`) never ask (3.6.0): every session's set
 
 A pending permission is a popup on the session, a notification (with *Allow* / *Deny*) and a line in `session_status`. You answer with `Alt+Y`, `Alt+A` (always, keeps the rule) or `Alt+D`; the global session answers with `session_allow`. The reason of every permission is shown with it. In `auto` mode, when the classifier gives no verdict (a failure on its side) one counted line is shown, and after two in a row the session goes manual for the rest of the turn.
 
+## Later: the pending list {#later}
+
+*Later* on a question or a permission never blocks the chat (terminal: the key of the popup, *Later* in the window and on the page, or *Put on later* in Ctrl+K).
+
+- A question of the tool `ask` returns at once: the agent treats it as half answered and goes on; what depends on it waits or takes a reversible default.
+- An `AskUserQuestion` or a tool permission is answered *no* with why; the turn goes on.
+- The popup goes to the pending list (a badge in every interface), with what was already answered. Open it any time (*Answer now*, `ask_open` in Ctrl+K) and answer it, all or in part.
+- Answered later, the agent gets a message with the id and the question. A permission allowed later: the agent is told to run it again, unchanged, and it is accepted once.
+- The list is kept over a restart, `/kill-session` and a compaction.
+
 ## Model and thinking policy {#policy}
 
 The global session runs on `[global] model` / `effort` and **sets the model and thinking of the sub-sessions** by the difficulty of each task, within **Settings > Model policy** (`[policy]`, protected: it never changes them).

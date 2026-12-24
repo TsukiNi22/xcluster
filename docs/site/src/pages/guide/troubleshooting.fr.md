@@ -46,6 +46,8 @@ Une fenêtre *Reconnecting* signifie que le cœur est perdu (tué, planté, en r
 
 Depuis la 3.5.0, les sessions reviennent seules après une mise à jour, un plantage ou un redémarrage de l'ordinateur : le menu de départ et la question de restauration ne s'affichent qu'après un vrai *Quit* (`[ui] restore = never` les laisse fermées).
 
+Depuis la 3.24.0, une mise à jour ne coupe rien : chaque agent Claude Code est transmis tel quel à la nouvelle version (son tour, ses shells en arrière-plan, Monitors, sous-agents, permissions et questions en attente). Elle n'attend que les jobs et les agents qui ne peuvent pas être transmis (la barre les nomme). La mise à jour depuis la 3.23.1 ou avant est encore faite par l'ancienne version : elle coupe une dernière fois.
+
 ## La session globale a perdu ses outils xcluster {#mcp}
 
 Claude Code ne relance jamais un serveur MCP arrêté. Depuis la 3.5.0, le cœur surveille celui de la session globale (il interroge toutes les 3 s) : vu, puis muet 90 s pendant que l'agent tourne, la session globale est relancée sur la même conversation (à la fin de son tour), signalé dans sa transcription ; une fois par 10 minutes au plus.

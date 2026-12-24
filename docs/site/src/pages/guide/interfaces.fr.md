@@ -51,8 +51,8 @@ Tout navigateur de téléphone convient. Sur Android la page propose une **appli
 
 Une instance indépendante est un xcluster à part : ses sessions, sa session globale, son cœur ; rien de partagé avec le principal sauf les réglages (pas d'accès web).
 
-- Dès qu'il en existe une, un `xcluster` nu (terminal ou fenêtre) demande **laquelle** avant de démarrer quoi que ce soit : la principale en premier et présélectionnée (`Entrée`), puis chaque indépendante (`1`-`9`) avec son dossier, lancée ou arrêtée, son mode autonome et sa dernière utilisation, puis `n` pour une nouvelle ; `d` supprime une instance arrêtée. Avec la principale seule, rien n'est demandé.
-- `[ui] start_instance` (page des réglages, *Start: which instance*) : `ask` (par défaut), `main` (jamais demandé), `last` (la dernière ouverte). `[ui] start_menu = false` ne demande rien non plus.
+- Le menu de démarrage (terminal ou fenêtre) propose *Independent instances* (`i`) : leur liste avec leur état et leur dernière utilisation, `n` pour une nouvelle, `d` supprime une instance arrêtée.
+- `[ui] start_instance` (page des réglages, *Start: which instance*) : `main` (par défaut), `last` (un démarrage nu va à l'instance ouverte en dernier, sans question). `[ui] start_menu = false` ne demande rien non plus.
 - `xcluster --instance <nom>` (ou `main`) va directement à celle-là, commandes sans interface comprises (`xcluster list --instance studio`). Le service, les scripts, `serve` et un démarrage sans terminal ne demandent rien et prennent la principale.
 - Depuis une interface lancée : palette (`Ctrl+K`), *Switch instance* ; ce qui tourne sur celle que tu quittes continue en arrière-plan.
 

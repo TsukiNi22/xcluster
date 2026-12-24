@@ -31,6 +31,8 @@ When the web access is open, the page offers an app at `/app.apk`. It is built b
 - Tabs: *Chat* (the last chat opened, the global session first), *Sessions*, *This device* (version, build, this phone; *Check for updates*: installed from your computer, nothing to download elsewhere; per-phone notification kinds).
 - An app **older** than the one the computer serves is blocked by a popup until updated (*Install*); a newer one on the computer is offered, never an older one; an app too old for this xcluster says so.
 
+After a crash, the next start offers to **send the report** to your computer: where it stopped in the code, the versions, the screen and the phone model, never a text of a conversation. It is added to `crashes.log` beside the app (`~/.local/share/xcluster/app/`) and the global session is told. A page whose process ends (its crash, or little memory) is opened again instead of closing the app.
+
 ## Phone notifications {#phone}
 
 The app shows **every notification of the desktop**. The core logs each one (the last 100, kinds and `[ui] notify_*` as on the desktop) and the app follows that log by a long poll, `GET /api/notify?since=N` (answered at once on a new one, else after 25 s). `[ui] notify_app = false` publishes none. Each phone chooses for itself in *This device*: on / off and which kinds, *Send a test*, *Allow notifications* (Android 13+, `POST_NOTIFICATIONS`) and *Keep running in the background*.

@@ -27,6 +27,16 @@ Les outils de xcluster lui-même (`mcp__xcluster__*`) ne demandent jamais (3.6.0
 
 Une permission en attente est une fenêtre sur la session, une notification (avec *Allow* / *Deny*) et une ligne dans `session_status`. Vous répondez par `Alt+Y`, `Alt+A` (toujours, garde la règle) ou `Alt+D` ; la session globale répond avec `session_allow`. La raison de chaque permission est montrée avec elle. En mode `auto`, quand le classificateur ne donne pas de verdict (une panne de son côté), une seule ligne comptée s'affiche, et après deux de suite la session passe en manuel pour le reste du tour.
 
+## Plus tard : la liste d'attente {#later}
+
+*Later* sur une question ou une permission ne bloque jamais la discussion (terminal : la touche de la popup, *Later* dans la fenêtre et sur la page, ou *Put on later* dans Ctrl+K).
+
+- Une question de l'outil `ask` rend la main aussitôt : l'agent la tient pour à moitié répondue et continue ; ce qui en dépend attend ou prend un choix réversible.
+- Un `AskUserQuestion` ou une permission d'outil reçoit un *non* motivé ; le tour continue.
+- La popup va dans la liste d'attente (un badge dans chaque interface), avec ce qui était déjà répondu. Rouvrez-la quand vous voulez (*Answer now*, `ask_open` dans Ctrl+K) et répondez, en tout ou partie.
+- Répondue plus tard, l'agent reçoit un message avec l'identifiant et la question. Une permission accordée plus tard : l'agent est invité à relancer la commande, inchangée, acceptée une fois.
+- La liste survit à un redémarrage, à `/kill-session` et à une compaction.
+
 ## Politique de modèle et de réflexion {#policy}
 
 La session globale tourne sur `[global] model` / `effort` et **fixe le modèle et la réflexion des sous-sessions** selon la difficulté de chaque tâche, dans les limites de **Réglages > Model policy** (`[policy]`, protégé : elle ne les change jamais).

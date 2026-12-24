@@ -18,6 +18,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## v3.24.0 - 2026-12-24
+
+### Added
+- Prompt: command mode for a `/command` read only at the start (sign, cost label, coloured name, argument hint) in the terminal, window, web page and app.
+- `/kill-session [session]`: stop a hung agent by force; the session stays open, queue held.
+- `session_interrupt` with `force: true` (global session, on another session).
+- *Later* on any question or permission: the chat goes on, pending list, answer any time.
+- State line shows what really runs: compaction, API retry, no event for a while.
+- Autonomous mode: `[autonome] silent_minutes` (10) stops and resumes a silent agent.
+- Autonomous mode: the global session is briefed at start, at each change and at the end.
+- Android app: its last crash kept on the phone and offered to the computer (stack, versions, screen).
+- `[sessions] stall_minutes` (10): messages waiting behind a turn without a sign of life: why it holds, one recovery.
+
+### Changed
+- The start menu is back exactly as in 3.22.1 (terminal and window), with the instances behind `i`.
+- `[ui] start_instance`: `main` (default), `last`; the instance is no longer asked before the menu.
+- A queued prompt or a sub-session reply never cuts a compaction.
+- An interrupt without effect says so and offers `/kill-session`.
+- A question put on *wait* by the autonomous mode goes to the pending list.
+- Permission requests go first in the queue of a busy session.
+- Autonomous mode: a request left to the global session past the limit goes to the pending list.
+- An interrupt asked during a compaction is sent once it is over.
+- An update no longer waits for the turns nor cuts the background: each Claude Code agent is handed over to the new version with its turn, background shells, Monitors, sub-agents, pending permissions and questions. Still waited for: jobs, and agents that can not be handed over. The update *to* 3.24.0 is done by the old version: it cuts once more.
+- The window draws the markdown tables of the answers.
+
+### Fixed
+- Sessions stuck on "waiting for the model" after a popup of xcluster answered mid-turn.
+- Tables: an empty cell (often the first of the header) no longer shifts the columns; one splitter for every front-end and the translated view (`\|`, code spans, `<br>`, alignment, no outer pipes; too narrow: the columns left out are told).
+- An open question of the global session could hold it, and the sessions behind it, for hours.
+- An interrupt that met the end of its turn told the agent it had been cut.
+- Remote Control no longer offered with another provider than the claude.ai login.
+- Android app: crash at start on Android 11.
+- Android app: killed when the process of its page ended (crash, little memory).
+- Android app: crash when recreated (fold, font size, language) as the watch service started.
+- Android app: crash when a late answer opened a popup on a closed screen.
+- Android app: the network coming back was never noticed (missing permission).
+
 ## v3.23.1 - 2026-12-24
 
 ### Fixed
