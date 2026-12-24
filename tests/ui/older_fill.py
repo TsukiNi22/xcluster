@@ -50,7 +50,7 @@ def ask(request: dict) -> dict:
 
 def serve(*extra: str) -> subprocess.Popen:
     core = subprocess.Popen([BIN, "serve", "--no-global", *extra], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
+    for _ in range(600): # a minute: a loaded computer or a build with sanitizers restores a long log slowly
         if os.path.exists(f"{T}/sock"):
             try:
                 ask({"cmd": "hello"})

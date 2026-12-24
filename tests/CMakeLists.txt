@@ -91,4 +91,8 @@ endforeach()
 # the web page drawn by Firefox at three sizes (every size: tests/web/layout_audit.py by hand)
 add_test(NAME layout_audit COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/web/layout_audit.py $<TARGET_FILE:${TARGET}> --size 320x568,740x360,1280x800)
 set_tests_properties(line_editor name docs close_fast command_shapes claude_settings_shape web_fuzz display_shapes PROPERTIES TIMEOUT 600)
+if(CMAKE_BUILD_TYPE STREQUAL "Asan")
+    # display_shapes caps the memory of the terminal, where the shadow of a sanitizer does not fit: any ASAN_OPTIONS tells it
+    set_property(TEST display_shapes APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1")
+endif()
 set_tests_properties(layout_audit PROPERTIES TIMEOUT 1200)
