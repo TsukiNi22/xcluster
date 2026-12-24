@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## v3.23.1 - 2026-12-24
+
+### Fixed
+- Debian packages compressed with `xz`: the Asan package of 3.23.0 was over the file size limit of the packages repository, so 3.23.0 was never published.
+
 ## v3.23.0 - 2026-12-23
 
 ### Changed

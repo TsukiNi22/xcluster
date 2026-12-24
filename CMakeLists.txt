@@ -3,7 +3,7 @@ set(TARGET xcluster)
 if(NOT DEFINED CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++) # -DCMAKE_CXX_COMPILER wins
 endif()
-project(${TARGET} VERSION 3.23.0 LANGUAGES CXX)
+project(${TARGET} VERSION 3.23.1 LANGUAGES CXX)
 
 # =========================
 # Options
@@ -764,5 +764,7 @@ set(CPACK_RPM_PACKAGE_LICENSE "MIT")
 # Debian
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TsukiNi22")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/TsukiNi22/xcluster")
+# Half the size of the default gzip: the packages repository takes no file over 100 MB
+set(CPACK_DEBIAN_COMPRESSION_TYPE "xz")
 
 include(CPack)
