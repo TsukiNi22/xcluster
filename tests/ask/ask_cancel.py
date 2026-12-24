@@ -29,13 +29,13 @@ def question(text: str, **more: object) -> dict:
 
 def opened(sid: str, questions: list, update: str = "") -> str:
     # the tool ask of its MCP, without a call waiting on it until question_wait
-    request = {"cmd": "question_ask", "origin": "sub", "owner": sid, "questions": questions, "update": update}
+    request = {"cmd": "question_ask", "origin": "sub", "owner": sid, "tool": "ask", "questions": questions, "update": update}
     rid = (core.ask(request).get("data") or {}).get("id", "")
     core.wait(lambda: popup().get("request_id") == rid, 10)
     return rid
 
 def waited(sid: str, rid: str) -> str:
-    return str(core.ask({"cmd": "question_wait", "origin": "sub", "owner": sid, "id": rid, "seconds": 1}).get("data"))
+    return str(core.ask({"cmd": "question_wait", "origin": "sub", "owner": sid, "tool": "ask", "id": rid, "seconds": 1}).get("data"))
 
 def closed() -> None:
     act("decline")
@@ -72,7 +72,7 @@ try:
     done = act("cancel")
     check("     cancelled: withdrawn from its queue, the text given back", done.get("what") == "tell" and done.get("text") == "reword it"
           and core.wait(lambda: core.listed(asker).get("queued") == 0, 5) and popup().get("telling") is False, f"{done} {core.listed(asker)}"[:300])
-    check("     its turn never interrupted", state(asker) == "working" and '"interrupt"' not in core.log(), state(asker))
+    check("     its turn never interrupted", state(asker) in ("working", "permission") and '"interrupt"' not in core.log(), state(asker))  # permission: its question still shown
 
     # --- told to a waiting call: cancelled before the call returned it, then after it was read
     waited(asker, rid)
@@ -83,7 +83,7 @@ try:
     check("told and read by its call", "longer" in waited(asker, rid), "")
     done = act("cancel")
     check("     cancelled after it was read", done.get("text") == "longer" and popup().get("telling") is False, str(done))
-    opened_again = core.ask({"cmd": "question_ask", "origin": "sub", "owner": asker, "update": rid, "questions": [question("Rewritten too late?")]})
+    opened_again = core.ask({"cmd": "question_ask", "origin": "sub", "owner": asker, "tool": "ask", "update": rid, "questions": [question("Rewritten too late?")]})
     time.sleep(0.5)
     check("     the late rewrite ignored", (opened_again.get("data") or {}).get("id") == rid and "Rewritten" not in str(popup().get("questions")), str(popup().get("questions")))
     check("     the answers still taken, the turn never interrupted", state(asker) == "permission" or state(asker) == "working", state(asker))

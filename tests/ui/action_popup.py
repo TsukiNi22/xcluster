@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/harness")
 from fake_harness import Core, check, finish
 
-c = Core("popup", '[commands]\nclaude = "{AGENT}"\n[ui]\nnotify = false\nmachine_days = 0\n', "fake_claude.py")
+c = Core("popup", '[commands]\nclaude = "{AGENT}"\n[ui]\nnotify = false\nmachine_days = 0\n[agent]\nsub_schedules = true\n', "fake_claude.py")
 
 def actions(filter_: str = "") -> list:
     return c.ask({"cmd": "actions", "session": "g", "filter": filter_}).get("data") or []
@@ -17,13 +17,18 @@ def actions(filter_: str = "") -> list:
 def popup(aid: str) -> dict:
     return c.ask({"cmd": "popup", "id": aid}).get("data") or {}
 
+def logged(text: str) -> str:
+    return json.dumps(text)[1:-1]  # as the fake agent writes its prompts
+
 def reached(what: str) -> bool:
-    return c.wait(lambda: any(what in p for p in c.prompts()), 20)
+    return c.wait(lambda: any(logged(what) in p for p in c.prompts()), 20)
 
 def made(kind: str, text: str, owner: str = "") -> str:
-    request = {"cmd": f"{kind}_add", "prompt": text, "text": text, "target": "nobody-here", "when": "+2h"}
+    request: dict = {"cmd": f"{kind}_add", "prompt": text, "text": text, "target": "nobody-here", "when": "+2h"}
     if owner:
-        request.update(origin="sub", owner=owner)
+        request.update(origin="sub", owner=owner, tool=f"{kind}_add", target="")  # its own session
+    if owner and kind == "task":
+        request["on_event"] = {"type": "file", "path": f"{c.T}/never"}  # kept waiting: a file never there
     data = c.ask(request).get("data")
     return data.get("id", "") if isinstance(data, dict) else str(data or "")
 
@@ -70,7 +75,7 @@ try:
     c.ask({"cmd": "task_act", "id": other, "action": "delete", "origin": "mcp"})
     check("by the global session: said", reached(f"your task {other} (\"a second one\") was deleted by the global session, no reason given"), str(c.prompts()[-3:]))
     own = made("task", "its own", sid)
-    c.ask({"cmd": "task_cancel", "id": own, "origin": "sub", "owner": sid})
+    c.ask({"cmd": "task_cancel", "id": own, "origin": "sub", "owner": sid, "tool": "task_cancel"})
     check("its own cancel: not told back", not c.wait(lambda: any("its own" in p and "was cancelled" in p for p in c.prompts()), 2), str(c.prompts()[-3:]))
 
     # ---- a heavy job killed by the user
@@ -78,7 +83,7 @@ try:
         job = c.ask({"cmd": "job_add", "command": "sleep 60", "session": sid, "callback": True, "class": "custom"}).get("data") or {}
         c.wait(lambda: (c.ask({"cmd": "job_status", "id": job.get("id", "")}).get("data") or {}).get("state") == "running", 20)
         c.ask({"cmd": "job_kill", "id": job.get("id", ""), "reason": reason})
-        check(f"the job killed, told{said}", c.wait(lambda: any(f"[job {job.get('id')} killed by user]" in p and said in p for p in c.prompts()), 20),
+        check(f"the job killed, told{said}", c.wait(lambda: any(f"[job {job.get('id')} killed by user]" in p and logged(said) in p for p in c.prompts()), 20),
               str(c.prompts()[-3:]) + json.dumps(job)[:200])
 finally:
     c.clean()

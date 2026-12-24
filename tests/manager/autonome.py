@@ -67,7 +67,9 @@ try:
     questions = asked.get("questions", [])
     check("/autonome: its activation popup, not on yet", [q.get("header") for q in questions] == ["Window", "Permissions", "Models", "Questions", "Global asks",
           "Retries"] and state().get("on") is False, str([state().get("on")] + [q.get("header") for q in questions]))
-    marked = [[o["label"] for o in q["options"] if o.get("default")] for q in questions]
+    drawn = lambda: (c.ask({"cmd": "ask"}).get("data") or {}).get("questions", [])  # the popup marks its settings, not the request
+    c.wait(lambda: any(o.get("default") for o in (drawn() or [{}, {"options": []}])[1].get("options", [])), 10)
+    marked = [[o["label"] for o in q["options"] if o.get("default")] for q in drawn()]
     check("     each question: its setting marked", marked[1] == ["global"] and marked[3] == ["later"], str(marked))
     refused = answer(asked["request_id"], {}, origin="mcp")
     check("     never answered by a tool of the global session", refused.get("ok") is False and state().get("on") is False, str(refused)[:300])

@@ -83,7 +83,7 @@ try:
     c.ask({"cmd": "autonome", "action": "stop", "confirm": "quit"})
 
     busy = c.spawn("busy", "swallow me")
-    check("a busy session", c.wait(lambda: c.listed(busy).get("state") == "running", 15), str(c.listed(busy))[:300])
+    check("a busy session", c.wait(lambda: c.listed(busy).get("state") == "working", 15), str(c.listed(busy))[:300])
     activate(busy)
     check("      its popup: busy said, the choices stay", "is busy" in vet(1, "refuse them all") and popup().get("session") == busy and not popup().get("reading"), said())
     popup(action="decline")

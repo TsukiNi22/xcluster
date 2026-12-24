@@ -72,6 +72,12 @@ class Term:
         os.write(self.fd, data)
         self.pump(wait)
 
+    def until(self, ok, sec: float = 15) -> str:  # the screen once it is as expected (a loaded computer draws late)
+        end = time.time() + sec
+        while not ok(self.text()) and time.time() < end:
+            self.pump(0.2)
+        return self.text()
+
     def kill(self) -> None:
         try:
             os.kill(self.pid, signal.SIGKILL)
@@ -127,7 +133,7 @@ try:
     term.send(b" now\r", 3)
     ask({"cmd": "send", "session": session, "text": "the picture [Image #1] here", "images": [PICTURE], "raw": True})
     term.pump(3)
-    shown = term.text()
+    shown = term.until(lambda s: "the picture [Image #1] here" in s)
     check("the long paste: its label in the transcript", "look at [Pasted text #1 +6 lines] now" in shown, shown[-1500:])
     check("      not its lines", "PASTE-LINE-3" not in shown, shown[-1500:])
     check("the picture: [Image #1]", "the picture [Image #1] here" in shown, shown[-1500:])
@@ -138,19 +144,21 @@ try:
     if y >= 0:
         check("the label: underlined", term.screen.buffer[y][x + 2].underscore, str(term.screen.buffer[y][x + 2]))
         term.send(mouse(x + 3, y), 1.2)  # the mouse on it (a move, no button)
-        shown = term.text()
+        shown = term.until(lambda s: "a click: the whole text" in s)
         check("the mouse on the paste: its first lines", "PASTE-LINE-2" in shown and "a click: the whole text" in shown, shown[-1500:])
         term.send(mouse(x + 3, y, 0) + mouse(x + 3, y, 0, True), 1.2)
-        shown = term.text()
+        shown = term.until(lambda s: "Escape / Enter: close" in s)
         check("a click: the whole paste in a popup", "PASTE-LINE-6" in shown and "Escape / Enter: close" in shown, shown[-1500:])
         term.send(b"\x1b", 0.8)
-        check("      Esc: closed", "Escape / Enter: close" not in term.text(), term.text()[-800:])
+        shown = term.until(lambda s: "Escape / Enter: close" not in s)
+        check("      Esc: closed", "Escape / Enter: close" not in shown, shown[-800:])
     y, x = find(term.screen, "[Image #1]")
     if y >= 0:
         term.send(mouse(x + 3, y), 1.5)
-        shown = term.text()
+        shown = term.until(lambda s: "shot.png · a click: open" in s)
         check("the mouse on the picture: its preview", "shot.png · a click: open" in shown, shown[-1500:])
         term.send(mouse(x + 3, y, 0) + mouse(x + 3, y, 0, True), 1.5)
+        term.until(lambda s: os.path.exists(f"{T}/opened"))
         opened = open(f"{T}/opened", encoding="utf-8").read().strip() if os.path.exists(f"{T}/opened") else ""
         check("a click opens it in the viewer", opened == PICTURE, opened)
     else:

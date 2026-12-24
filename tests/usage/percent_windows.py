@@ -57,7 +57,7 @@ def shows(c: Core, sid: str, pattern: str, name: str, wait: float = 20) -> None:
 
 try:
     c, sid = started("seven", {"seven_day": [0.06, 3 * 86400]})
-    shows(c, sid, r"\(1\.2k / 6\.0% 7d\)$", "7d only, 5h asked: the % of the week, named")
+    shows(c, sid, r"\(1\.0k / 6\.0% 7d\)$", "7d only, 5h asked: the % of the week, named")  # weighted at the model's prices: 1.2k raw
     data = c.ask({"cmd": "usage", "vendor": "anthropic"}).get("data") or [{}]
     check("     one value for the week: seven_day and the windows agree", data[0].get("seven_day", {}).get("used_percent") == 6
           and [w.get("used_percent") for w in data[0].get("windows", []) if w.get("name") == "7d"] == [6], json.dumps(data[0]))

@@ -42,7 +42,7 @@ const box = new Node("div");
 const sent = [];
 const sandbox = {console, JSON, Math, Array, Promise, Error, String, Object, Number, Date, setInterval() {}, setTimeout, clearTimeout,
     $: (id) => id === "ask" ? box : null, el: (tag, cls, text) => new Node(tag, cls, text),
-    document: {createElement: (tag) => new Node(tag), createTextNode: (text) => new Node("#text", "", text), activeElement: null, querySelectorAll: () => []},
+    document: {createElement: (tag) => new Node(tag), createTextNode: (text) => new Node("#text", "", text), activeElement: null, querySelectorAll: () => [], addEventListener() {}},
     act: (request) => { sent.push(request); return Promise.resolve({}); }, cmd: (request) => { sent.push(request); return Promise.resolve({}); },
     toast() {}, openSession() {}, renderPreview() {}, prompt: () => null, current: "s1", took: (ms) => Math.floor(ms / 1000) + "s",
     askMarkdown: (text) => new Node("span", "", text),   // the Markdown of a question: its text here (drawn by the page)
@@ -60,7 +60,7 @@ const q = (question, category, about) => {
 };
 const questions = [q("Language?", "Architecture", "how it is built"), q("Build?", "Architecture"), q("Theme?", "Interface", "what is seen"), q("Font?", "Interface"),
     q("Anything to add?", "Other")];
-const base = {name: "s1", session: "s1", request_id: "core-ask-1", questions, index: 0, cursor: 0, answers: {}, picked: [], notes: [], chat: [], adapted: []};
+const base = {name: "s1", session: "s1", request_id: "core-ask-1", questions, index: 0, cursor: 0, answers: {}, picked: [], notes: [], chat: [], adapted: [], supports: ["chat", "tell", "global", "session", "notes"]};
 const draw = (state) => { page.renderQuestion({...base, ...state}); return box.textContent; };
 const last = () => sent[sent.length - 1];
 // the menu: each category, its mark and count; Next; Submit with what is left

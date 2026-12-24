@@ -104,6 +104,8 @@ try:
     mixed(sid, other, "1")
     check("who sent each, "" for the user's", c.wait(lambda: queue(sid) == THEIRS, 10), str(queue(sid)))
     term = Term()
+    term.shows("A few questions first", 10)
+    term.send(b"n", 1.5)  # no map of this computer: the question asked at start answered
     for _ in range(4):
         if term.shows("mine-1a", 5):
             break
