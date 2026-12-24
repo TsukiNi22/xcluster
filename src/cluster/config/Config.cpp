@@ -364,6 +364,7 @@ _cold void cluster::Config::load(void)
 
     /* sessions */
     this->trashDays = table["sessions"]["trash_days"].value_or(this->trashDays);
+    this->stallMinutes = std::clamp(static_cast<int>(table["sessions"]["stall_minutes"].value_or(this->stallMinutes)), 0, 1440);
     this->describe = table["sessions"]["describe"].value_or(this->describe);
     this->autoLabel = table["sessions"]["auto_label"].value_or(this->autoLabel);
     this->labelHints = table["sessions"]["label_hints"].value_or(this->labelHints);

@@ -602,7 +602,14 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
             for (const auto &[model, data]: event["modelUsage"].items()) // the window of the model, unless claude told the one it uses (its settings)
                 if (!event["modelUsage"].contains(this->_data.modelUsed) || model == this->_data.modelUsed) // several in the turn: the one in use
                     metrics.contextWindow = this->_data.context.window > 0 ? this->_data.context.window : std::max<std::int64_t>(data.value("contextWindow", std::int64_t{0}), 1000);
-        const bool interrupted = std::exchange(this->_interrupted, false); // its end is not an error
+        bool interrupted = std::exchange(this->_interrupted, false); // its end is not an error
+        // it ended by itself as the interrupt reached it: nothing was cut, nothing to set right
+        if (interrupted && subtype == "success" && !event.value("is_error", false) && event.contains("stop_reason") && event["stop_reason"] == "end_turn") {
+            interrupted = false;
+            this->noteTaken_();
+        }
+        this->_interruptAfterCompaction = false;
+        if (!interrupted && !event.value("is_error", false)) this->_stallRecovered = false;
         const bool error = event.value("is_error", false) && !interrupted && !ended_(event);
         const bool toldResult = event.contains("result") && event["result"].is_string();
         const std::string failure = error ? failure_of_(event) : std::string();

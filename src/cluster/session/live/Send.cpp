@@ -86,6 +86,12 @@ static constexpr const char* REMIND_WORK = "<xcluster-reminder>You are doing the
     "you to do it yourself: stop here, send the rest to the sub-session of that project (session_send / task_add, session_spawn when there is none) with what "
     "you found so far, and end your turn - its answer comes back as [reply from ...].</xcluster-reminder>";
 
+_nodiscard static bool permission_prompt_(const cluster::Queued& prompt)
+{
+    // a permission request told to the global session: another session is held by it
+    return prompt.origin == "mcp" && (prompt.text.starts_with("[permission request") || prompt.text.starts_with("[autonomous mode: permission request"));
+}
+
 _nodiscard static bool own_turn_(const cluster::Queued& prompt)
 {
     // no one waits at the other end of this prompt: the background done, a [job] / [tasks] told, a schedule: the end of its turn goes to whoever follows the session
@@ -204,7 +210,10 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         context();
         // a turn runs (or a wake-up is being taken back): kept here (editable) until its end, then written
         if (running) {
-            this->_pending.push_back(prompt);
+            // a permission request: before the other prompts waiting, the requests in their order
+            const auto at = !permission_prompt_(prompt) ? this->_pending.end() : std::find_if(this->_pending.begin(), this->_pending.end(),
+                [](const cluster::Queued& q) {return !q.given && !permission_prompt_(q);});
+            this->_pending.insert(at, prompt);
             this->queue_();
         } else {
             this->dispatch_(prompt);
@@ -461,7 +470,17 @@ _cold void cluster::Session::tellPlace(const std::string& text, const std::strin
     this->_placeNote += (this->_placeNote.empty() ? "" : "\n\n") + text; // several before it is given: all of them, in their order
     this->_placeLine += (this->_placeLine.empty() ? "" : " · ") + line;
     this->_noteShow = show;
-    this->giveQueued_(); // a tool running: at its next step
+    if (this->_data.state != cluster::State::Waiting) this->giveQueued_(); // a tool running: at its next step; waiting on the user: all together after
+}
+
+_cold void cluster::Session::noteTaken_(void)
+{
+    // (lock held) no interrupt after all: its note out of the prompts not given yet
+    this->_interruptNote = false;
+    const std::string note = INTERRUPT_NOTE;
+    for (cluster::Queued& queued: this->_pending)
+        if (const std::size_t at = queued.context.find(note); !queued.given && at != std::string::npos)
+            queued.context.erase(at, note.size() + (queued.context.compare(at + note.size(), 2, "\n\n") == 0 ? 2 : 0));
 }
 
 _cold bool cluster::Session::placePending(void) const

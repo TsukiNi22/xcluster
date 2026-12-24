@@ -152,6 +152,7 @@ set(SRC
     src/cluster/manager/core/Notify.cpp
     src/cluster/manager/Manager-Tasks.cpp
     src/cluster/manager/Manager-Schedules.cpp
+    src/cluster/manager/Manager-Stall.cpp
     src/cluster/base/Cron.cpp
     src/cluster/manager/Manager-Push.cpp
     src/cluster/manager/Manager-Review.cpp

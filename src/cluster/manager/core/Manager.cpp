@@ -315,6 +315,7 @@ _cold void cluster::Manager::tick(void)
         else this->notice_("", "config error (previous values kept): " + this->config().error(), true);
     }
     this->autonomeTick_(); // the autonomous mode: what the user away lets it decide
+    this->stallTick_(); // prompts waiting behind a turn that shows no sign of life
     this->tipsTick_(); // a tip once for a feature never used, while the user is there
     this->notesTick_(); // a change of the settings told to the sessions it concerns, the ones behind started again
     this->scaleTick_(); // the % of a 5 h window the token counts show (A.k)

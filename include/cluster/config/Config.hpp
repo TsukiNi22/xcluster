@@ -435,6 +435,7 @@ class Config {
 
         /* sessions */
         int trashDays = 14;
+        int stallMinutes = 10;                          // prompts waiting behind a turn without a sign of life: told why, one recovery (0: never)
         std::string describe = "model";         // the short description of a session: model (a small model) | prompt (its first one) | off
         bool autoLabel = true;                  // [sessions] auto_label: a session started without labels gets a category (keywords of its prompt) and its folder as tag
         bool labelHints = true;                 // [sessions] label_hints: the session lists / spawns of the global session say which sessions have no label

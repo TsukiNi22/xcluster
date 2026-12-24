@@ -361,6 +361,12 @@ _cold bool cluster::Session::interrupt(void)
     const bool said = this->_interruptAt != 0 || (!this->_data.entries.empty() && this->_data.entries.back().kind == cluster::EntryKind::System
         && this->_data.entries.back().text.starts_with("interrupted"));
     const std::int64_t now = cluster::now_ms();
+    if (running && this->persistent() && !this->_turnOver && this->_data.step == "compacting") { // cut, it starts over: after it
+        if (!std::exchange(this->_interruptAfterCompaction, true))
+            this->entry_(cluster::EntryKind::System, "compaction running: the interrupt is sent once it is over (/kill-session stops the agent by force now)");
+        this->touch_();
+        return false;
+    }
     if (this->persistent()) {
         if ((this->_deaf || (running && this->_interruptAt != 0 && now - this->_interruptAt > INTERRUPT_STUCK_MS)) && this->_running > 0) {
             // asked again of an agent that did not take the first one: really stuck, only a forced stop ends it
@@ -541,13 +547,71 @@ _cold void cluster::Session::compacted_(void)
 {
     // (lock held) the compaction over: what waited for it goes out
     if (this->_data.step == "compacting") this->step_("model");
-    if (!std::exchange(this->_cutAfterCompaction, false) || this->_turnOver || this->_in == -1 || this->_pending.empty()) return;
+    const bool asked = std::exchange(this->_interruptAfterCompaction, false);
+    const bool next = std::exchange(this->_cutAfterCompaction, false) && !this->_pending.empty();
+    if ((!asked && !next) || this->_turnOver || this->_in == -1) return;
     try {
         this->cutTurn_();
     } catch (const utils::exception::IException&) {
         return; // not written: sent at the end of the turn
     }
-    this->entry_(cluster::EntryKind::System, "interrupted: the next queued prompt sent now");
+    this->entry_(cluster::EntryKind::System, next ? "interrupted: the next queued prompt sent now" : "interrupted");
+}
+
+_cold std::optional<cluster::Stall> cluster::Session::stalled(const std::int64_t limit)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const bool running = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting;
+    if (limit <= 0 || !running || this->_turnOver || !this->persistent()) return std::nullopt;
+    const auto oldest = std::find_if(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return !q.warm;});
+    if (oldest == this->_pending.end()) return std::nullopt;
+    cluster::Stall stall;
+    std::int64_t since = oldest->at;
+    bool waits = false;
+    for (const cluster::Permission& p: this->_data.permissions) {
+        if (p.later || p.hidden) continue;
+        waits = true;
+        since = std::max(since, p.time * 1000);
+        if (!p.safety) stall.requests.push_back(p.requestId);
+    }
+    const auto tool = std::find_if(this->_data.tools.begin(), this->_data.tools.end(),
+        [this](const cluster::ToolRun& run) {return !run.done && run.time * 1000 >= this->_data.turnSince - 2000;});
+    if (waits) stall.kind = cluster::Stall::Kind::Question;
+    else if (this->_data.step == "compacting") {
+        stall.kind = cluster::Stall::Kind::Compacting;
+        since = std::max(since, this->_data.stepSince);
+    } else {
+        since = std::max({since, this->_heard, this->_data.turnSince});
+        if (tool != this->_data.tools.end()) {
+            stall.kind = cluster::Stall::Kind::Tool;
+            stall.tool = tool->name;
+        }
+    }
+    const std::int64_t now = cluster::now_ms();
+    if (now - since < limit || since == this->_stallSeen) return std::nullopt;
+    this->_stallSeen = since;
+    stall.forMs = now - since;
+    stall.again = this->_stallRecovered;
+    return stall;
+}
+
+_cold void cluster::Session::stallSaid(const std::string& text, const bool recovered)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_stallRecovered = this->_stallRecovered || recovered;
+    this->entry_(cluster::EntryKind::System, text);
+    this->touch_();
+}
+
+_cold void cluster::Session::unstall(const std::string& note)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (this->_in == -1 || this->_turnOver) return;
+    const auto next = std::find_if(this->_pending.begin(), this->_pending.end(), [](const cluster::Queued& q) {return !q.given && !q.warm;});
+    if (next != this->_pending.end()) next->context = note + (next->context.empty() ? std::string() : "\n\n" + next->context);
+    this->cutTurn_();
+    this->_interruptNote = false; // not the user's interrupt: its own note
+    this->touch_();
 }
 
 _cold static std::size_t taken_back_(const std::vector<cluster::Entry>& entries, const int back, const bool byUser, int* real)

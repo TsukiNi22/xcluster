@@ -388,6 +388,7 @@ class Manager {
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
         std::map<std::string, std::pair<int, std::int64_t>> _autoRetry; // a stopped session: its retries, the time of the next one
         std::map<std::string, int> _autoHung;           // a silent agent stopped by force: how many times in a row
+        std::map<std::string, std::int64_t> _autoGiven; // a request left to the global session (or the user): since when (ms), put on later past the limit
         std::atomic<std::int64_t> _userAt{0};           // the user's last prompt (the idle trigger)
         std::int64_t _scaleAt = 0;
         cluster::Json _burn;                            // burn(): the burn rate (burnTick_, burn_compute)
@@ -483,6 +484,7 @@ class Manager {
         _cold void repairCost_(cluster::SessionSpec& spec) const;           // its total without the turns counted twice (_mutex held)
         _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
+        _cold void stallTick_(void);                        // prompts waiting behind a turn without a sign of life: why, one recovery (Manager-Stall.cpp)
         _cold void autonomeBrief_(const std::int64_t until, const std::string& by);    // the global session told how to run it, once per change
         _cold void autonomeEnd_(const std::string& reason); // and told its end, with what still waits for the user
         _cold void autonomeLog_(const std::string& session, const std::string& what, const std::string& decision, const std::string& rule);

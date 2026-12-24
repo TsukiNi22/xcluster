@@ -485,6 +485,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "label_hints", "Point out unlabelled sessions", SettingKind::Bool, {}, "the session lists and spawns of the global session say "
                 "which sessions have no category / tag yet (it labels them with session_describe)", false,
                 [](const cluster::Config& cf) {return cf.labelHints ? std::string("true") : std::string("false");}},
+            {"sessions", "stall_minutes", "Blocked turn told after (minutes)", SettingKind::Int, {}, "a turn with messages waiting behind it and no sign of "
+                "life for so long: why is told (a question of yours, compacting, a tool, a silent provider), then one recovery (the question put on "
+                "later, or the turn interrupted and the message sent); a compaction or a tool is never cut; in the autonomous mode also the limit "
+                "of what waits for the global session (0: never)", false, [](const cluster::Config& cf) {return std::to_string(cf.stallMinutes);}},
             {"sessions", "describe", "Short descriptions", SettingKind::Choice, {"model", "prompt", "off"}, "a few words under the name of each session (the trash too), "
                 "to find it again: model: the title Claude Code made, else written by a model (Model of the descriptions; its own process, nothing kept) after its 1st, "
                 "3rd, 9th... turn; prompt: its first prompt; off: none written (the ones given kept)", false,

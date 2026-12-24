@@ -155,6 +155,9 @@ class Session {
         std::int64_t _interruptAt = 0;      // an interrupt asked during a turn (ms, 0: none): the turn over by _interruptDue, else the session idle again
         std::int64_t _interruptDue = 0;
         bool _interruptAcked = false;       // the agent answered it
+        bool _interruptAfterCompaction = false;   // interrupt asked while it compacts: sent once that is over
+        std::int64_t _stallSeen = 0;        // the last sign of life a stall was told for (each told once)
+        bool _stallRecovered = false;       // a stall recovered since its last normal end: no second one
         bool _deaf = false;                 // it answered nothing: interrupted again, it is stopped (started again by the next prompt)
         bool _killing = false;              // stopped on purpose for that: its end is no failure
         std::atomic<std::int64_t> _forcedAt{0};   // a forced stop under way since (ms): nothing its agent says is read any more
@@ -247,6 +250,7 @@ class Session {
         _cold _nodiscard bool wakeLast_(void) const;       // (locked) nothing but a keep-warm wake-up over: it can be taken back
         _cold void cutTurn_(void);                         // (locked) the running turn interrupted for the next queued prompt
         _cold void compacted_(void);                       // (locked) a compaction over: what waited for it goes out
+        _cold void noteTaken_(void);                        // its turn was not cut after all: the interrupt note taken back
         _cold void unblock_(void);                         // (locked) nothing left waiting on the user: its turn goes on, idle when it is over already
         _cold void idle_(void);                            // (locked) no turn runs: idle, its queue sent
         _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
@@ -260,6 +264,9 @@ class Session {
         _cold void start(void);
         _cold void restart(void);                           // its reader done (process ended): started again
         _cold void interruptExpired(void);                  // an interrupt the agent ended no turn for: the session idle again, told why
+        _cold _nodiscard std::optional<cluster::Stall> stalled(const std::int64_t limit); // prompts wait, no sign of life for limit ms: why (each once)
+        _cold void stallSaid(const std::string& text, const bool recovered);                 // what was done about it, in the transcript
+        _cold void unstall(const std::string& note);        // nothing heard from the provider: its turn interrupted, the queue goes on
         _cold _nodiscard bool send(const std::string& text, const std::vector<std::string>& images = {}, const std::string& origin = {}); // images: [Image #N] of the text; false: retired, not taken (Manager::deliver_)
         _cold bool wake(void);                              // a keep-warm wake-up (a turn running keeps the cache: nothing); false: retired
         _cold void scrub(void);                             // a wipe: every text it holds overwritten with zeros, then freed

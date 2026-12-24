@@ -211,6 +211,7 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
             this->_autoSeen.clear();
             this->_autoRetry.clear();
             this->_autoHung.clear();
+            this->_autoGiven.clear();
             this->autonomeLog_("", "a new window, until " + cluster::clock_time(until), "on", "by " + by);
             this->autonomeSave_();
             this->autonomeBrief_(until, by);
@@ -258,6 +259,7 @@ _cold cluster::Json cluster::Manager::autonomeStart(const cluster::Json& options
     this->_autoSeen.clear();
     this->_autoRetry.clear();
     this->_autoHung.clear();
+    this->_autoGiven.clear();
     if (chosen["permissions"] == "auto") {
         // the auto mode of Claude Code (its classifier) on every session that asks: its own mode back at the return
         cluster::Json modes = cluster::Json::object();
@@ -331,6 +333,7 @@ _cold cluster::Json cluster::Manager::autonomeStop(const bool confirmed)
     this->_autoSeen.clear();
     this->_autoRetry.clear();
     this->_autoHung.clear();
+    this->_autoGiven.clear();
     this->_userAt = cluster::now();
     this->autonomeSave_();
     this->notice_("", "autonomous mode off");
@@ -542,9 +545,24 @@ _cold void cluster::Manager::autonomeTick_(void)
         counts[key] = counts.value(key, 0) + 1;
         changed = true;
     };
+    // no call waits without a limit: what was left to the global session (or to the user) goes to the pending list past it
+    const std::int64_t wait = static_cast<std::int64_t>(config.stallMinutes > 0 ? config.stallMinutes : 10) * 60000;
+    const char* test = std::getenv("XCLUSTER_TEST_STALL_MS");
+    const std::int64_t limit = test != nullptr ? std::atoll(test) : wait;
     for (const cluster::Snapshot& snap: all) {
         const std::string id = snap.spec.id;
         for (const cluster::Permission& p: snap.permissions) {
+            const auto given = this->_autoGiven.find(id + "/" + p.requestId);
+            if (given != this->_autoGiven.end() && !p.later && !p.safety && cluster::now_ms() - given->second >= limit) {
+                this->_autoGiven.erase(given);
+                try {
+                    (void)this->autonomeAside(id, p.requestId, "no decision after " + cluster::took(limit));
+                    tally("waiting");
+                } catch (const utils::exception::IException& e) {
+                    cluster::debug("autonome", std::string("not set aside: ") + e.what());
+                }
+                continue;
+            }
             if (p.later || !this->_autoSeen.insert(id + "/" + p.requestId).second) continue; // in the pending list: the user decides
             bool coreAsk = false;
             bool told = false;
@@ -558,7 +576,10 @@ _cold void cluster::Manager::autonomeTick_(void)
                     const cluster::Json questions = p.input.is_object() ? p.input.value("questions", cluster::Json::array()) : cluster::Json::array();
                     if (coreAsk) { // a question of the core: a costly model / effort decided, the others left for the user
                         const bool costly = questions.is_array() && !questions.empty() && questions[0].is_object() && questions[0].value("header", std::string()) == "Costly";
-                        if (!costly) continue;
+                        if (!costly) { // left for the user: not without a limit
+                            this->_autoGiven[id + "/" + p.requestId] = cluster::now_ms();
+                            continue;
+                        }
                         const std::string rule = options.value("models", std::string("deny"));
                         const std::string label = rule == "deny" ? "Deny" : "Allow";
                         this->answerQuestions(id, p.requestId, {{questions[0].value("question", std::string()), label}});
@@ -591,6 +612,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                                 "what you can decide from the project. A set with a product choice or one that cannot be undone: don't answer it, set it aside for the user with "
                                 "autonome {action: \"aside\", session: \"" + id + "\", request_id: \"" + p.requestId + "\", why: <one line>}. Never ask the user now.", false, {}, "mcp");
                         }
+                        this->_autoGiven[id + "/" + p.requestId] = cluster::now_ms();
                         tally("global");
                         this->autonomeLog_(id, p.description, "given to the global session", "questions " + questionsRule);
                         continue;
@@ -619,6 +641,7 @@ _cold void cluster::Manager::autonomeTick_(void)
                             + " - request_id \"" + p.requestId + "\"\nThe user is away. Decide it with session_allow {session: \"" + id + "\", request_id, behavior: allow | deny}: "
                             "refuse what is weak, dangerous or implies too much (destroying data, spending tokens or money, rewriting the rules of a whole project), "
                             "allow ordinary work; or leave it for the user with autonome {action: \"aside\", session, request_id, why}. Never ask the user now.", false, {}, "mcp");
+                    this->_autoGiven[id + "/" + p.requestId] = cluster::now_ms();
                     tally("global");
                     this->autonomeLog_(id, p.tool + ": " + p.description, "given to the global session to judge", "permissions " + permissions);
                 }
@@ -630,8 +653,8 @@ _cold void cluster::Manager::autonomeTick_(void)
         if (snap.state == cluster::State::Idle && !snap.stopped) this->_autoHung.erase(id);
         if (silent_(snap, config.autonomeSilentMinutes)) {
             int& hung = this->_autoHung[id];
-            const int limit = options.value("retries", 0);
-            if (limit > 0 && hung >= limit) continue;
+            const int tries = options.value("retries", 0);
+            if (tries > 0 && hung >= tries) continue;
             try {
                 (void)this->killSession(id, false);
                 (void)this->resume(id);

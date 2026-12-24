@@ -486,6 +486,16 @@ struct ContextUsage {
     std::int64_t at = 0;            // when it was told (unix seconds), 0: never
 };
 
+// what holds a turn while prompts wait behind it, without a sign of life for [sessions] stall_minutes
+struct Stall {
+    enum class Kind {Question, Compacting, Tool, Silent};
+    Kind kind = Kind::Silent;
+    std::int64_t forMs = 0;
+    bool again = false;                 // one recovered already since its last normal end: told only
+    std::string tool;                   // the one running
+    std::vector<std::string> requests;  // the questions / requests holding it (the safety check's left to the user)
+};
+
 struct Snapshot {
     cluster::SessionSpec spec;
     cluster::State state = cluster::State::Starting;
