@@ -980,7 +980,7 @@ class TtyUi {
 
         _nodiscard bool barIn_(const std::string& text) const;
 
-        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false, const std::size_t foot = std::string::npos, const std::size_t first = 0, const std::size_t shown = 0) const;
+        _nodiscard ftxui::Elements tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys = false, const std::size_t foot = std::string::npos, const std::size_t first = 0, const std::size_t shown = 0, const std::vector<char>& align = {}) const;
 
         _nodiscard ftxui::Elements infoLines_(const std::string& text, const int width, const std::size_t shown = 0, const std::size_t first = 0, std::size_t* body = nullptr) const;
 

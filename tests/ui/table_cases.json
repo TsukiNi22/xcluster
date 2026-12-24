@@ -1,0 +1,503 @@
+[
+ {
+  "name": "empty first header cell (the columns must not slide)",
+  "at": 0,
+  "lines": [
+   "| | Running now | Open | Used in last hour |",
+   "|---|---|---|---|",
+   "| Globals | 2 | 8 | 6 |",
+   "| Total | 31 | 68 | 57 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "",
+     "Running now",
+     "Open",
+     "Used in last hour"
+    ],
+    [
+     "Globals",
+     "2",
+     "8",
+     "6"
+    ],
+    [
+     "Total",
+     "31",
+     "68",
+     "57"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "end": 4
+  }
+ },
+ {
+  "name": "empty first, middle and last cells, a row fully empty",
+  "at": 0,
+  "lines": [
+   "| a | | c |",
+   "|---|---|---|",
+   "| | 2 | 3 |",
+   "| 1 | | 3 |",
+   "| 1 | 2 | |",
+   "| | | |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "",
+     "c"
+    ],
+    [
+     "",
+     "2",
+     "3"
+    ],
+    [
+     "1",
+     "",
+     "3"
+    ],
+    [
+     "1",
+     "2",
+     ""
+    ],
+    [
+     "",
+     "",
+     ""
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    ""
+   ],
+   "end": 6
+  }
+ },
+ {
+  "name": "a row shorter and one longer than the header",
+  "at": 0,
+  "lines": [
+   "| a | b |",
+   "|---|---|",
+   "| 1 |",
+   "| 1 | 2 | 3 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1"
+    ],
+    [
+     "1",
+     "2",
+     "3"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    ""
+   ],
+   "end": 4
+  }
+ },
+ {
+  "name": "no outer pipes",
+  "at": 0,
+  "lines": [
+   "a | b | c",
+   "--|--|--",
+   "1 | | 3",
+   "",
+   "after"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "1",
+     "",
+     "3"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "spaces and a tab before the first pipe",
+  "at": 0,
+  "lines": [
+   "   | a | b |",
+   "\t|---|---|",
+   "  | 1 | 2 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "an escaped pipe, a pipe in inline code",
+  "at": 0,
+  "lines": [
+   "| x \\| y | `a|b` | `c\\|d` |",
+   "|---|---|---|",
+   "| 1 | 2 | 3 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "x | y",
+     "`a|b`",
+     "`c|d`"
+    ],
+    [
+     "1",
+     "2",
+     "3"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "bold, a link, <br> in cells",
+  "at": 0,
+  "lines": [
+   "| **b** | [l](u) | one<br>two<br/>3<BR />4 |",
+   "|--|--|--|"
+  ],
+  "want": {
+   "grid": [
+    [
+     "**b**",
+     "[l](u)",
+     "one\ntwo\n3\n4"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    ""
+   ],
+   "end": 2
+  }
+ },
+ {
+  "name": "alignment stays on its column",
+  "at": 0,
+  "lines": [
+   "| l | c | r | n |",
+   "|:--|:-:|--:|---|",
+   "| 1 | 2 | 3 | 4 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "l",
+     "c",
+     "r",
+     "n"
+    ],
+    [
+     "1",
+     "2",
+     "3",
+     "4"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "l",
+    "c",
+    "r",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "wide characters, emoji, accents, combining marks",
+  "at": 0,
+  "lines": [
+   "| 名前 | é | 🙂 |",
+   "|---|---|---|",
+   "| 中文 | é | ✅ |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "名前",
+     "é",
+     "🙂"
+    ],
+    [
+     "中文",
+     "é",
+     "✅"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "being streamed: no rule yet",
+  "at": 0,
+  "lines": [
+   "| a | b |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b"
+    ]
+   ],
+   "header": false,
+   "align": [],
+   "end": 1
+  }
+ },
+ {
+  "name": "being streamed: half a row",
+  "at": 0,
+  "lines": [
+   "| a | b |",
+   "|---|---|",
+   "| 1 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "inside a list",
+  "at": 1,
+  "lines": [
+   "- item",
+   "  | a |",
+   "  |---|",
+   "  | 1 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a"
+    ],
+    [
+     "1"
+    ]
+   ],
+   "header": true,
+   "align": [
+    ""
+   ],
+   "end": 4
+  }
+ },
+ {
+  "name": "inside a quote",
+  "at": 0,
+  "lines": [
+   "> | a | b |",
+   "> |---|---|",
+   "> | 1 | 2 |",
+   "after"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "two tables in a row: the first",
+  "at": 0,
+  "lines": [
+   "| a |",
+   "|--|",
+   "| 1 |",
+   "",
+   "| b |",
+   "|--|",
+   "| 2 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "a"
+    ],
+    [
+     "1"
+    ]
+   ],
+   "header": true,
+   "align": [
+    ""
+   ],
+   "end": 3
+  }
+ },
+ {
+  "name": "two tables in a row: the second",
+  "at": 4,
+  "lines": [
+   "| a |",
+   "|--|",
+   "| 1 |",
+   "",
+   "| b |",
+   "|--|",
+   "| 2 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "b"
+    ],
+    [
+     "2"
+    ]
+   ],
+   "header": true,
+   "align": [
+    ""
+   ],
+   "end": 7
+  }
+ },
+ {
+  "name": "a total under a second rule",
+  "at": 0,
+  "lines": [
+   "| n | v |",
+   "|---|---|",
+   "| a | 1 |",
+   "|---|---|",
+   "| total | 1 |"
+  ],
+  "want": {
+   "grid": [
+    [
+     "n",
+     "v"
+    ],
+    [
+     "a",
+     "1"
+    ],
+    [
+     "total",
+     "1"
+    ]
+   ],
+   "header": true,
+   "align": [
+    "",
+    ""
+   ],
+   "end": 5,
+   "foot": 2
+  }
+ },
+ {
+  "name": "prose with a pipe: no table",
+  "at": 0,
+  "lines": [
+   "use a | b here",
+   "nothing"
+  ],
+  "want": null
+ },
+ {
+  "name": "a heading with a pipe: no table",
+  "at": 0,
+  "lines": [
+   "# a | b",
+   "---|---"
+  ],
+  "want": null
+ }
+]

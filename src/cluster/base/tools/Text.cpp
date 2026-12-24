@@ -59,24 +59,161 @@ std::vector<std::string> cluster::split(const std::string& text, const char sep)
 
 std::vector<std::string> cluster::table_cells(const std::string& row)
 {
-    // "| a |  | b |": a, "", b (split() drops the empty parts: the columns of the rows after would shift)
+    // the one splitter of a table row, for every front-end (the page has its twin, tableCells): "| a |  | b |": a, "", b - an empty cell
+    // kept at any place (split() drops the empty parts: the columns would shift); \| and a | between backticks are text; <br>: a new line
     std::string body = cluster::trim(row);
     if (body.starts_with("|")) body.erase(0, 1);
-    if (body.ends_with("|") && !body.ends_with("\\|")) body.pop_back();
     std::vector<std::string> cells = {""};
+    bool closed = false; // its last character was the | that closes the row
     for (std::size_t k = 0; k < body.size(); ++k) {
+        closed = false;
         if (body[k] == '\\' && k + 1 < body.size() && body[k + 1] == '|') { // an escaped | is text
             cells.back() += '|';
             ++k;
+        } else if (body[k] == '`') { // a code span: whole, when its closing run of backticks is on the line
+            std::size_t run = 1;
+            while (k + run < body.size() && body[k + run] == '`') ++run;
+            std::size_t close = std::string::npos;
+            for (std::size_t at = body.find('`', k + run); at != std::string::npos && close == std::string::npos; ) {
+                std::size_t length = 1;
+                while (at + length < body.size() && body[at + length] == '`') ++length;
+                if (length == run) close = at;
+                else at = body.find('`', at + length);
+            }
+            std::string code = body.substr(k, close == std::string::npos ? run : close + run - k);
+            for (std::size_t at = code.find("\\|"); at != std::string::npos; at = code.find("\\|", at + 1))
+                code.erase(at, 1);
+            cells.back() += code;
+            k = (close == std::string::npos ? k + run : close + run) - 1;
+        } else if (body[k] == '<' && k + 2 < body.size() && std::tolower(static_cast<unsigned char>(body[k + 1])) == 'b'
+            && std::tolower(static_cast<unsigned char>(body[k + 2])) == 'r') {
+            std::size_t at = k + 3;
+            while (at < body.size() && (body[at] == ' ' || body[at] == '/')) ++at;
+            if (at < body.size() && body[at] == '>') {
+                cells.back() += '\n';
+                k = at;
+            } else cells.back() += body[k];
         } else if (body[k] == '|') {
             cells.emplace_back();
+            closed = true;
         } else {
             cells.back() += body[k];
         }
     }
+    if (closed) cells.pop_back();
     for (std::string& cell: cells)
         cell = cluster::trim(cell);
     return cells;
+}
+
+bool cluster::table_rule(const std::vector<std::string>& cells, const std::size_t dashes)
+{
+    // the line under a header (or above a total): only dashes in every cell, with the colons of an alignment
+    return !cells.empty() && std::all_of(cells.begin(), cells.end(), [dashes](const std::string& c) {
+        return c.find_first_not_of("-: ") == std::string::npos && static_cast<std::size_t>(std::count(c.begin(), c.end(), '-')) >= dashes;});
+}
+
+std::optional<cluster::Table> cluster::table_at(const std::vector<std::string>& lines, const std::size_t at)
+{
+    // the table that starts at a line (the page has its twin, tableAt): its lines begin with | (a rule under the first: its header; without
+    // one: rows of name | value), or a header without outer pipes followed by a rule of as many cells; in a quote: its > taken off
+    std::size_t quote = 0;
+    const std::function<std::optional<std::string>(const std::size_t)> line = [&lines, &quote](const std::size_t k) -> std::optional<std::string> {
+        std::string text = cluster::trim(lines[k]);
+        for (std::size_t q = 0; q < quote; ++q) {
+            if (!text.starts_with(">")) return std::nullopt;
+            text = cluster::trim(text.substr(1));
+        }
+        return text;
+    };
+    if (at >= lines.size()) return std::nullopt;
+    std::string first = cluster::trim(lines[at]);
+    while (first.starts_with(">")) {
+        first = cluster::trim(first.substr(1));
+        ++quote;
+    }
+    const bool piped = first.starts_with("|");
+    if (!piped) {
+        if (first.find('|') == std::string::npos || first.starts_with("#") || first.starts_with("```") || at + 1 >= lines.size()) return std::nullopt;
+        const std::optional<std::string> under = line(at + 1);
+        const std::size_t columns = cluster::table_cells(first).size();
+        if (!under || under->find('|') == std::string::npos || columns < 2) return std::nullopt;
+        const std::vector<std::string> rule = cluster::table_cells(*under);
+        if (rule.size() != columns || !cluster::table_rule(rule)) return std::nullopt;
+    }
+    cluster::Table table;
+    std::size_t k = at;
+    for (; k < lines.size(); ++k) {
+        const std::optional<std::string> text = line(k);
+        if (!text || (piped && !text->starts_with("|"))) break;
+        if (!piped && (text->empty() || text->starts_with("```") || text->find('|') == std::string::npos)) break;
+        const std::vector<std::string> cells = cluster::table_cells(*text);
+        if (cluster::table_rule(cells, table.grid.size() == 1 && !table.header ? 1 : 3)) {
+            if (table.grid.size() == 1 && !table.header) {
+                table.header = true;
+                for (const std::string& c: cells)
+                    table.align.push_back(c.ends_with(":") ? (c.starts_with(":") ? 'c' : 'r') : c.starts_with(":") ? 'l' : 0);
+            } else if (table.grid.size() > 1 && table.foot == std::string::npos) table.foot = table.grid.size();
+            continue;
+        }
+        table.grid.push_back(cells);
+    }
+    if (table.grid.empty()) return std::nullopt;
+    table.end = k;
+    return table;
+}
+
+std::optional<std::string> cluster::keep_tables(const std::string& original, const std::string& translated)
+{
+    // a translated text with every table of the original put back as written (cells, numbers and code never translated);
+    // nullopt: its tables do not match those of the original (count, rows or cells): the translation is not shown
+    const std::function<std::vector<std::string>(const std::string&)> cut = [](const std::string& text) {
+        std::vector<std::string> lines;
+        std::size_t from = 0;
+        for (std::size_t at = text.find('\n'); at != std::string::npos; from = at + 1, at = text.find('\n', from))
+            lines.push_back(text.substr(from, at - from));
+        lines.push_back(text.substr(from));
+        return lines;
+    };
+    const std::function<std::vector<std::pair<std::size_t, cluster::Table>>(const std::vector<std::string>&)> tables = [](const std::vector<std::string>& lines) {
+        std::vector<std::pair<std::size_t, cluster::Table>> found;
+        bool fence = false;
+        for (std::size_t k = 0; k < lines.size(); ++k) {
+            if (cluster::trim(lines[k]).starts_with("```")) fence = !fence;
+            if (fence || lines[k].find('|') == std::string::npos) continue;
+            if (std::optional<cluster::Table> table = cluster::table_at(lines, k)) {
+                const std::size_t end = table->end;
+                found.emplace_back(k, std::move(*table));
+                k = end - 1;
+            }
+        }
+        return found;
+    };
+    if (original.find('|') == std::string::npos) return translated;
+    const std::vector<std::string> source = cut(original);
+    const std::vector<std::string> target = cut(translated);
+    const std::vector<std::pair<std::size_t, cluster::Table>> wanted = tables(source);
+    const std::vector<std::pair<std::size_t, cluster::Table>> got = tables(target);
+    if (wanted.size() != got.size()) return std::nullopt;
+    std::string out;
+    std::size_t at = 0; // the next line of the translation
+    const std::function<void(const std::string&)> add = [&out](const std::string& text) {out += text + '\n';};
+    for (std::size_t t = 0; t < wanted.size(); ++t) {
+        const cluster::Table& a = wanted[t].second;
+        const cluster::Table& b = got[t].second;
+        if (a.grid.size() != b.grid.size() || a.header != b.header) return std::nullopt;
+        for (std::size_t r = 0; r < a.grid.size(); ++r)
+            if (a.grid[r].size() != b.grid[r].size()) return std::nullopt;
+        for (; at < got[t].first; ++at)
+            add(target[at]);
+        for (std::size_t k = wanted[t].first; k < a.end; ++k)
+            add(source[k]);
+        at = b.end;
+    }
+    for (; at < target.size(); ++at)
+        add(target[at]);
+    if (!out.empty()) out.pop_back();
+    return out;
 }
 
 bool cluster::numeric_cell(const std::string& raw)

@@ -93,27 +93,20 @@ ftxui::Elements cluster::tty_ui::TtyUi::infoLines_(const std::string& text, cons
             out.push_back(ftxui::hbox({ftxui::text("│ ") | ftxui::color(t.border), ftxui::text(line) | ftxui::color(t.text)}));
             continue;
         }
-        if (trimmed.starts_with("|")) {
-            std::vector<std::vector<std::string>> grid;
-            bool header = false;
-            std::size_t foot = std::string::npos; // a rule after the body: the rows under it (a total)
-            for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
-                std::vector<std::string> cells = cluster::table_cells(lines[i]);
-                if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
-                    if (grid.size() == 1) header = true;
-                    else if (grid.size() > 1) foot = grid.size();
-                    continue;
-                }
-                for (std::string& c: cells)
+        if (const std::optional<cluster::Table> table = trimmed.find('|') == std::string::npos ? std::nullopt : cluster::table_at(lines, i);
+            table && (table->header || trimmed.starts_with("|"))) {
+            std::vector<std::vector<std::string>> grid = table->grid;
+            for (std::vector<std::string>& row: grid)
+                for (std::string& c: row)
                     c = plain_md_(c);
-                grid.push_back(cells);
-            }
-            --i;
+            const bool header = table->header;
+            const std::size_t foot = table->foot; // a rule after the body: the rows under it (a total)
+            i = table->end - 1;
             const bool windowed = foot != std::string::npos && body && *body == 0; // the first table with a total
             if (windowed) *body = foot - (header ? 1 : 0);
             const std::size_t from = windowed ? first : 0;
             const std::size_t count = windowed ? shown : 0;
-            for (ftxui::Element& row: this->tableRows_(grid, header, width, !header, foot, from, count))
+            for (ftxui::Element& row: this->tableRows_(grid, header, width, !header, foot, from, count, table->align))
                 out.push_back(std::move(row));
             continue;
         }

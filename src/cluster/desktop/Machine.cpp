@@ -676,22 +676,16 @@ _cold std::vector<cluster::Project> cluster::projects(const std::string& query)
             for (std::string line; std::getline(in, line);) {
                 if (line.starts_with("## ")) table = line.starts_with("## Projects");
                 if (!table || !line.starts_with("| `")) continue;
-                std::vector<std::string> cells = {""}; // its empty ones kept (a repository without origin)
-                for (const char c: line) {
-                    if (c == '|') cells.emplace_back();
-                    else cells.back() += c;
-                }
-                for (std::string& cell: cells)
-                    cell = cluster::trim(cell);
-                // "", path, kind, branch, origin, activity, ""
-                if (cells.size() < 6) continue;
+                const std::vector<std::string> cells = cluster::table_cells(line); // its empty ones kept (a repository without origin)
+                // path, kind, branch, origin, activity
+                if (cells.size() < 5) continue;
                 cluster::Project p;
-                p.path = cells[1].size() > 2 ? cells[1].substr(1, cells[1].size() - 2) : cells[1];
+                p.path = cells[0].size() > 2 ? cells[0].substr(1, cells[0].size() - 2) : cells[0];
                 p.name = std::filesystem::path(p.path).filename().string();
-                p.kind = cells[2];
-                p.branch = cells[3];
-                p.origin = no_secret_(cells[4]); // a map made by an older version: until its next sync
-                p.activity = cells[5];
+                p.kind = cells[1];
+                p.branch = cells[2];
+                p.origin = no_secret_(cells[3]); // a map made by an older version: until its next sync
+                p.activity = cells[4];
                 all.push_back(p);
             }
         }

@@ -330,12 +330,17 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             std::vector<std::size_t> widths(columns, 1);
             for (const std::vector<std::string>& r: rows)
                 for (std::size_t c = 0; c < r.size(); ++c)
-                    widths[c] = std::max(widths[c], std::min(room, width_(r[c])));
+                    for (std::size_t from = 0, to = 0; from <= r[c].size(); from = to + 1) { // each line of a cell
+                        to = std::min(r[c].find('\n', from), r[c].size());
+                        widths[c] = std::max(widths[c], std::min(room, width_(r[c].substr(from, to - from))));
+                    }
             while (columns > 0 && std::accumulate(widths.begin(), widths.end(), std::size_t{0}) + 3 * columns + 3 > room) {
                 std::size_t& widest = *std::max_element(widths.begin(), widths.end());
                 if (widest <= 4) break;
                 --widest;
             }
+            while (columns > 1 && std::accumulate(widths.begin(), widths.end(), std::size_t{0}) + 3 * columns + 3 > room)
+                widths.resize(--columns); // too narrow even at 4 cells each: the last ones left out, and told below
             const std::function<std::string(const char*, const char*, const char*)> rule = [&](const char* left, const char* middle, const char* right) {
                 std::string line = std::string("  ") + left;
                 for (std::size_t c = 0; c < columns; ++c) {
@@ -347,20 +352,40 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             };
             const bool header = d.contains("columns");
             const std::vector<bool> numeric = cluster::numeric_columns(rows, header); // a column of numbers: to the right
+            std::vector<std::string> aligns; // asked per column ("l", "c", "r"; empty: by its content)
+            if (d.contains("align") && d["align"].is_array())
+                for (const cluster::Json& side: d["align"])
+                    aligns.push_back(side.is_string() ? side.get<std::string>() : std::string());
             lines.push_back({rule("╭", "┬", "╮"), ftxui::color(th.border), "\n"});
             for (std::size_t r = 0; r < rows.size(); ++r) {
-                // its │ the colour of its top and bottom, its cells the text (the header: the accent)
+                // its │ the colour of its top and bottom, its cells the text (the header: the accent); a cell of several lines (<br>): as many rows
                 const ftxui::Decorator look = header && r == 0 ? ftxui::color(th.accent) | ftxui::bold : ftxui::color(th.text);
-                std::string line = "  │";
-                std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans;
+                std::vector<std::vector<std::string>> parts(columns);
+                std::size_t height = 1;
                 for (std::size_t c = 0; c < columns; ++c) {
                     const std::string text = c < rows[r].size() ? rows[r][c] : "";
-                    const std::string shown = " " + (numeric[c] && width_(text) < widths[c] ? std::string(widths[c] - width_(text), ' ') + text : pad(text, widths[c])) + " ";
-                    spans.emplace_back(line.size(), line.size() + shown.size(), look);
-                    line += shown + "│";
+                    for (std::size_t from = 0, to = 0; from <= text.size(); from = to + 1) {
+                        to = std::min(text.find('\n', from), text.size());
+                        parts[c].push_back(text.substr(from, to - from));
+                    }
+                    height = std::max(height, parts[c].size());
                 }
-                lines.push_back({line, ftxui::color(th.border), "\n"});
-                lines.back().spans = std::move(spans);
+                for (std::size_t at = 0; at < height; ++at) {
+                    std::string line = "  │";
+                    std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans;
+                    for (std::size_t c = 0; c < columns; ++c) {
+                        const std::string piece = at < parts[c].size() ? pad(parts[c][at], widths[c]) : std::string(widths[c], ' ');
+                        const char side = c < aligns.size() && !aligns[c].empty() ? aligns[c][0] : numeric[c] ? 'r' : 'l';
+                        const std::string text = side == 'l' ? piece : cluster::trim(piece); // to the left: its indentation kept
+                        const std::size_t space = widths[c] - std::min(widths[c], width_(text));
+                        const std::size_t left = side == 'r' ? space : side == 'c' ? space / 2 : 0;
+                        const std::string shown = " " + std::string(left, ' ') + text + std::string(space - left, ' ') + " ";
+                        spans.emplace_back(line.size(), line.size() + shown.size(), look);
+                        line += shown + "│";
+                    }
+                    lines.push_back({line, ftxui::color(th.border), "\n"});
+                    lines.back().spans = std::move(spans);
+                }
                 if (header && r == 0) lines.push_back({rule("├", "┼", "┤"), ftxui::color(th.border), "\n"});
             }
             lines.push_back({rule("╰", "┴", "╯"), ftxui::color(th.border), "\n"});
@@ -778,19 +803,6 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             first = false;
             return out;
         };
-        const std::function<bool(const std::string&)> separator = [](const std::string& line) {
-            const std::string t = cluster::trim(line);
-            return t.starts_with("|") && t.find("---") != std::string::npos && t.find_first_not_of("|-: ") == std::string::npos;
-        };
-        const std::function<std::vector<std::string>(const std::string&)> cells = [](const std::string& line) {
-            std::string t = cluster::trim(line);
-            if (t.starts_with("|")) t = t.substr(1);
-            if (t.ends_with("|")) t.pop_back();
-            std::vector<std::string> out;
-            for (const std::string& c: cluster::split(t, '|'))
-                out.push_back(plain_md_(cluster::trim(c)));
-            return out;
-        };
         for (std::size_t k = 0; k < all.size(); ++k) {
             const std::string trimmed = cluster::trim(all[k]);
             if (trimmed.starts_with("```")) {
@@ -804,19 +816,27 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 k = j;
                 continue;
             }
-            if (trimmed.starts_with("|") && k + 1 < all.size() && separator(all[k + 1])) {
-                cluster::Json table = {{"type", "table"}, {"columns", cells(all[k])}, {"rows", cluster::Json::array()}};
-                std::size_t j = k + 2;
+            if (const std::optional<cluster::Table> found = trimmed.find('|') == std::string::npos ? std::nullopt : cluster::table_at(all, k);
+                found && found->header) {
+                const std::function<cluster::Json(const std::vector<std::string>&)> cells = [](const std::vector<std::string>& row) {
+                    cluster::Json out = cluster::Json::array();
+                    for (const std::string& c: row)
+                        out.push_back(plain_md_(c));
+                    return out;
+                };
+                cluster::Json table = {{"type", "table"}, {"columns", cells(found->grid.front())}, {"rows", cluster::Json::array()}};
                 std::size_t hidden = 0; // the rows the frame will not draw: counted, never read
-                for (; j < all.size() && cluster::trim(all[j]).starts_with("|"); ++j) {
-                    if (table["rows"].size() < (this->_expanded ? DISPLAY_ROWS_FULL : DISPLAY_ROWS)) table["rows"].push_back(cells(all[j]));
+                for (std::size_t r = 1; r < found->grid.size(); ++r) {
+                    if (table["rows"].size() < (this->_expanded ? DISPLAY_ROWS_FULL : DISPLAY_ROWS)) table["rows"].push_back(cells(found->grid[r]));
                     else ++hidden;
                 }
+                for (const char side: found->align)
+                    table["align"].push_back(side == 0 ? std::string() : std::string(1, side));
                 table["more_rows"] = hidden;
                 if (first && head != "  ") lines.push_back({lead(), ftxui::color(this->_theme.text) | mark, "\n"});
                 first = false;
                 (void)display(table, key + ":" + std::to_string(k));
-                k = j - 1;
+                k = found->end - 1;
                 continue;
             }
             const std::string plain = plain_md_(all[k]);

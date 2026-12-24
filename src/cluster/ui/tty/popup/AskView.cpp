@@ -248,26 +248,20 @@ ftxui::Elements cluster::tty_ui::TtyUi::askPreviewRows_(const std::string& sourc
         for (std::size_t i = 0; i < raw.size();) {
             const std::string row = cluster::trim(raw[i]);
             if (row.starts_with("```")) fence = !fence;
-            if (fence || !row.starts_with("|")) {
+            const std::optional<cluster::Table> table = fence || row.find('|') == std::string::npos ? std::nullopt : cluster::table_at(raw, i);
+            if (!table || (!table->header && !row.starts_with("|"))) {
                 lines.push_back(raw[i++]);
                 continue;
             }
-            std::vector<std::vector<std::string>> grid;
-            bool header = false;
-            for (; i < raw.size() && cluster::trim(raw[i]).starts_with("|"); ++i) {
-                std::vector<std::string> cells = cluster::table_cells(raw[i]);
-                const bool separator = std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;});
-                if (separator) {
-                    header = header || grid.size() == 1;
-                    continue;
-                }
+            std::vector<std::vector<std::string>> grid = table->grid;
+            const bool header = table->header;
+            for (std::vector<std::string>& cells: grid)
                 for (std::string& c: cells) // the bold / code marks of a cell: its text alone
                     for (const char* mark: {"**", "`"})
                         for (std::size_t at = c.find(mark); at != std::string::npos; at = c.find(mark, at))
                             c.erase(at, std::string(mark).size());
-                grid.push_back(cells);
-            }
-            for (ftxui::Element& built: this->tableRows_(grid, header, width)) {
+            i = table->end;
+            for (ftxui::Element& built: this->tableRows_(grid, header, width, false, table->foot, 0, 0, table->align)) {
                 lines.push_back("\x02" + std::to_string(tables.size()));
                 tables.push_back(std::move(built));
             }

@@ -76,6 +76,17 @@ _cold _nodiscard std::string short_path(const std::string& path); // ~ for the h
 /* text */
 _nodiscard std::vector<std::string> split(const std::string& text, const char sep);
 _nodiscard std::vector<std::string> table_cells(const std::string& row);   // the cells of a markdown table row, an empty one kept, \| as text
+_nodiscard bool table_rule(const std::vector<std::string>& cells, const std::size_t dashes = 1); // the rule under a header (---, :-:)
+// a table of a text, read once for every front-end
+struct Table {
+    std::vector<std::vector<std::string>> grid; // its rows, the header first when it has one; the rules left out
+    std::vector<char> align;                    // one per column of the header rule: 'l', 'c', 'r', 0: none asked
+    bool header = false;
+    std::size_t foot = std::string::npos;       // the rows from there are under a second rule (a total)
+    std::size_t end = 0;                        // the first line after it
+};
+_nodiscard std::optional<cluster::Table> table_at(const std::vector<std::string>& lines, const std::size_t at); // the one that starts there
+_nodiscard std::optional<std::string> keep_tables(const std::string& original, const std::string& translated); // a translation: tables as written
 _nodiscard bool numeric_cell(const std::string& cell);                     // a number with its unit (3.3M, $5.70, ~0.3%, 12 s, 1,024)
 _nodiscard std::vector<bool> numeric_columns(const std::vector<std::vector<std::string>>& grid, const bool header); // its columns of numbers (aligned right)
 _nodiscard std::string trim(const std::string& text);

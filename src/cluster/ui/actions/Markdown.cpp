@@ -175,16 +175,6 @@ _cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, 
         if (!line.empty() && line.back() == '\r') line.pop_back();
         lines.push_back(line);
     }
-    const std::function<bool(const std::string&)> separator = [](const std::string& line) {
-        const std::string t = cluster::trim(line);
-        return t.starts_with("|") && t.find('-') != std::string::npos && t.find_first_not_of("|-: ") == std::string::npos;
-    };
-    const std::function<std::vector<std::vector<cluster::MdSpan>>(const std::string&)> cells = [&cwd](const std::string& line) {
-        std::vector<std::vector<cluster::MdSpan>> out;
-        for (const std::string& cell: cluster::table_cells(line))   // the empty cells kept (the columns stay in place)
-            out.push_back(cluster::md_spans(cell, cwd));
-        return out;
-    };
     std::vector<cluster::MdBlock> out;
     for (std::size_t k = 0; k < lines.size(); ++k) {
         const std::string trimmed = cluster::trim(lines[k]);
@@ -196,15 +186,20 @@ _cold std::vector<cluster::MdBlock> cluster::md_blocks(const std::string& text, 
             for (; j < lines.size() && !cluster::trim(lines[j]).starts_with("```"); ++j)
                 block.lines.push_back(lines[j]);
             k = j;
-        } else if (trimmed.starts_with("|") && k + 1 < lines.size() && separator(lines[k + 1])) {
+        } else if (const std::optional<cluster::Table> table = trimmed.find('|') == std::string::npos ? std::nullopt : cluster::table_at(lines, k);
+            table && table->header) {
             block.kind = cluster::MdBlockKind::Table;
-            block.rows.push_back(cells(lines[k]));
-            std::size_t j = k + 2;
-            for (; j < lines.size() && cluster::trim(lines[j]).starts_with("|"); ++j) {
-                if (block.rows.size() <= maxRows) block.rows.push_back(cells(lines[j]));
-                else ++block.more;
+            block.align = table->align;
+            for (std::size_t r = 0; r < table->grid.size(); ++r) {
+                if (block.rows.size() > maxRows) {
+                    ++block.more;
+                    continue;
+                }
+                block.rows.emplace_back();
+                for (const std::string& cell: table->grid[r])
+                    block.rows.back().push_back(cluster::md_spans(cell, cwd));
             }
-            k = j - 1;
+            k = table->end - 1;
         } else if (trimmed.starts_with("#") && trimmed.find_first_not_of('#') != std::string::npos && trimmed.find_first_not_of('#') <= 6
             && trimmed[trimmed.find_first_not_of('#')] == ' ') {
             block.kind = cluster::MdBlockKind::Heading;
@@ -298,8 +293,14 @@ _cold std::string cluster::md_html(const std::string& text, const std::set<std::
                 html += "<table border=\"1\" cellspacing=\"0\" cellpadding=\"3\">";
                 for (std::size_t r = 0; r < block.rows.size(); ++r) {
                     html += "<tr>";
-                    for (const std::vector<cluster::MdSpan>& cell: block.rows[r])
-                        html += (r == 0 ? "<th>" : "<td>") + inline_(cell) + (r == 0 ? "</th>" : "</td>");
+                    for (std::size_t c = 0; c < block.rows[r].size(); ++c) {
+                        const char side = c < block.align.size() ? block.align[c] : 0;
+                        const std::string at = side == 'r' ? " align=\"right\"" : side == 'c' ? " align=\"center\"" : side == 'l' ? " align=\"left\"" : "";
+                        std::string cell = inline_(block.rows[r][c]);
+                        for (std::size_t line = cell.find('\n'); line != std::string::npos; line = cell.find('\n', line))
+                            cell.replace(line, 1, "<br>");
+                        html += (r == 0 ? "<th" : "<td") + at + ">" + cell + (r == 0 ? "</th>" : "</td>");
+                    }
                     html += "</tr>";
                 }
                 html += "</table>";

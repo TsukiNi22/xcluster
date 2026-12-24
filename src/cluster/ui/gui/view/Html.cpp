@@ -27,7 +27,7 @@ QString cluster::gui_ui::bars_html_(const std::string& text, const cluster::Styl
 }
 
 QString cluster::gui_ui::table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys,
-    const std::size_t foot)
+    const std::size_t foot, const std::vector<char>& align)
 {
     // a table of the window: bordered in the colour of the borders, its header on the surface in the accent, a column of numbers to the right;
     // keys: its first column in the muted colour (a table of "name | value"); foot: its rows from there (a total) on the surface, in bold
@@ -37,13 +37,15 @@ QString cluster::gui_ui::table_html_(const std::vector<std::vector<std::string>>
         const bool head = header && r == 0;
         html += "<tr>";
         for (std::size_t c = 0; c < numeric.size(); ++c) {
-            const QString text = head ? QString::fromStdString(c < grid[r].size() ? grid[r][c] : std::string()).toHtmlEscaped()
+            QString text = head ? QString::fromStdString(c < grid[r].size() ? grid[r][c] : std::string()).toHtmlEscaped()
                 : bars_html_(c < grid[r].size() ? grid[r][c] : std::string(), st); // a gauge, a share: coloured
-            const QString align = numeric[c] ? "right" : "left";
-            if (head) html += "<th align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"color:" + q_(st.accent) + "\">" + text + "</th>";
-            else if (r >= foot) html += "<td align=\"" + align + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"font-weight:700\">" + text + "</td>";
+            text.replace("\n", "<br>");
+            const char asked = c < align.size() ? align[c] : 0;
+            const QString side = asked == 'c' ? "center" : asked == 'r' || (asked == 0 && numeric[c]) ? "right" : "left";
+            if (head) html += "<th align=\"" + side + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"color:" + q_(st.accent) + "\">" + text + "</th>";
+            else if (r >= foot) html += "<td align=\"" + side + "\" bgcolor=\"" + q_(st.surface) + "\" style=\"font-weight:700\">" + text + "</td>";
             else if (keys && c == 0) html += "<td style=\"color:" + q_(st.muted) + "; font-weight:600\">" + text + "</td>";
-            else html += "<td align=\"" + align + "\"" + (c == 0 && header ? QString(" style=\"font-weight:600\"") : QString()) + ">" + text + "</td>";
+            else html += "<td align=\"" + side + "\"" + (c == 0 && header ? QString(" style=\"font-weight:600\"") : QString()) + ">" + text + "</td>";
         }
         html += "</tr>";
     }
@@ -69,21 +71,10 @@ QString cluster::gui_ui::info_html_(const std::string& text, const cluster::Styl
             html += "<div style=\"white-space:pre;font-family:monospace;background:" + q_(st.surface) + "\">&nbsp;" + escape(line) + "</div>";
             continue;
         }
-        if (trimmed.starts_with("|")) {
-            std::vector<std::vector<std::string>> grid;
-            bool header = false;
-            std::size_t foot = std::string::npos; // a rule after the body: the rows under it (a total)
-            for (; i < lines.size() && cluster::trim(lines[i]).starts_with("|"); ++i) {
-                const std::vector<std::string> cells = cluster::table_cells(lines[i]);
-                if (!cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;})) {
-                    if (grid.size() == 1) header = true;
-                    else if (grid.size() > 1) foot = grid.size();
-                    continue;
-                }
-                grid.push_back(cells);
-            }
-            --i;
-            html += "<p>" + table_html_(grid, header, st, !header, foot) + "</p>";
+        if (const std::optional<cluster::Table> table = trimmed.find('|') == std::string::npos ? std::nullopt : cluster::table_at(lines, i);
+            table && (table->header || trimmed.starts_with("|"))) {
+            i = table->end - 1;
+            html += "<p>" + table_html_(table->grid, table->header, st, !table->header, table->foot, table->align) + "</p>";
             continue;
         }
         const std::size_t hashes = trimmed.find_first_not_of('#');
@@ -201,15 +192,10 @@ QString cluster::gui_ui::preview_html_(const std::string& source, const cluster:
             html += picture(line.substr(line.find("](") + 2, line.rfind(')') - line.find("](") - 2));
         } else if (isPicture(line)) {
             html += picture(line);
-        } else if (line.starts_with("|")) { // a table: its consecutive lines, the separator dropped
-            std::vector<std::vector<std::string>> grid;
-            for (; i < lines.size() && lines[i].starts_with("|"); ++i) {
-                const std::vector<std::string> cells = cluster::table_cells(lines[i]); // an empty cell kept: the columns stay in place
-                const bool separator = !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;});
-                if (!separator) grid.push_back(cells);
-            }
-            --i;
-            html += table_html_(grid, true, st);
+        } else if (const std::optional<cluster::Table> table = line.find('|') == std::string::npos ? std::nullopt : cluster::table_at(lines, i);
+            table && (table->header || line.starts_with("|"))) {
+            i = table->end - 1;
+            html += table_html_(table->grid, true, st, false, table->foot, table->align);
         } else if (line.starts_with("#")) {
             html += "<p><b style=\"color:" + q_(st.accent) + "\">" + paths_html_(cluster::trim(line.substr(line.find_first_not_of('#'))), cwd) + "</b></p>";
         } else if (line.starts_with("- ") || line.starts_with("* ")) {

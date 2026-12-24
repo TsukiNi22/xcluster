@@ -448,7 +448,8 @@ void cluster::Translator::work_(void)
         {
             std::lock_guard<std::mutex> lock(this->_mutex);
             for (std::size_t i = 0; i < texts.size(); ++i)
-                if (!cluster::trim(fast[i]).empty()) this->_known[this->key_(texts[i])] = {fast[i], "local"};
+                if (const std::optional<std::string> kept = cluster::keep_tables(texts[i], fast[i]); kept && !cluster::trim(*kept).empty())
+                    this->_known[this->key_(texts[i])] = {*kept, "local"};
             this->_dirty = true;
         }
         if (local) this->_manager.bump(); // drawn at once
@@ -460,7 +461,7 @@ void cluster::Translator::work_(void)
                 key = this->key_(texts[i]);
                 if (!this->_modelDone.insert(key).second) continue;
             }
-            const std::string better = this->model_(texts[i], target);
+            const std::string better = cluster::keep_tables(texts[i], this->model_(texts[i], target)).value_or(std::string()); // a table lost: not shown
             std::lock_guard<std::mutex> lock(this->_mutex);
             if (!cluster::trim(better).empty()) {
                 this->_known[key] = {better, "model"};

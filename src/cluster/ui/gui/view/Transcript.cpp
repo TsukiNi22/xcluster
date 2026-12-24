@@ -180,8 +180,37 @@ void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const clus
                     // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
                     const std::optional<std::string> translated = manager.config().languageWindow ? manager.translator().get(e.text, "answers") : std::nullopt;
                     const std::string shown = translated ? *translated : text;
-                    html += "<p>" + entryAnchor(i) + span_(st.text, "⏺ " + this->sessionLinks(manager, shown, st.accent, s.spec.cwd,
-                        cluster::path_folders(shown, s.spec.cwd))) + "</p>";
+                    // its markdown tables drawn as tables (the cells of the terminal's: its font is not fixed, the | would not line up), the rest as written
+                    std::vector<std::string> lines;
+                    for (std::size_t from = 0, to = 0; from <= shown.size(); from = to + 1) { // every line: split() drops the empty ones
+                        to = std::min(shown.find('\n', from), shown.size());
+                        lines.push_back(shown.substr(from, to - from));
+                    }
+                    const std::vector<std::string> folders = cluster::path_folders(shown, s.spec.cwd);
+                    std::string pending;
+                    bool first = true;
+                    bool fence = false;
+                    const std::function<void(void)> flush = [this, &manager, &st, &s, &html, &pending, &first, &folders, i, &entryAnchor]() {
+                        while (pending.ends_with('\n'))
+                            pending.pop_back();
+                        if (!pending.empty() || first)
+                            html += "<p>" + (first ? entryAnchor(i) : QString()) + span_(st.text, (first ? QString("⏺ ") : QString())
+                                + this->sessionLinks(manager, pending, st.accent, s.spec.cwd, folders)) + "</p>";
+                        pending.clear();
+                        first = false;
+                    };
+                    for (std::size_t k = 0; k < lines.size(); ++k) {
+                        if (cluster::trim(lines[k]).starts_with("```")) fence = !fence;
+                        const std::optional<cluster::Table> table = fence || lines[k].find('|') == std::string::npos ? std::nullopt : cluster::table_at(lines, k);
+                        if (table && table->header) {
+                            flush();
+                            html += table_html_(table->grid, true, st, false, table->foot, table->align);
+                            k = table->end - 1;
+                            continue;
+                        }
+                        pending += lines[k] + "\n";
+                    }
+                    flush();
                     if (translated)
                         html += "<p>" + span_(st.muted, esc_(cluster::translated_tag(manager.config().languageTarget, manager.translator().engineOf(e.text)) + " · Ctrl+K > Original")) + "</p>";
                     break;

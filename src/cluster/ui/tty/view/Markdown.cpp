@@ -73,7 +73,7 @@ void cluster::tty_ui::TtyUi::textOpen_(const std::string& title, const std::stri
 }
 
 ftxui::Elements cluster::tty_ui::TtyUi::tableRows_(const std::vector<std::vector<std::string>>& grid, const bool header, const int width, const bool keys,
-    const std::size_t foot, const std::size_t first, const std::size_t shown) const
+    const std::size_t foot, const std::size_t first, const std::size_t shown, const std::vector<char>& align) const
 {
     // a table fitted to the width in a frame with round corners: its columns padded to their widest cell (a column of numbers to the
     // right), the widest ones narrowed (their cells wrapped on several lines) when the whole is too wide, │ between the columns, a
@@ -88,8 +88,15 @@ ftxui::Elements cluster::tty_ui::TtyUi::tableRows_(const std::vector<std::vector
     std::vector<std::size_t> widths(columns, 1);
     for (const std::vector<std::string>& r: grid)
         for (std::size_t c = 0; c < r.size(); ++c)
-            widths[c] = std::max(widths[c], width_(r[c]));
+            for (std::size_t from = 0, to = 0; from <= r[c].size(); from = to + 1) { // each line of a cell (<br>)
+                to = std::min(r[c].find('\n', from), r[c].size());
+                widths[c] = std::max(widths[c], width_(r[c].substr(from, to - from)));
+            }
     const std::vector<bool> numeric = cluster::numeric_columns(grid, header);
+    std::size_t hidden = 0; // the columns that do not fit, even at 4 cells each: left out, and told
+    for (; columns > 1 && columns * 4 + 3 * (columns - 1) + 4 > static_cast<std::size_t>(std::max(10, width)); --columns)
+        ++hidden;
+    widths.resize(columns);
     const std::size_t gaps = 3 * (columns - 1) + 4; // "│ " ... " │ " ... " │"
     const std::size_t room = static_cast<std::size_t>(std::max(columns * 4 + gaps, static_cast<std::size_t>(std::max(10, width))));
     for (std::size_t total = std::accumulate(widths.begin(), widths.end(), std::size_t{0}) + gaps; total > room;) {
@@ -128,7 +135,7 @@ ftxui::Elements cluster::tty_ui::TtyUi::tableRows_(const std::vector<std::vector
         std::size_t height = 1;
         for (std::size_t c = 0; c < columns; ++c) {
             const std::string cell = c < grid[r].size() ? grid[r][c] : std::string();
-            cells[c] = width_(cell) <= widths[c] ? std::vector<std::string>{cell} : wrap_(cell, widths[c]);
+            cells[c] = width_(cell) <= widths[c] && cell.find('\n') == std::string::npos ? std::vector<std::string>{cell} : wrap_(cell, widths[c]);
             for (std::string& piece: cells[c]) // wrap_ never goes under 10 cells: a narrower column cut again
                 while (width_(piece) > widths[c] && !piece.empty()) piece.erase(cluster::cell_prev(piece, piece.size()));
             height = std::max(height, cells[c].size());
@@ -140,7 +147,9 @@ ftxui::Elements cluster::tty_ui::TtyUi::tableRows_(const std::vector<std::vector
                 const std::string piece = line < cells[c].size() ? cells[c][line] : std::string();
                 const std::string space(widths[c] - std::min(widths[c], width_(piece)), ' ');
                 if (c > 0) parts.push_back(ftxui::text(" │ ") | ftxui::color(t.border));
-                const std::string padded = numeric[c] ? space + piece : piece + space;
+                const char side = c < align.size() && align[c] != 0 ? align[c] : numeric[c] ? 'r' : 'l';
+                const std::string padded = side == 'r' ? space + piece : side == 'c' ? space.substr(0, space.size() / 2) + piece + space.substr(space.size() / 2)
+                    : piece + space;
                 if (!head && this->barIn_(padded)) { // a gauge, a share: coloured
                     parts.push_back(this->barText_(padded, t.text));
                     continue;
@@ -155,6 +164,7 @@ ftxui::Elements cluster::tty_ui::TtyUi::tableRows_(const std::vector<std::vector
         if (head) rows.push_back(rule("├", "┼", "┤", above > 0 ? "▲ " + std::to_string(above) : ""));
     }
     rows.push_back(rule("╰", "┴", "╯", foot >= grid.size() && below > 0 ? "▼ " + std::to_string(below) : ""));
+    if (hidden > 0) rows.push_back(ftxui::text("… " + std::to_string(hidden) + " more columns (widen the window)") | ftxui::color(t.muted));
     return rows;
 }
 
@@ -288,8 +298,12 @@ ftxui::Elements cluster::tty_ui::TtyUi::mdRows_(const std::string& source, const
                     ftxui::Elements cells = {ftxui::text(r == 0 ? at : indent)};
                     for (std::size_t c = 0; c < widths.size(); ++c) {
                         std::string cell = c < block.rows[r].size() ? cluster::md_plain(block.rows[r][c]) : std::string();
+                        std::replace(cell.begin(), cell.end(), '\n', ' ');
                         cell = cut_(cell, widths[c]);
-                        cells.push_back(ftxui::text((c == 0 ? "" : " │ ") + cell + std::string(widths[c] - std::min(widths[c], width_(cell)), ' '))
+                        const std::size_t space = widths[c] - std::min(widths[c], width_(cell));
+                        const char side = c < block.align.size() ? block.align[c] : 0;
+                        const std::size_t left = side == 'r' ? space : side == 'c' ? space / 2 : 0;
+                        cells.push_back(ftxui::text((c == 0 ? "" : " │ ") + std::string(left, ' ') + cell + std::string(space - left, ' '))
                             | (r == 0 ? base | ftxui::bold : base));
                     }
                     rows.push_back(ftxui::hbox(std::move(cells)));

@@ -160,7 +160,7 @@ _cold inline QString q_(const std::string& text)
 _cold QString bars_html_(const std::string& text, const cluster::Style& st);
 
 _cold QString table_html_(const std::vector<std::vector<std::string>>& grid, const bool header, const cluster::Style& st, const bool keys = false,
-    const std::size_t foot = std::string::npos);
+    const std::size_t foot = std::string::npos, const std::vector<char>& align = {});
 
 _cold QString info_html_(const std::string& text, const cluster::Style& st);
 

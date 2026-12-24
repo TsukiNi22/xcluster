@@ -120,6 +120,7 @@ struct MdBlock {
     std::vector<std::string> lines;         // a code block: its lines as they are
     std::vector<std::vector<std::vector<cluster::MdSpan>>> rows;  // a table: its rows of cells, the header first (the separator out)
     std::size_t more = 0;                   // a table: the rows left out (past maxRows)
+    std::vector<char> align;                // a table: the alignment asked per column ('l', 'c', 'r', 0: none)
 };
 
 enum class MarkKind {
