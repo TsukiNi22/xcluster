@@ -661,7 +661,10 @@ self.addEventListener("notificationclick", (e) => {
         // the completion of the prompt (@file, /command, /cd, /mode, /model...) and of the folder of a new session
         const std::string session = field("session");
         if (field("kind") == "known") { // every name a /word may be, "#" + every label (the colours of the prompt)
-            cluster::web_detail::json_(conn, 200, {{"names", cluster::slash_known(this->_manager, session)}});
+            cluster::Json commands = cluster::Json::array(); // those read only at the start: the mode of the prompt
+            for (const cluster::PromptCommand& c: cluster::prompt_commands(this->_manager, session).start)
+                commands.push_back({{"name", c.name}, {"id", c.id}, {"cost", c.cost}, {"hint", c.hint}});
+            cluster::web_detail::json_(conn, 200, {{"names", cluster::slash_known(this->_manager, session)}, {"commands", commands}});
             return;
         }
         if (field("kind") == "chat") { // the first /word of the chat of a question: its own commands (/clear, /model, /help)

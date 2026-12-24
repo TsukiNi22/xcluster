@@ -206,6 +206,7 @@ class PromptEdit: public QPlainTextEdit {
         void insertFromMimeData(const QMimeData* source) override;  // a long text pasted: one [Pasted text #N]; files / images dropped or pasted: attached
         bool canInsertFromMimeData(const QMimeData* source) const override {return source->hasUrls() || source->hasImage() || QPlainTextEdit::canInsertFromMimeData(source);};
         bool focusNextPrevChild(bool) override                             {return false;}; // Tab completes, never leaves the prompt
+        void paintEvent(QPaintEvent* event) override;               // the arguments of a /command, dimmed after it
 
     public:
         QString text(void) const {return this->toPlainText();};
@@ -224,6 +225,9 @@ class PromptEdit: public QPlainTextEdit {
         QWidget* chipsBar = nullptr;
         void refreshChips(void);            // one chip per atom of the prompt (images, pasted texts)
         _nodiscard const std::set<std::string>& knownSlash(void);   // the /words and #labels of its session (read again when the sessions changed)
+        _nodiscard cluster::PromptMode modeOf(const std::string& text);    // its mode (cluster::prompt_mode); a field of a question: none
+        cluster::PromptCommands commands;                           // the /commands read only at the start (modeOf)
+        std::pair<std::string, std::uint64_t> commandsKey;
         std::string asker;                  // a field of a question: the session asking (its files, skills completed); empty: the one shown
         bool textOnly = false;              // the chat about a question: its small model reads no file (nothing attached)
         std::set<std::string> known;

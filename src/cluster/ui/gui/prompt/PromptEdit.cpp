@@ -13,6 +13,39 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include <QPaintEvent>
+#include <QPainter>
+
+cluster::PromptMode cluster::gui_ui::PromptEdit::modeOf(const std::string& text)
+{
+    if (this->window->input != this) return {};
+    if (text.starts_with("/")) {
+        const std::pair<std::string, std::uint64_t> key{this->window->active, this->window->manager.version()};
+        if (key != this->commandsKey) {
+            this->commandsKey = key;
+            this->commands = cluster::prompt_commands(this->window->manager, key.first);
+        }
+    }
+    return cluster::prompt_mode(text, this->commands);
+}
+
+void cluster::gui_ui::PromptEdit::paintEvent(QPaintEvent* event)
+{
+    QPlainTextEdit::paintEvent(event);
+    if (this->document()->blockCount() != 1 || !this->text().startsWith('/')) return;
+    const std::string hint = this->modeOf(this->text().toStdString()).hint;
+    if (hint.empty()) return;
+    QTextCursor end(this->document());
+    end.movePosition(QTextCursor::End);
+    const QRect at = this->cursorRect(end);
+    const int from = at.right() + this->fontMetrics().horizontalAdvance(' ');
+    const QRect room(from, at.top(), this->viewport()->width() - from, at.height());
+    if (room.width() <= 0) return;
+    QPainter painter(this->viewport());
+    painter.setPen(QColor(q_(this->window->theme().muted)));
+    painter.setFont(this->font());
+    painter.drawText(room, Qt::AlignLeft | Qt::AlignVCenter, this->fontMetrics().elidedText(q_(hint), Qt::ElideRight, room.width()));
+}
 
 void cluster::gui_ui::PromptEdit::setSelection(const int start, const int length)
 {
@@ -55,6 +88,15 @@ void cluster::gui_ui::AtomHighlighter::highlightBlock(const QString& text)
         const int from = static_cast<int>(QString::fromStdString(line.substr(0, mark.start)).size());
         this->setFormat(from, static_cast<int>(QString::fromStdString(line.substr(mark.start, mark.end - mark.start)).size()), shown);
     }
+    // the /command of the mode, in its colour (never "unknown" while it is written)
+    if (this->currentBlock().blockNumber() > 0) return;
+    const cluster::PromptMode mode = this->_edit->modeOf(line);
+    if (mode.name == 0) return;
+    const cluster::Style& st = this->_edit->window->theme();
+    QTextCharFormat command;
+    command.setFontWeight(QFont::Bold);
+    command.setForeground(QColor(q_(mode.ink == cluster::PromptInk::Warn ? st.warn : mode.ink == cluster::PromptInk::Ok ? st.ok : st.accent)));
+    this->setFormat(0, static_cast<int>(QString::fromStdString(line.substr(0, mode.name)).size()), command);
 }
 
 cluster::gui_ui::PromptEdit::PromptEdit(Window* owner, QWidget* parent)

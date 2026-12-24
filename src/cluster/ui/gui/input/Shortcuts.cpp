@@ -340,16 +340,23 @@ void cluster::gui_ui::Window::rewind(const bool sent)
 
 void cluster::gui_ui::Window::modeTarget(void)
 {
-    // its mode shown by its target: ! a command of the shell (in the folder of the session), : a command of xcluster
-    const std::string text = this->input->plain();
+    // its mode shown by its target (cluster::prompt_mode): ! a command of the shell (in the folder of the session), : a command of
+    // xcluster, / a command read only at the start
+    const cluster::PromptMode mode = this->input->modeOf(this->input->plain());
     const cluster::Style& st = this->theme();
-    if (text.starts_with("!")) {
+    const std::string ink = mode.ink == cluster::PromptInk::Warn ? st.warn : mode.ink == cluster::PromptInk::Ok ? st.ok : st.accent;
+    const std::string shown = mode.sign + " " + mode.label;
+    if (mode.kind == cluster::PromptModeKind::Shell) {
         const std::optional<cluster::Snapshot> here = this->manager.snapshot(this->active);
-        this->target->setText(q_("$ shell · " + (here ? cluster::short_path(here->spec.cwd) : std::string("~"))));
-        this->target->setStyleSheet("color:" + q_(st.warn) + ";font-weight:600;");
-    } else if (text.starts_with(":") && !text.starts_with("::")) {
-        this->target->setText(": command (:help)");
-        this->target->setStyleSheet("color:" + q_(st.accent) + ";font-weight:600;");
+        this->target->setText(q_(shown + " · " + (here ? cluster::short_path(here->spec.cwd) : std::string("~"))));
+        this->target->setStyleSheet("color:" + q_(ink) + ";font-weight:600;");
+    } else if (mode.kind == cluster::PromptModeKind::Ex) {
+        this->target->setText(q_(shown + " (:help)"));
+        this->target->setStyleSheet("color:" + q_(ink) + ";font-weight:600;");
+    } else if (mode.kind == cluster::PromptModeKind::Command && this->active != TASKS_ID) {
+        this->target->setText("<span style=\"color:" + q_(ink) + ";font-weight:600\">" + q_(shown) + "</span>&nbsp;&nbsp;"
+            + q_(this->active == GLOBAL_ID ? "→ global" : "→ " + this->active));
+        this->target->setStyleSheet("");
     } else if (this->active == TASKS_ID) {
         this->target->setText("☰ Tasks: no prompt");
         this->target->setStyleSheet("color:" + q_(st.muted) + ";");

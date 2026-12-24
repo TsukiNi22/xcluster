@@ -305,6 +305,8 @@ class TtyUi {
         ftxui::ScreenInteractive _screen = ftxui::ScreenInteractive::Fullscreen();
         std::map<std::string, std::pair<std::uint64_t, std::set<std::string>>> _known; // the /words and #labels of a session (coloured in the prompt, a field of a
                                                                         // question, the transcript), with the version of the sessions they were read at
+        std::pair<std::string, std::uint64_t> _commandsKey;     // the session and version of _commands
+        cluster::PromptCommands _commands;                      // its /commands read only at the start (the mode of the prompt)
         Theme _theme{};
         Mode _mode = Mode::Normal;
         cluster::GraphView _graph;                  // the graph view (Mode::Graph): the sessions around global
@@ -823,6 +825,7 @@ class TtyUi {
         _nodiscard std::string editSession_(void) const;
 
         _nodiscard const std::set<std::string>& slashKnown_(const std::string& text, const std::string& session);
+        _nodiscard const cluster::PromptCommands& promptCommands_(const std::string& text);
 
         _nodiscard std::string fieldHint_(const int width) const;
 

@@ -243,19 +243,104 @@ _cold cluster::Json sched_options_(const std::string& target, const cluster::Jso
 
 } // namespace end
 
+// the names an entry is typed as: its own, and the plain "/<skill>" of a plugin or an imported one
+_cold static void insert_names_(std::set<std::string>& names, const cluster::SlashEntry& entry)
+{
+    names.insert(entry.name);
+    if (!entry.command && entry.source != "built-in" && entry.source != "local" && entry.name.size() > entry.source.size() + 1)
+        names.insert(entry.name.substr(entry.source.size() + 1));
+}
+
 _cold std::set<std::string> cluster::slash_known(cluster::Manager& manager, const std::string& session)
 {
     std::set<std::string> known;
-    for (const cluster::SlashEntry& entry: cluster::slash_entries(manager, session)) {
-        known.insert(entry.name);
-        if (!entry.command && entry.source != "built-in" && entry.source != "local" && entry.name.size() > entry.source.size() + 1)
-            known.insert(entry.name.substr(entry.source.size() + 1)); // the plain "/<skill>" of a plugin or an imported one
-    }
+    for (const cluster::SlashEntry& entry: cluster::slash_entries(manager, session))
+        insert_names_(known, entry);
     for (const auto &[label, count]: cluster::label_counts(manager)) // the labels: "#" + each (never a /word: no # in those)
         known.insert("#" + label);
     for (const auto &[category, count]: cluster::category_counts(manager))
         known.insert("$" + category);
     return known;
+}
+
+/* prompt: its modes */
+
+// the arguments a description opens with: "<folder>: ..." -> "<folder>", "[en] [text] | revert: ..." -> all of it ("": none)
+_cold static std::string slash_hint_(const std::string& description)
+{
+    std::size_t end = 0;
+    for (std::size_t at = 0; at < description.size();) {
+        if (description[at] == ' ') {
+            ++at;
+            continue;
+        }
+        if (description[at] == '|' && end > 0) { // another form: "| revert"
+            at = description.find_first_not_of(' ', at + 1);
+            if (at == std::string::npos) break;
+            if (description[at] != '<' && description[at] != '[') {
+                at = std::min(description.find_first_of(" :", at), description.size());
+                end = at;
+                continue;
+            }
+        }
+        if (description[at] != '<' && description[at] != '[') break;
+        int depth = 0;
+        do {
+            const char c = description[at++];
+            depth += c == '<' || c == '[' ? 1 : c == '>' || c == ']' ? -1 : 0;
+        } while (depth > 0 && at < description.size());
+        if (depth > 0) break;
+        end = at;
+    }
+    return cluster::one_line(description.substr(0, end), 60);
+}
+
+_cold cluster::PromptCommands cluster::prompt_commands(cluster::Manager& manager, const std::string& session)
+{
+    cluster::PromptCommands commands;
+    for (const cluster::SlashEntry& entry: cluster::slash_entries(manager, session)) {
+        if (entry.startOnly) commands.start.push_back({entry.name, entry.id, entry.cost, slash_hint_(entry.description)});
+        else insert_names_(commands.others, entry);
+    }
+    return commands;
+}
+
+_cold cluster::PromptMode cluster::prompt_mode(const std::string& text, const cluster::PromptCommands& commands)
+{
+    struct Row {
+        char first;
+        cluster::PromptModeKind kind;
+        const char* sign;
+        cluster::PromptInk ink;
+        const char* label;
+    };
+    static const std::vector<Row> PROMPT_MODES = {
+        {'!', cluster::PromptModeKind::Shell, "$", cluster::PromptInk::Warn, "shell"},
+        {':', cluster::PromptModeKind::Ex, ":", cluster::PromptInk::Accent, "command"},
+        {'/', cluster::PromptModeKind::Command, "/", cluster::PromptInk::Accent, "command"},
+    };
+    const auto row = std::find_if(PROMPT_MODES.begin(), PROMPT_MODES.end(), [&text](const Row& r) {return !text.empty() && text[0] == r.first;});
+    if (row == PROMPT_MODES.end() || text.starts_with("::")) return {}; // ::name: a session
+    cluster::PromptMode mode = {row->kind, row->sign, row->ink, row->label, 0, ""};
+    if (mode.kind != cluster::PromptModeKind::Command) return mode;
+    // its first word, as run_slash will read it: the one picked among several of the same name by its hidden id
+    const std::size_t end = std::min(text.find_first_of(" \t\n"), text.size());
+    std::string pick;
+    const std::string word = cluster::slash_untag(text.substr(0, end), &pick).substr(1);
+    const auto exact = std::find_if(commands.start.begin(), commands.start.end(),
+        [&](const cluster::PromptCommand& c) {return c.name == word && (pick.empty() || c.id == pick);});
+    mode.name = end;
+    if (exact == commands.start.end()) {
+        // still being written: shown while a command may come of it (a path, an unknown word, a skill: a plain prompt)
+        if (end != text.size() || !pick.empty() || commands.others.contains(word)
+            || std::none_of(commands.start.begin(), commands.start.end(), [&word](const cluster::PromptCommand& c) {return c.name.starts_with(word);}))
+            return {};
+        return mode;
+    }
+    mode.ink = exact->cost == "local" ? cluster::PromptInk::Ok : exact->cost == "agent" ? cluster::PromptInk::Accent : cluster::PromptInk::Warn;
+    mode.label = (exact->cost == "local" ? "command · " : "") + cluster::slash_cost_label(exact->cost);
+    if (text.find_first_not_of(' ', end) == std::string::npos) mode.hint = exact->hint;
+    return mode;
 }
 
 _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& manager, const std::string& session, const std::string& line)

@@ -165,6 +165,19 @@ const std::set<std::string>& cluster::tty_ui::TtyUi::slashKnown_(const std::stri
     return kept->second.second;
 }
 
+const cluster::PromptCommands& cluster::tty_ui::TtyUi::promptCommands_(const std::string& text)
+{
+    // the /commands read only at the start, for the mode of the prompt; read again when the sessions changed (never for a text with no /)
+    static const cluster::PromptCommands none;
+    if (!text.starts_with("/")) return none;
+    const std::pair<std::string, std::uint64_t> key{this->_active, this->_manager.version()};
+    if (key != this->_commandsKey) {
+        this->_commandsKey = key;
+        this->_commands = cluster::prompt_commands(this->_manager, this->_active);
+    }
+    return this->_commands;
+}
+
 ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field)
 {
     // the prompt (several lines: Alt+Enter / Shift+Enter): selection inverted, cursor, 8 lines around the cursor. field: the answer on Other / the
@@ -183,22 +196,26 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
     const std::string& text = this->_editor.text();
     const std::pair<std::size_t, std::size_t> sel = this->_editor.selection();
     const std::size_t cursor = this->_editor.cursor();
-    // its mode: ! a command of the shell (in the folder of the session), : a command of xcluster (like vim)
-    const char mode = field ? '\0' : text.starts_with("!") ? '!' : text.starts_with(":") && !text.starts_with("::") ? ':' : '\0';
+    // its mode (cluster::prompt_mode): ! a command of the shell (in the folder of the session), : a command of xcluster (like vim),
+    // / a command read only at the start
+    const cluster::PromptMode mode = field ? cluster::PromptMode{} : cluster::prompt_mode(text, this->promptCommands_(text));
+    const bool command = mode.kind == cluster::PromptModeKind::Command;
+    const ftxui::Color ink = mode.ink == cluster::PromptInk::Warn ? this->_theme.warn : mode.ink == cluster::PromptInk::Ok ? this->_theme.ok : this->_theme.accent;
     std::string target = this->_active == GLOBAL_ID ? "to the global session " : this->_active == TASKS_ID ? "a new task · +30m <text>: a reminder "
         : "to " + this->_active + " ";
-    if (mode == '!') {
+    if (mode.kind == cluster::PromptModeKind::Shell) {
         const std::optional<cluster::Snapshot> here = this->_manager.snapshot(this->_active);
-        target = "shell in " + (here ? cluster::short_path(here->spec.cwd) : std::string("~")) + " ";
-    } else if (mode == ':') {
-        target = "command (:help) ";
+        target = mode.label + " in " + (here ? cluster::short_path(here->spec.cwd) : std::string("~")) + " ";
+    } else if (mode.kind == cluster::PromptModeKind::Ex) {
+        target = mode.label + " (:help) ";
     }
     if (field) target.clear();
     const bool cursorShown = this->_mode == Mode::Normal || field;
     const std::size_t shownRows = field ? 6 : 8;
     // its rows: a line longer than the room wrapped (at a space when one is near, never an atom or a character cut),
     // never scrolled sideways: the text stays where it is while typing
-    const std::size_t room = static_cast<std::size_t>(std::max(10, width - (field ? 1 : 4) - static_cast<int>(target.size()) - (this->_editor.vim() != cluster::VimMode::Off && !field ? 16 : 0)));
+    const int labelled = command ? ftxui::string_width(mode.label) + 2 : 0; // the label of a /command, before the target
+    const std::size_t room = static_cast<std::size_t>(std::max(10, width - (field ? 1 : 4) - static_cast<int>(target.size()) - labelled - (this->_editor.vim() != cluster::VimMode::Off && !field ? 16 : 0)));
     struct Row {
         std::size_t start;
         std::size_t end;
@@ -245,8 +262,8 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
     for (std::size_t i = first; i < lines.size() && i < first + shownRows; ++i) {
         const std::size_t ls = lines[i].start;
         const std::size_t le = lines[i].end;
-        ftxui::Elements parts = {ftxui::text(field ? "" : i != 0 ? "   " : mode == '!' ? " $ " : mode == ':' ? " : " : " › ")
-            | ftxui::color(mode == '!' ? this->_theme.warn : this->_theme.accent) | ftxui::bold};
+        ftxui::Elements parts = {ftxui::text(field ? "" : i != 0 ? "   " : mode.kind != cluster::PromptModeKind::None ? " " + mode.sign + " " : std::string(" › "))
+            | ftxui::color(ink) | ftxui::bold};
         this->_promptRows.push_back({ls, le, field ? 0 : 3});
         const std::function<void(std::size_t, std::size_t, bool)> piece = [&](std::size_t x, std::size_t y, bool selected) {
             x = std::max(x, ls);
@@ -258,6 +275,7 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
                 // the text: the @files, ::sessions and the /commands / skills that exist in the accent colour, like the atoms; the #labels
                 // in green, the `code` in yellow; a first /word that does not exist in the colour of the errors
                 for (std::size_t k = x; k < at;) {
+                    const bool named = k < mode.name; // the /command of the mode, in its colour (never "unknown" while it is written)
                     const cluster::PromptMark* mark = nullptr;
                     std::size_t end = at;
                     for (const cluster::PromptMark& m: marks) {
@@ -265,9 +283,11 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
                         else if (m.start > k) end = std::min(end, m.start);
                     }
                     if (mark != nullptr) end = std::min(mark->end, at);
+                    if (named) end = std::min(mode.name, at);
                     if (end == k) ++end;
                     ftxui::Element element = ftxui::text(text.substr(k, end - k));
-                    if (mark == nullptr) element = element | ftxui::color(this->_theme.text);
+                    if (named) element = element | ftxui::color(ink) | ftxui::bold;
+                    else if (mark == nullptr) element = element | ftxui::color(this->_theme.text);
                     else if (mark->kind == cluster::MarkKind::Unknown) element = element | ftxui::color(this->_theme.error) | ftxui::bold | ftxui::underlined;
                     else if (mark->kind == cluster::MarkKind::Code) element = element | ftxui::color(this->_theme.warn) | ftxui::bgcolor(this->_theme.surface);
                     else if (mark->kind == cluster::MarkKind::Tag) element = element | ftxui::color(this->_theme.ok) | ftxui::bold;
@@ -326,6 +346,11 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
         else if (text.empty() && this->_mode == Mode::Normal)
             parts.push_back(ftxui::text(" @ file · / command · ! shell · : command · " + this->_manager.config().keys.at("history") + " history · Esc back · " + this->_manager.config().keys.at("stashes") + " stash · " + this->_manager.config().keys.at("help") + " keys")
                 | ftxui::color(this->_theme.muted) | ftxui::dim);
+        if (i == first && !mode.hint.empty() && lines.size() == 1) { // its arguments, dimmed after it (the room left only)
+            const bool cell = cursorShown && cursor == text.size(); // the cursor past the end: a cell already
+            const int left = static_cast<int>(room) - ftxui::string_width(this->_editor.shown(text)) - 1;
+            if (left > 3) parts.push_back(ftxui::text((cell ? "" : " ") + cluster::one_line(mode.hint, static_cast<std::size_t>(left))) | ftxui::color(this->_theme.muted) | ftxui::dim);
+        }
         parts.push_back(ftxui::filler());
         if (i == first && this->_editor.vim() != cluster::VimMode::Off && !field) {
             static const std::map<cluster::VimMode, std::string> names = {{cluster::VimMode::Insert, "INSERT"}, {cluster::VimMode::Normal, "NORMAL"},
@@ -334,8 +359,9 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
             parts.push_back(ftxui::text(" -- " + names.at(this->_editor.vim()) + " -- " + this->_editor.vimPending() + " ")
                 | ftxui::color(insert ? this->_theme.muted : this->_theme.warn) | ftxui::bold);
         }
-        if (i == first) parts.push_back(mode != '\0' ? ftxui::text(" " + target) | ftxui::color(mode == '!' ? this->_theme.warn : this->_theme.accent) | ftxui::bold
-            : ftxui::text(target) | ftxui::color(this->_theme.muted) | ftxui::dim);
+        if (i == first && command) parts.push_back(ftxui::text(" " + mode.label + " ") | ftxui::color(ink) | ftxui::bold);
+        if (i == first) parts.push_back(mode.kind != cluster::PromptModeKind::None && !command ? ftxui::text(" " + target) | ftxui::color(ink) | ftxui::bold
+            : ftxui::text((command ? " " : "") + target) | ftxui::color(this->_theme.muted) | ftxui::dim);
         rows.push_back(ftxui::hbox(std::move(parts)));
     }
     if (lines.size() > shownRows)

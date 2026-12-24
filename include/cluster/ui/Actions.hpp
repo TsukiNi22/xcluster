@@ -151,6 +151,37 @@ struct SentShown {
     std::vector<cluster::SentPart> parts; // its labels, in order (clicked: opened, the mouse on one: previewed)
 };
 
+// The modes of the prompt, read from how its text starts: one table (Slash.cpp, PROMPT_MODES; the same rows in web.html) for every interface
+enum class PromptModeKind {
+    None,
+    Shell,      // !<command>
+    Ex,         // :<command>
+    Command,    // a /command read only at the start (cluster::slash_start_only), or one being written
+};
+
+enum class PromptInk { Accent, Warn, Ok };   // the colour of a mode, by its name in the theme of each interface
+
+struct PromptCommand {          // a /command read only at the start of the prompt
+    std::string name;
+    std::string id;             // SlashEntry::id
+    std::string cost;
+    std::string hint;           // its arguments, from its description ("": none)
+};
+
+struct PromptCommands {
+    std::vector<cluster::PromptCommand> start;
+    std::set<std::string> others;   // the names usable anywhere (skills, plugins...): typed in full, no mode
+};
+
+struct PromptMode {
+    cluster::PromptModeKind kind = cluster::PromptModeKind::None;
+    std::string sign;           // "$", ":", "/"
+    cluster::PromptInk ink = cluster::PromptInk::Accent;
+    std::string label;          // "shell", "command" (the interface adds the folder, ":help"), an exact /command: its cost
+    std::size_t name = 0;       // Command: the bytes of "/name" at the start of the text
+    std::string hint;           // Command: the arguments of an exact one, none typed yet
+};
+
 struct ActionResult {
     std::string message;    // shown to the user
     bool error = false;
@@ -212,6 +243,8 @@ _cold _nodiscard std::string slash_cost(const cluster::SlashEntry& entry);
 _cold _nodiscard bool slash_start_only(const cluster::SlashEntry& entry);  // a command of xcluster, or one the agent's CLI answers itself
 _cold _nodiscard std::string slash_cost_label(const std::string& cost);
 _cold _nodiscard const std::string& slash_cost_legend(void);
+_cold _nodiscard cluster::PromptCommands prompt_commands(cluster::Manager& manager, const std::string& session);
+_cold _nodiscard cluster::PromptMode prompt_mode(const std::string& text, const cluster::PromptCommands& commands);  // commands: read for a "/" only
 // the ::names of a text: after a line start, a space or a mark (never inside a word: std::string is not one), a name of letters, digits, - _ .
 // (a final . left out: the end of a sentence)
 _cold _nodiscard std::vector<cluster::SessionRef> session_refs(const std::string& text);

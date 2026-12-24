@@ -185,9 +185,15 @@ button.help { padding: 0 7px; margin-left: 8px; font-size: 12px; border-radius: 
 .msg.turn { color: var(--accent); font-size: 14px; } .msg.turn .turn-tool, .msg.turn details { color: var(--muted); font-size: 13px; margin-left: 12px; }
 #turnState { margin-top: auto; } /* the turn going on: at the bottom of the transcript, even a short one (never in the middle, an empty space under it) */
 .msg.turn summary { cursor: pointer; }
-#composer.mode-shell { box-shadow: inset 0 0 0 2px var(--warn, #e0a030); } #composer.mode-ex { box-shadow: inset 0 0 0 2px var(--accent); }
-.mode-badge { font-family: var(--mono, monospace); font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 6px; align-self: center; white-space: nowrap; }
-#composer.mode-shell .mode-badge { color: var(--warn, #e0a030); } #composer.mode-ex .mode-badge { color: var(--accent); }
+#composer.mode-shell, #composer.mode-ex, #composer.mode-command { box-shadow: inset 0 0 0 2px var(--mode); } /* --mode: the colour of the mode of the prompt */
+.mode-badge { font-family: var(--mono, monospace); font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 6px; align-self: center; white-space: nowrap; color: var(--mode); }
+/* a /command read only at the start: its name in the colour of the mode (drawn over the text of the prompt), its arguments dimmed after it */
+#composer.mode-command #promptHl { z-index: 2; }
+#promptHl mark.command { color: var(--mode); background: transparent; }
+#promptHl .hint { color: var(--muted); opacity: .75; }
+@media (max-width: 600px) { /* a phone: its label on the edge of the composer, the prompt keeps its width */
+    #composer.mode-command .mode-badge { position: absolute; top: -10px; right: 10px; z-index: 3; background: var(--surface); }
+}
 .ask-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; align-items: start; }
 .ask-layout > * { min-width: 0; } /* a long word or a wide block never pushes a column over the other */
 .ask-options { display: flex; flex-direction: column; gap: 6px; }
@@ -4579,14 +4585,41 @@ function renderUserPart(div, text) {
     renderText(div, text.slice(last));
 }
 
-// the mode of the prompt: ! a command of the shell, : a command of xcluster (its indicator)
+// the modes of the prompt, one row each (the same as xcluster: Slash.cpp, PROMPT_MODES / prompt_mode). var: autosize() may run before these lines
+var PROMPT_MODES = {"!": {kind: "shell", sign: "$", ink: "warn", label: "shell"}, ":": {kind: "ex", sign: ":", ink: "accent", label: "command"},
+    "/": {kind: "command", sign: "/", ink: "accent", label: "command"}};
+var COMMAND_INKS = {local: "ok", agent: "accent", tokens: "warn"};
+// what picking a /command or a skill costs: its badge and the legend (the same as xcluster: Actions.cpp, slash_cost_label / slash_cost_legend)
+var COST_LABELS = {local: "local · 0 tok", agent: "agent · 0 tok", tokens: "tokens"};
+// the mode of a text (null: none); commands: those read only at the start ({name, id, cost, hint}), names: every name a /word may be
+function modeOf(text, commands, names) {
+    const row = PROMPT_MODES[text[0]];
+    if (!row || text.startsWith("::")) return null; // ::name: a session
+    const mode = Object.assign({name: 0, hint: ""}, row);
+    if (mode.kind !== "command") return mode;
+    let end = text.search(/[ \t\n]/);
+    end = end < 0 ? text.length : end;
+    const first = text.slice(1, end);
+    const word = first.replace(/[\u{E0000}-\u{E007F}]/gu, "");
+    // the one picked among several of the same name: its hidden id
+    const pick = Array.from(first).map((c) => c.codePointAt(0) - 0xE0000).filter((c) => c > 0x20 && c < 0x7F).map((c) => String.fromCharCode(c)).join("");
+    const exact = commands.find((c) => c.name === word && (!pick || c.id === pick));
+    mode.name = end;
+    if (!exact) // still being written: shown while a command may come of it (a path, an unknown word, a skill: a plain prompt)
+        return end === text.length && !pick && !names.has(word) && commands.some((c) => c.name.startsWith(word)) ? mode : null;
+    mode.ink = COMMAND_INKS[exact.cost] || "warn";
+    mode.label = (exact.cost === "local" ? "command · " : "") + COST_LABELS[exact.cost];
+    if (/^ *$/.test(text.slice(end))) mode.hint = exact.hint;
+    return mode;
+}
+// its indicator: the badge and the colour of the composer
 function promptMode() {
-    const v = $("prompt").value;
-    const mode = v.startsWith("!") ? "shell" : v.startsWith(":") ? "ex" : "";
-    $("composer").classList.toggle("mode-shell", mode === "shell");
-    $("composer").classList.toggle("mode-ex", mode === "ex");
-    $("modeBadge").textContent = mode === "shell" ? "$ shell" : mode === "ex" ? ": command" : "";
+    const mode = modeOf($("prompt").value, (known && known.commands) || [], (known && known.names) || new Set());
+    for (const row of Object.values(PROMPT_MODES)) $("composer").classList.toggle("mode-" + row.kind, !!mode && mode.kind === row.kind);
+    $("composer").style.setProperty("--mode", mode ? "var(--" + mode.ink + ")" : "");
+    $("modeBadge").textContent = mode ? mode.sign + " " + mode.label : "";
     $("modeBadge").classList.toggle("hidden", !mode);
+    return mode;
 }
 document.addEventListener("input", (e) => { if (e.target && e.target.id === "prompt") promptMode(); });
 
@@ -4904,11 +4937,16 @@ function autosize() {
 
 // the prompt coloured behind its text: @files, ::sessions, the /commands and skills that exist, #labels, `code`; a first /word that does not
 // exist flagged (the same marks as the terminal and the window: Actions.cpp, prompt_marks); the names of the session read once, again when it changes
-var known = {session: null, names: new Set(), at: 0}; // var: autosize() may run before this line
+var known = {session: null, names: new Set(), commands: [], at: 0}; // var: autosize() may run before this line
 async function loadKnown() {
     if (known.session === current && Date.now() - known.at < 30000) return;
     known.session = current; known.at = Date.now();
-    try { known.names = new Set((await api("/api/complete", {session: current, kind: "known", query: ""})).names || []); highlight(); paintFields(); } catch (error) { /* no names: nothing flagged */ }
+    try {
+        const data = await api("/api/complete", {session: current, kind: "known", query: ""});
+        known.names = new Set(data.names || []);
+        known.commands = data.commands || [];
+        highlight(); paintFields();
+    } catch (error) { /* no names: nothing flagged */ }
 }
 const fieldNames = new Map(); // a session asking a question: its /words and #labels (its fields coloured), read again after 30 s
 function namesOf(session, again) {
@@ -4981,10 +5019,12 @@ function promptMarks(text, names) {
     }
     return marks.sort((x, y) => x[0] - y[0]);
 }
-function marksHtml(text, names) {
+function marksHtml(text, names, command = 0) { // command: the length of the /command of the mode, first
     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     let html = "", last = 0;
-    for (const [a, b, kind] of promptMarks(text, names)) {
+    const marks = promptMarks(text, names).filter((m) => m[0] >= command);
+    if (command) marks.unshift([0, command, "command"]);
+    for (const [a, b, kind] of marks) {
         html += esc(text.slice(last, a)) + "<mark" + (kind ? ' class="' + kind + '"' : "") + ">" + esc(text.slice(a, b)) + "</mark>";
         last = b;
     }
@@ -4994,7 +5034,11 @@ function highlight() {
     if (!known) return;
     const text = $("prompt").value;
     if (/[\/#$]/.test(text)) loadKnown();
-    $("promptHl").innerHTML = marksHtml(text, known.names);
+    const mode = promptMode();
+    let html = marksHtml(text, known.names, mode ? mode.name : 0);
+    if (mode && mode.hint) // after the text, on its line
+        html = html.slice(0, -1) + '<span class="hint">' + (text.endsWith(" ") ? "" : " ") + mode.hint.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>\n";
+    $("promptHl").innerHTML = html;
     $("promptHl").scrollTop = $("prompt").scrollTop;
 }
 // a text field of a question popup (Other, a note, its chat, a message to its session): the editor of the prompt - the same colours behind its
@@ -5258,8 +5302,6 @@ function sourceColor(source) {
     return palette[hash % palette.length];
 }
 
-// what picking a /command or a skill costs: its badge and the legend (the same as xcluster: Actions.cpp, slash_cost_label / slash_cost_legend)
-const COST_LABELS = {local: "local · 0 tok", agent: "agent · 0 tok", tokens: "tokens"};
 const COST_LEGEND = "local · 0 tok: xcluster alone, the session not woken · agent · 0 tok: the agent answers without its model · tokens: a turn of the model";
 
 function drawComplete() {
