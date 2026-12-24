@@ -23,8 +23,9 @@ jobs:
       - name: Install dependencies
         run: |
           set -euo pipefail
-          # Not in the image: toml++ (config.toml), nlohmann/json, Qt6 Widgets (the window front-end); pyte (the terminal checks)
-          dnf install -y tomlplusplus-devel json-devel qt6-qtbase-devel python3-pyte curl
+          # Not in the image: toml++ (config.toml), nlohmann/json, Qt6 Widgets (the window front-end); pyte (the terminal checks),
+          # hunspell (translated view: tells a session name from an ordinary word)
+          dnf install -y tomlplusplus-devel json-devel qt6-qtbase-devel python3-pyte curl hunspell hunspell-en-US
         timeout-minutes: 15
 
       - name: Cache ccache
