@@ -19,6 +19,8 @@ import sys
 import tempfile
 import termios
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness", "fake_claude.py")
@@ -112,7 +114,7 @@ class View:
                 os.waitpid(self.pid, 0)
             except OSError:
                 pass
-        subprocess.run(["pkill", "-f", self.T], check=False)
+        stop_instance(self.T)
         time.sleep(0.5)
         shutil.rmtree(self.T, ignore_errors=True)
 

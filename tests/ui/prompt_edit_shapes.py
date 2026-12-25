@@ -19,6 +19,8 @@ import termios
 import time
 
 import pyte
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 ROOT = tempfile.mkdtemp(prefix="xc-promptshapes-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -142,7 +144,7 @@ class Box:
                 self.core.wait(15)
             except subprocess.TimeoutExpired:
                 self.core.kill()
-        os.system(f"pkill -f {self.T} > /dev/null 2>&1")
+        stop_instance(self.T)
 
 def answers(term: Term, key: bytes, mark: str, sec: float = 8.0) -> bool:
     # the interface still draws: a key, its echo on the screen
@@ -293,5 +295,5 @@ try:
 finally:
     for box in boxes:
         box.close()
-    os.system(f"pkill -f {ROOT} > /dev/null 2>&1")
+    stop_instance(ROOT)
 sys.exit(1 if failed else 0)

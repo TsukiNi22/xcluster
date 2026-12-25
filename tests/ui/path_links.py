@@ -97,6 +97,8 @@ for folder in ("cfg", "data", "run", "cache", "work"):
 PICTURE = f"{T}/work/shot.png"
 # a 4x4 red PNG
 import zlib
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 raw = b"".join(b"\x00" + b"\xff\x00\x00" * 4 for _ in range(4))
 def chunk(kind: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
@@ -179,5 +181,5 @@ try:
 finally:
     if term:
         term.kill()
-    os.system(f"pkill -f {T} > /dev/null 2>&1")
+    stop_instance(T)
 sys.exit(1 if failed else 0)

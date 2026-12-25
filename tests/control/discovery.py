@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
 PORT = 18799
@@ -58,7 +60,7 @@ def stop(process: subprocess.Popen, folder: str) -> None:
         process.wait(10)
     except subprocess.TimeoutExpired:
         process.kill()
-    os.system(f"pkill -f {folder} > /dev/null 2>&1")
+    stop_instance(folder)
 
 T = tempfile.mkdtemp(prefix="xc-discovery-")
 one = core(f"{T}/on", True)

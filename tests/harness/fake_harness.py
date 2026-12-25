@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from fake_stop import stop_instance
 
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -184,5 +185,5 @@ class Core:
     def clean(self) -> None:
         self.synced = False
         self.stop()
-        subprocess.run(["pkill", "-f", self.T], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        stop_instance(self.T)
         shutil.rmtree(self.T, ignore_errors=True)

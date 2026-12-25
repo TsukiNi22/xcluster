@@ -15,6 +15,8 @@ import sys
 import tempfile
 import termios
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 ROOT = tempfile.mkdtemp(prefix="xc-ttyfatal-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -104,7 +106,7 @@ def run(index: int, name: str, number: int, editor_first: bool) -> None:
             core.wait(15)
         except subprocess.TimeoutExpired:
             core.kill()
-        os.system(f"pkill -f {T} > /dev/null 2>&1")
+        stop_instance(T)
 
 run(0, "SIGSEGV", signal.SIGSEGV, False)
 run(1, "SIGFPE", signal.SIGFPE, False)

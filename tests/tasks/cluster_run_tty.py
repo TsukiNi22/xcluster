@@ -10,11 +10,12 @@ import select
 import shutil
 import signal
 import struct
-import subprocess
 import sys
 import tempfile
 import termios
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 T = tempfile.mkdtemp(prefix="xc-runtty-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -166,6 +167,6 @@ try:
         kill(pid, child)
         os.close(fd)
 finally:
-    subprocess.run(["pkill", "-f", T], check=False)
+    stop_instance(T)
     shutil.rmtree(T, ignore_errors=True)
 sys.exit(1 if failed else 0)

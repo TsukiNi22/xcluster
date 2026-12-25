@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 from typing import Callable
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 T = tempfile.mkdtemp(prefix="xc-askrestart-")
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster"))
@@ -200,6 +202,6 @@ finally:
         core.wait(10)
     except subprocess.TimeoutExpired:
         core.kill()
-    os.system(f"pkill -f {T} > /dev/null 2>&1")
+    stop_instance(T)
     shutil.rmtree(T, ignore_errors=True)
 sys.exit(1 if failed else 0)

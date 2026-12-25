@@ -18,6 +18,8 @@ import termios
 import time
 
 import pyte
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 ROOT = tempfile.mkdtemp(prefix="xc-askshapes-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -218,7 +220,7 @@ def run(index: int, name: str, questions: list, mark: str) -> None:
             core.wait(15)
         except subprocess.TimeoutExpired:
             core.kill()
-        os.system(f"pkill -f {T} > /dev/null 2>&1")
+        stop_instance(T)
 
 for at, (title, (given, seen)) in enumerate(SHAPES.items()):
     run(at, title, given, seen)

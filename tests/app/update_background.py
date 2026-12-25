@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness", "fake_claude_agents.py")
@@ -73,7 +75,7 @@ def run(description: str) -> tuple:
             core.wait(20)
         except subprocess.TimeoutExpired:
             core.kill()
-        os.system(f"pkill -f {t} > /dev/null 2>&1")
+        stop_instance(t)
 
 label, done, log, kept = run("Watch the tests")
 check("a background agent labelled at its start: safe", label == "safe", str(label))

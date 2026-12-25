@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 T = tempfile.mkdtemp(prefix="xc-super-")
 TESTED = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -96,5 +98,5 @@ try:
     check("a normal stop: the watcher ends with it, nothing started again", ended and core_pid(2) == 0)
 finally:
     watcher.kill()
-    os.system(f"pkill -f {T} > /dev/null 2>&1")
+    stop_instance(T)
 sys.exit(1 if failed else 0)

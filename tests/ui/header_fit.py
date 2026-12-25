@@ -17,6 +17,8 @@ import termios
 import time
 
 import pyte
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
+from fake_stop import stop_instance
 
 T = tempfile.mkdtemp(prefix="xc-header-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
@@ -106,5 +108,5 @@ for cols in (230, 150, 110, 90):
     finally:
         if term:
             term.kill()
-        os.system(f"pkill -f '{T}' > /dev/null 2>&1") if cols == 90 else None
+        stop_instance(T) if cols == 90 else None
 sys.exit(1 if failed else 0)
