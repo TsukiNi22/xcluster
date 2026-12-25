@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/session/Attachments.hpp"
+#include "cluster/session/Embedded.hpp"
 #include "cluster/config/Settings.hpp"
 #include "cluster/control/Control.hpp"
 #include "cluster/session/Display.hpp"
@@ -632,7 +633,7 @@ self.addEventListener("notificationclick", (e) => {
             index = request.query.contains("index") ? std::stoul(request.query.at("index")) : 0;
         } catch (const std::exception&) {}
         if (!snap || index >= snap->entries.size() || snap->entries[index].kind != cluster::EntryKind::Display) cluster::web_detail::json_(conn, 404, {{"error", "no display"}});
-        else cluster::web_detail::respond_(conn, 200, "application/json; charset=utf-8", snap->entries[index].text, "Cache-Control: private, max-age=86400\r\n");
+        else cluster::web_detail::respond_(conn, 200, "application/json; charset=utf-8", cluster::embedded_text(snap->entries[index].text), "Cache-Control: private, max-age=86400\r\n");
     } else if (post && request.path == "/api/cmd") {
         cluster::Json command = body.is_object() ? body : cluster::Json::object();
         command["origin"] = "web"; // a device of the page (never the global session nor an interface, whatever it says)
