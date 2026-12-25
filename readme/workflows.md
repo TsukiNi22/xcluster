@@ -9,6 +9,7 @@
 | `Build - Packages (CI/CD)` | dispatch, packages | RPM / DEB / Arch packages, signed, pushed to `gh-pages` |
 | `Release - GitHub (CD)` | dispatch, a tag | GitHub release, notes from the section of the tag in `CHANGELOG.md` |
 | `Docs - Pages (CD)` | push to `main` changing `docs/` | copies `docs/` to `gh-pages` (`docs/site` left out) |
+| `Gate (CI)` | by hand | what a push does not run, nothing published: packages and their install, tests under sanitizers, the APK |
 | `Sync Packages (CD)` | push to `gh-pages` | rebuilds the metadata and signatures of the package repository |
 
 `Dispatch (CI/CD)` skips a push that only changes `*.md`, `*.txt` or `docs/`.

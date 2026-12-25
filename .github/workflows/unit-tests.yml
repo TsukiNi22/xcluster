@@ -1,8 +1,20 @@
 name: Unit Tests (CI)
 
 on:
-  workflow_call: # Called by Dispatch (CI/CD): a job of its run, on its ref
+  workflow_call: # Called by Dispatch (CI/CD): a job of its run, on its ref. By the gate with type Asan: address and undefined behaviour sanitizers
+    inputs:
+      type:
+        required: false
+        type: string
+        default: 'Debug'
   workflow_dispatch: # By hand
+    inputs:
+      type:
+        description: 'Build type of the tests'
+        required: false
+        type: choice
+        options: [Debug, Asan]
+        default: 'Debug'
 
 jobs:
   build-unit-tests:
@@ -36,17 +48,18 @@ jobs:
         uses: actions/cache@v5
         with:
           path: /github/home/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ hashFiles('**/*.cpp', '**/*.hpp', 'CMakeLists.txt') }}
+          key: ccache-${{ runner.os }}-${{ inputs.type }}-${{ hashFiles('**/*.cpp', '**/*.hpp', 'CMakeLists.txt') }}
           restore-keys: |
+            ccache-${{ runner.os }}-${{ inputs.type }}-
             ccache-${{ runner.os }}-
 
       - name: Build unit-tests
         run: |
           set -e
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ inputs.type || 'Debug' }} -DBUILD_TESTS=ON
           cmake --build build --parallel $(nproc)
-        timeout-minutes: 60
+        timeout-minutes: 90
 
       - name: Show ccache stats
         run: ccache -s
@@ -65,6 +78,9 @@ jobs:
       - name: Run unit-tests
         working-directory: build
         run: |
+          if [ "${{ inputs.type }}" = "Asan" ]; then # leaks: not the subject of this run (the libraries' own would fail every test)
+            export ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          fi
           # One at a time (timing, a few fixed ports), a quarter of the tests here: every 4th one, from the shard's number
           ctest --output-on-failure -I ${{ matrix.shard }},,4
-        timeout-minutes: 40
+        timeout-minutes: ${{ inputs.type == 'Asan' && 150 || 40 }}

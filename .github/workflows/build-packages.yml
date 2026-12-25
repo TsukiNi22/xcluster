@@ -8,6 +8,10 @@ on:
         required: false
         type: string
         default: 'OFF'
+      publish: # 'true' with a run by hand of the caller: published, else the packages are only built and checked
+        required: false
+        type: string
+        default: 'false'
     outputs: # what passed its install in a clean container (the RPM: else this workflow fails)
       deb_proven:
         value: ${{ jobs.check-deb.outputs.proven }}
@@ -20,6 +24,11 @@ on:
         required: true
         type: string
         default: 'OFF'
+      publish:
+        description: 'Publish the packages that pass'
+        required: false
+        type: string
+        default: 'true'
 
 env:
   NAME: "xcluster" # the packages <name>-op / -db / -as (the executable) and the global <name>, each in the stable or the -pre channel
@@ -375,7 +384,7 @@ jobs:
   # >>> gh-pages >>> (removed by setup.sh without the gh-pages option: the packages stay as artifacts of the run)
   publish: # a run by hand only: a push publishes from Dispatch, once the unit tests passed too
     needs: [build-packages, check-rpm, check-deb, check-arch]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.check-rpm.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish == 'true' && needs.check-rpm.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/publish-packages.yml

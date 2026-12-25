@@ -1,0 +1,56 @@
+name: Gate (CI)
+
+# By hand, before a release: what a push does not run. Nothing is published, pushed or pruned.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  packages:
+    permissions:
+      contents: write # asked by the publication job of the called workflow, checked even though it does not run here
+      packages: read
+    uses: ./.github/workflows/build-packages.yml
+    with:
+      stable: 'OFF'
+      publish: 'false'
+    secrets: inherit
+
+  sanitizers:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      type: 'Asan'
+    secrets: inherit
+
+  apk:
+    runs-on: ${{ vars.RUNNER }} # its image holds the Android SDK and a JDK
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends librsvg2-bin
+        timeout-minutes: 10
+
+      - name: Build the APK
+        run: |
+          set -euo pipefail
+          # its icon comes from the xcluster binary, not built here: a square in its place
+          printf '#!/bin/sh\necho %s\n' "'<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"192\" height=\"192\"><rect width=\"192\" height=\"192\"/></svg>'" > "$RUNNER_TEMP/icon"
+          chmod +x "$RUNNER_TEMP/icon"
+          version="$(sed -n 's/^project(.* VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)"
+          XDG_CONFIG_HOME="$RUNNER_TEMP/config" android/build.sh "$version" "$RUNNER_TEMP/icon" "$RUNNER_TEMP/app"
+          test -s "$RUNNER_TEMP/app/xcluster.apk"
+        timeout-minutes: 15
