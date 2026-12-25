@@ -77,21 +77,33 @@ jobs:
     uses: ./.github/workflows/build.yml
     secrets: inherit
 
-  notify-build-packages:
-    needs: [dispatch, notify-unit-tests]
-    if: needs.dispatch.outputs.ignore == 'false' && needs.dispatch.outputs.build == 'true' && needs.notify-unit-tests.result == 'success'
+  notify-build-packages: # beside the unit tests: nothing is published before both passed
+    needs: dispatch
+    if: needs.dispatch.outputs.ignore == 'false' && needs.dispatch.outputs.build == 'true'
     permissions:
-      contents: write # the packages repository on gh-pages
+      contents: write # asked by its publication by hand, checked even when that job does not run
       packages: read
     uses: ./.github/workflows/build-packages.yml
     with:
       stable: ${{ needs.dispatch.outputs.stable }}
     secrets: inherit
 
+  notify-publish-packages:
+    needs: [dispatch, notify-unit-tests, notify-build-packages]
+    if: needs.notify-unit-tests.result == 'success' && needs.notify-build-packages.result == 'success'
+    permissions:
+      contents: write # the packages repository on gh-pages
+      packages: read
+    uses: ./.github/workflows/publish-packages.yml
+    with:
+      deb_proven: ${{ needs.notify-build-packages.outputs.deb_proven }}
+      arch_proven: ${{ needs.notify-build-packages.outputs.arch_proven }}
+    secrets: inherit
+
   notify-release:
     # GitHub release of a tag (notes = section of the CHANGELOG), once its packages are published
-    needs: [dispatch, notify-build-packages]
-    if: github.ref_type == 'tag' && needs.dispatch.outputs.ignore == 'false' && needs.notify-build-packages.result == 'success'
+    needs: [dispatch, notify-publish-packages]
+    if: github.ref_type == 'tag' && needs.dispatch.outputs.ignore == 'false' && needs.notify-publish-packages.result == 'success'
     permissions:
       contents: write # the release
       packages: read
@@ -102,8 +114,8 @@ jobs:
   # commit containing [release], once the unit tests passed. The receiving repository listens with 'on: repository_dispatch: types: [<event>]',
   # the token (secret) needs the 'repo' scope on it. Uncomment and set the repository / event to use it.
   #notify-downstream:
-  #  needs: [dispatch, notify-unit-tests, notify-build-packages]
-  #  if: always() && needs.dispatch.outputs.ignore == 'false' && needs.notify-unit-tests.result == 'success' && (needs.dispatch.outputs.build == 'true' || needs.dispatch.outputs.release == 'true') && (needs.notify-build-packages.result == 'success' || needs.notify-build-packages.result == 'skipped')
+  #  needs: [dispatch, notify-unit-tests, notify-publish-packages]
+  #  if: always() && needs.dispatch.outputs.ignore == 'false' && needs.notify-unit-tests.result == 'success' && (needs.dispatch.outputs.build == 'true' || needs.dispatch.outputs.release == 'true') && (needs.notify-publish-packages.result == 'success' || needs.notify-publish-packages.result == 'skipped')
   #
   #  runs-on: ${{ vars.RUNNER }}
   #  defaults:
