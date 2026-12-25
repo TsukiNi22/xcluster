@@ -605,18 +605,24 @@ _cold void cluster::Manager::autonomeTick_(void)
                         }
                         continue;
                     }
-                    if ((questionsRule == "global" || questionsRule == "mixed") && global) {
-                        if (questionsRule == "global") {
+                    const std::string to = (questionsRule == "global" || questionsRule == "mixed") && global ? this->decider_(snap) : std::string();
+                    if (!to.empty()) {
+                        if (questionsRule == "global" && to == GLOBAL_ID) {
                             this->askGlobal(id, p.requestId, questions);
                         } else {
-                            this->send(GLOBAL_ID, "[autonomous mode: questions from " + snap.spec.name + " (" + id + ")] " + questions.dump(-1, ' ', false, cluster::JSON_LENIENT)
+                            {
+                                std::lock_guard<std::mutex> lock(this->_mutex);
+                                this->giveAnswer_(to, id, p.requestId);
+                            }
+                            this->send(to, "[autonomous mode: questions from " + snap.spec.name + " (" + id + ")] " + questions.dump(-1, ' ', false, cluster::JSON_LENIENT)
                                 + "\nThe user is away. Answer them with session_allow {session: \"" + id + "\", request_id: \"" + p.requestId + "\", answers: {<question>: <label>}}: "
-                                "what you can decide from the project. A set with a product choice or one that cannot be undone: don't answer it, set it aside for the user with "
-                                "autonome {action: \"aside\", session: \"" + id + "\", request_id: \"" + p.requestId + "\", why: <one line>}. Never ask the user now.", false, {}, "mcp");
+                                "what you can decide from the project. A set with a product choice or one that cannot be undone: don't answer it, "
+                                + (to == GLOBAL_ID ? "set it aside for the user with autonome {action: \"aside\", session: \"" + id + "\", request_id: \"" + p.requestId + "\", why: <one line>}."
+                                    : std::string("it goes aside for the user by itself.")) + " Never ask the user now.", false, {}, "mcp");
                         }
                         this->_autoGiven[id + "/" + p.requestId] = cluster::now_ms();
                         tally("global");
-                        this->autonomeLog_(id, p.description, "given to the global session", "questions " + questionsRule);
+                        this->autonomeLog_(id, p.description, to == GLOBAL_ID ? "given to the global session" : "given to its parent", "questions " + questionsRule);
                         continue;
                     }
                     const cluster::Json answers = recommended_(questions);
@@ -637,15 +643,28 @@ _cold void cluster::Manager::autonomeTick_(void)
                     this->autonomeLog_(id, p.tool + ": " + p.description, "denied (user away)", "permissions " + permissions + (permissions == "deny" ? "" : id == GLOBAL_ID
                         ? ", the global's own request" : ", no global session"));
                 } else {
-                    if (!told)
-                        this->send(GLOBAL_ID, "[autonomous mode: permission request from " + snap.spec.name + " (" + id + ")] " + std::string(p.safety ? "stopped by the safety check of "
+                    const std::string to = this->decider_(snap);
+                    if (to.empty()) { // no session may decide it: the user's, on their return
+                        (void)this->autonomeAside(id, p.requestId, "no session may decide it");
+                        tally("waiting");
+                        continue;
+                    }
+                    if (!told) {
+                        {
+                            std::lock_guard<std::mutex> lock(this->_mutex);
+                            this->giveAnswer_(to, id, p.requestId);
+                        }
+                        this->send(to, "[autonomous mode: permission request from " + snap.spec.name + " (" + id + ")] " + std::string(p.safety ? "stopped by the safety check of "
                             "Claude Code: " : "") + p.tool + ": " + cluster::one_line(p.description, 400) + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")")
                             + " - request_id \"" + p.requestId + "\"\nThe user is away. Decide it with session_allow {session: \"" + id + "\", request_id, behavior: allow | deny}: "
                             "refuse what is weak, dangerous or implies too much (destroying data, spending tokens or money, rewriting the rules of a whole project), "
-                            "allow ordinary work; or leave it for the user with autonome {action: \"aside\", session, request_id, why}. Never ask the user now.", false, {}, "mcp");
+                            "allow ordinary work; or leave it for the user" + (to == GLOBAL_ID ? " with autonome {action: \"aside\", session, request_id, why}" : "")
+                            + ". Never ask the user now.", false, {}, "mcp");
+                    }
                     this->_autoGiven[id + "/" + p.requestId] = cluster::now_ms();
                     tally("global");
-                    this->autonomeLog_(id, p.tool + ": " + p.description, "given to the global session to judge", "permissions " + permissions);
+                    this->autonomeLog_(id, p.tool + ": " + p.description, to == GLOBAL_ID ? "given to the global session to judge" : "given to its parent to judge",
+                        "permissions " + permissions);
                 }
             } catch (const std::exception& e) {
                 this->autonomeLog_(id, p.description, std::string("failed: ") + e.what(), "-");

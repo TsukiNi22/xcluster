@@ -339,6 +339,12 @@ _cold void subGate_(cluster::Manager& manager, const std::string& owner, const c
         refuse("the tool " + tool + " is off for the sub-sessions ("
             + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add off, or an agent which asks no permission for it; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
             + " in the settings): ask the user");
+    if (cmd == "allow") { // a sub-global decides the requests it was given, one at a time; the others are the user's
+        const std::string request_id = arg_(request, "request_id");
+        if (request_id.empty() || !manager.mayAnswer(owner, manager.resolve(arg_(request, "session")), request_id))
+            refuse("not allowed: a session answers only the requests of its sessions it was given (with their request_id)");
+        if (arg_(request, "behavior") == "always") refuse("not allowed: a rule kept for good is the user's; allow or deny this one");
+    }
     const bool spawn = manager.config().subSpawn;
     const cluster::Json options = request.contains("options") && request["options"].is_object() ? request["options"] : cluster::Json::object();
     // a sub-global: the sessions under it and of its category only (the category of one stays its own), what reaches others refused; the session

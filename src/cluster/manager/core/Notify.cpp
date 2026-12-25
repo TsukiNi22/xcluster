@@ -550,10 +550,10 @@ void cluster::Manager::keptWatch_(void)
     }
 }
 
-void cluster::Manager::blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, const bool globalTold)
+void cluster::Manager::blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, const std::string& told)
 {
-    // a session stopped on a permission or a question: who started it is told whatever its rule, once a request (the global session already told by the
-    // setting that lets it answer: not twice)
+    // a session stopped on a permission or a question: who started it is told whatever its rule, once a request (the one already asked to decide it: not
+    // twice)
     if (session == GLOBAL_ID || requestId.empty()) return;
     const std::optional<cluster::Snapshot> snap = this->snapshot(session);
     if (!snap) return;
@@ -566,12 +566,46 @@ void cluster::Manager::blocked_(const std::string& session, const std::string& n
         if (followers->second.contains(parent)) who.insert(parent);
         else who = followers->second;
         who.erase(session);
-        if (globalTold) who.erase(GLOBAL_ID);
+        who.erase(told);
         if (who.empty()) return;
         if (this->_blockedTold.size() > 2000) this->_blockedTold.clear();
         if (!this->_blockedTold.insert(session + "/" + requestId).second) return;
     }
     this->tellOwners_(who, "[blocked: " + name + " (" + session + ")]\nit waits for the user: " + cluster::one_line(what, 400));
+}
+
+_cold std::string cluster::Manager::answerer_(const cluster::Snapshot& snap)
+{
+    // a grandchild: the global session is refused by the session policy, so its direct parent is asked (a sub-global decides only what it was given)
+    const std::string parent = snap.spec.parent.empty() ? std::string(GLOBAL_ID) : snap.spec.parent;
+    if (parent == snap.spec.id) return {};
+    const std::optional<cluster::Snapshot> up = this->snapshot(parent);
+    if (!up || up->spec.halted) return {};
+    const cluster::Config& config = this->config();
+    if (parent != GLOBAL_ID && (!config.mcpTool("session_allow") || cluster::kind_of(up->spec) != cluster::SessionKind::SubGlobal)) return {};
+    const cluster::SessionPolicy policy = cluster::policy_parse(config.sessionPolicy).value_or(cluster::SessionPolicy::ParentChild);
+    const cluster::AnnexReach reach = cluster::annex_reach_parse(config.annexToGlobal).value_or(cluster::AnnexReach::None);
+    return cluster::tree_allows(this->forest(), policy, reach, parent, snap.spec.id, cluster::TreeCall::Act).ok ? parent : std::string();
+}
+
+_cold std::string cluster::Manager::decider_(const cluster::Snapshot& snap)
+{
+    // while the user is away: the global session for its own children (even one on its way), the direct parent for a grandchild
+    if (snap.spec.parent.empty() || snap.spec.parent == GLOBAL_ID) return GLOBAL_ID;
+    return this->answerer_(snap);
+}
+
+_cold void cluster::Manager::giveAnswer_(const std::string& receiver, const std::string& session, const std::string& requestId)
+{
+    if (receiver == GLOBAL_ID) return; // its own rights (the session policy)
+    if (this->_mayAnswer.size() > 2000) this->_mayAnswer.clear();
+    this->_mayAnswer.insert(receiver + "/" + session + "/" + requestId);
+}
+
+_cold bool cluster::Manager::mayAnswer(const std::string& receiver, const std::string& session, const std::string& requestId)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_mayAnswer.contains(receiver + "/" + session + "/" + requestId);
 }
 
 cluster::Json cluster::Manager::reportInfo(const std::string& id)

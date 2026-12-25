@@ -115,17 +115,23 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                     (void)this->notify(n, "question");
                 }
                 const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
-                if (this->config().globalAnswers && event.session != GLOBAL_ID && snap && !snap->permissions.empty() && this->snapshot(GLOBAL_ID)) {
-                    // the global session may choose the answer (the user may answer it first: its popup)
+                const std::string receiver = this->config().globalAnswers && event.session != GLOBAL_ID && snap && !snap->permissions.empty()
+                    ? this->answerer_(*snap) : std::string();
+                if (!receiver.empty()) {
+                    // the session above may choose the answer (the user may answer it first: its popup)
                     const cluster::Permission& p = snap->permissions.back();
+                    {
+                        std::lock_guard<std::mutex> lock(this->_mutex);
+                        this->giveAnswer_(receiver, event.session, p.requestId);
+                    }
                     try {
-                        this->send(GLOBAL_ID, "[question from " + name + " (" + event.session + ")] " + p.input.value("questions", cluster::Json::array()).dump(-1, ' ', false, cluster::JSON_LENIENT)
+                        this->send(receiver, "[question from " + name + " (" + event.session + ")] " + p.input.value("questions", cluster::Json::array()).dump(-1, ' ', false, cluster::JSON_LENIENT)
                             + "\nAnswer it with session_allow {session: \"" + event.session + "\", request_id: \"" + p.requestId + "\", answers: {question: label}} "
                             "when you know what the user wants; else leave it to the user (its popup is shown to them).", false, {}, "mcp");
                     } catch (const utils::exception::IException&) {}
                 }
                 if (snap && !snap->permissions.empty())
-                    this->blocked_(event.session, name, snap->permissions.back().requestId, "a question to the user", this->config().globalAnswers);
+                    this->blocked_(event.session, name, snap->permissions.back().requestId, "a question to the user", receiver);
                 break;
             }
             {
@@ -158,25 +164,29 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                     : std::vector<std::pair<std::string, std::string>>{{"allow", "Allow"}, {"deny", "Deny"}, {"open", "Open"}};
                 (void)this->notify(n, safety ? "error" : "permission");
             }
-            if (event.session != GLOBAL_ID) { // who started it is told whatever its report rule; the global session once, by one of the two
+            if (event.session != GLOBAL_ID) { // who started it is told whatever its report rule; the one asked to decide once, by one of the two
                 const std::optional<cluster::Snapshot> asked = this->snapshot(event.session);
                 if (asked && !asked->permissions.empty()) {
                     const std::string mode = this->permissionMode_(*asked, asked->permissions.back());
-                    this->blocked_(event.session, name, asked->permissions.back().requestId, event.text, this->config().bypassToGlobal && (mode == "auto" || mode == "dontAsk"));
+                    const bool decided = this->config().bypassToGlobal && (mode == "auto" || mode == "dontAsk");
+                    this->blocked_(event.session, name, asked->permissions.back().requestId, event.text, decided ? this->answerer_(*asked) : std::string());
                 }
             }
             if (event.session != GLOBAL_ID && this->config().bypassToGlobal) {
                 // a sub-session in a mode that never asks the user (bypassPermissions, auto, dontAsk): what it still asks - the safety check of
-                // Claude Code too - decided by the global session (the user can still answer it)
+                // Claude Code too - decided by the session above it (the global session, or its sub-global; the user can still answer it)
                 const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
                 const std::string mode = snap && !snap->permissions.empty() ? this->permissionMode_(*snap, snap->permissions.back()) : std::string();
-                if (snap && (mode == "auto" || mode == "dontAsk") && !snap->permissions.empty() && this->snapshot(GLOBAL_ID)) {
+                const std::string receiver = snap && (mode == "auto" || mode == "dontAsk") && !snap->permissions.empty() ? this->answerer_(*snap) : std::string();
+                if (!receiver.empty()) {
                     // each request told once, the ones still pending in one message (never the same again, never one already answered)
                     std::vector<cluster::Permission> fresh;
                     {
                         std::lock_guard<std::mutex> lock(this->_mutex);
                         for (const cluster::Permission& p: snap->permissions)
                             if (p.tool != "AskUserQuestion" && this->permissionMode_(*snap, p) == mode && this->_permToGlobal.insert(event.session + "/" + p.requestId).second) fresh.push_back(p);
+                        for (const cluster::Permission& p: fresh)
+                            this->giveAnswer_(receiver, event.session, p.requestId);
                         if (this->_permToGlobal.size() > 2000) this->_permToGlobal.clear();
                     }
                     std::string list;
@@ -185,7 +195,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                             + (p.reason.empty() ? "" : " (why it asks: " + cluster::one_line(p.reason, 300) + ")") + " - request_id \"" + p.requestId + "\"" + cluster::manager_detail::asked_of_(p.input);
                     if (!fresh.empty())
                         try {
-                            this->send(GLOBAL_ID, "[permission request" + std::string(fresh.size() > 1 ? "s" : "") + " from " + name + " (" + event.session + ")]" + list
+                            this->send(receiver, "[permission request" + std::string(fresh.size() > 1 ? "s" : "") + " from " + name + " (" + event.session + ")]" + list
                                 + "\nIts mode is " + mode + " (it never asks the user): you decide each with session_allow {session: \"" + event.session
                                 + "\", request_id, behavior: allow | deny} (allow on a safety check: it runs anyway). Ask the user first (AskUserQuestion) when it may "
                                 "destroy data or you are unsure. A request already answered is gone: never answer it again.", false, {}, "mcp");

@@ -241,6 +241,7 @@ class Manager {
         std::map<std::string, std::map<std::string, unsigned>> _subscribed; // session -> who subscribed to it: its REPORT_* mask (kept in the state)
         std::set<std::string> _reportNext;              // sessions that asked to send up the next turn their background wakes them for
         std::set<std::string> _blockedTold;             // permission requests already told to who follows their session
+        std::set<std::string> _mayAnswer;               // "<receiver>/<session>/<request id>": the requests a sub-global was given to decide
         std::int64_t _keptChecked = 0;                  // the last look at the awaited backgrounds (ms)
         bool _globalNew = false;                        // the global session starts a new conversation (marked in its transcript)
         std::atomic<std::uint64_t> _focusVersion{0};
@@ -461,7 +462,11 @@ class Manager {
         void keptWatch_(void);                          // a background that ended without waking its session: told once
         void tellOwners_(const std::set<std::string>& who, const std::string& text); // told: the global session by a prompt, a sub-session at its next step
         void jobEnded_(const cluster::Job& job, const std::string& text); // the end of a job told to its session and / or the one that started it
-        void blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, bool globalTold);
+        void blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, const std::string& told);
+        // who may decide the requests of a session: its direct parent when the session policy and its tools let it, empty: the user only
+        _cold _nodiscard std::string answerer_(const cluster::Snapshot& snap);
+        _cold _nodiscard std::string decider_(const cluster::Snapshot& snap); // the same while the user is away: the global session for its children
+        _cold void giveAnswer_(const std::string& receiver, const std::string& session, const std::string& requestId); // (locked) kept: it may answer that one
         void replyEnd_(const cluster::Event& event, const std::string& name, const bool all = false);   // an end of turn: the global session told
         _cold bool describe_(const std::string& id, const std::string& text, const bool given); // false: no such session
         _cold void describeAuto_(const std::string& id);    // written by xcluster (its thread)
@@ -690,6 +695,7 @@ class Manager {
         _cold _nodiscard cluster::Forest forest(void) const;   // the trees of the open sessions (Tree.hpp: kinds and parents)
         _cold void wrote(const std::string& from, const std::string& to);              // a message of one session to another (its answer allowed later)
         _cold _nodiscard bool answers(const std::string& from, const std::string& to); // from answers a message to it of to (taken: once)
+        _cold _nodiscard bool mayAnswer(const std::string& receiver, const std::string& session, const std::string& requestId); // a request it was given to decide
         _cold _nodiscard std::string treeCheck(const cluster::TreeChange& change) const; // why it can't be done ("": it can)
         // a change of place (Manager-Tree.cpp): now when the session is idle, else at the end of its turn; {id, action, when: now | end of turn, ...}
         _cold cluster::Json treeChange(const cluster::TreeChange& change);

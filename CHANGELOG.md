@@ -45,6 +45,8 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- A permission or a question of a session under a sub-global goes to that sub-global (it answers it with `session_allow`, one request at a
+  time), and a session made a sub-global gets the tool at once.
 - The speech recognition no longer stays running, microphone open, when xcluster crashes.
 - A changed system prompt is no longer announced as taken at the next start: a resumed conversation keeps it until a compaction or /clear.
 - Web page: /update session and /update sessions, and the Restart button of Settings > Overview, work; the Aliases page shows its aliases.

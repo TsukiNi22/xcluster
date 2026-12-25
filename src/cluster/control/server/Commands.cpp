@@ -502,6 +502,7 @@ _cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead, c
             "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act",
             "session_promote", "session_demote", "session_split", "session_reparent"})
             tools.push_back(tool);
+        if (config.mcpTool("session_allow")) tools.push_back("session_allow"); // the requests of its sessions it is given to decide
     } else {
         tools.push_back("session_request_split"); // a sub-session: its work too big, its parent asked to split it
         if (peers_(config)) // the sessions its session policy lets it reach (siblings...), to see and to write to
