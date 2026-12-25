@@ -18,8 +18,8 @@ File Description:
 \**************************************************************/
 
 #include "cluster/base/Tools.hpp"
-#include "cluster/ui/Vision.hpp"
 #include "cluster/base/Field.hpp"
+#include "cluster/ui/Vision.hpp"
 #include <ftxui/screen/string.hpp>
 #include <functional>
 #include <algorithm>

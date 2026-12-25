@@ -14,8 +14,8 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/tools/CodeExternal.hpp"
-#include "cluster/manager/Report.hpp"     // cluster::report_rank
 #include "cluster/session/Context.hpp"      // cluster::context_choice
+#include "cluster/manager/Report.hpp"     // cluster::report_rank
 #include "cluster/session/Origin.hpp"
 #include "cluster/config/Config.hpp"
 #include "cluster/session/Tree.hpp"

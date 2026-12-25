@@ -194,6 +194,13 @@ _cold static cluster::Alias alias_(const std::string& name, const cluster::Json&
     return alias;
 }
 
+/* listed first: the undecided ones nobody proposed for, by category; then the decided ones */
+_cold static int rank_(const cluster::Alias& a)
+{
+    const int category = a.category == "dangerous" ? 1 : a.category == "replaces" ? 2 : 3;
+    return a.decision != "undecided" ? category + 4 : a.by.empty() ? category : 0;
+}
+
 _cold std::map<std::string, std::string> cluster::alias_parse(const std::string& listing)
 {
     std::map<std::string, std::string> names;
@@ -248,11 +255,7 @@ _cold std::vector<cluster::Alias> cluster::alias_list(const bool wait)
     std::vector<cluster::Alias> list;
     for (const std::string& name: names)
         list.push_back(alias_(name, cluster::json_field(registry, name.c_str(), cluster::Json()), shell));
-    const auto rank = [](const cluster::Alias& a) {
-        const int category = a.category == "dangerous" ? 1 : a.category == "replaces" ? 2 : 3;
-        return a.decision != "undecided" ? category + 4 : a.by.empty() ? category : 0;
-    };
-    std::stable_sort(list.begin(), list.end(), [&rank](const cluster::Alias& a, const cluster::Alias& b) {return rank(a) < rank(b);});
+    std::stable_sort(list.begin(), list.end(), [](const cluster::Alias& a, const cluster::Alias& b) {return rank_(a) < rank_(b);});
     return list;
 }
 

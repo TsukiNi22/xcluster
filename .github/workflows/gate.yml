@@ -16,7 +16,7 @@ jobs:
     uses: ./.github/workflows/build-packages.yml
     with:
       stable: 'OFF'
-      publish: 'false'
+      publish: 'no' # not 'false': actionlint reads it as a boolean
     secrets: inherit
 
   sanitizers:

@@ -48,8 +48,8 @@ done
 
 # the notifications: the status bar icon is a flat alpha mask (white on transparent: the terminals and its face cut out of the front one,
 # 24 dp at every density) and the large icon the coloured logo (the launcher one, 256 px)
+sed -e 's/#8a93a6/#ffffff/g; s/#6d8ef0/#ffffff/g; s/#15171b/#000000/g; s/ opacity="[.0-9]*"//g' "$work/icon.svg" > "$work/stat.svg"
 if command -v magick > /dev/null; then
-    sed -e 's/#8a93a6/#ffffff/g; s/#6d8ef0/#ffffff/g; s/#15171b/#000000/g; s/ opacity="[.0-9]*"//g' "$work/icon.svg" > "$work/stat.svg"
     for pair in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
         density="${pair%%:*}"
         size="${pair##*:}"
@@ -62,6 +62,16 @@ if command -v magick > /dev/null; then
     command mkdir -p "$work/res/drawable-nodpi"
     magick -background none -density 768 "$work/icon.svg" -resize 210x210 -gravity center \
         \( -size 256x256 xc:none -fill '#1e2128' -draw "roundrectangle 0,0,255,255,52,52" \) +swap -composite "$work/res/drawable-nodpi/ic_large.png"
+else
+    # rsvg-convert alone: the same files (the code names them), the face not cut out nor the square behind the large one
+    for pair in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
+        density="${pair%%:*}"
+        size="${pair##*:}"
+        command mkdir -p "$work/res/drawable-$density"
+        rsvg-convert -w "$size" -h "$size" "$work/stat.svg" -o "$work/res/drawable-$density/ic_stat.png"
+    done
+    command mkdir -p "$work/res/drawable-nodpi"
+    rsvg-convert -w 256 -h 256 "$work/icon.svg" -o "$work/res/drawable-nodpi/ic_large.png"
 fi
 
 # its name under the icon: the label given (XML escaped) in a copy of the manifest

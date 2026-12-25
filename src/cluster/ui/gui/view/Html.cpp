@@ -13,8 +13,8 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
-#include "cluster/ui/Gauge.hpp"
 #include "cluster/base/Field.hpp"
+#include "cluster/ui/Gauge.hpp"
 
 QString cluster::gui_ui::bars_html_(const std::string& text, const cluster::Style& st)
 {

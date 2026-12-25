@@ -12,9 +12,9 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/session/Embedded.hpp"
 #include "cluster/ui/gui/GuiUi.hpp"
 #include "cluster/base/Field.hpp"
-#include "cluster/session/Embedded.hpp"
 
 QImage cluster::gui_ui::chart_(const cluster::Json& d, const cluster::Style& st)
 {

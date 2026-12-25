@@ -17,7 +17,6 @@ File Description:
 #include "cluster/voice/VoiceEngines.hpp"
 #include "cluster/tools/CodeExternal.hpp"
 #include "cluster/tools/ToolManager.hpp"
-#include "cluster/tools/Aliases.hpp"
 #include "cluster/voice/Vocabulary.hpp"
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_choice, context_override, context_measured
@@ -26,6 +25,7 @@ File Description:
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/tools/CodeMode.hpp"
 #include "cluster/manager/Method.hpp"
+#include "cluster/tools/Aliases.hpp"
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/agent/Models.hpp"
 #include "cluster/tools/Skills.hpp"

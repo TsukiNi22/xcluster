@@ -15,8 +15,8 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/session/live/SessionShared.hpp"
-#include "cluster/session/Embedded.hpp"
 #include "cluster/tools/ToolManager.hpp"
+#include "cluster/session/Embedded.hpp"
 #include "cluster/session/Session.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/tools/Plugins.hpp"

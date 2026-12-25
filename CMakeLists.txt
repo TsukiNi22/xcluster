@@ -67,7 +67,7 @@ elseif (GATE_JOBS LESS 1)
 endif()
 find_program(FLOCK_PROGRAM flock)
 if (FLOCK_PROGRAM)
-    set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_CURRENT_SOURCE_DIR}/cmake/jobs-gate.sh ${GATE_JOBS} ${CMAKE_BINARY_DIR}/jobs-gate ${CCACHE_PROGRAM})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_CURRENT_SOURCE_DIR}/cmake/jobs-gate.sh ${GATE_JOBS} ${CMAKE_BINARY_DIR}/jobs-gate ${CMAKE_CXX_COMPILER_LAUNCHER}) # ccache when found
     message(STATUS "xcluster: ${GATE_JOBS} compilations at once at most (BUILD_MEMORY_MB=${BUILD_MEMORY_MB}, BUILD_JOBS to force)")
 endif()
 

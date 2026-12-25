@@ -24,8 +24,8 @@ File Description:
 #define _Attribute
 #include "cluster/agent/Auth.hpp"
 #include <functional>
-#include <numeric>
 #include <algorithm>
+#include <numeric>
 #include <iomanip>
 #include <fstream>
 #include <sstream>
