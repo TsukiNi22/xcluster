@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/session/Attachments.hpp"
+#include "cluster/session/Pictures.hpp"
 #include "cluster/base/Tools.hpp"
 #include <filesystem>
 #include <functional>
@@ -24,6 +25,9 @@ File Description:
 #include <vector>
 #include <random>
 #include <cstdio>
+
+#define LINE_OPEN "<xcluster-attachments "
+#define LINE_CLOSE "</xcluster-attachments>"
 
 /* tools */
 [[noreturn]] _cold static void refuse_(const std::string& why)
@@ -64,6 +68,59 @@ _cold static std::string new_id_(void)
 _cold static std::string image_extension_(const std::string& mime)
 {
     return mime == "image/png" ? ".png" : mime == "image/jpeg" ? ".jpg" : mime == "image/gif" ? ".gif" : mime == "image/webp" ? ".webp" : "";
+}
+
+// a picture format the models do not read: converted to JPEG
+_cold static bool converted_(const std::string& mime)
+{
+    return mime == "image/bmp" || mime == "image/tiff" || mime == "image/heic" || mime == "image/avif";
+}
+
+_cold static void write_(const std::filesystem::path& path, const std::string& data)
+{
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file.write(data.data(), static_cast<std::streamsize>(data.size()));
+    if (!file) refuse_("cannot write " + path.string());
+    ::chmod(path.c_str(), 0600); // never executable
+}
+
+// `data` through magick, "" when it is missing / fails; bounded: the pixels of a small file (a bomb from a device of the page) fail it
+_cold static std::string magick_(const std::string& data, const std::filesystem::path& stem, const std::string& from, const std::string& to, const std::vector<std::string>& options)
+{
+    std::error_code error;
+    const std::filesystem::path source = stem.string() + "-in" + from;
+    const std::filesystem::path result = stem.string() + "-out" + to;
+    write_(source, data);
+    std::vector<std::string> args = {"magick", "-limit", "memory", "1GiB", "-limit", "map", "2GiB", "-limit", "disk", "4GiB", source.string() + "[0]", "-auto-orient"};
+    if (from == ".gif") args[args.size() - 2] = source.string();
+    args.insert(args.end(), options.begin(), options.end());
+    args.push_back(result.string());
+    const cluster::Captured run = cluster::capture(args, "", 60);
+    std::ifstream file(result, std::ios::binary);
+    std::string out((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    std::filesystem::remove(source, error);
+    std::filesystem::remove(result, error);
+    return run.code == 0 ? out : "";
+}
+
+// what is known of a stored picture, beside it (hidden): where it came from, its size, its full-size copy
+_cold static void note_(const std::filesystem::path& dir, const std::string& id, const std::string& name, const std::string& from, const std::string& data, const std::string& full)
+{
+    const cluster::PictureSize size = cluster::picture_size(data);
+    const cluster::Json note = {{"from", from.empty() ? "this computer" : from}, {"name", name}, {"width", size.width}, {"height", size.height}, {"full", full}};
+    write_(dir / ("." + id + ".info"), note.dump());
+}
+
+// the hidden files of an attachment go with it
+_cold static void forget_(const std::filesystem::path& dir, const std::string& id)
+{
+    std::error_code error;
+    std::vector<std::filesystem::path> gone;
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(dir, error)) {
+        const std::string file = entry.path().filename().string();
+        if (file.starts_with("." + id + ".") || file.starts_with("." + id + "-")) gone.push_back(entry.path());
+    }
+    for (const std::filesystem::path& path: gone) std::filesystem::remove(path, error);
 }
 
 _cold static bool within_(const std::filesystem::path& file, const std::filesystem::path& folder)
@@ -107,11 +164,15 @@ _cold static void trim_kept_(const cluster::Config& config, const std::string& s
     if (config.attach.keep <= 0) return;
     std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
     std::error_code error;
-    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(cluster::attach_dir(config, session), error))
-        files.push_back({std::filesystem::last_write_time(entry.path(), error), entry.path()});
+    const std::filesystem::path dir = cluster::attach_dir(config, session);
+    for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(dir, error))
+        if (!entry.path().filename().string().starts_with(".")) files.push_back({std::filesystem::last_write_time(entry.path(), error), entry.path()});
     std::sort(files.begin(), files.end());
-    for (std::size_t i = 0; files.size() > static_cast<std::size_t>(config.attach.keep) && i < files.size() - static_cast<std::size_t>(config.attach.keep); ++i)
+    for (std::size_t i = 0; files.size() > static_cast<std::size_t>(config.attach.keep) && i < files.size() - static_cast<std::size_t>(config.attach.keep); ++i) {
+        const std::string file = files[i].second.filename().string();
         std::filesystem::remove(files[i].second, error);
+        forget_(dir, file.substr(0, file.find('-')));
+    }
 }
 
 _cold static std::uint64_t cap_(const cluster::Config& config)
@@ -145,6 +206,10 @@ _cold std::string cluster::attach_sniff(const std::string& bytes)
     if (starts("\xff\xd8\xff", 3, 0)) return "image/jpeg";
     if (starts("GIF87a", 6, 0) || starts("GIF89a", 6, 0)) return "image/gif";
     if (starts("RIFF", 4, 0) && starts("WEBP", 4, 8)) return "image/webp";
+    if (starts("BM", 2, 0) && bytes.size() > 26 && bytes.compare(6, 4, std::string(4, '\0')) == 0) return "image/bmp";
+    if (starts("II*\0", 4, 0) || starts("MM\0*", 4, 0)) return "image/tiff";
+    if (starts("ftyp", 4, 4) && (starts("avif", 4, 8) || starts("avis", 4, 8))) return "image/avif";
+    if (starts("ftyp", 4, 4) && (starts("heic", 4, 8) || starts("heix", 4, 8) || starts("hevc", 4, 8) || starts("heif", 4, 8) || starts("mif1", 4, 8) || starts("msf1", 4, 8))) return "image/heic";
     if (starts("%PDF-", 5, 0)) return "application/pdf";
     if (starts("PK\x03\x04", 4, 0)) return "application/zip";
     if (starts("\x1f\x8b", 2, 0)) return "application/gzip";
@@ -163,57 +228,64 @@ _cold std::string cluster::attach_sniff(const std::string& bytes)
     return "text/plain";
 }
 
-_cold cluster::Attachment cluster::attach_store(const cluster::Config& config, const std::string& session, const std::string& name, const std::string& bytes)
+_cold cluster::Attachment cluster::attach_store(const cluster::Config& config, const std::string& session, const std::string& name, const std::string& bytes, const std::string& from)
 {
     if (!config.attach.enabled) refuse_("attachments are off (settings: Attachments)");
     if (bytes.empty()) refuse_("empty file: " + name);
     if (bytes.size() > cap_(config)) refuse_(name + " is too big (" + std::to_string(bytes.size() / 1048576) + " MB, the limit is " + std::to_string(config.attach.maxMb) + " MB)");
-    const std::string mime = cluster::attach_sniff(bytes);
+    std::string mime = cluster::attach_sniff(bytes);
     if (mime == "application/x-executable" || mime == "application/x-dosexec") refuse_(name + ": a program is never attached");
     const std::filesystem::path dir = cluster::attach_dir(config, session);
     std::error_code error;
     std::filesystem::create_directories(dir, error);
     ::chmod(dir.parent_path().c_str(), 0700);
     ::chmod(dir.c_str(), 0700);
+    const std::string id = new_id_();
+    std::string data = bytes;
+    if (converted_(mime)) {
+        cluster::busy_step("Converting the image (" + cluster::size_text(bytes.size()) + ")");
+        data = magick_(bytes, dir / ("." + id), "." + mime.substr(6), ".jpg", {"-quality", "92"});
+        if (cluster::attach_sniff(data) != "image/jpeg") refuse_(name + ": this computer cannot read " + mime.substr(6) + " pictures, send it as JPEG or PNG");
+        mime = "image/jpeg";
+    }
     std::string safe = safe_name_(name);
     const std::string extension = image_extension_(mime);
     if (!extension.empty()) { // the extension follows the content (the agent reads the type from it)
         const std::size_t dot = safe.rfind('.');
         safe = (dot == std::string::npos ? safe : safe.substr(0, dot)) + extension;
     }
-    const std::string id = new_id_();
     const std::filesystem::path path = dir / (id + "-" + safe);
     bool stripped = false;
-    std::string data = bytes;
+    std::string full;
+    std::string whole = data; // the picture at its full size, as cleaned as what is stored
     if (!extension.empty() && mime != "image/gif" && (config.attach.stripExif || config.attach.maxPixels > 0)) {
-        // magick: oriented (the EXIF rotation applied), stripped, bounded; kept as it is when magick is missing / fails
-        const std::filesystem::path source = dir / ("." + id + "-in" + extension);
-        const std::filesystem::path result = dir / ("." + id + "-out" + extension);
-        cluster::busy_step("Preparing the image (" + cluster::size_text(bytes.size()) + ")");
-        std::ofstream(source, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        // bounded: the pixels of a small file (a bomb from a device of the page) fail it, the file kept as it is
-        std::vector<std::string> args = {"magick", "-limit", "memory", "1GiB", "-limit", "map", "2GiB", "-limit", "disk", "4GiB", source.string(), "-auto-orient"};
-        if (config.attach.maxPixels > 0) args.insert(args.end(), {"-resize", std::to_string(config.attach.maxPixels) + "x" + std::to_string(config.attach.maxPixels) + ">"});
-        if (config.attach.stripExif) args.push_back("-strip");
-        if (mime == "image/jpeg") args.insert(args.end(), {"-quality", "92"});
-        args.push_back(result.string());
-        const cluster::Captured run = cluster::capture(args, "", 60);
-        std::ifstream converted(result, std::ios::binary);
-        const std::string out((std::istreambuf_iterator<char>(converted)), std::istreambuf_iterator<char>());
-        if (run.code == 0 && !out.empty() && cluster::attach_sniff(out) == mime) {
+        // magick: oriented (the EXIF rotation applied), stripped, bounded; missing / failing, the metadata is dropped here
+        cluster::busy_step("Preparing the image (" + cluster::size_text(data.size()) + ")");
+        std::vector<std::string> options;
+        if (config.attach.stripExif) options.push_back("-strip");
+        if (mime == "image/jpeg") options.insert(options.end(), {"-quality", "92"});
+        const cluster::PictureSize size = cluster::picture_size(data);
+        const bool large = config.attach.maxPixels > 0 && std::max(size.width, size.height) > config.attach.maxPixels;
+        std::vector<std::string> bounded = options;
+        if (config.attach.maxPixels > 0) bounded.insert(bounded.begin(), {"-resize", std::to_string(config.attach.maxPixels) + "x" + std::to_string(config.attach.maxPixels) + ">"});
+        const std::string out = magick_(data, dir / ("." + id), extension, extension, bounded);
+        if (cluster::attach_sniff(out) == mime) {
+            whole = large ? magick_(data, dir / ("." + id), extension, extension, options) : "";
+            if (cluster::attach_sniff(whole) == mime) {
+                full = (dir / ("." + id + "-full-" + safe)).string();
+                write_(full, whole);
+            }
             data = out;
             stripped = config.attach.stripExif;
+        } else if (config.attach.stripExif && cluster::picture_private(data)) {
+            data = cluster::picture_clean(data);
+            if (data.empty()) refuse_(name + ": its metadata cannot be removed here, it is not attached");
+            stripped = true;
         }
-        std::filesystem::remove(source, error);
-        std::filesystem::remove(result, error);
     }
     cluster::busy_step("Storing it (" + cluster::size_text(data.size()) + ")");
-    {
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
-        file.write(data.data(), static_cast<std::streamsize>(data.size()));
-        if (!file) refuse_("cannot write " + path.string());
-    }
-    ::chmod(path.c_str(), 0600); // never executable
+    write_(path, data);
+    if (!extension.empty()) note_(dir, id, safe, from, full.empty() ? data : whole, full);
     trim_kept_(config, session);
     cluster::Attachment out = describe_(path);
     out.name = safe;
@@ -221,7 +293,7 @@ _cold cluster::Attachment cluster::attach_store(const cluster::Config& config, c
     return out;
 }
 
-_cold cluster::Attachment cluster::attach_file(const cluster::Config& config, const std::string& session, const std::string& path)
+_cold cluster::Attachment cluster::attach_file(const cluster::Config& config, const std::string& session, const std::string& path, const std::string& from)
 {
     if (!config.attach.enabled) refuse_("attachments are off (settings: Attachments)");
     std::error_code error;
@@ -242,11 +314,11 @@ _cold cluster::Attachment cluster::attach_file(const cluster::Config& config, co
         if (bytes.size() > cap_(config)) refuse_(name + " is too big (the limit is " + std::to_string(config.attach.maxMb) + " MB)"); // grown since
         cluster::busy_update(cluster::size_text(bytes.size()) + " / " + cluster::size_text(size), size == 0 ? -1 : static_cast<int>(bytes.size() * 100 / size));
     }
-    return cluster::attach_store(config, session, name, bytes);
+    return cluster::attach_store(config, session, name, bytes, from);
 }
 
 _cold cluster::Attachment cluster::attach_link(const cluster::Config& config, const std::string& session, const std::string& path,
-    const cluster::AttachScope scope, const std::string& cwd)
+    const cluster::AttachScope scope, const std::string& cwd, const std::string& from)
 {
     if (!config.attach.enabled) refuse_("attachments are off (settings: Attachments)");
     if (scope == cluster::AttachScope::User && !config.attach.link) refuse_("linking a file is off (settings: Attachments > Link)");
@@ -271,19 +343,31 @@ _cold cluster::Attachment cluster::attach_link(const cluster::Config& config, co
         const std::filesystem::path project = cwd.empty() ? std::filesystem::path() : std::filesystem::weakly_canonical(cluster::expand_home(cwd), error);
         if (!(!project.empty() && within_(target, project)) && !within_(target, home)) refuse_("the global session attaches the files of the project folder or of the home of the user only (settings: Attachments): " + path);
     }
+    const std::string origin = scope == cluster::AttachScope::Global ? "global session" : from;
+    const std::string mime = cluster::attach_sniff(read_head_(target));
+    const std::string extension = image_extension_(mime);
+    std::string picture;
+    if (!extension.empty() || converted_(mime)) {
+        std::ifstream file(target, std::ios::binary);
+        picture.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        // one the model can not read, or with a place in it: a cleaned copy goes to it, the file is left as it is
+        if (converted_(mime) || (config.attach.stripExif && cluster::picture_private(picture)))
+            return cluster::attach_store(config, session, target.filename().string(), picture, origin);
+    }
     const std::filesystem::path dir = cluster::attach_dir(config, session);
     std::filesystem::create_directories(dir, error);
     ::chmod(dir.parent_path().c_str(), 0700);
     ::chmod(dir.c_str(), 0700);
     const std::string id = new_id_();
     std::string linkName = safe_name_(target.filename().string());
-    if (const std::string extension = image_extension_(cluster::attach_sniff(read_head_(target))); !extension.empty()) { // the extension follows the content
+    if (!extension.empty()) { // the extension follows the content
         const std::size_t dot = linkName.rfind('.');
         linkName = (dot == std::string::npos ? linkName : linkName.substr(0, dot)) + extension;
     }
     const std::filesystem::path link = dir / (id + "-" + linkName);
     std::filesystem::create_symlink(target, link, error);
     if (error) refuse_("cannot link " + path + ": " + error.message());
+    if (!extension.empty()) note_(dir, id, linkName, origin, picture, "");
     trim_kept_(config, session);
     cluster::Attachment out = describe_(link);
     if (out.mime == "application/x-executable" || out.mime == "application/x-dosexec") {
@@ -312,6 +396,7 @@ _cold bool cluster::attach_remove(const cluster::Config& config, const std::stri
     bool removed = false;
     for (const std::filesystem::directory_entry& entry: std::filesystem::directory_iterator(cluster::attach_dir(config, session), error))
         if (entry.path().filename().string().starts_with(id + "-")) removed = std::filesystem::remove(entry.path(), error) || removed; // a symlink: itself, never its target
+    if (removed) forget_(cluster::attach_dir(config, session), id);
     return removed;
 }
 
@@ -344,4 +429,41 @@ _cold std::string cluster::attach_prompt(const std::string& text, const std::vec
         }
     }
     return cluster::trim(out);
+}
+
+_cold std::string cluster::attach_line(const std::vector<std::string>& images)
+{
+    std::string list;
+    std::string from;
+    for (std::size_t i = 0; i < images.size(); ++i) {
+        const std::filesystem::path path(images[i]);
+        const std::string file = path.filename().string();
+        std::ifstream note(path.parent_path() / ("." + file.substr(0, file.find('-')) + ".info"), std::ios::binary);
+        if (!note) continue;
+        const cluster::Json known = cluster::Json::parse(note, nullptr, false);
+        const std::string origin = cluster::json_field(known, "from", std::string());
+        if (from.find(origin) == std::string::npos) from += (from.empty() ? "" : ", ") + origin;
+        const int width = cluster::json_field(known, "width", 0);
+        const std::string full = cluster::json_field(known, "full", std::string());
+        list += std::string(list.empty() ? "" : "; ") + "#" + std::to_string(i + 1) + " " + cluster::json_field(known, "name", file);
+        if (width > 0) list += " " + std::to_string(width) + "x" + std::to_string(cluster::json_field(known, "height", 0));
+        list += " " + (full.empty() ? images[i] : full);
+    }
+    return list.empty() ? "" : std::string(LINE_OPEN) + "from=\"" + from + "\">" + list + LINE_CLOSE;
+}
+
+_cold std::string cluster::attach_neutral(const std::string& text)
+{
+    // the tag is xcluster's: one typed by the user is told apart from it
+    std::string out = text;
+    for (std::size_t at = out.find("<xcluster-attachments"); at != std::string::npos; at = out.find("<xcluster-attachments", at))
+        out.insert(at + 1, " ");
+    return out;
+}
+
+_cold std::string cluster::attach_strip(const std::string& text)
+{
+    const std::size_t at = text.rfind(LINE_OPEN);
+    if (at == std::string::npos || !cluster::trim(text).ends_with(LINE_CLOSE)) return text;
+    return cluster::trim(text.substr(0, at));
 }

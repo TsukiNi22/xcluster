@@ -17,6 +17,7 @@ File Description:
 #include "cluster/session/live/SessionShared.hpp"
 #include "cluster/tools/ToolManager.hpp"
 #include "cluster/session/Session.hpp"
+#include "cluster/session/Attachments.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/app/Showcase.hpp"
@@ -61,17 +62,18 @@ _cold void add_(cluster::Usage& to, const cluster::Usage& from)
     to.thinking += from.thinking;
 }
 
-_cold Prepared prepare_(const cluster::Queued& queued, const bool blocks)
+_cold Prepared prepare_(const cluster::Queued& queued, const bool blocks, const bool attached)
 {
     // what was pasted: between <pasted> and </pasted> for the agent, the plain text in the transcript
-    const std::string sent = cluster::paste_reveal(queued.context.empty() ? queued.text : queued.context + "\n\n" + queued.text);
+    std::string sent = cluster::paste_reveal(cluster::attach_neutral(queued.context.empty() ? queued.text : queued.context + "\n\n" + queued.text));
+    const std::string line = cluster::attach_line(queued.images); // for the agent alone, never in the transcript entry
     Prepared out{cluster::paste_keep(queued.text), sent, cluster::Json::array()}; // its pastes still marked: their place found once the images are in
     for (std::size_t i = 0; i < queued.images.size(); ++i) {
         const std::string& path = queued.images[i];
         const std::string token = "[Image #" + std::to_string(i + 1) + "]";
         for (std::size_t at = out.shown.find(token); at != std::string::npos; at = out.shown.find(token, at + path.size() + 9)) // after what it put (a path holding the token: never read again)
             out.shown.replace(at, token.size(), "[Image: " + path + "]");
-        for (std::size_t at = out.prompt.find(token); at != std::string::npos; at = out.prompt.find(token, at + path.size() + 1))
+        for (std::size_t at = out.prompt.find(token); !attached && at != std::string::npos; at = out.prompt.find(token, at + path.size() + 1))
             out.prompt.replace(at, token.size(), "@" + path);
         if (!blocks) continue;
         std::ifstream file(path, std::ios::binary);
@@ -83,6 +85,10 @@ _cold Prepared prepare_(const cluster::Queued& queued, const bool blocks)
         out.content.push_back(cluster::Json::object({{"type", "image"}, {"source", {{"type", "base64"}, {"media_type", media}, {"data", utils::smanip::codec::Base64Codec().encode(bytes)}}}}));
     }
     out.shown = cluster::paste_strip(out.shown, &out.pastes);
+    if (!line.empty()) {
+        sent += "\n" + line;
+        out.prompt += "\n" + line;
+    }
     // one object (an initializer list given to insert() would add its elements: ["type", "text"], refused by the API)
     if (!out.content.empty()) out.content.insert(out.content.begin(), cluster::Json::object({{"type", "text"}, {"text", sent}}));
     return out;
@@ -175,14 +181,18 @@ _cold void cluster::Session::runTurns_(void)
     this->_workerId = std::this_thread::get_id();
     while (!this->_stopping) {
         std::string prompt;
+        std::vector<std::string> images;
         {
             std::lock_guard<std::mutex> lock(this->_mutex);
             if (this->_pending.empty() || this->_data.spec.halted) {
                 this->_busy = false;
                 return;
             }
-            const cluster::session_detail::Prepared prepared = cluster::session_detail::prepare_(this->_pending.front(), false);
+            // codex and opencode take the pictures as files of their command line: the text keeps its "[Image #N]"
+            const bool attached = this->_launch.backend.provider.driver == "codex" || this->_launch.backend.provider.driver == "opencode";
+            const cluster::session_detail::Prepared prepared = cluster::session_detail::prepare_(this->_pending.front(), false, attached);
             prompt = prepared.prompt;
+            images = attached ? this->_pending.front().images : std::vector<std::string>();
             this->entry_(cluster::EntryKind::User, prepared.shown, prepared.pastes, this->_pending.front().origin);
             this->_data.warming = this->_pending.front().warm; // a keep-warm wake-up: nothing to tell of this turn
             this->_turnAsked = cluster::session_detail::asked_(this->_pending.front());
@@ -198,7 +208,7 @@ _cold void cluster::Session::runTurns_(void)
         }
         this->touch_();
         try {
-            this->spawn_(this->args_(prompt), false);
+            this->spawn_(this->args_(prompt, images), false);
             this->read_();
         } catch (const utils::exception::IException& e) {
             std::lock_guard<std::mutex> lock(this->_mutex);

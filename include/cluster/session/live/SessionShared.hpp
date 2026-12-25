@@ -75,7 +75,8 @@ struct Prepared {
 
 _cold std::string script_of_(const std::string& command, const std::string& cwd);
 
-_cold Prepared prepare_(const cluster::Queued& queued, const bool blocks);
+// `attached`: the driver takes the pictures as files of its command line, the prompt keeps its "[Image #N]"
+_cold Prepared prepare_(const cluster::Queued& queued, const bool blocks, const bool attached = false);
 
 _nodiscard bool asked_(const cluster::Queued& prompt);
 

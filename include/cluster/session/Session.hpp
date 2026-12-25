@@ -219,7 +219,7 @@ class Session {
         // ---------- Pre-Function -------- //
         _cold _nodiscard bool adopt_(void);     // that agent taken back (false: none, or gone: started as usual)
         _cold void startReader_(void);          // the worker of a claude agent
-        _cold _nodiscard std::vector<std::string> args_(const std::string& prompt) const;
+        _cold _nodiscard std::vector<std::string> args_(const std::string& prompt, const std::vector<std::string>& images = {}) const;
         _cold void spawn_(const std::vector<std::string>& args, const bool input);   // starts the process (env -C ...)
         _cold void read_(void);             // loop of the worker: lines of stdout / stderr until the end
         _cold void runTurns_(void);         // worker of the per-turn drivers

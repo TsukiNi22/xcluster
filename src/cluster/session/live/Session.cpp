@@ -110,7 +110,7 @@ _cold cluster::Session::~Session()
 }
 
 /* process */
-_cold std::vector<std::string> cluster::Session::args_(const std::string& prompt) const
+_cold std::vector<std::string> cluster::Session::args_(const std::string& prompt, const std::vector<std::string>& images) const
 {
     const cluster::SessionSpec& spec = this->_data.spec;
     const std::string& driver = this->_launch.backend.provider.driver;
@@ -143,6 +143,7 @@ _cold std::vector<std::string> cluster::Session::args_(const std::string& prompt
         args.insert(args.end(), effort.begin(), effort.end());
         if (!spec.claudeId.empty()) args.insert(args.end(), {"-s", spec.claudeId});
         if (mode == "bypassPermissions") args.push_back("--auto");
+        for (const std::string& image: images) args.push_back("--file=" + image);
         args.insert(args.end(), {"--", prompt});
     } else if (driver == "codex") {
         args.insert(args.end(), {"exec", "--json", "--skip-git-repo-check"});
@@ -152,6 +153,7 @@ _cold std::vector<std::string> cluster::Session::args_(const std::string& prompt
         if (!model.empty()) args.insert(args.end(), {"-m", model});
         args.insert(args.end(), effort.begin(), effort.end());
         if (!spec.claudeId.empty()) args.insert(args.end(), {"resume", spec.claudeId});
+        for (const std::string& image: images) args.push_back("--image=" + image); // one value each: the prompt is never taken for one
         args.push_back(prompt);
     }
     args.insert(args.end(), this->_launch.extraArgs.begin(), this->_launch.extraArgs.end());

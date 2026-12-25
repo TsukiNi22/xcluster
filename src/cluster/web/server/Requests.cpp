@@ -209,6 +209,8 @@ _cold void cluster::Web::attach_(void* connection, const void* parsed, const clu
     const std::function<std::string(const char*)> query = [&request](const char* key) {return request.query.contains(key) ? request.query.at(key) : std::string();};
     const std::function<std::string(const char*)> text = [&body](const char* key) {return body.is_object() && body.contains(key) && body[key].is_string() ? body[key].get<std::string>() : std::string();};
     const bool post = request.method == "POST";
+    // told by the connection, never by the text of a prompt: the app names itself in its user agent
+    const std::string from = request.headers.contains("user-agent") && request.headers.at("user-agent").find("xcluster-app/") != std::string::npos ? "phone app" : "web";
     try {
         const std::string wanted = post && request.path != "/api/attach" ? text("session") : query("session");
         const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(wanted.empty() ? GLOBAL_ID : wanted);
@@ -218,11 +220,11 @@ _cold void cluster::Web::attach_(void* connection, const void* parsed, const clu
         }
         const std::string session = snap->spec.id;
         if (post && request.path == "/api/attach") {
-            cluster::web_detail::json_(conn, 200, {{"ok", true}, {"attachment", cluster::attach_store(config, session, query("name"), request.body).json()}});
+            cluster::web_detail::json_(conn, 200, {{"ok", true}, {"attachment", cluster::attach_store(config, session, query("name"), request.body, from).json()}});
         } else if (post && request.path == "/api/attach/link") {
             // a path of THIS computer: only from a page opened on it (the browsers never give the path of a file, it is typed or dropped as text)
             if (!(peer.starts_with("127.") || peer == "::1")) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "a file is linked from this computer only: upload it");
-            cluster::web_detail::json_(conn, 200, {{"ok", true}, {"attachment", cluster::attach_link(config, session, text("path"), cluster::AttachScope::User).json()}});
+            cluster::web_detail::json_(conn, 200, {{"ok", true}, {"attachment", cluster::attach_link(config, session, text("path"), cluster::AttachScope::User, "", from).json()}});
         } else if (post && request.path == "/api/attach/remove") {
             cluster::web_detail::json_(conn, 200, {{"ok", cluster::attach_remove(config, session, text("id"))}});
         } else if (request.method == "GET" && request.path == "/api/attach/list") {

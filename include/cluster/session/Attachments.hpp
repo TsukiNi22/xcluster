@@ -64,14 +64,16 @@ _cold _nodiscard std::filesystem::path attach_dir(const cluster::Config& config,
 _cold _nodiscard std::string attach_sniff(const std::string& bytes);
 
 // stores the bytes of a file for a session: size / count / type checked, the name made safe, the image downscaled and
-// stripped (settings); throws a message for the user when it is refused
-_cold _nodiscard cluster::Attachment attach_store(const cluster::Config& config, const std::string& session, const std::string& name, const std::string& bytes);
+// stripped (settings); throws a message for the user when it is refused; `from`: the front-end it came from ("web",
+// "phone app"), this computer when empty
+_cold _nodiscard cluster::Attachment attach_store(const cluster::Config& config, const std::string& session, const std::string& name, const std::string& bytes,
+    const std::string& from = "");
 
 // links a file of this computer (a symlink in the folder of the session): checked by its scope
 // a file of this computer copied: its size checked before a byte is read, read by pieces (told to the operation of this thread: its percent)
-_cold _nodiscard cluster::Attachment attach_file(const cluster::Config& config, const std::string& session, const std::string& path);
+_cold _nodiscard cluster::Attachment attach_file(const cluster::Config& config, const std::string& session, const std::string& path, const std::string& from = "");
 _cold _nodiscard cluster::Attachment attach_link(const cluster::Config& config, const std::string& session, const std::string& path,
-    const cluster::AttachScope scope, const std::string& cwd = "");
+    const cluster::AttachScope scope, const std::string& cwd = "", const std::string& from = "");
 
 _cold _nodiscard std::vector<cluster::Attachment> attach_list(const cluster::Config& config, const std::string& session);
 _cold bool attach_remove(const cluster::Config& config, const std::string& session, const std::string& id);   // the link only, never its target
@@ -82,6 +84,12 @@ _cold _nodiscard std::string attach_resolve(const cluster::Config& config, const
 
 // the marks of a prompt: its images as "[Image #N]" (in the order of `images`), its files as "@path"; the text with them appended
 _cold _nodiscard std::string attach_prompt(const std::string& text, const std::vector<cluster::Attachment>& list, std::vector<std::string>& images);
+
+// the line the agent gets with the images of a message: where they come from, their names, sizes and paths ("" none known)
+_cold _nodiscard std::string attach_line(const std::vector<std::string>& images);
+// a text of the user with that tag typed in it, and a text read back without the line xcluster added
+_cold _nodiscard std::string attach_neutral(const std::string& text);
+_cold _nodiscard std::string attach_strip(const std::string& text);
 
 } // namespace end
 

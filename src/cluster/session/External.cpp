@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/session/External.hpp"
+#include "cluster/session/Attachments.hpp"
 #include "cluster/base/Tools.hpp"
 #include <functional>
 #include <algorithm>
@@ -98,7 +99,7 @@ _cold static cluster::Conversation claude_(const std::filesystem::path& path)
         if (!json || json->value("type", std::string()) != "user" || json->value("isMeta", false) || json->value("isSidechain", false)) continue;
         if (c.cwd.empty()) c.cwd = json->value("cwd", std::string());
         const std::string text = json->contains("message") ? text_of_((*json)["message"].value("content", cluster::Json())) : "";
-        if (c.first.empty() && human_(text)) c.first = cluster::one_line(text, 200);
+        if (c.first.empty() && human_(text)) c.first = cluster::one_line(cluster::attach_strip(text), 200);
     }
     in.clear();
     in.seekg(0, std::ios::end);
@@ -139,14 +140,14 @@ _cold static std::vector<cluster::Entry> claude_entries_(const std::filesystem::
         const cluster::Json& content = (*json)["message"].value("content", cluster::Json());
         const bool user = json->value("type", std::string()) == "user";
         if (content.is_string()) {
-            if (!user || human_(content.get<std::string>())) entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, content.get<std::string>(), "", 0});
+            if (!user || human_(content.get<std::string>())) entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, user ? cluster::attach_strip(content.get<std::string>()) : content.get<std::string>(), "", 0});
             continue;
         }
         if (!content.is_array()) continue;
         for (const cluster::Json& block: content) {
             const std::string type = block.value("type", std::string());
             if (type == "text" && block.contains("text") && (!user || human_(block.value("text", std::string()))))
-                entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, block.value("text", std::string()), "", 0});
+                entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, user ? cluster::attach_strip(block.value("text", std::string())) : block.value("text", std::string()), "", 0});
             else if (type == "tool_use")
                 entries.push_back({cluster::EntryKind::Tool, tool_summary_(block.value("input", cluster::Json())), block.value("name", std::string()), 0});
             else if (type == "tool_result")
@@ -179,7 +180,7 @@ _cold static cluster::Conversation codex_(const std::filesystem::path& path)
             c.cwd = payload.value("cwd", std::string());
         } else if (payload.value("type", std::string()) == "message" && payload.value("role", std::string()) == "user") {
             const std::string text = text_of_(payload.value("content", cluster::Json()));
-            if (c.first.empty() && human_(text)) c.first = cluster::one_line(text, 200);
+            if (c.first.empty() && human_(text)) c.first = cluster::one_line(cluster::attach_strip(text), 200);
         }
     }
     return c;
@@ -198,7 +199,7 @@ _cold static std::vector<cluster::Entry> codex_entries_(const std::filesystem::p
         if (type == "message") {
             const std::string text = text_of_(payload.value("content", cluster::Json()));
             const bool user = payload.value("role", std::string()) == "user";
-            if (user ? human_(text) : !text.empty()) entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, text, "", 0});
+            if (user ? human_(text) : !text.empty()) entries.push_back({user ? cluster::EntryKind::User : cluster::EntryKind::Assistant, user ? cluster::attach_strip(text) : text, "", 0});
         } else if (type == "function_call") {
             const cluster::Json arguments = cluster::json_parse(payload.value("arguments", std::string("{}")), nullptr, false);
             entries.push_back({cluster::EntryKind::Tool, tool_summary_(arguments.is_discarded() ? cluster::Json(payload.value("arguments", std::string())) : arguments),
@@ -223,7 +224,7 @@ _cold static cluster::Conversation qwen_(const std::filesystem::path& path)
         if (c.cwd.empty()) c.cwd = json->value("cwd", std::string());
         if (json->value("type", std::string()) == "user" && json->contains("message")) {
             const std::string text = text_of_((*json)["message"].value("parts", cluster::Json()));
-            if (human_(text)) c.first = cluster::one_line(text, 200);
+            if (human_(text)) c.first = cluster::one_line(cluster::attach_strip(text), 200);
         }
     }
     return c;
@@ -239,7 +240,7 @@ _cold static std::vector<cluster::Entry> qwen_entries_(const std::filesystem::pa
         if (!json || !json->contains("message")) continue;
         const std::string type = json->value("type", std::string());
         const std::string text = text_of_((*json)["message"].value("parts", cluster::Json()));
-        if (type == "user" && human_(text)) entries.push_back({cluster::EntryKind::User, text, "", 0});
+        if (type == "user" && human_(text)) entries.push_back({cluster::EntryKind::User, cluster::attach_strip(text), "", 0});
         else if ((type == "assistant" || type == "model" || type == "gemini") && !text.empty()) entries.push_back({cluster::EntryKind::Assistant, text, "", 0});
     }
     return entries;

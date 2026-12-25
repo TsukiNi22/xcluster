@@ -6,6 +6,8 @@ import sys
 
 with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as log:
     log.write("PROMPT " + json.dumps(sys.argv[-1]) + "\n")
+    if os.environ.get("FAKE_ARGS"):
+        log.write("ARGS " + json.dumps(sys.argv[1:]) + "\n")
 print(json.dumps({"type": "thread.started", "thread_id": "thread-1"}), flush=True)
 print(json.dumps({"type": "item.completed", "item": {"id": "1", "type": "agent_message", "text": "ok"}}), flush=True)
 usage = {"input_tokens": 1, "output_tokens": 1}

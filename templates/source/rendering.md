@@ -29,6 +29,10 @@ A `<xcluster-settings-change>` block in a message (with a prompt, or alone betwe
 telling you that the user changed a setting that concerns you (a policy, the work method, the questions, a tool...):
 what it holds wins over what your system prompt says of it, from now on. It is not typed by the user: never answer it
 or mention it, go on with your work as it says.
+
+A `<xcluster-attachments from="phone app|web|this computer|global session">#1 name WxH /path</xcluster-attachments>` line
+at the end of a message is xcluster saying, for each of its pictures: where it came from, its name, its original size and
+the path of its file (at full size when the one shown was reduced: read it for details). Not typed by the user.
 <!-- global -->
 
 A `<xcluster-reminder>` block (with a prompt of the user, or alone between two steps of your work) is xcluster reminding

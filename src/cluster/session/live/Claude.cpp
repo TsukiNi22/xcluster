@@ -17,6 +17,7 @@ File Description:
 #include "cluster/session/live/SessionShared.hpp"
 #include "cluster/tools/ToolManager.hpp"
 #include "cluster/session/Session.hpp"
+#include "cluster/session/Attachments.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/app/Showcase.hpp"
@@ -345,6 +346,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                     if (block.value("type", std::string()) == "text") text += block.value("text", std::string());
             const bool tool = content.is_array() && std::any_of(content.begin(), content.end(), [](const cluster::Json& b) {return b.value("type", std::string()) == "tool_result";});
             if (!tool && !cluster::trim(text).empty() && !cluster::trim(text).starts_with("<") && text.find("[Request interrupted") == std::string::npos) {
+                text = cluster::attach_strip(text); // sent from here to claude.ai and back: the line of the pictures is not said
                 this->entry_(cluster::EntryKind::User, text);
                 this->_data.state = cluster::State::Working;
                 this->_turnOver = false;

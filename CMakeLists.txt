@@ -234,6 +234,7 @@ set(SRC
     src/cluster/ask/AskLayout.cpp
     src/cluster/session/Display.cpp
     src/cluster/session/Attachments.cpp
+    src/cluster/session/Pictures.cpp
     src/cluster/desktop/Icons.cpp
     src/cluster/session/External.cpp
     src/cluster/manager/Store.cpp

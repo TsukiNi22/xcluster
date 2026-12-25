@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v3.24.1 - 2026-12-25
 
+Pictures from the phone, the web page and linked files:
+- codex and opencode get the pictures as files (`--image`, `--file`), no longer a path in the text
+- a line for the agent alone says where each picture came from, its size and its file (at full size when reduced)
+- BMP, TIFF, HEIC and AVIF are converted to JPEG when this computer can read them, else refused with a clear message
+- metadata (place, camera) dropped also without magick, and from the copy of a linked picture
+
 ### Added
 - What a session reports up to who started it: `session` (default), `all`, `end`, `none`, per session (`session_spawn`, `session_set_mode`, `/report`), with `[agent] report_rule`, `report_max`, `report_everything`.
 - A parent may subscribe to the steps, errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`; `report` / `on` of a job).
