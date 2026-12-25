@@ -32,6 +32,7 @@ File Description:
 #include "cluster/base/Cron.hpp"
 #include "cluster/app/Docs.hpp"
 #include "cluster/web/Web.hpp"
+#include "cluster/base/Field.hpp"
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
@@ -539,12 +540,12 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     result.message += "\nburn (account readings): " + burn;
                 // by scope: its tokens, the ones the limits count, its cost, its share of each window of the account
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
-                const cluster::Json rows = scopes.value("rows", cluster::Json::array());
+                const cluster::Json rows = cluster::json_field(scopes, "rows", cluster::Json::array());
                 if (rows.empty()) {
                     result.message += "\n\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(cluster::live_total(m).total()) + " tokens, "
                         + std::to_string(cluster::live_turns(m)) + " turn(s)" + (m.costKnown ? ", " + cluster::actions_detail::cost_now_(manager.config(), *snap) : "");
                 } else {
-                    const cluster::Json windows = scopes.value("windows", cluster::Json::array());
+                    const cluster::Json windows = cluster::json_field(scopes, "windows", cluster::Json::array());
                     std::vector<std::string> head = {"scope", "tokens (no cache read)", "counted", "cost"};
                     for (const cluster::Json& w: windows)
                         head.push_back(w.get<std::string>());
@@ -553,7 +554,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         rule += "---|";
                     result.message += "\n\n" + cluster::actions_detail::row_(head) + "\n" + rule;
                     for (const cluster::Json& row: rows) {
-                        const cluster::Json cost = row.value("cost_usd", cluster::Json());
+                        const cluster::Json cost = cluster::json_field(row, "cost_usd", cluster::Json());
                         // what each scope is: the session asking (its name), this run (since when), this instance (its ● line below)
                         std::string scope = row.value("scope", std::string());
                         const std::int64_t since = row.value("since", std::int64_t{0});
@@ -564,7 +565,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         else if (since > 0) scope += cluster::now() - since < 86400 ? " (since " + cluster::clock_time(since) + ")" : " (up " + cluster::human_age(since) + ")";
                         std::vector<std::string> cells = {scope, cluster::human_tokens(row.value("tokens", std::int64_t{0})),
                             cluster::human_tokens(row.value("counted", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
-                        const cluster::Json percent = row.value("window_percent", cluster::Json::object());
+                        const cluster::Json percent = cluster::json_field(row, "window_percent", cluster::Json::object());
                         for (const cluster::Json& w: windows) {
                             const std::string window = w.get<std::string>();
                             const bool own = row.value("scope", std::string()) == window + " window";
@@ -575,7 +576,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         result.message += "\n" + cluster::actions_detail::row_(cells);
                     }
                     // every xcluster of this computer, one line each (this one marked ●): what each spent, its share of each window
-                    const cluster::Json instances = scopes.value("instances", cluster::Json::array());
+                    const cluster::Json instances = cluster::json_field(scopes, "instances", cluster::Json::array());
                     if (!instances.empty()) {
                         std::vector<std::string> by = {"instance", "today", "7 days", "lifetime", "cost"};
                         for (const cluster::Json& w: windows)
@@ -585,12 +586,12 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                             under += "---|";
                         result.message += "\n\n## By instance\n\n" + cluster::actions_detail::row_(by) + "\n" + under;
                         for (const cluster::Json& it: instances) {
-                            const cluster::Json cost = it.value("cost_usd", cluster::Json());
+                            const cluster::Json cost = cluster::json_field(it, "cost_usd", cluster::Json());
                             const bool special = it.value("special", false); // the share of the windows outside the ledgers: no tokens of its own
                             std::vector<std::string> cells = {(it.value("this", false) ? "● " : "") + it.value("instance", std::string()),
                                 special ? "-" : cluster::human_tokens(it.value("today", std::int64_t{0})), special ? "-" : cluster::human_tokens(it.value("week", std::int64_t{0})),
                                 special ? "-" : cluster::human_tokens(it.value("tokens", std::int64_t{0})), special ? "-" : cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
-                            const cluster::Json percent = it.value("window_percent", cluster::Json::object());
+                            const cluster::Json percent = cluster::json_field(it, "window_percent", cluster::Json::object());
                             for (const cluster::Json& w: windows) {
                                 const std::string window = w.get<std::string>();
                                 std::array<char, 16> number{};
@@ -609,13 +610,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                             today += it.value("today", std::int64_t{0});
                             week += it.value("week", std::int64_t{0});
                             lifetime += it.value("tokens", std::int64_t{0});
-                            const cluster::Json cost = it.value("cost_usd", cluster::Json());
+                            const cluster::Json cost = cluster::json_field(it, "cost_usd", cluster::Json());
                             if (cost.is_number()) spent += cost.get<double>();
                             priced = priced || cost.is_number();
                         }
                         cluster::Json every = cluster::Json::object();
                         for (const cluster::Json& row: rows)
-                            if (row.value("scope", std::string()).starts_with("xcluster, every instance")) every = row.value("window_percent", cluster::Json::object());
+                            if (row.value("scope", std::string()).starts_with("xcluster, every instance")) every = cluster::json_field(row, "window_percent", cluster::Json::object());
                         const std::size_t counted = static_cast<std::size_t>(std::count_if(instances.begin(), instances.end(), [](const cluster::Json& it) {return !it.value("special", false);}));
                         std::vector<std::string> total = {"total (" + std::to_string(counted) + ")", cluster::human_tokens(today), cluster::human_tokens(week),
                             cluster::human_tokens(lifetime), priced ? cluster::human_cost(spent) : "?"};
@@ -683,7 +684,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             if (cluster::trim(arg) == "state") {
                 const cluster::Json state = manager.autonome();
                 result.message = state.value("on", false) ? "autonomous mode on since " + cluster::clock_time(state.value("since", cluster::now())) + ": "
-                    + state.value("counts", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) : std::string("autonomous mode off");
+                    + cluster::json_field(state, "counts", cluster::Json::object()).dump(-1, ' ', false, cluster::JSON_LENIENT) : std::string("autonomous mode off");
             } else {
                 result.message = cluster::actions_detail::autonome_run_(manager, session, arg);
             }

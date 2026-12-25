@@ -1901,8 +1901,26 @@ const tasksSoon = spaced(() => { if (current === "tasks") renderTasks(); }, 1000
 const alertsSoon = spaced(() => { if (!document.hidden) loadAlerts(false); }, 3000);
 let listDrawn = "";      // what the list of the sessions shows: built again only when it changed (a state comes often while a session writes)
 let viewDrawn = "";      // the same for the grid / hub / tree (and every 15 s: their ages)
+// one part of the page that cannot be drawn (a value of an unexpected shape): its short error shown, the rest drawn
+function part(name, draw) {
+    try { return draw(); } catch (e) {
+        console.error(name, e);
+        let box = document.getElementById("drawError");
+        if (!box) {
+            box = document.body.appendChild(document.createElement("div"));
+            box.id = "drawError";
+            box.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99;max-width:80%;padding:4px 8px;font-size:12px;background:#400;color:#fbb";
+        }
+        box.textContent = name + " could not be drawn: " + String((e && e.message) || e).slice(0, 160);
+        box.hidden = false;
+        return false;
+    }
+}
+
 function render(state) {
     lastState = state;
+    const failed = document.getElementById("drawError");
+    if (failed) failed.hidden = true;
     if (state.remote && window.ClusterApp && ClusterApp.remote && render.remote !== state.remote) { render.remote = state.remote; ClusterApp.remote(state.remote); }
     if (window.ClusterApp) checkAppUpdate(state.version_app || ""); // inside the app: an older app blocked until it is updated
     if (state.version_app && render.core && render.core !== state.version_app) { location.reload(); return; } // the core updated: its page
@@ -1912,22 +1930,22 @@ function render(state) {
         if (state.session) { renderFace(state.session.face); readAnswer(state.session); }
         return;
     }
-    autonomeOverlay(state);
-    paintTty(state);
-    applyStyle(state.style);
-    renderSimple(state);
+    part("the autonomous screen", () => autonomeOverlay(state));
+    part("the terminal", () => paintTty(state));
+    part("the style", () => applyStyle(state.style));
+    part("the simple view", () => renderSimple(state));
     if (state.face) $("brandFace").textContent = state.face.text;
     if (view !== "chat") {
         const viewKey = JSON.stringify([view, current, labelFilter, state.sessions, state.taxonomy, state.group, Math.floor(Date.now() / 15000)]);
-        if (viewKey !== viewDrawn && renderView(state)) viewDrawn = viewKey;
+        if (viewKey !== viewDrawn && part("this view", () => renderView(state))) viewDrawn = viewKey;
     } else viewDrawn = "";
-    renderSessions(state);
-    showCurrent();
+    part("the session list", () => renderSessions(state));
+    part("the view", () => showCurrent());
     $("composer").classList.toggle("hidden", current === "tasks"); // the Tasks session: no prompt
-    renderProgress(state.progress, state.now_ms);
-    renderFailure(state.failures);
+    part("the progress", () => renderProgress(state.progress, state.now_ms));
+    part("the failure", () => renderFailure(state.failures));
     if (current === "tasks") { tasksSoon(); return; }
-    renderSession(state);
+    part("this session", () => renderSession(state));
 }
 
 function renderSessions(state) {
@@ -3324,6 +3342,14 @@ document.addEventListener("keydown", (e) => {
 
 // the entries of the transcript kept from one drawing to the next: what an entry shows -> {node, links, refs}
 let entryNodes = new Map();
+
+// an entry that cannot be drawn: its place kept, said there
+function brokenEntry() {
+    const div = document.createElement("div");
+    div.style.color = "var(--muted)";
+    div.textContent = "(this entry could not be drawn)";
+    return div;
+}
 let entryContext = "";
 // what of the ::sessions and the paths an entry may link
 function linksOf(m) {
@@ -3402,7 +3428,7 @@ function renderTranscript(messages, error, s) {
         let entry = entryNodes.get(sig);
         // made again too: one of its links appeared or changed, its display not loaded
         if (entry && (kept.has(sig) || entry.node.dataset.retry || (entry.refs !== refs && entry.links !== linksOf(m)))) entry = null;
-        if (!entry) entry = {node: entryElement(m), links: linksOf(m)};
+        if (!entry) entry = part("an entry", () => ({node: entryElement(m), links: linksOf(m)})) || {node: brokenEntry(), links: ""};
         entry.refs = refs;
         kept.set(sig, entry);
         wanted.push(entry.node);

@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
 #include "cluster/ui/Gauge.hpp"
+#include "cluster/base/Field.hpp"
 
 QString cluster::gui_ui::bars_html_(const std::string& text, const cluster::Style& st)
 {
@@ -142,8 +143,8 @@ QString cluster::gui_ui::preview_html_(const std::string& source, const cluster:
             return table_html_(grid, header, st);
         }
         if (type == "chart" && block.contains("series") && block["series"].is_array() && !block["series"].empty()) {
-            const cluster::Json values = block["series"][0].value("values", cluster::Json::array());
-            const cluster::Json labels = block.value("labels", cluster::Json::array());
+            const cluster::Json values = cluster::json_field(block["series"][0], "values", cluster::Json::array());
+            const cluster::Json labels = cluster::json_field(block, "labels", cluster::Json::array());
             double biggest = 0.0;
             for (const cluster::Json& v: values) biggest = std::max(biggest, v.is_number() ? v.get<double>() : 0.0);
             QString html = block.contains("title") ? "<p><b>" + escape(block.value("title", std::string())) + "</b></p>" : QString();

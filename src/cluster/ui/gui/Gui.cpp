@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 /* entry */
 _cold int cluster::gui_choice(const std::string& title, const std::string& text, const std::vector<std::string>& choices)
@@ -174,7 +175,7 @@ _cold int cluster::supervisor_gui(std::string& open)
         tree->verticalScrollBar()->setValue(scrolledY);
         tree->horizontalScrollBar()->setValue(scrolledX);
         // a device asking to use the supervisor: its popup, once
-        for (const cluster::Json& d: web.value("devices", cluster::Json::array())) {
+        for (const cluster::Json& d: cluster::json_field(web, "devices", cluster::Json::array())) {
             const std::string id = d.value("id", std::string());
             if (d.value("state", std::string()) != "waiting" || asked.contains(id)) continue;
             asked.insert(id);

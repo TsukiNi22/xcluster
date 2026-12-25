@@ -20,6 +20,7 @@ File Description:
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -114,7 +115,7 @@ _cold void cluster::Asking::note(const int question, const int option, const std
     // a note on an option, sent with its answer ("Red (note: ...)"): any option, chosen or not yet; "" removes it
     const std::function<void(cluster::Ask&)> apply = [question, option, text](cluster::Ask& a) {
         const std::size_t at = question < 0 ? a.index : static_cast<std::size_t>(question);
-        if (at >= a.questions.size() || option < 0 || option >= static_cast<int>(a.questions[at].value("options", cluster::Json::array()).size())) return;
+        if (at >= a.questions.size() || option < 0 || option >= static_cast<int>(cluster::json_field(a.questions[at], "options", cluster::Json::array()).size())) return;
         const std::string said = cluster::trim(text);
         if (said.empty()) {
             a.notes[at].erase(option);
@@ -204,7 +205,7 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
     };
     const std::function<std::vector<std::string>(const cluster::Json&)> labels = [](const cluster::Json& q) {
         std::vector<std::string> out;
-        for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+        for (const cluster::Json& o: cluster::json_field(q, "options", cluster::Json::array()))
             out.push_back(o.value("label", std::string()));
         return out;
     };
@@ -235,7 +236,7 @@ _cold void cluster::Asking::rewrite(const std::string& requestId, const cluster:
         const cluster::Json& old = before[from];
         if (const auto noted = a.notes.find(from); noted != a.notes.end())
             for (const auto &[k, text]: noted->second)
-                for (std::size_t n = 0; k < static_cast<int>(old.value("options", cluster::Json::array()).size()) && n < q.value("options", cluster::Json::array()).size(); ++n)
+                for (std::size_t n = 0; k < static_cast<int>(cluster::json_field(old, "options", cluster::Json::array()).size()) && n < cluster::json_field(q, "options", cluster::Json::array()).size(); ++n)
                     if (lower(q["options"][n].value("label", std::string())) == lower(old["options"][static_cast<std::size_t>(k)].value("label", std::string())))
                         notes[i][static_cast<int>(n)] = text;
         const std::string oldValue = a.answers.value(old.value("question", std::string()), std::string());
@@ -384,7 +385,7 @@ _cold cluster::Json cluster::Asking::later(const std::string& requestId, const s
     cluster::Json answers = cluster::Json::object();
     if (auto it = this->_kept.find(requestId); it != this->_kept.end()) {
         cluster::Json state = it->second;
-        answers = state.value("answers", cluster::Json::object());
+        answers = cluster::json_field(state, "answers", cluster::Json::object());
         state["request_id"] = id;
         this->_kept.erase(it);
         this->_kept[id] = std::move(state);
@@ -460,7 +461,7 @@ _cold std::vector<std::string> cluster::ask_work(const cluster::Ask& ask)
     const std::string tokens = w.value("tokens", std::string());
     lines.push_back(w.value("verb", std::string("Working")) + "… " + cluster::took(w.value("step_ms", std::int64_t{0})) + "  (turn " + cluster::took(w.value("turn_ms", std::int64_t{0}))
         + (tokens.empty() ? "" : " · ↓ " + tokens) + ")" + (w.value("queued", false) ? " · yours queued after it" : ""));
-    const cluster::Json tools = w.value("tools", cluster::Json::array());
+    const cluster::Json tools = cluster::json_field(w, "tools", cluster::Json::array());
     for (std::size_t k = 0; k < tools.size() && k < 3; ++k) {
         const std::string name = tools[k].value("name", std::string());
         lines.push_back("⎿ " + (name.starts_with("mcp__") ? name.substr(name.rfind("__") + 2) : name) + " " + cluster::one_line(tools[k].value("summary", std::string()), 70)
@@ -555,7 +556,7 @@ _cold std::string cluster::Asking::spoken(const std::string& sentence)
         this->setOther(answer);
         return "other: " + answer;
     }
-    const cluster::Json options = cluster::asking_detail::question_at_(ask->questions, ask->index).value("options", cluster::Json::array());
+    const cluster::Json options = cluster::json_field(cluster::asking_detail::question_at_(ask->questions, ask->index), "options", cluster::Json::array());
     if (const int n = cluster::asking_detail::number_(key); n > 0 && n <= static_cast<int>(options.size()) + 1) {
         this->choose(n - 1);
         return "option " + std::to_string(n);

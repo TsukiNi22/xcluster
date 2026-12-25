@@ -19,6 +19,7 @@ File Description:
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -66,7 +67,7 @@ _cold void cluster::Asking::choose(const int option)
                 return;
             }
             const cluster::Json& q = cluster::asking_detail::question_at_(a.questions, a.index);
-            const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
+            const int count = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
             if (option < 0 || option > cluster::ask_last(q)) return;
             a.cursor = option;
             if (q.value("multiSelect", false) && option < count && !a.picked.erase(option)) a.picked.insert(option);
@@ -83,7 +84,7 @@ _cold void cluster::Asking::choose(const int option)
         return;
     }
     const cluster::Json& q = cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index);
-    const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
+    const int count = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
     if (option < 0 || option > cluster::ask_last(q)) return; // a multi choice: its Next row (never ticked)
     this->_ask->cursor = option;
     this->_ask->touched = true;
@@ -98,7 +99,7 @@ _cold void cluster::Asking::toggle(void)
 {
     if (this->_manager.replica()) {
         this->local_([](cluster::Ask& a) {
-            if (a.menu || a.cursor > static_cast<int>(cluster::asking_detail::question_at_(a.questions, a.index).value("options", cluster::Json::array()).size())) return; // the menu, the Next row
+            if (a.menu || a.cursor > static_cast<int>(cluster::json_field(cluster::asking_detail::question_at_(a.questions, a.index), "options", cluster::Json::array()).size())) return; // the menu, the Next row
             if (!a.picked.erase(a.cursor)) a.picked.insert(a.cursor);
         });
         this->post_({{"action", "toggle"}});
@@ -107,7 +108,7 @@ _cold void cluster::Asking::toggle(void)
 
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (!this->_ask || this->_ask->menu || !cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("multiSelect", false)) return;
-    if (this->_ask->cursor > static_cast<int>(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("options", cluster::Json::array()).size())) return; // Next: no tick
+    if (this->_ask->cursor > static_cast<int>(cluster::json_field(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index), "options", cluster::Json::array()).size())) return; // Next: no tick
     if (!this->_ask->picked.erase(this->_ask->cursor)) this->_ask->picked.insert(this->_ask->cursor);
     this->_ask->touched = true;
     cluster::asking_detail::record_(*this->_ask);
@@ -133,7 +134,7 @@ _cold void cluster::Asking::type(const std::string& raw)
     cluster::asking_detail::keep_typed_(*this->_ask);
     this->_ask->touched = true;
     if (cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("multiSelect", false)) {
-        this->_ask->picked.insert(static_cast<int>(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("options", cluster::Json::array()).size()));
+        this->_ask->picked.insert(static_cast<int>(cluster::json_field(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index), "options", cluster::Json::array()).size()));
         cluster::asking_detail::record_(*this->_ask);
     }
     ++this->_version;
@@ -158,7 +159,7 @@ _cold void cluster::Asking::erase(void)
     if (!other.empty()) other.pop_back();
     cluster::asking_detail::keep_typed_(*this->_ask);
     if (cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("multiSelect", false)) {
-        if (other.empty()) this->_ask->picked.erase(static_cast<int>(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index).value("options", cluster::Json::array()).size())); // empty: Other untick
+        if (other.empty()) this->_ask->picked.erase(static_cast<int>(cluster::json_field(cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index), "options", cluster::Json::array()).size())); // empty: Other untick
         cluster::asking_detail::record_(*this->_ask);
     }
     ++this->_version;
@@ -171,7 +172,7 @@ _cold void cluster::Asking::setOther(const std::string& raw)
         this->local_([&text](cluster::Ask& a) {
             if (a.menu) return;
             const cluster::Json& q = cluster::asking_detail::question_at_(a.questions, a.index);
-            const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
+            const int count = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
             a.other = text;
             a.cursor = count;
             if (q.value("multiSelect", false) && text.empty()) a.picked.erase(count); // its text emptied: Other no longer ticked
@@ -185,7 +186,7 @@ _cold void cluster::Asking::setOther(const std::string& raw)
     if (!this->_ask || this->_ask->menu) return;
     const cluster::Json& q = cluster::asking_detail::question_at_(this->_ask->questions, this->_ask->index);
     if (!cluster::ask_other(q)) return;
-    const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
+    const int count = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
     this->_ask->other = text;
     cluster::asking_detail::keep_typed_(*this->_ask);
     this->_ask->cursor = count;
@@ -281,7 +282,7 @@ _cold std::string cluster::Asking::next_(void)
     const cluster::Json& q = cluster::asking_detail::question_at_(a.questions, a.index);
     const std::string value = cluster::asking_detail::answer_of_(q, a.cursor, a.picked, a.other);
     if (value.empty()) return "type the answer (other), or choose an option";
-    if (!q.value("multiSelect", false) && a.cursor == static_cast<int>(q.value("options", cluster::Json::array()).size())) { // typed on Other
+    if (!q.value("multiSelect", false) && a.cursor == static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size())) { // typed on Other
         if (const std::string why = cluster::ask_invalid(q, value); !why.empty()) return why;
         if (cluster::ask_interpreted(q)) return this->interpret_();
     }
@@ -579,7 +580,7 @@ _cold std::string cluster::Asking::filledBy(const std::string& requestId, const 
         const std::string value = answers[text].get<std::string>();
         cluster::Json picks = cluster::Json::array();
         bool whole = false; // a label with a comma of its own
-        for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+        for (const cluster::Json& o: cluster::json_field(q, "options", cluster::Json::array()))
             whole = whole || cluster::lower(cluster::trim(o.value("label", std::string()))) == cluster::lower(cluster::trim(value));
         if (q.value("multiSelect", false) && !whole) {
             for (const std::string& part: cluster::split(value, ','))
@@ -595,7 +596,7 @@ _cold std::string cluster::Asking::filledBy(const std::string& requestId, const 
         for (std::size_t i = 0; i < a.questions.size(); ++i) {
             const std::string text = a.questions[i].value("question", std::string());
             if (!notes.contains(text) || !notes[text].is_object()) continue;
-            const cluster::Json options = a.questions[i].value("options", cluster::Json::array());
+            const cluster::Json options = cluster::json_field(a.questions[i], "options", cluster::Json::array());
             for (const auto &[label, note]: notes[text].items()) {
                 if (!note.is_string() || cluster::trim(note.get<std::string>()).empty()) continue;
                 for (std::size_t k = 0; k < options.size(); ++k)

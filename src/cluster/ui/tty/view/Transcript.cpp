@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 // one value more in the stamp of what rows are made from
 _hot static void mix_(std::uint64_t& stamp, const std::uint64_t value)
@@ -388,7 +389,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             cutNote(widest_given - columns, "columns");
         } else if (type == "chart") {
             const std::string kind = d.value("kind", std::string("bar"));
-            const cluster::Json labels = d.value("labels", cluster::Json::array());
+            const cluster::Json labels = cluster::json_field(d, "labels", cluster::Json::array());
             const cluster::Json& series = d["series"];
             double low = 0.0;
             double high = 0.0;
@@ -574,8 +575,8 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
         } else if (type == "form") {
             // a form: a line per field (its label, a slot / its choices / a yes-no), a click opens it in its popup there
             // one copy for the clicks of all its fields (a copy per click: fields x fields at every frame)
-            const std::shared_ptr<const cluster::Json> valuesKept = std::make_shared<const cluster::Json>(d.value("values", cluster::Json::object()));
-            const std::shared_ptr<const cluster::Json> fieldsKept = std::make_shared<const cluster::Json>(d.value("fields", cluster::Json::array()));
+            const std::shared_ptr<const cluster::Json> valuesKept = std::make_shared<const cluster::Json>(cluster::json_field(d, "values", cluster::Json::object()));
+            const std::shared_ptr<const cluster::Json> fieldsKept = std::make_shared<const cluster::Json>(cluster::json_field(d, "fields", cluster::Json::array()));
             const cluster::Json& values = *valuesKept;
             const cluster::Json& fields = *fieldsKept;
             const bool sent = d.value("submitted", false);
@@ -595,7 +596,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 row.cells.push_back({label, this->_code.text, 0, true, false});
                 row.text = label;
                 if (kind == "choice") {
-                    for (const cluster::Json& o: field.value("options", cluster::Json::array())) {
+                    for (const cluster::Json& o: cluster::json_field(field, "options", cluster::Json::array())) {
                         const std::string option = o.is_string() ? o.get<std::string>() : o.dump(-1, ' ', false, cluster::JSON_LENIENT);
                         const bool on = option == value || (value.empty() && option == cell(field["options"][0]));
                         const std::string chip = std::string(on ? "(•) " : "( ) ") + option;
@@ -686,7 +687,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             for (const cluster::Json& row: d["rows"])
                 for (const cluster::Json& v: row)
                     if (v.is_number()) high = std::max(high, v.get<double>());
-            const cluster::Json ylabels = d.value("ylabels", cluster::Json::array());
+            const cluster::Json ylabels = cluster::json_field(d, "ylabels", cluster::Json::array());
             for (std::size_t r = 0; r < d["rows"].size() && r < rowsMost; ++r) {
                 const std::string label = pad(r < ylabels.size() ? cell(ylabels[r]) : "", 4);
                 std::vector<cluster::Cell> cells = {{"  " + label + " ", 0x888888, 0, true, false}};
@@ -738,7 +739,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             add(d.value("unicode", std::string()), "  ", "  ", ftxui::color(th.text) | ftxui::bold);
         } else if (type == "file") {
             // its files: a click opens it (the application of the desktop)
-            for (const cluster::Json& f: d.value("files", cluster::Json::array())) {
+            for (const cluster::Json& f: cluster::json_field(d, "files", cluster::Json::array())) {
                 const std::string path = f.value("path", std::string());
                 const std::uintmax_t size = f.value("size", static_cast<std::uintmax_t>(0));
                 const std::string human = size >= 1048576 ? std::to_string(size / 1048576) + " MB" : std::to_string(std::max<std::uintmax_t>(1, size / 1024)) + " KB";
@@ -928,108 +929,113 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
         std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
         // its sessions by id (s4) or by an old name: "::current-name (s4)", linked below (a prompt with pastes: its marks are bytes of its text, kept)
         if (e.kind == cluster::EntryKind::Assistant || (e.kind == cluster::EntryKind::User && e.tool.empty())) text = cluster::session_names_text(text, this->sessionNames_());
-        if (warm) {
-            lines.push_back({"  ♨ kept warm", ftxui::color(this->_theme.muted) | ftxui::dim | mark, "\n"});
-        } else if (!resume.empty()) {
-            // Retry / Continue: one line like a notice, its whole text in the details (Ctrl+O), never a prompt of the user
-            add(resume, "", "  ", ftxui::color(this->_theme.muted) | mark);
-            if (this->_expanded) add(e.text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
-        } else {
-        switch (e.kind) {
-            case cluster::EntryKind::User:
-                {
-                    // coloured by its origin (mcp / task), with its label; the user: the accent, as before
-                    ftxui::Color ink = this->_theme.accent;
-                    std::string head = "› ";
-                    if (cluster::origin_colors().enabled) {
-                        const std::string origin = cluster::prompt_origin(e.origin, e.text);
-                        const std::string color = cluster::origin_color(origin, this->_theme.dark);
-                        if (!color.empty()) ink = hex_(color);
-                        if (const std::string label = cluster::origin_label(origin); !label.empty()) head += label + " · ";
+        try { // an entry of an unexpected shape: said in its place, the others drawn
+            if (warm) {
+                lines.push_back({"  ♨ kept warm", ftxui::color(this->_theme.muted) | ftxui::dim | mark, "\n"});
+            } else if (!resume.empty()) {
+                // Retry / Continue: one line like a notice, its whole text in the details (Ctrl+O), never a prompt of the user
+                add(resume, "", "  ", ftxui::color(this->_theme.muted) | mark);
+                if (this->_expanded) add(e.text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
+            } else {
+            switch (e.kind) {
+                case cluster::EntryKind::User:
+                    {
+                        // coloured by its origin (mcp / task), with its label; the user: the accent, as before
+                        ftxui::Color ink = this->_theme.accent;
+                        std::string head = "› ";
+                        if (cluster::origin_colors().enabled) {
+                            const std::string origin = cluster::prompt_origin(e.origin, e.text);
+                            const std::string color = cluster::origin_color(origin, this->_theme.dark);
+                            if (!color.empty()) ink = hex_(color);
+                            if (const std::string label = cluster::origin_label(origin); !label.empty()) head += label + " · ";
+                        }
+                        // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined; its pictures and long
+                        // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines]): a click opens one, the mouse on it previews it
+                        cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->slashKnown_(text, this->_active), config.pasteLines, config.pasteChars);
+                        for (std::size_t p = 0; p < sent.parts.size() && p < 250; ++p)
+                            std::fill(sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].start), sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].end),
+                                static_cast<std::uint8_t>(3 + p));
+                        const ftxui::Color shade = ftxui::Color::Interpolate(0.35F, ink, this->_theme.text);
+                        if (std::find_if(sent.marks.begin(), sent.marks.end(), [](const std::uint8_t m) {return m != 0;}) == sent.marks.end())
+                            add(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
+                        else addMarked(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark, sent.marks, {ftxui::nothing, ftxui::color(shade) | ftxui::underlined,
+                            ftxui::color(shade)}, sent.parts);
                     }
-                    // its skills, files, pictures and pastes a little apart: a shade of its colour, the tokens underlined; its pictures and long
-                    // pastes as they were in the prompt ([Image #N], [Pasted text #N +L lines]): a click opens one, the mouse on it previews it
-                    cluster::SentShown sent = cluster::sent_shown(text, e.tool, this->slashKnown_(text, this->_active), config.pasteLines, config.pasteChars);
-                    for (std::size_t p = 0; p < sent.parts.size() && p < 250; ++p)
-                        std::fill(sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].start), sent.marks.begin() + static_cast<std::ptrdiff_t>(sent.parts[p].end),
-                            static_cast<std::uint8_t>(3 + p));
-                    const ftxui::Color shade = ftxui::Color::Interpolate(0.35F, ink, this->_theme.text);
-                    if (std::find_if(sent.marks.begin(), sent.marks.end(), [](const std::uint8_t m) {return m != 0;}) == sent.marks.end())
-                        add(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark);
-                    else addMarked(sent.text, head, "  ", ftxui::color(ink) | ftxui::bold | mark, sent.marks, {ftxui::nothing, ftxui::color(shade) | ftxui::underlined,
-                        ftxui::color(shade)}, sent.parts);
-                }
-                break;
-            case cluster::EntryKind::Assistant:
-                // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
-                if (translated) {
-                    markdown(cluster::session_names_text(*translated, this->sessionNames_()), "⏺ ", mark, s.spec.id + ":tr" + std::to_string(i));
-                    add(cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(e.text)) + " · Ctrl+K > Original",
-                        "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
                     break;
-                }
-                markdown(text, "⏺ ", mark, s.spec.id + ":md" + std::to_string(i));
-                break;
-            case cluster::EntryKind::Thinking:
-                // like Claude Code: folded, Ctrl+O shows it
-                if (compact) break;
-                if (!this->_expanded) {
-                    foldRow("∴ Thinking" + more, ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
+                case cluster::EntryKind::Assistant:
+                    // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
+                    if (translated) {
+                        markdown(cluster::session_names_text(*translated, this->sessionNames_()), "⏺ ", mark, s.spec.id + ":tr" + std::to_string(i));
+                        add(cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(e.text)) + " · Ctrl+K > Original",
+                            "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
+                        break;
+                    }
+                    markdown(text, "⏺ ", mark, s.spec.id + ":md" + std::to_string(i));
                     break;
-                }
-                foldRow("∴ Thinking…", ftxui::color(this->_theme.muted) | ftxui::italic | mark); // clicked: folded again
-                add(text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
-                break;
-            case cluster::EntryKind::Tool:
-                if (e.tool == "TodoWrite") {
-                    lines.push_back({"⏺ Update Todos", ftxui::color(this->_theme.ok) | ftxui::bold | mark, "\n"});
-                    add(text, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark);
-                } else {
+                case cluster::EntryKind::Thinking:
+                    // like Claude Code: folded, Ctrl+O shows it
+                    if (compact) break;
+                    if (!this->_expanded) {
+                        foldRow("∴ Thinking" + more, ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
+                        break;
+                    }
+                    foldRow("∴ Thinking…", ftxui::color(this->_theme.muted) | ftxui::italic | mark); // clicked: folded again
+                    add(text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic | mark);
+                    break;
+                case cluster::EntryKind::Tool:
+                    if (e.tool == "TodoWrite") {
+                        lines.push_back({"⏺ Update Todos", ftxui::color(this->_theme.ok) | ftxui::bold | mark, "\n"});
+                        add(text, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark);
+                    } else {
+                        const std::size_t from = lines.size();
+                        add(e.tool + "(" + text + ")", "⏺ ", "  ", ftxui::color(this->_theme.ok) | ftxui::bold | mark);
+                        linkPaths(from, text);
+                    }
+                    break;
+                case cluster::EntryKind::ToolResult: {
+                    // the first lines (Ctrl+O: all)
+                    if (compact) break;
+                    const std::vector<std::string> parts = lines_(text);
+                    const std::size_t keep = this->_expanded ? parts.size() : std::min<std::size_t>(parts.size(), 3);
+                    std::string shown;
+                    for (std::size_t k = 0; k < keep; ++k)
+                        shown += (k ? "\n" : "") + parts[k];
                     const std::size_t from = lines.size();
-                    add(e.tool + "(" + text + ")", "⏺ ", "  ", ftxui::color(this->_theme.ok) | ftxui::bold | mark);
-                    linkPaths(from, text);
+                    if (cluster::answers_result(shown)) { // the answers of a question: like a prompt sent (its tokens, its ::sessions links)
+                        const std::vector<std::uint8_t> marks = cluster::answer_marks(shown, this->slashKnown_(shown, this->_active));
+                        addMarked(shown, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark, marks,
+                            {ftxui::nothing, ftxui::color(this->_theme.accent) | ftxui::underlined, ftxui::color(this->_theme.accent)}, {});
+                        linkSessions(from);
+                    } else add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
+                    linkPaths(from, shown);
+                    if (parts.size() > keep)
+                        foldRow("     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim);
+                    break;
                 }
-                break;
-            case cluster::EntryKind::ToolResult: {
-                // the first lines (Ctrl+O: all)
-                if (compact) break;
-                const std::vector<std::string> parts = lines_(text);
-                const std::size_t keep = this->_expanded ? parts.size() : std::min<std::size_t>(parts.size(), 3);
-                std::string shown;
-                for (std::size_t k = 0; k < keep; ++k)
-                    shown += (k ? "\n" : "") + parts[k];
-                const std::size_t from = lines.size();
-                if (cluster::answers_result(shown)) { // the answers of a question: like a prompt sent (its tokens, its ::sessions links)
-                    const std::vector<std::uint8_t> marks = cluster::answer_marks(shown, this->slashKnown_(shown, this->_active));
-                    addMarked(shown, "  ⎿  ", "     ", ftxui::color(this->_theme.text) | mark, marks,
-                        {ftxui::nothing, ftxui::color(this->_theme.accent) | ftxui::underlined, ftxui::color(this->_theme.accent)}, {});
-                    linkSessions(from);
-                } else add(cluster::trim(shown).empty() ? "(no output)" : shown, "  ⎿  ", "     ", ftxui::color(this->_theme.muted) | mark);
-                linkPaths(from, shown);
-                if (parts.size() > keep)
-                    foldRow("     … +" + std::to_string(parts.size() - keep) + " lines" + more, ftxui::color(this->_theme.muted) | ftxui::dim);
-                break;
-            }
-            case cluster::EntryKind::System:
-                add(text, "· ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
-                break;
-            case cluster::EntryKind::Error:
-                add(text, "✗ ", "  ", ftxui::color(this->_theme.error) | mark);
-                break;
-            case cluster::EntryKind::Display: {
-                const cluster::Json d = cluster::json_parse(e.text, nullptr, false);
-                // of an unexpected shape (an agent wrote it, it stays in the log): said in its place, never the end of this terminal at each drawing
-                try {
-                    if (d.is_object()) display(d, s.spec.id + ":" + std::to_string(e.time) + ":" + std::to_string(i));
-                } catch (const std::exception&) {
-                    add("(a display of an unexpected shape)", "· ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim);
+                case cluster::EntryKind::System:
+                    add(text, "· ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
+                    break;
+                case cluster::EntryKind::Error:
+                    add(text, "✗ ", "  ", ftxui::color(this->_theme.error) | mark);
+                    break;
+                case cluster::EntryKind::Display: {
+                    const cluster::Json d = cluster::json_parse(e.text, nullptr, false);
+                    // of an unexpected shape (an agent wrote it, it stays in the log): said in its place, never the end of this terminal at each drawing
+                    try {
+                        if (d.is_object()) display(d, s.spec.id + ":" + std::to_string(e.time) + ":" + std::to_string(i));
+                    } catch (const std::exception&) {
+                        add("(a display of an unexpected shape)", "· ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim);
+                    }
+                    break;
                 }
-                break;
             }
-        }
-        if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(0); // its ::names
-        if (e.kind == cluster::EntryKind::Assistant || e.kind == cluster::EntryKind::System || e.kind == cluster::EntryKind::Error
-            || e.kind == cluster::EntryKind::Display) linkPaths(0, e.text); // the files and folders it names
+            if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(0); // its ::names
+            if (e.kind == cluster::EntryKind::Assistant || e.kind == cluster::EntryKind::System || e.kind == cluster::EntryKind::Error
+                || e.kind == cluster::EntryKind::Display) linkPaths(0, e.text); // the files and folders it names
+            }
+        } catch (const std::exception& failure) {
+            lines.clear();
+            add("(this entry could not be drawn: " + cluster::one_line(failure.what(), 120) + ")", "· ", "  ", ftxui::color(this->_theme.error));
         }
         // kept, except while it moves (audio played, "copied") or a display whose state is not in its text
         const bool moving = this->_animating || (e.kind == cluster::EntryKind::Display && (!this->_audioStart.empty() || config.languageTerminal));
@@ -1098,7 +1104,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                     lines.push_back({"  │    ✻ " + cluster::one_line(about, room - 9), ftxui::color(this->_theme.text), "\n"});
                 if (const std::string did = round.value("did", std::string()); !did.empty())
                     lines.push_back({"  │    ↳ " + cluster::one_line(did, room - 9), ftxui::color(this->_theme.muted) | ftxui::dim, "\n"});
-                for (const cluster::Json& picture: round.value("pictures", cluster::Json::array())) {
+                for (const cluster::Json& picture: cluster::json_field(round, "pictures", cluster::Json::array())) {
                     const std::string path = picture.get<std::string>();
                     lines.push_back({"  │    📷 " + cluster::one_line(cluster::short_path(path), room - 28) + "  (a click: open)", ftxui::color(this->_theme.accent), "\n"});
                     lines.back().hits.emplace_back(0, 100000, [this, path]() {this->openPicture_(path);});

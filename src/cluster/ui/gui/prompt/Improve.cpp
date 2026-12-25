@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::gui_ui::Window::openProgram(const std::string& command)
 {
@@ -55,7 +56,7 @@ _cold static std::string vision_card_(const cluster::Style& st, const cluster::J
     if (total > 0) html += "&nbsp; " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(total) + " · " + std::to_string(p.value("percent", 0)) + "%";
 
     std::string sessions;
-    for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
+    for (const cluster::Json& s: cluster::json_field(p, "sessions", cluster::Json::array()))
         sessions += (sessions.empty() ? "" : " · ") + vision_link_("session:" + s.value("id", std::string()), vision_span_(st, s,
             compact ? s.value("name", std::string()) : s.value("mark", std::string()) + " " + s.value("name", std::string()) + " " + s.value("word", std::string())));
     if (compact) return "<p>" + html + " &nbsp;" + sessions + (said.empty() ? std::string() : " &nbsp;" + esc(cluster::one_line(said, 120))) + "</p>";
@@ -88,17 +89,17 @@ void cluster::gui_ui::Window::vision(const cluster::ActionResult& result)
     }
     const std::function<std::string(const std::string&)> esc = [](const std::string& text) {return q_(text).toHtmlEscaped().toStdString();};
     const cluster::Style& st = this->theme();
-    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    const cluster::Json projects = cluster::json_field(data, "projects", cluster::Json::array());
     std::string html = "<!--html--><h3>Vision</h3><p><b>" + std::to_string(projects.size()) + " project(s) · "
-        + std::to_string(data.value("counts", cluster::Json::object()).value("sessions", 0L)) + " session(s)</b>";
-    for (const cluster::Json& c: data.value("counted", cluster::Json::array()))
+        + std::to_string(cluster::json_field(data, "counts", cluster::Json::object()).value("sessions", 0L)) + " session(s)</b>";
+    for (const cluster::Json& c: cluster::json_field(data, "counted", cluster::Json::array()))
         html += " &nbsp; " + vision_span_(st, c, c.value("mark", std::string()) + " " + std::to_string(c.value("count", 0L)) + " " + c.value("word", std::string()));
-    const long done = data.value("counts", cluster::Json::object()).value("stepsDone", 0L);
-    const long total = data.value("counts", cluster::Json::object()).value("stepsTotal", 0L);
+    const long done = cluster::json_field(data, "counts", cluster::Json::object()).value("stepsDone", 0L);
+    const long total = cluster::json_field(data, "counts", cluster::Json::object()).value("stepsTotal", 0L);
     if (total > 0) html += "<br>overall " + std::to_string(done) + "/" + std::to_string(total) + " steps · " + std::to_string(done * 100 / total) + "%";
     html += "</p><img src=\"file://" + esc(file.string()) + "\">";
 
-    for (const cluster::Json& group: data.value("groups", cluster::Json::array())) {
+    for (const cluster::Json& group: cluster::json_field(data, "groups", cluster::Json::array())) {
         const std::string id = group.value("id", std::string());
         const bool compact = id == "idle" || id == "done";
         std::vector<std::string> cards;
@@ -162,7 +163,7 @@ void cluster::gui_ui::Window::openHelper(const std::string& question)
             if (!dialog->isVisible()) return;
             const cluster::Json state = this->manager.helper().json();
             std::string text;
-            for (const cluster::Json& m: state.value("messages", cluster::Json::array())) {
+            for (const cluster::Json& m: cluster::json_field(state, "messages", cluster::Json::array())) {
                 const std::string role = m.value("role", std::string());
                 const std::string said = m.value("text", std::string());
                 text += role == "user" ? "**you ›** " + said : role == "xcluster" ? "```text\n" + said + "\n```" : "**✻** " + said;

@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::tty_ui::TtyUi::simpleOpen_(const std::string& id)
 {
@@ -50,7 +51,7 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleBody_(const int width, const int he
     col.push_back(ftxui::text(" " + s.value("subtitle", std::string())) | ftxui::color(this->_theme.muted));
     col.push_back(ftxui::text(""));
     ftxui::Elements chips = {ftxui::text(" ")};
-    const cluster::Json counts = s.value("counts", cluster::Json::object());
+    const cluster::Json counts = cluster::json_field(s, "counts", cluster::Json::object());
     for (const auto &[kind, word]: std::vector<std::pair<std::string, std::string>>{{"working", "chip_working"}, {"needs", "chip_needs"}, {"done", "chip_done"}}) {
         const int n = counts.value(kind, 0);
         const ftxui::Color color = kind == "working" ? this->_theme.ok : kind == "needs" ? this->_theme.warn : this->_theme.muted;
@@ -65,7 +66,7 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleBody_(const int width, const int he
     col.push_back(ftxui::text(""));
     // what needs you
     col.push_back(ftxui::text(" " + this->sw_("needs_you")) | ftxui::bold);
-    const cluster::Json asks = s.value("asks", cluster::Json::array());
+    const cluster::Json asks = cluster::json_field(s, "asks", cluster::Json::array());
     int index = 0;
     const std::function<ftxui::Element(ftxui::Element, bool)> frame = [this](ftxui::Element content, const bool chosen) {
         ftxui::Element box = content | ftxui::borderStyled(chosen ? ftxui::HEAVY : ftxui::ROUNDED) | ftxui::color(chosen ? this->_theme.accent : this->_theme.border);
@@ -109,7 +110,7 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleBody_(const int width, const int he
     col.push_back(ftxui::text(""));
     // the work: a card per session, then a new task
     std::vector<cluster::Json> cards;
-    for (const cluster::Json& c: s.value("cards", cluster::Json::array()))
+    for (const cluster::Json& c: cluster::json_field(s, "cards", cluster::Json::array()))
         if (this->_simpleFilter.empty() || c.value("state", std::string()) == this->_simpleFilter) cards.push_back(c);
     col.push_back(ftxui::hbox({ftxui::text(" " + this->sw_("your_work") + " ") | ftxui::bold, ftxui::text(std::to_string(cards.size())) | ftxui::color(this->_theme.muted)}));
     const int columns = std::max(1, (homeWidth - 2) / 32);
@@ -190,7 +191,8 @@ ftxui::Element cluster::tty_ui::TtyUi::jobView_(void)
     if (now - this->_jobRead >= 1000) {
         this->_jobRead = now;
         try {
-            this->_jobData = this->_manager.jobsCommand("job_status", {{"id", this->_jobOpen}, {"full", true}});
+            const cluster::Json got = this->_manager.jobsCommand("job_status", {{"id", this->_jobOpen}, {"full", true}});
+            this->_jobData = got.is_object() ? cluster::json_clean(got) : cluster::Json::object();
         } catch (const utils::exception::IException& e) {
             this->_jobData = {{"gone", e.info()}};
         }
@@ -427,8 +429,8 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleWindow_(void)
                     ftxui::text(std::to_string(static_cast<int>(left)) + "%") | ftxui::bold}));
                 lines.push_back(ftxui::hbox({ftxui::text(" "), ftxui::gauge(static_cast<float>(left / 100.0)) | ftxui::color(this->_theme.ok) | ftxui::flex, ftxui::text(" ")}));
             }
-            const cluster::Json today = v.value("today", cluster::Json::object());
-            const cluster::Json week = v.value("last_7_days", cluster::Json::object());
+            const cluster::Json today = cluster::json_field(v, "today", cluster::Json::object());
+            const cluster::Json week = cluster::json_field(v, "last_7_days", cluster::Json::object());
             lines.push_back(ftxui::hbox({ftxui::text(" " + this->sw_("st_today") + " · " + vendor + "  ") | ftxui::color(this->_theme.muted),
                 ftxui::text(fmt(today.value("tokens", std::int64_t{0}))) | ftxui::bold, ftxui::text("  " + std::to_string(today.value("answers", today.value("turns", 0))) + (today.contains("answers") ? " answers" : " turns")) | ftxui::color(this->_theme.muted)}));
             lines.push_back(ftxui::hbox({ftxui::text(" " + this->sw_("st_7days") + " · " + vendor + "  ") | ftxui::color(this->_theme.muted),

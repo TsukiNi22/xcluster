@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/ui/tty/TtyBackground.hpp"
 #include "cluster/ui/tty/TtyCells.hpp"
+#include "cluster/base/Field.hpp"
 #include <algorithm>
 
 //----------------------------------------------------------------//
@@ -61,7 +62,7 @@ void cluster::BackgroundView::rows_(void)
 
 void cluster::BackgroundView::setData(cluster::Json data)
 {
-    this->_data = std::move(data);
+    this->_data = data.is_object() ? cluster::json_clean(std::move(data)) : cluster::Json::object(); // never a null in it
     this->rows_();
 }
 

@@ -19,6 +19,7 @@ File Description:
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -98,19 +99,19 @@ _cold bool cluster::Asking::check(void)
                 const std::size_t last = ask.questions.size() - 1;
                 try {
                     ask.index = std::min(k.value("index", std::size_t{0}), last);
-                    ask.answers = k.value("answers", cluster::Json::object());
+                    ask.answers = cluster::json_field(k, "answers", cluster::Json::object());
                     ask.review = k.value("review", false) && ask.questions.size() > 1;
                     ask.fillAllowed = k.value("fill_allowed", false);
                     ask.chatModel = k.value("chat_model", std::string());
                     for (const std::size_t i: k.value("adapted", std::set<std::size_t>()))
                         if (i <= last) ask.adapted.insert(i);
-                    cluster::asking_detail::notes_read_(ask, k.value("notes", cluster::Json::array()));
-                    for (const cluster::Json& m: k.value("chat", cluster::Json::array()))
+                    cluster::asking_detail::notes_read_(ask, cluster::json_field(k, "notes", cluster::Json::array()));
+                    for (const cluster::Json& m: cluster::json_field(k, "chat", cluster::Json::array()))
                         if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
-                    for (const cluster::Json& g: k.value("given", cluster::Json::array()))
+                    for (const cluster::Json& g: cluster::json_field(k, "given", cluster::Json::array()))
                         if (g.is_object() && g.value("index", last + 1) <= last)
                             ask.given[g.value("index", std::size_t{0})] = {g.value("cursor", 0), g.value("picked", std::set<int>()), g.value("other", std::string())};
-                    for (const cluster::Json& t: k.value("typed", cluster::Json::array()))
+                    for (const cluster::Json& t: cluster::json_field(k, "typed", cluster::Json::array()))
                         if (t.is_object() && t.value("index", last + 1) <= last) ask.typed[t.value("index", std::size_t{0})] = t.value("text", std::string());
                 } catch (const cluster::Json::exception&) {} // another shape (by hand): what was read kept
                 cluster::asking_detail::restore_(ask);
@@ -149,21 +150,21 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.session = j.value("session", std::string());
         ask.name = j.value("name", std::string());
         ask.requestId = j.value("request_id", std::string());
-        ask.questions = j["questions"];
+        ask.questions = cluster::json_clean(cluster::json_field(j, "questions", cluster::Json::array())); // never a null among them
         ask.index = std::min(j.value("index", std::size_t{0}), ask.questions.size() - 1);
         ask.cursor = j.value("cursor", 0);
         ask.picked = j.value("picked", std::set<int>());
         ask.other = j.value("other", std::string());
-        ask.answers = j.value("answers", cluster::Json::object());
+        ask.answers = cluster::json_field(j, "answers", cluster::Json::object());
         ask.chatting = j.value("chatting", false);
         ask.chatTokens = j.value("chat_tokens", std::int64_t{0});
         ask.fillSaid = j.value("fill_pending", std::string());
         ask.fillAllowed = j.value("fill_allowed", false);
         ask.telling = j.value("telling", false);
         ask.global = j.value("global", false);
-        ask.work = j.value("work", cluster::Json());
+        ask.work = cluster::json_field(j, "work", cluster::Json());
         ask.adapted = j.value("adapted", std::set<std::size_t>());
-        cluster::asking_detail::notes_read_(ask, j.value("notes", cluster::Json::array()));
+        cluster::asking_detail::notes_read_(ask, cluster::json_field(j, "notes", cluster::Json::array()));
         ask.chatSince = ask.chatting ? cluster::now_ms() - j.value("chat_seconds", std::int64_t{0}) * 1000 : 0;
         ask.review = j.value("review", false);
         ask.menu = j.value("menu", false);
@@ -172,7 +173,7 @@ _cold std::optional<cluster::Ask> cluster::Asking::current(void) const
         ask.supports = j.value("supports", cluster::ASK_CONTROLS);
         ask.byGlobal = j.value("by_global", false);
         ask.reading = j.value("reading", std::string());
-        for (const cluster::Json& m: j.value("chat", cluster::Json::array()))
+        for (const cluster::Json& m: cluster::json_field(j, "chat", cluster::Json::array()))
             if (m.is_object()) ask.chat.emplace_back(m.value("role", std::string()), m.value("text", std::string()));
         std::lock_guard<std::mutex> lock(this->_localMutex);
         if (this->_local && this->_local->requestId == ask.requestId && this->_local->index == ask.index && cluster::now_ms() - this->_local->at < 2000) {
@@ -207,7 +208,7 @@ _cold cluster::Json cluster::Asking::work_(const cluster::Ask& ask) const
     if (snap->state != cluster::State::Working) return work;
     const cluster::Json turn = cluster::turn_state(*snap);
     cluster::Json tools = cluster::Json::array();
-    for (const cluster::Json& tool: turn.value("tools", cluster::Json::array()))
+    for (const cluster::Json& tool: cluster::json_field(turn, "tools", cluster::Json::array()))
         tools.push_back({{"name", tool.value("name", std::string())}, {"summary", tool.value("summary", std::string())}, {"ms", tool.value("ms", std::int64_t{0})}});
     work["working"] = true;
     work["verb"] = turn.value("verb", std::string());

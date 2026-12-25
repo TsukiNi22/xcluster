@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 bool cluster::gui_ui::Window::askAction(const cluster::ActionPopup& popup, const std::string& input, const bool password, std::string& value)
 {
@@ -317,7 +318,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         group->setExclusive(!multi);
         Row row{q, {}, nullptr, nullptr, {}};
         int optionAt = 0;
-        for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
+        for (const cluster::Json& option: cluster::json_field(q, "options", cluster::Json::array())) {
             const std::string description = option.value("description", std::string());
             QAbstractButton* button = multi ? static_cast<QAbstractButton*>(new QCheckBox(&dialog)) : new QRadioButton(&dialog);
             button->setAccessibleName(q_(option.value("label", std::string())));
@@ -368,7 +369,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         // an option with a preview (Claude Desktop): a box under the options showing the one chosen or pointed at
         std::vector<std::string> previews;
         std::vector<QString> abouts; // an option without a preview: its label and its whole description there
-        for (const cluster::Json& option: q.value("options", cluster::Json::array())) {
+        for (const cluster::Json& option: cluster::json_field(q, "options", cluster::Json::array())) {
             previews.push_back(option.value("preview", std::string()));
             abouts.push_back("<p><b>" + this->askHtml(option.value("label", std::string())) + "</b></p><p>" + this->askHtml(option.value("description", std::string()))
                 + "</p><p><i style=\"color:gray\">(no preview for this option)</i></p>");
@@ -729,7 +730,7 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
         answers = cluster::Json::object();
         for (const Row& row: rows) {
             std::string value;
-            const cluster::Json options = row.question.value("options", cluster::Json::array());
+            const cluster::Json options = cluster::json_field(row.question, "options", cluster::Json::array());
             for (std::size_t i = 0; i < row.options.size(); ++i)
                 if (row.options[i]->isChecked()) value += (value.empty() ? "" : ", ") + options[i].value("label", std::string());
             const std::string typed = cluster::trim(row.text->plain());

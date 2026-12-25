@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/ui/Background.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Field.hpp"
 #include <algorithm>
 
 //----------------------------------------------------------------//
@@ -95,7 +96,7 @@ _cold static std::vector<cluster::VisionLine> line_(const cluster::Json& item, c
 _cold static cluster::VisionLine title_(const cluster::Json& section, const std::size_t width)
 {
     cluster::VisionLine line = {{section.value("icon", std::string()) + " " + section.value("title", std::string()), cluster::VisionTone::Accent, true}};
-    for (const cluster::Json& said: section.value("tally", cluster::Json::array()))
+    for (const cluster::Json& said: cluster::json_field(section, "tally", cluster::Json::array()))
         line.push_back({"  " + said.value("text", std::string()), cluster::tone_of(said.value("tone", std::string()))});
     return cluster::line_fit(line, width, false);
 }
@@ -104,7 +105,7 @@ _cold cluster::VisionPage cluster::background_layout(const cluster::Json& data, 
 {
     const std::size_t cells = static_cast<std::size_t>(std::max(24, width));
     cluster::VisionPage page;
-    const cluster::Json sections = data.value("sections", cluster::Json::array());
+    const cluster::Json sections = cluster::json_field(data, "sections", cluster::Json::array());
     const cluster::Json rows = cluster::background_rows(data, open);
     if (rows.empty()) {
         cluster::page_say(page, "nothing in the background: no agent, shell, monitor, wake-up or heavy job of this session", cells, cluster::VisionTone::Muted);

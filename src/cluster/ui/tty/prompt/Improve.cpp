@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::tty_ui::TtyUi::openHelper_(const std::string& question)
 {
@@ -261,7 +262,7 @@ bool cluster::tty_ui::TtyUi::helperKey_(const ftxui::Event& event)
 ftxui::Element cluster::tty_ui::TtyUi::helperView_(const int width, const int height)
 {
     const cluster::Json state = this->_manager.helper().json();
-    const cluster::Json messages = state.value("messages", cluster::Json::array());
+    const cluster::Json messages = cluster::json_field(state, "messages", cluster::Json::array());
     if (messages.size() != this->_helperSeen) {
         this->_helperSeen = messages.size();
         this->_helperScroll = 0;

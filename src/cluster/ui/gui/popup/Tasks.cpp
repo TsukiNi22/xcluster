@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 QTextBrowser* cluster::gui_ui::Window::makeTasksView(QWidget* parent)
 {
@@ -213,7 +214,7 @@ void cluster::gui_ui::Window::fillTasks(QTextBrowser* browser)
         + (tasks.empty() ? "<p class=m>empty: type a prompt below</p>" : QString());
     // the heavy jobs of the resource orchestrator: the gauges of the computer, what runs, waits, is stopped
     if (const cluster::Json jobs = this->manager.jobsState(); jobs.is_object() && !jobs.empty()) {
-        const cluster::Json host = jobs.value("host", cluster::Json::object());
+        const cluster::Json host = cluster::json_field(jobs, "host", cluster::Json::object());
         const int level = jobs.value("level", 0);
         char gauge[200];
         std::snprintf(gauge, sizeof(gauge), "load %.1f/core · %ld MB free · swap %ld MB", host.value("load_per_core", 0.0), host.value("mem_avail_mb", 0L), host.value("swap_used_mb", 0L));
@@ -223,7 +224,7 @@ void cluster::gui_ui::Window::fillTasks(QTextBrowser* browser)
             + span_(level == 0 ? st.ok : level == 1 ? st.warn : st.error, level == 0 ? "calm" : level == 1 ? "hold: nothing new starts" : "reduce: jobs slowed")
             + (level > 0 && !jobs.value("pressure", std::string()).empty() ? "<br>" + span_(st.warn, "↳ " + esc_(jobs.value("pressure", std::string()))) : QString()) + "</p><table width=100%>";
         std::size_t listed = 0;
-        for (const cluster::Json& job: jobs.value("jobs", cluster::Json::array())) {
+        for (const cluster::Json& job: cluster::json_field(jobs, "jobs", cluster::Json::array())) {
             if (++listed > 14) break;
             const std::string state = job.value("state", std::string());
             const std::string tint = state == "running" ? st.ok : state == "queued" ? st.accent : state == "failed" ? st.error : state == "done" ? st.muted : st.warn;
@@ -239,10 +240,10 @@ void cluster::gui_ui::Window::fillTasks(QTextBrowser* browser)
                 + "</td><td class=m>→ " + esc_(session.empty() ? std::string("you") : who(session)) + "</td><td class=m>" + q_(age) + "</td></tr>";
         }
         html += "</table>";
-        for (const cluster::Json& d: jobs.value("detected", cluster::Json::array()))
+        for (const cluster::Json& d: cluster::json_field(jobs, "detected", cluster::Json::array()))
             html += "<p>" + span_(st.warn, "! outside the queue: " + esc_(cluster::one_line(d.value("command", std::string()), 100)) + " (" + QString::number(d.value("cpu_seconds", 0)) + " s CPU, "
                 + esc_(who(d.value("session", std::string()))) + ")") + "</p>";
-        if (jobs.value("jobs", cluster::Json::array()).empty()) html += "<p class=m>none: heavy commands go through xcluster-run / heavy_run and wait here for a slot</p>";
+        if (cluster::json_field(jobs, "jobs", cluster::Json::array()).empty()) html += "<p class=m>none: heavy commands go through xcluster-run / heavy_run and wait here for a slot</p>";
     }
     // the schedules
     int waiting = 0;

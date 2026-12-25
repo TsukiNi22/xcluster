@@ -21,6 +21,7 @@ File Description:
 #include "cluster/base/Wire.hpp"
 #include "cluster/app/Demo.hpp"
 #include "cluster/web/Web.hpp"
+#include "cluster/base/Field.hpp"
 #include <sys/socket.h>
 #include <unistd.h>
 #include <thread>
@@ -72,10 +73,10 @@ _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& repli
         cluster::debug("interfaces", "sync failed: " + response.value("error", std::string("sync")));
         throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, response.value("error", std::string("sync")));
     }
-    cluster::Json data = response.value("data", cluster::Json::object());
+    cluster::Json data = cluster::json_field(response, "data", cluster::Json::object());
     // the sessions sent again converted before the lock (big transcripts): the interface never waits on it meanwhile
     std::vector<std::pair<std::string, std::optional<cluster::Snapshot>>> order;
-    for (const cluster::Json& item: data.value("sessions", cluster::Json::array()))
+    for (const cluster::Json& item: cluster::json_field(data, "sessions", cluster::Json::array()))
         order.emplace_back(item.value("id", std::string()), item.contains("snapshot") ? std::optional<cluster::Snapshot>(item["snapshot"].get<cluster::Snapshot>())
             : std::nullopt);
     std::lock_guard<std::mutex> lock(replica->mutex);
@@ -94,8 +95,8 @@ _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& repli
     const bool changed = data.value("version", std::uint64_t{0}) != replica->seen || !replica->error.empty();
     replica->seen = data.value("version", std::uint64_t{0});
     replica->state = std::move(data);
-    cluster::accounts_status_set(replica->state.value("accounts", cluster::Json()));
-    cluster::overview_status_set(replica->state.value("overview", cluster::Json())); // Settings > Overview: the sessions told, the notes
+    cluster::accounts_status_set(cluster::json_field(replica->state, "accounts", cluster::Json()));
+    cluster::overview_status_set(cluster::json_field(replica->state, "overview", cluster::Json())); // Settings > Overview: the sessions told, the notes
     if (replica->state.contains("upgrade") && replica->state["upgrade"].is_object() && replica->state["upgrade"].value("upgrading", false))
         replica->follow = cluster::now_ms();
     replica->error.clear();
@@ -113,7 +114,7 @@ _cold static bool other_build_installed_(void)
     // the core answers, of another build, and runs the binary this interface was started from (installed again: the update)
     try {
         const cluster::Json hello = cluster::Control::request({{"cmd", "hello"}});
-        const cluster::Json data = hello.value("data", cluster::Json::object());
+        const cluster::Json data = cluster::json_field(hello, "data", cluster::Json::object());
         return hello.value("ok", false) && data.value("build", cluster::build_id()) != cluster::build_id()
             && data.value("binary", std::string()) == cluster::self_exe().string();
     } catch (const std::exception&) {
@@ -190,7 +191,7 @@ _cold cluster::Json cluster::Manager::call(cluster::Json request) const
     const cluster::Json response = cluster::Control::request(request);
     if (!response.value("ok", false))
         throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, response.value("error", std::string("refused by the core")));
-    return response.value("data", cluster::Json());
+    return cluster::json_field(response, "data", cluster::Json());
 }
 
 // xstyle: ignore-next CPP-SINGLE-STATEMENT (cluster::Voice is only declared in Manager.hpp)
@@ -217,9 +218,9 @@ _cold cluster::Manager::Percent cluster::Manager::percent_(void) const
     Percent percent;
     const cluster::Json state = this->replicaState("percent");
     if (!state.is_object()) return percent;
-    for (const cluster::Json& w: state.value("windows", cluster::Json::array()))
+    for (const cluster::Json& w: cluster::json_field(state, "windows", cluster::Json::array()))
         percent.windows.push_back({w.value("name", std::string()), w.value("used", -1.0), w.value("reset", std::int64_t{0}), w.value("scale", 0.0)});
-    const cluster::Json spent = state.value("spent", cluster::Json::object()); // named: a loop over items() of a temporary reads freed memory
+    const cluster::Json spent = cluster::json_field(state, "spent", cluster::Json::object()); // named: a loop over items() of a temporary reads freed memory
     for (const auto &[session, windows]: spent.items())
         for (const auto &[name, tokens]: windows.items())
             percent.spent[session][name] = tokens.get<double>();
@@ -314,7 +315,7 @@ _cold std::optional<double> cluster::Manager::usedNow(const std::string& vendor,
     if (vendor != "anthropic") return std::nullopt;
     if (this->_replica) {
         const cluster::Json state = this->replicaState("percent");
-        const cluster::Json estimate = state.is_object() ? state.value("estimate", cluster::Json::object()) : cluster::Json::object();
+        const cluster::Json estimate = state.is_object() ? cluster::json_field(state, "estimate", cluster::Json::object()) : cluster::Json::object();
         if (estimate.contains(window)) return estimate[window].get<double>();
         return std::nullopt;
     }
@@ -549,7 +550,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
 {
     // everything an interface of another process shows: its sessions (sent again only when they changed), the notices, the
     // trash, the tasks, the ui choices, the question being answered, the face, the requests of focus / raise, the map
-    const cluster::Json known = request.value("known", cluster::Json::object());
+    const cluster::Json known = cluster::json_field(request, "known", cluster::Json::object());
     cluster::Json sessions = cluster::Json::array();
     for (const cluster::Snapshot& snap: this->list(true)) {
         cluster::Json item = {{"id", snap.spec.id}};
@@ -729,7 +730,7 @@ _cold void cluster::Manager::answerQuestions(const std::string& id, const std::s
     if (asked.starts_with("core-q"))
         for (const cluster::Permission& p: this->get_(id)->snapshot().permissions)
             if (p.requestId == asked)
-                if (const std::string why = cluster::ask_refused(p.input.value("questions", cluster::Json::array()), answers); !why.empty())
+                if (const std::string why = cluster::ask_refused(cluster::json_field(p.input, "questions", cluster::Json::array()), answers); !why.empty())
                     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, why);
     const std::function<void(const std::string&)> callback = this->takeCoreAsk_(asked); // a question of the core: its answer
     this->get_(id)->answerQuestions(asked, answers);

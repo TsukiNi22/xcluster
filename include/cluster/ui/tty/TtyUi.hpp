@@ -559,7 +559,7 @@ class TtyUi {
         std::vector<std::pair<std::string, std::string>> _simpleAskIds; // <session, request>: the asks of the home, in order
         std::string _simpleWin;                     // Mode::Simple: settings | stats
         std::string _jobOpen;                       // Mode::Job: the heavy job shown (its details, its output live)
-        cluster::Json _jobData;                     // its status (job_status), read again every second
+        cluster::Json _jobData = cluster::Json::object(); // its status (job_status), read again every second
         std::int64_t _jobRead = 0;
         std::string _simplePage = "general";        // the page of its settings (reopened there)
         int _simpleRow = 0;                         // the row of that page
@@ -1092,6 +1092,8 @@ class TtyUi {
 
         _nodiscard ftxui::Element voice_(void);
 
+        // One part of the screen: it cannot be drawn (a value of an unexpected shape), its short error in its place and the rest drawn
+        _nodiscard ftxui::Element part_(const char* what, const std::function<ftxui::Element(void)>& draw);
         _nodiscard ftxui::Element body_(const int width, const int height);
 
         _nodiscard ftxui::Element modal_(void);

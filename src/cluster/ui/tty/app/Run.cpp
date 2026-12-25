@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 int cluster::tty_ui::FrameOut::overflow(const int c)
 {
@@ -321,8 +322,8 @@ int cluster::tty_ui::TtyUi::run(void)
         try {
             // the autonomous mode: its dashboard instead of everything (nothing behind it reached), q then y quits it
             if (const cluster::Json a = this->_manager.autonome(); a.value("on", false)) {
-                const cluster::Json o = a.value("options", cluster::Json::object());
-                const cluster::Json c = a.value("counts", cluster::Json::object());
+                const cluster::Json o = cluster::json_field(a, "options", cluster::Json::object());
+                const cluster::Json c = cluster::json_field(a, "counts", cluster::Json::object());
                 const std::int64_t since = (cluster::now() - a.value("since", cluster::now())) / 60;
                 ftxui::Elements rows;
                 rows.push_back(ftxui::text(std::string(a.value("over", false) ? " Autonomous mode - window over" : a.value("finished", false) ? " Autonomous mode - all done"
@@ -341,7 +342,7 @@ int cluster::tty_ui::TtyUi::run(void)
                         rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_label(s))
                             + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,
                             ftxui::text("  " + this->_manager.tokensLabel(s, true) + " ") | ftxui::color(this->_theme.muted)}));
-                const cluster::Json log = a.value("log", cluster::Json::array());
+                const cluster::Json log = cluster::json_field(a, "log", cluster::Json::array());
                 rows.push_back(ftxui::separator());
                 for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
                     rows.push_back(ftxui::text(" " + cluster::clock_time(log[i].value("at", static_cast<std::int64_t>(0))) + " " + log[i].value("name", std::string("xcluster")) + ": "

@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/base/Tools.hpp"
 #include "cluster/ui/Vision.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <cstdio>
@@ -39,7 +40,7 @@ _cold std::string cluster::vision_svg(const cluster::Json& data)
 {
     // the common time axis drawn (A.a): one row per project, ─ worked from its first to its last activity, ▶ a session running now, ✓ every
     // step done, ··· ○ the steps still to come (as long as their share), dates under the axis; fixed colours readable on light and dark
-    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    const cluster::Json projects = cluster::json_field(data, "projects", cluster::Json::array());
     const std::int64_t now = data.value("now", cluster::now());
     const std::int64_t from = std::min(data.value("from", now), now - 3600);
     const int left = 150;

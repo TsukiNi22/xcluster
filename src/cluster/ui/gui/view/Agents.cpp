@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/Background.hpp"
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 // a line of the list: its state, what it is as a card (title, what it runs, what it says), its time
 _cold static QTreeWidgetItem* work_line_(const cluster::Style& st, const cluster::Json& item)
@@ -46,18 +47,18 @@ _cold static void work_fill_(QTreeWidget* tree, const cluster::Style& st, const 
             items[item.value("key", std::string())] = item;
         }
     };
-    for (const cluster::Json& section: data.value("sections", cluster::Json::array())) {
+    for (const cluster::Json& section: cluster::json_field(data, "sections", cluster::Json::array())) {
         const std::string id = section.value("id", std::string());
         std::string title = section.value("title", std::string());
-        for (const cluster::Json& said: section.value("tally", cluster::Json::array()))
+        for (const cluster::Json& said: cluster::json_field(section, "tally", cluster::Json::array()))
             title += "   " + said.value("text", std::string());
         QTreeWidgetItem* top = new QTreeWidgetItem(tree, QStringList{cluster::gui_ui::q_(section.value("icon", std::string())), cluster::gui_ui::q_(title)});
         QFont bold = top->font(1);
         bold.setBold(true);
         top->setFont(1, bold);
         top->setExpanded(true);
-        add(section.value("items", cluster::Json::array()), top);
-        const cluster::Json folded = section.value("folded", cluster::Json::array());
+        add(cluster::json_field(section, "items", cluster::Json::array()), top);
+        const cluster::Json folded = cluster::json_field(section, "folded", cluster::Json::array());
         if (folded.empty()) continue;
         QTreeWidgetItem* fold = new QTreeWidgetItem(top, QStringList{"✓", cluster::gui_ui::q_(std::to_string(folded.size()) + " done")});
         fold->setData(0, Qt::UserRole, cluster::gui_ui::q_("f:" + id));

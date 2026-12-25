@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::tty_ui::TtyUi::openForm_(const std::string& session, const std::string& display, const std::string& title, const cluster::Json& fields, const cluster::Json& values,
     const std::size_t focus)
@@ -24,15 +25,15 @@ void cluster::tty_ui::TtyUi::openForm_(const std::string& session, const std::st
     for (const cluster::Json& field: fields) {
         FormField f{field.value("name", std::string()), field.value("label", field.value("name", std::string())),
             field.value("type", std::string(field.contains("options") ? "choice" : "text")), {}, "", {}, {}};
-        for (const cluster::Json& o: field.value("options", cluster::Json::array()))
+        for (const cluster::Json& o: cluster::json_field(field, "options", cluster::Json::array()))
             f.options.push_back(o.is_string() ? o.get<std::string>() : o.dump(-1, ' ', false, cluster::JSON_LENIENT));
         const cluster::Json value = values.contains(f.name) ? values[f.name] : field.value("value", cluster::Json(""));
         f.value = value.is_string() ? value.get<std::string>() : value.is_boolean() ? (value.get<bool>() ? "yes" : "no") : value.dump(-1, ' ', false, cluster::JSON_LENIENT);
         if (f.type == "bool" && f.value != "yes" && f.value != "true") f.value = "no";
         if (f.type == "bool" && f.value == "true") f.value = "yes";
-        for (const cluster::Json& o: field.value("off", cluster::Json::array()))
+        for (const cluster::Json& o: cluster::json_field(field, "off", cluster::Json::array()))
             if (o.is_string()) f.off.insert(o.get<std::string>());
-        const cluster::Json about = field.value("about", cluster::Json::object()); // kept: items() of a temporary would dangle
+        const cluster::Json about = cluster::json_field(field, "about", cluster::Json::object()); // kept: items() of a temporary would dangle
         for (const auto& [option, line]: about.items())
             if (line.is_string()) f.about[option] = line.get<std::string>();
         if (f.type == "choice" && f.value.empty() && !f.options.empty()) f.value = f.options.front();

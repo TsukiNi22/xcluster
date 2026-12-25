@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 std::optional<cluster::MachineProgress> cluster::tty_ui::TtyUi::scanShown_(void) const
 {
@@ -149,7 +150,7 @@ void cluster::tty_ui::TtyUi::servicesRead_(const bool force)
             got = {{"error", e.info()}};
         }
         this->_screen.Post([this, got]() {
-            this->_services = got;
+            this->_services = got.is_object() ? cluster::json_clean(got) : cluster::Json::object(); // nothing told: an empty one, drawn
             this->_servicesAt = cluster::now_ms();
             this->_servicesReading = false;
         });

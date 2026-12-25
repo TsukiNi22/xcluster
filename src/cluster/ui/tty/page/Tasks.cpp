@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::tty_ui::TtyUi::openGraph_(const bool hub)
 {
@@ -360,7 +361,7 @@ ftxui::Element cluster::tty_ui::TtyUi::tasksView_(const int width, const int hei
     {
         const cluster::Json jobs = this->_manager.jobsState();
         if (jobs.is_object() && !jobs.empty()) {
-            const cluster::Json host = jobs.value("host", cluster::Json::object());
+            const cluster::Json host = cluster::json_field(jobs, "host", cluster::Json::object());
             const int level = jobs.value("level", 0);
             title("Heavy jobs", std::to_string(jobs.value("running", 0)) + "/" + std::to_string(jobs.value("slots", 0)) + " running · " + std::to_string(jobs.value("waiting", 0)) + " waiting"
                 + (jobs.value("stopped", 0) > 0 ? " · " + std::to_string(jobs.value("stopped", 0)) + " stopped" : "") + " · profile " + jobs.value("profile", std::string("low"))
@@ -373,7 +374,7 @@ ftxui::Element cluster::tty_ui::TtyUi::tasksView_(const int width, const int hei
                 | ftxui::color(level == 0 ? t.ok : level == 1 ? t.warn : t.error), ftxui::filler()}));
             if (level > 0 && !jobs.value("pressure", std::string()).empty()) out.push_back(ftxui::text("       ↳ " + jobs.value("pressure", std::string())) | ftxui::color(t.warn) | ftxui::dim);
             std::size_t listed = 0;
-            for (const cluster::Json& job: jobs.value("jobs", cluster::Json::array())) {
+            for (const cluster::Json& job: cluster::json_field(jobs, "jobs", cluster::Json::array())) {
                 if (++listed > 12) break;
                 const std::string state = job.value("state", std::string());
                 const ftxui::Color tint = state == "running" ? t.ok : state == "queued" ? t.accent : state == "stopped" ? t.warn : state == "done" ? t.muted : state == "failed" ? t.error : t.warn;
@@ -391,10 +392,10 @@ ftxui::Element cluster::tty_ui::TtyUi::tasksView_(const int width, const int hei
                 if (state == "stopped") out.push_back(ftxui::text("       ↳ " + cluster::one_line(job.value("message", std::string()), static_cast<std::size_t>(room - 10))) | ftxui::color(t.warn) | ftxui::dim);
                 if (state == "killed" || state == "failed") out.push_back(ftxui::text("       ↳ " + cluster::one_line(job.value("message", std::string()), static_cast<std::size_t>(room - 10))) | ftxui::color(t.warn) | ftxui::dim);
             }
-            for (const cluster::Json& d: jobs.value("detected", cluster::Json::array()))
+            for (const cluster::Json& d: cluster::json_field(jobs, "detected", cluster::Json::array()))
                 out.push_back(ftxui::text("  ! outside the queue: " + cluster::one_line(d.value("command", std::string()), static_cast<std::size_t>(std::max(20, room - 40))) + " (" + std::to_string(d.value("cpu_seconds", 0))
                     + " s CPU, " + who(d.value("session", std::string())) + ")") | ftxui::color(t.warn) | ftxui::dim);
-            if (jobs.value("jobs", cluster::Json::array()).empty()) out.push_back(ftxui::text("   none: heavy commands go through xcluster-run / heavy_run and wait here for a slot") | ftxui::color(t.muted) | ftxui::dim);
+            if (cluster::json_field(jobs, "jobs", cluster::Json::array()).empty()) out.push_back(ftxui::text("   none: heavy commands go through xcluster-run / heavy_run and wait here for a slot") | ftxui::color(t.muted) | ftxui::dim);
         }
     }
     // the schedules: the waiting ones by their time, then the ones run / cancelled

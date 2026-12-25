@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 bool cluster::tty_ui::TtyUi::plugEvent_(const ftxui::Event& event)
 {
@@ -37,7 +38,7 @@ bool cluster::tty_ui::TtyUi::plugEvent_(const ftxui::Event& event)
     }
     const cluster::Json opened = this->plugOpened_();
     const cluster::Json sources = this->plugSources_();
-    const cluster::Json items = opened.is_null() ? cluster::Json::array() : opened.value("items", cluster::Json::array());
+    const cluster::Json items = opened.is_null() ? cluster::Json::array() : cluster::json_field(opened, "items", cluster::Json::array());
     const std::size_t count = opened.is_null() ? sources.size() : items.size();
     this->_plugSel = count == 0 ? 0 : std::min(this->_plugSel, count - 1);
     const cluster::Json source = !opened.is_null() ? opened : count > 0 ? sources[this->_plugSel] : cluster::Json(nullptr);
@@ -131,7 +132,7 @@ bool cluster::tty_ui::TtyUi::plugEvent_(const ftxui::Event& event)
                 this->status_("r again: remove every plugin / skill of " + slug + " installed by " + cluster::display_name(), true);
             } else {
                 cluster::Json changes = cluster::Json::array({{{"table", "select"}, {"key", slug + ":*"}, {"value", false}}});
-                for (const cluster::Json& i: source.value("items", cluster::Json::array()))
+                for (const cluster::Json& i: cluster::json_field(source, "items", cluster::Json::array()))
                     changes.push_back({{"table", "select"}, {"key", i.value("id", std::string())}, {"value", false}});
                 this->plugSet_({{"items", changes}}, "removing everything of " + slug + "…");
             }
@@ -258,7 +259,8 @@ ftxui::Elements cluster::tty_ui::TtyUi::plugPreview_(const std::string& file, co
 void cluster::tty_ui::TtyUi::plugLoad_(void)
 {
     try {
-        this->_plug = this->_manager.pluginsJson();
+        const cluster::Json got = this->_manager.pluginsJson();
+        if (got.is_object()) this->_plug = cluster::json_clean(got); // nothing told: the last ones kept
     } catch (const utils::exception::IException&) {} // the core away: the last ones kept
     this->_plugRead = now_ms_();
 }
@@ -307,7 +309,7 @@ void cluster::tty_ui::TtyUi::plugItems_(const cluster::Json& source, const std::
         ids.insert(i.value("id", std::string()));
     if (action == "remove" && source.value("all", false)) {
         changes.push_back({{"table", "select"}, {"key", slug + ":*"}, {"value", false}});
-        for (const cluster::Json& i: source.value("items", cluster::Json::array()))
+        for (const cluster::Json& i: cluster::json_field(source, "items", cluster::Json::array()))
             if (!ids.contains(i.value("id", std::string())) && i.value("wanted", false)) changes.push_back({{"table", "select"}, {"key", i.value("id", std::string())}, {"value", true}});
     }
     for (const std::string& id: ids) {

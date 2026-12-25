@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
 {
@@ -364,7 +365,7 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
                 return true;
             }
             const cluster::Json& q = ask->questions[ask->index];
-            const int count = static_cast<int>(q.value("options", cluster::Json::array()).size());
+            const int count = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
             const bool multi = q.value("multiSelect", false);
             // Ctrl+C with a request under way: it is cancelled, the question stays (a selection of the field: copied as always)
             if (const std::string running = cluster::ask_cancellable(*ask); !running.empty() && key == this->_manager.config().keys.at("interrupt")

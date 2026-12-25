@@ -22,6 +22,7 @@ File Description:
 #include "cluster/usage/Usage.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/ui/Vision.hpp"
+#include "cluster/base/Field.hpp"
 #include <filesystem>
 #include <functional>
 #include <algorithm>
@@ -308,7 +309,7 @@ _cold static void ask_gist_(cluster::Manager& manager, const cluster::Json& p, c
 {
     // the name, the path, the counts and the ids kept out of what it reads: its sentence repeats none of them
     std::string text = "A software project. The sessions working on it:";
-    for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
+    for (const cluster::Json& s: cluster::json_field(p, "sessions", cluster::Json::array()))
         text += "\n- " + s.value("name", std::string()) + " (" + s.value("state", std::string()) + "): " + s.value("summary", std::string());
     text += "\nCurrent step: " + p.value("current", std::string()) + "\nNext step: " + p.value("next", std::string());
     const std::string root = p.value("root", std::string());

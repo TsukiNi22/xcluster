@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::gui_ui::Window::pluginsDialog(const std::string& open)
 {
@@ -124,7 +125,7 @@ void cluster::gui_ui::Window::pluginsDialog(const std::string& open)
         cluster::Json changes = cluster::Json::array();
         if (action == "remove" && s.value("all", false)) {
             changes.push_back({{"table", "select"}, {"key", slug + ":*"}, {"value", false}});
-            for (const cluster::Json& i: s.value("items", cluster::Json::array()))
+            for (const cluster::Json& i: cluster::json_field(s, "items", cluster::Json::array()))
                 if (!marked->contains(i.value("id", std::string())) && i.value("wanted", false)) changes.push_back({{"table", "select"}, {"key", i.value("id", std::string())}, {"value", true}});
         }
         for (const std::string& id: *marked) {
@@ -184,7 +185,7 @@ void cluster::gui_ui::Window::pluginsDialog(const std::string& open)
             about->setText(html);
             autoBox->setChecked(s.value("auto", true));
             onBox->setChecked(!s.value("paused", false));
-            for (const cluster::Json& i: s.value("items", cluster::Json::array())) {
+            for (const cluster::Json& i: cluster::json_field(s, "items", cluster::Json::array())) {
                 const bool installed = i.value("installed", false);
                 const bool enabled = i.value("enabled", true);
                 QTreeWidgetItem* row = new QTreeWidgetItem(itemsTree);
@@ -223,7 +224,7 @@ void cluster::gui_ui::Window::pluginsDialog(const std::string& open)
         row->setCheckState(0, row->checkState(0) == Qt::Checked ? Qt::Unchecked : Qt::Checked);
     });
     QObject::connect(itemButtons.at("every"), &QPushButton::clicked, &dialog, [source, marked, &draw]() {
-        for (const cluster::Json& i: source().value("items", cluster::Json::array()))
+        for (const cluster::Json& i: cluster::json_field(source(), "items", cluster::Json::array()))
             marked->insert(i.value("id", std::string()));
         draw(true);
     });
@@ -262,7 +263,7 @@ void cluster::gui_ui::Window::pluginsDialog(const std::string& open)
         const std::string slug = s.value("slug", std::string());
         if (QMessageBox::question(&dialog, "Remove all", q_("Remove every plugin / skill of " + slug + " installed by " + cluster::display_name() + "?")) != QMessageBox::Yes) return;
         cluster::Json changes = cluster::Json::array({{{"table", "select"}, {"key", slug + ":*"}, {"value", false}}});
-        for (const cluster::Json& i: s.value("items", cluster::Json::array()))
+        for (const cluster::Json& i: cluster::json_field(s, "items", cluster::Json::array()))
             changes.push_back({{"table", "select"}, {"key", i.value("id", std::string())}, {"value", false}});
         set({{"items", changes}}, "removing everything of " + slug + "…");
     });

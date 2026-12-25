@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 std::string cluster::tty_ui::TtyUi::agent_time_(const cluster::SubAgent& a)
 {
@@ -73,7 +74,7 @@ void cluster::tty_ui::TtyUi::openAgents_(void)
     const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_active == TASKS_ID ? GLOBAL_ID : this->_active);
     this->_jobsAt = 0;
     cluster::Json data = snap ? this->backgroundOf_(*snap) : cluster::Json::object();
-    if (data.value("sections", cluster::Json::array()).empty()) {
+    if (cluster::json_field(data, "sections", cluster::Json::array()).empty()) {
         this->status_("nothing in the background of this session yet (agents, shells, monitors, wake-ups, heavy jobs: listed here, F7)");
         return;
     }
@@ -106,7 +107,7 @@ ftxui::Element cluster::tty_ui::TtyUi::agentsView_(void)
     if (this->_agentShown.empty()) {
         if (!snap) return ftxui::text(" this session is not kept any more (Esc)") | ftxui::color(this->_theme.muted);
         const cluster::Json data = this->backgroundOf_(*snap);
-        for (const cluster::Json& section: data.value("sections", cluster::Json::array()))
+        for (const cluster::Json& section: cluster::json_field(data, "sections", cluster::Json::array()))
             if (section["counts"].value("running", 0) > 0) this->_spinning = true; // the times go on
         this->_background.setData(data);
         const int width = (this->_agentBig ? std::max(60, screen.dimx - 6) : std::min(112, std::max(60, screen.dimx - 6))) - 4;

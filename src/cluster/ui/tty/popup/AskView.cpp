@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 ftxui::Element cluster::tty_ui::TtyUi::askScrolled_(ftxui::Elements rows, const int maxRows)
 {
@@ -217,8 +218,8 @@ ftxui::Elements cluster::tty_ui::TtyUi::askPreviewRows_(const std::string& sourc
             return out;
         }
         if (type == "chart" && block.contains("series") && block["series"].is_array() && !block["series"].empty() && block["series"][0].is_object()) { // bars of the first series
-            const cluster::Json& values = block["series"][0].value("values", cluster::Json::array());
-            const cluster::Json labels = block.value("labels", cluster::Json::array());
+            const cluster::Json& values = cluster::json_field(block["series"][0], "values", cluster::Json::array());
+            const cluster::Json labels = cluster::json_field(block, "labels", cluster::Json::array());
             double biggest = 0.0;
             for (const cluster::Json& v: values) biggest = std::max(biggest, v.is_number() ? v.get<double>() : 0.0);
             if (block.contains("title")) add(ftxui::text(block.value("title", std::string())) | ftxui::bold | ftxui::color(t.accent));

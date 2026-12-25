@@ -33,6 +33,7 @@ File Description:
 #include "cluster/ui/Gauge.hpp"
 #include "cluster/app/Docs.hpp"
 #include "cluster/web/Web.hpp"
+#include "cluster/base/Field.hpp"
 #include <filesystem>
 #include <algorithm>
 #include <fstream>
@@ -170,7 +171,7 @@ _cold std::string session_info_(cluster::Manager& manager, const std::string& id
     put("cost", (m.costKnown ? cost_now_(config, *snap) + " (last turn " + cluster::human_cost(m.lastCost) + ")" : std::string("local / unknown"))
         + (config.budget > 0 ? "  · budget " + cluster::human_cost(config.budget) : std::string()));
     const cluster::Json accounts = manager.accountsJson();
-    const cluster::Json spent = accounts.is_object() ? accounts.value("spent", cluster::Json::object()) : cluster::Json::object();
+    const cluster::Json spent = accounts.is_object() ? cluster::json_field(accounts, "spent", cluster::Json::object()) : cluster::Json::object();
     std::string limits;
     for (const auto &[window, limit]: {std::pair<std::string, double>{"day", config.limits.dailyUsd}, {"week", config.limits.weeklyUsd}, {"month", config.limits.monthlyUsd}})
         if (limit > 0) limits += (limits.empty() ? "" : " · ") + window + " " + cluster::human_cost(spent.value(window, 0.0)) + " / " + cluster::human_cost(limit);
@@ -193,21 +194,21 @@ _cold std::string code_mode_text_(cluster::Manager& manager)
         << (state.value("mode", std::string()) == "code" ? "code mode" : "direct tools") << (state.value("execute", false) == true ? "" : ", no execute") << "\nwhy: " << state.value("reason", std::string()) << "\n";
     if (state.value("mode", std::string()) == "code") {
         out << "kept direct:";
-        for (const cluster::Json& tool: state.value("direct", cluster::Json::array()))
+        for (const cluster::Json& tool: cluster::json_field(state, "direct", cluster::Json::array()))
             out << " " << tool.get<std::string>();
         out << "\n";
     }
-    const cluster::Json scripts = r.value("scripts", cluster::Json::object());
+    const cluster::Json scripts = cluster::json_field(r, "scripts", cluster::Json::object());
     out << "\n## Scripts\n\n| scripts | calls | read | printed | saved |\n|---|---|---|---|---|\n"
         << row_({std::to_string(scripts.value("n", 0)), std::to_string(scripts.value("calls", 0)), "~" + cluster::human_tokens(scripts.value("read", std::int64_t{0})),
             "~" + cluster::human_tokens(scripts.value("printed", std::int64_t{0})), "~" + cluster::human_tokens(std::max<std::int64_t>(0, scripts.value("saved", std::int64_t{0})))}) << "\n\n";
     out << "last turns with its tools: " << r["window"].value("turns", 0) << " (" << r["window"].value("heavy", 0) << " with 3+ calls or a big answer)\n";
-    if (!r.value("tools", cluster::Json::array()).empty()) out << "\n## Tools\n\n| tool | calls | tokens an answer | called alone |\n|---|---|---|---|\n";
-    for (const cluster::Json& tool: r.value("tools", cluster::Json::array()))
+    if (!cluster::json_field(r, "tools", cluster::Json::array()).empty()) out << "\n## Tools\n\n| tool | calls | tokens an answer | called alone |\n|---|---|---|---|\n";
+    for (const cluster::Json& tool: cluster::json_field(r, "tools", cluster::Json::array()))
         out << row_({tool.value("tool", std::string()), std::to_string(tool.value("calls", 0)), "~" + cluster::human_tokens(tool.value("avg", std::int64_t{0})),
             std::to_string(tool.value("alone", 0)) + "%"}) << "\n";
-    if (!r.value("servers", cluster::Json::object()).empty()) out << "\n## Custom servers in scripts\n\n| server | scripts | calls | tokens | next start |\n|---|---|---|---|---|\n";
-    const cluster::Json eachServer = r.value("servers", cluster::Json::object()); // kept: items() of a temporary would dangle
+    if (!cluster::json_field(r, "servers", cluster::Json::object()).empty()) out << "\n## Custom servers in scripts\n\n| server | scripts | calls | tokens | next start |\n|---|---|---|---|---|\n";
+    const cluster::Json eachServer = cluster::json_field(r, "servers", cluster::Json::object()); // kept: items() of a temporary would dangle
     for (const auto &[server, kept]: eachServer.items())
         out << row_({server, std::to_string(kept.value("scripts", 0)), std::to_string(kept.value("calls", 0)), "~" + cluster::human_tokens(kept.value("tokens", std::int64_t{0})),
             kept.value("direct", false) == true ? "direct (single small calls)" : "in scripts"}) << "\n";

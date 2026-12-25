@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/Background.hpp"
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const cluster::Style& st, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded)
 {
@@ -499,6 +500,16 @@ void cluster::gui_ui::SessionView::transcript(const cluster::Snapshot& s, const 
                 }
             }
         };
+        // an entry of an unexpected shape: said in its place, the others drawn
+        const std::function<void(const std::size_t)> draw_entry = [&](const std::size_t i) {
+            const qsizetype before = html.size();
+            try {
+                draw(i);
+            } catch (const std::exception& e) {
+                html.truncate(before);
+                html += "<div>" + entryAnchor(i) + span_(st.muted, "· this entry could not be drawn: " + esc_(cluster::one_line(e.what(), 120))) + "</div>";
+            }
+        };
         QScrollBar* bar = this->log->verticalScrollBar();
         const bool bottom = bar->value() >= bar->maximum() - 4;
         const int value = bar->value();
@@ -526,12 +537,12 @@ void cluster::gui_ui::SessionView::transcript(const cluster::Snapshot& s, const 
                     + (cluster::now_ms() - this->olderAsked < 3000 ? " - loading…" : " - scroll up to see them") + "</i>") + "</p>";
             }
             for (std::size_t i = start; i < cut; ++i)
-                draw(i);
+                draw_entry(i);
             this->stableHtml = std::exchange(html, QString());
             this->log->setHtml(this->stableHtml);
             this->tailAt = document->characterCount() - 1;
         }
-        if (frame.typed != NONE && frame.typed >= start && frame.typed < s.entries.size()) draw(frame.typed);
+        if (frame.typed != NONE && frame.typed >= start && frame.typed < s.entries.size()) draw_entry(frame.typed);
         // the text streamed (typed), then the live thinking and the state of the turn (like Claude Code)
         if (frame.typed == NONE && frame.partialBytes > 0) html += "<p>" + span_(st.text, "⏺ " + esc_(s.partial.substr(0, frame.partialBytes))) + "</p>";
         this->typedHtml = html;
@@ -625,7 +636,7 @@ QString cluster::gui_ui::SessionView::liveBlock(const cluster::Snapshot& s, cons
                 liveHtml += "<br>" + span_(round.value("current", false) ? st.accent : st.muted, esc_("  │ " + round.value("text", std::string())));
                 if (const std::string about = round.value("about", std::string()); !about.empty()) liveHtml += "<br>" + span_(st.text, esc_("  │    ✻ " + about)); // what it does
                 if (const std::string did = round.value("did", std::string()); !did.empty()) liveHtml += "<br>" + span_(st.muted, esc_("  │    ↳ " + did));
-                for (const cluster::Json& picture: round.value("pictures", cluster::Json::array()))
+                for (const cluster::Json& picture: cluster::json_field(round, "pictures", cluster::Json::array()))
                     liveHtml += "<br>" + span_(st.muted, "  │    ") + "<a href=\"cluster-picture:" + QString::fromUtf8(QUrl::toPercentEncoding(q_(picture.get<std::string>())))
                         + "\">" + esc_("📷 " + cluster::short_path(picture.get<std::string>())) + "</a>";
             }

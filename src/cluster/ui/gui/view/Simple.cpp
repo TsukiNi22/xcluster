@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 /* the simple mode */
 void cluster::gui_ui::Window::simpleOpen(const std::string& id)
@@ -70,7 +71,7 @@ void cluster::gui_ui::Window::refreshSimple(void)
     // the counts
     QHBoxLayout* chips = new QHBoxLayout();
     chips->setSpacing(8);
-    const cluster::Json counts = s.value("counts", cluster::Json::object());
+    const cluster::Json counts = cluster::json_field(s, "counts", cluster::Json::object());
     for (const auto &[kind, word]: std::vector<std::pair<std::string, std::string>>{{"working", "chip_working"}, {"needs", "chip_needs"}, {"done", "chip_done"}}) {
         const int n = counts.value(kind, 0);
         QPushButton* chip = new QPushButton(q_(n == 1 ? cluster::simple_word(word + "_one", lang) : cluster::simple_fill(cluster::simple_word(word, lang), {{"n", std::to_string(n)}})), page);
@@ -88,7 +89,7 @@ void cluster::gui_ui::Window::refreshSimple(void)
     chips->addStretch(1);
     col->addLayout(chips);
     // what needs you: a permission (Allow / Always / Not now), the question of a helper (Answer: its popup)
-    const cluster::Json asks = s.value("asks", cluster::Json::array());
+    const cluster::Json asks = cluster::json_field(s, "asks", cluster::Json::array());
     QLabel* needsHead = new QLabel(q_("<b>" + cluster::simple_word("needs_you", lang) + "</b>"), page);
     col->addWidget(needsHead);
     if (asks.empty() && !question) {
@@ -140,7 +141,7 @@ void cluster::gui_ui::Window::refreshSimple(void)
             {{cluster::simple_word("answer", lang), [this, session]() {this->simpleOpen(session);}}});
     }
     // the work
-    const cluster::Json all = s.value("cards", cluster::Json::array());
+    const cluster::Json all = cluster::json_field(s, "cards", cluster::Json::array());
     cluster::Json cards = cluster::Json::array();
     for (const cluster::Json& c: all)
         if (this->simpleFilter.empty() || c.value("state", std::string()) == this->simpleFilter) cards.push_back(c);
@@ -470,8 +471,8 @@ void cluster::gui_ui::Window::simpleStats(void)
             const int left = std::max(0, 100 - static_cast<int>(v[field].value("used_percent", 0.0)));
             html += span_(st.muted, esc_(cluster::simple_word(word, lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">" + QString::number(left) + "%</span><br><br>";
         }
-        const cluster::Json today = v.value("today", cluster::Json::object());
-        const cluster::Json week = v.value("last_7_days", cluster::Json::object());
+        const cluster::Json today = cluster::json_field(v, "today", cluster::Json::object());
+        const cluster::Json week = cluster::json_field(v, "last_7_days", cluster::Json::object());
         html += span_(st.muted, esc_(cluster::simple_word("st_today", lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">"
             + q_(fmt(today.value("tokens", std::int64_t{0}))) + "</span> " + span_(st.muted, QString::number(today.value("answers", today.value("turns", 0))) + (today.contains("answers") ? " answers" : " turns")) + "<br><br>";
         html += span_(st.muted, esc_(cluster::simple_word("st_7days", lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">"

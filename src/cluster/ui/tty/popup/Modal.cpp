@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
 {
@@ -200,7 +201,7 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
         const int height = std::max(16, size.dimy - 6);
         const cluster::Json sources = this->plugSources_();
         const cluster::Json opened = this->plugOpened_();
-        const cluster::Json items = opened.is_null() ? cluster::Json::array() : opened.value("items", cluster::Json::array());
+        const cluster::Json items = opened.is_null() ? cluster::Json::array() : cluster::json_field(opened, "items", cluster::Json::array());
         const std::size_t count = opened.is_null() ? sources.size() : items.size();
         if (count > 0) this->_plugSel = std::min(this->_plugSel, count - 1);
         const std::int64_t now = cluster::now();
@@ -511,7 +512,7 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
             this->_linkCwd = asker ? asker->spec.cwd : std::string("~");
         }
         const cluster::Json& q = a.questions[a.index];
-        const cluster::Json options = q.value("options", cluster::Json::array());
+        const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
         const bool multi = q.value("multiSelect", false);
         const std::vector<cluster::AskCategory> categories = cluster::ask_categories(a.questions);
         const bool sorted = !categories.empty(); // sorted in categories: a menu of them, each question shown in its category

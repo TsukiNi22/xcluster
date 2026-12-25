@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - DEB without an architecture (ignored by apt); Arch package installed outside `/usr`.
 - Sessions stuck on "waiting for the model" after a popup of xcluster answered mid-turn.
+- A screen no longer goes blank on data with a missing value; a part that cannot be drawn says so in its place, the rest stays.
 - Tables: an empty cell (often the first of the header) no longer shifts the columns; one splitter for every front-end and the translated view (`\|`, code spans, `<br>`, alignment, no outer pipes; too narrow: the columns left out are told).
 - An open question of the global session could hold it, and the sessions behind it, for hours.
 - An interrupt that met the end of its turn told the agent it had been cut.

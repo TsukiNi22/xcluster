@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/ui/tty/TtyVision.hpp"
 #include "cluster/ui/tty/TtyCells.hpp"
+#include "cluster/base/Field.hpp"
 #include <algorithm>
 #include <cstdlib>
 
@@ -28,7 +29,7 @@ File Description:
 void cluster::VisionView::setData(cluster::Json data)
 {
     const std::string root = this->_project < this->projects_() ? this->_data["projects"][this->_project].value("root", std::string()) : std::string();
-    this->_data = std::move(data);
+    this->_data = data.is_object() ? cluster::json_clean(std::move(data)) : cluster::Json::object(); // never a null in it
     for (std::size_t i = 0; i < this->projects_(); ++i) {
         if (root.empty() || this->_data["projects"][i].value("root", std::string()) != root) continue;
         this->_project = i; // its order changed: the same project still chosen

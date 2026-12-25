@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
+#include "cluster/base/Field.hpp"
 
 bool cluster::tty_ui::TtyUi::behindAsk_(const ftxui::Mouse& mouse) const
 {
@@ -173,7 +174,7 @@ void cluster::tty_ui::TtyUi::askFieldSync_(void)
     std::optional<cluster::Ask> ask;
     if (this->_mode == Mode::Question) ask = this->askNow_();
     if (ask && !ask->review && ask->index < ask->questions.size()) {
-        const int count = static_cast<int>(ask->questions[ask->index].value("options", cluster::Json::array()).size());
+        const int count = static_cast<int>(cluster::json_field(ask->questions[ask->index], "options", cluster::Json::array()).size());
         if (this->_askNote >= 0 && (this->_askNoteAt != ask->index || this->_askNote >= count)) this->_askNote = -1; // another question shown
         if (this->_askChat && !ask->can("chat")) this->_askChat = false; // another popup shown: one without a chat
         if (this->_askChat) {

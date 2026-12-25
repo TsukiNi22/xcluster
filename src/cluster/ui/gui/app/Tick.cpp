@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 #include <QWindow>
 
 void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>& sessions)
@@ -64,8 +65,8 @@ void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>&
         // Esc never closes it: only Quit (twice)
         this->autonomeCover->installEventFilter(this);
     }
-    const cluster::Json o = a.value("options", cluster::Json::object());
-    const cluster::Json c = a.value("counts", cluster::Json::object());
+    const cluster::Json o = cluster::json_field(a, "options", cluster::Json::object());
+    const cluster::Json c = cluster::json_field(a, "counts", cluster::Json::object());
     const std::int64_t since = (cluster::now() - a.value("since", cluster::now())) / 60;
     QString html = "<h2 style=\"margin:0\">" + esc_(std::string(a.value("over", false) ? "Autonomous mode - window over" : a.value("finished", false) ? "Autonomous mode - all done"
         : "Autonomous mode") + " · " + (since >= 60 ? std::to_string(since / 60) + " h " : std::string()) + std::to_string(since % 60) + " min") + "</h2>"
@@ -82,7 +83,7 @@ void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>&
             html += "<tr><td><b>" + esc_(s.spec.name) + "</b>&nbsp;</td><td>" + span_(st.muted, esc_(std::string(cluster::state_label(s)) + (s.spec.summary.empty() ? ""
                 : " · " + cluster::one_line(s.spec.summary, 80)))) + "</td><td align=\"right\">" + span_(st.muted, "&nbsp;&nbsp;" + q_(this->manager.tokensLabel(s, true)).toHtmlEscaped().replace(" ", "&nbsp;")) + "</td></tr>";
     html += "</table>";
-    const cluster::Json log = a.value("log", cluster::Json::array());
+    const cluster::Json log = cluster::json_field(a, "log", cluster::Json::array());
     for (std::size_t i = log.size() > 6 ? log.size() - 6 : 0; i < log.size(); ++i)
         html += "<br>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">" + esc_(cluster::clock_time(log[i].value("at", static_cast<std::int64_t>(0))) + " "
             + log[i].value("name", std::string("xcluster")) + ": " + log[i].value("decision", std::string()) + " - " + cluster::one_line(log[i].value("what", std::string()), 90)) + "</span>");
@@ -293,6 +294,16 @@ void cluster::gui_ui::Window::refresh(const bool force)
     }
     this->reveal.frameStart();
     this->working = false;
+    // one session that cannot be drawn: told, the others and the rest of the window drawn
+    const std::function<void(cluster::gui_ui::SessionView*, const cluster::Snapshot&, const bool)> update_view = [&](cluster::gui_ui::SessionView* view, const cluster::Snapshot& s,
+        const bool compact) {
+        try {
+            view->update(s, st, this->manager, compact, this->reveal, this->expanded);
+        } catch (const std::exception& e) {
+            cluster::debug("render", "session " + s.spec.id + " could not be drawn: " + e.what());
+            this->message(s.spec.name + " could not be drawn: " + cluster::one_line(e.what(), 160), true);
+        }
+    };
     for (const cluster::Snapshot& s: sessions) {
         this->working |= s.state == cluster::State::Working;
         auto it = this->views.find(s.spec.id);
@@ -303,10 +314,10 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 it->second->style()->unpolish(it->second);
                 it->second->style()->polish(it->second);
             }
-            it->second->update(s, st, this->manager, true, this->reveal, this->expanded);
+            update_view(it->second, s, true);
         } else if (s.spec.id == this->active && this->views.contains("")) {
             this->views[""]->id = s.spec.id;
-            this->views[""]->update(s, st, this->manager, false, this->reveal, this->expanded);
+            update_view(this->views[""], s, false);
         }
     }
     this->showProgress();

@@ -19,6 +19,7 @@ File Description:
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -117,11 +118,11 @@ _cold void restore_(cluster::Ask& a)
     if (previous.empty()) {
         if (typed != a.typed.end()) { // nothing else on this question: back on what was being written
             a.other = typed->second;
-            a.cursor = static_cast<int>(q.value("options", cluster::Json::array()).size());
+            a.cursor = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
             return;
         }
         // nothing yet: on the default option (a multi choice: the default ones ticked)
-        const cluster::Json offered = q.value("options", cluster::Json::array());
+        const cluster::Json offered = cluster::json_field(q, "options", cluster::Json::array());
         for (std::size_t i = offered.size(); i-- > 0;) {
             if (!offered[i].is_object() || !offered[i].value("default", false)) continue;
             a.cursor = static_cast<int>(i);
@@ -130,7 +131,7 @@ _cold void restore_(cluster::Ask& a)
         return;
     }
     // answered by another way (the voice, the page): from its text
-    const cluster::Json options = q.value("options", cluster::Json::array());
+    const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
     const bool multi = q.value("multiSelect", false);
     bool found = false;
     for (std::size_t i = 0; i < options.size(); ++i) {
@@ -198,7 +199,7 @@ _cold bool next_category_(cluster::Ask& a, const std::vector<cluster::AskCategor
 _cold std::string answer_of_(const cluster::Json& q, const int cursor, const std::set<int>& picked, const std::string& other)
 {
     // the answer of a question as chosen (labels of the options, several joined by ", "; other: the text typed), "" none
-    const cluster::Json options = q.value("options", cluster::Json::array());
+    const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
     const int count = static_cast<int>(options.size());
     std::string value;
     const std::function<void(const std::string&)> add = [&value](const std::string& part) {
@@ -229,10 +230,10 @@ _cold void notes_read_(cluster::Ask& a, const cluster::Json& notes)
     // the notes as json() / keep() give them: [{question, option, text}], the ones out of the questions left out
     if (!notes.is_array()) return;
     for (const cluster::Json& n: notes) {
-        if (!n.is_object() || !n.value("text", cluster::Json()).is_string()) continue;
+        if (!n.is_object() || !cluster::json_field(n, "text", cluster::Json()).is_string()) continue;
         const std::size_t question = n.value("question", a.questions.size());
         const int option = n.value("option", -1);
-        if (question >= a.questions.size() || option < 0 || option >= static_cast<int>(a.questions[question].value("options", cluster::Json::array()).size())) continue;
+        if (question >= a.questions.size() || option < 0 || option >= static_cast<int>(cluster::json_field(a.questions[question], "options", cluster::Json::array()).size())) continue;
         a.notes[question][option] = n["text"].get<std::string>();
     }
 }
@@ -247,7 +248,7 @@ _cold std::string fill_(cluster::Ask& a, const cluster::Json& fill, const bool a
         std::transform(s.begin(), s.end(), s.begin(), [](const unsigned char c) {return static_cast<char>(std::tolower(c));});
         return cluster::trim(s);
     };
-    cluster::Json answers = fill.is_object() ? fill.value("answers", cluster::Json::array()) : cluster::Json::array();
+    cluster::Json answers = fill.is_object() ? cluster::json_field(fill, "answers", cluster::Json::array()) : cluster::Json::array();
     if (!answers.is_array()) answers = cluster::Json::array();
     for (const cluster::Json& one: answers) {
         if (!one.is_object() || !one.contains("question") || !one["question"].is_number_integer()) continue;
@@ -255,7 +256,7 @@ _cold std::string fill_(cluster::Ask& a, const cluster::Json& fill, const bool a
         if (number < 1 || static_cast<std::size_t>(number) > a.questions.size()) continue;
         const std::size_t index = static_cast<std::size_t>(number - 1);
         const cluster::Json& q = a.questions[index];
-        const cluster::Json options = q.value("options", cluster::Json::array());
+        const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
         const int count = static_cast<int>(options.size());
         const bool multi = q.value("multiSelect", false);
         cluster::Ask::Given given;
@@ -332,7 +333,7 @@ _cold void record_(cluster::Ask& a)
 {
     // a multi choice: the answer is the ticked options (and the Other text), recorded at each tick; none ticked: no answer
     const cluster::Json& q = question_at_(a.questions, a.index);
-    const cluster::Json options = q.value("options", cluster::Json::array());
+    const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
     const int count = static_cast<int>(options.size());
     std::string value;
     for (const int i: a.picked) {

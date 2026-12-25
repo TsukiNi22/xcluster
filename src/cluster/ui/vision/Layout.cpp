@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/base/Tools.hpp"
 #include "cluster/ui/Vision.hpp"
+#include "cluster/base/Field.hpp"
 #include <ftxui/screen/string.hpp>
 #include <functional>
 #include <algorithm>
@@ -83,7 +84,7 @@ _cold static std::vector<cluster::VisionLine> card_(const cluster::Json& p, cons
         body.push_back({{line}});
     if (p.value("gist_pending", false) && p.value("gist", std::string()).empty()) body.push_back({{"(summary coming…)", cluster::VisionTone::Muted}});
     std::vector<cluster::VisionSpan> sessions;
-    for (const cluster::Json& s: p.value("sessions", cluster::Json::array())) {
+    for (const cluster::Json& s: cluster::json_field(p, "sessions", cluster::Json::array())) {
         const cluster::VisionMark m = cluster::vision_mark(s.value("state", std::string()));
         const std::size_t word = cluster::text_cells(m.word) + 3;
         sessions.push_back({std::string(m.mark) + " " + cluster::cell_cut(s.value("name", std::string()), inner > word + 4 ? inner - word : 4) + " " + m.word, m.tone});
@@ -105,7 +106,7 @@ _cold static cluster::VisionLine compact_(const cluster::Json& p, const std::siz
         {cluster::cell_cut(p.value("name", std::string()), 24), cluster::VisionTone::Text, true}, {std::string("  ") + m.word, m.tone}};
     if (total > 0) line.push_back({"  " + std::to_string(p.value("done", 0L)) + "/" + std::to_string(total), cluster::VisionTone::Text});
     std::string names;
-    for (const cluster::Json& s: p.value("sessions", cluster::Json::array()))
+    for (const cluster::Json& s: cluster::json_field(p, "sessions", cluster::Json::array()))
         names += (names.empty() ? "" : ", ") + s.value("name", std::string());
     line.push_back({"  " + cluster::cell_cut(names, 32), cluster::VisionTone::Muted});
     const std::string path = p.value("path", std::string());
@@ -150,8 +151,8 @@ _cold static void grid_(cluster::VisionPage& page, const cluster::Json& projects
 
 _cold static void counts_(cluster::VisionPage& page, const cluster::Json& data, const std::size_t width)
 {
-    const cluster::Json counts = data.value("counts", cluster::Json::object());
-    const std::size_t projects = data.value("projects", cluster::Json::array()).size();
+    const cluster::Json counts = cluster::json_field(data, "counts", cluster::Json::object());
+    const std::size_t projects = cluster::json_field(data, "projects", cluster::Json::array()).size();
     const long sessions = counts.value("sessions", 0L);
     std::vector<cluster::VisionSpan> items = {{std::to_string(projects) + (projects == 1 ? " project" : " projects") + " · " + std::to_string(sessions)
         + (sessions == 1 ? " session" : " sessions"), cluster::VisionTone::Text, true}};
@@ -177,7 +178,7 @@ _cold static void counts_(cluster::VisionPage& page, const cluster::Json& data, 
 _cold cluster::VisionPage cluster::vision_layout(const cluster::Json& data, const int width, const int selected)
 {
     const std::size_t wide = static_cast<std::size_t>(std::max(width, 24));
-    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    const cluster::Json projects = cluster::json_field(data, "projects", cluster::Json::array());
     cluster::VisionPage page;
     if (projects.empty()) {
         cluster::page_say(page, "No project yet: the sessions you start appear here, one card per project.", wide, cluster::VisionTone::Muted);
@@ -211,13 +212,13 @@ _cold cluster::VisionPage cluster::vision_layout(const cluster::Json& data, cons
 _cold cluster::VisionPage cluster::vision_details(const cluster::Json& data, const std::size_t project, const int width, const int selected)
 {
     const std::size_t wide = static_cast<std::size_t>(std::max(width, 24));
-    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    const cluster::Json projects = cluster::json_field(data, "projects", cluster::Json::array());
     cluster::VisionPage page;
     if (project >= projects.size()) return page;
     const cluster::Json& p = projects[project];
-    const cluster::Json sessions = p.value("sessions", cluster::Json::array());
-    const cluster::Json steps = p.value("steps", cluster::Json::array());
-    const cluster::Json files = p.value("files", cluster::Json::array());
+    const cluster::Json sessions = cluster::json_field(p, "sessions", cluster::Json::array());
+    const cluster::Json steps = cluster::json_field(p, "steps", cluster::Json::array());
+    const cluster::Json files = cluster::json_field(p, "files", cluster::Json::array());
     const std::function<void(const std::string&)> title = [&page](const std::string& text) {
         page.lines.push_back({});
         page.lines.push_back({{text, cluster::VisionTone::Accent, true}});
@@ -260,7 +261,7 @@ _cold cluster::VisionPage cluster::vision_details(const cluster::Json& data, con
 
 _cold cluster::VisionPage cluster::vision_timeline(const cluster::Json& data, const int width)
 {
-    const cluster::Json projects = data.value("projects", cluster::Json::array());
+    const cluster::Json projects = cluster::json_field(data, "projects", cluster::Json::array());
     const std::int64_t now = data.value("now", cluster::now());
     const std::int64_t from = std::min(data.value("from", now), now - 3600);
     const int name = 14;
@@ -291,7 +292,7 @@ _cold cluster::VisionPage cluster::vision_timeline(const cluster::Json& data, co
 _cold std::string cluster::vision_text(const cluster::Json& data, const int width)
 {
     cluster::VisionPage page = cluster::vision_layout(data, width, -1);
-    if (!data.value("projects", cluster::Json::array()).empty()) {
+    if (!cluster::json_field(data, "projects", cluster::Json::array()).empty()) {
         const cluster::VisionPage timeline = cluster::vision_timeline(data, width);
         page.lines.push_back({});
         page.lines.insert(page.lines.end(), timeline.lines.begin(), timeline.lines.end());

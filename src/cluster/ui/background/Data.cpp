@@ -19,6 +19,7 @@ File Description:
 
 #include "cluster/ui/Background.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Field.hpp"
 #include <algorithm>
 #include <regex>
 
@@ -250,7 +251,7 @@ _cold cluster::Json cluster::background_collect(const cluster::Snapshot& s, cons
     for (const cluster::Schedule& w: schedules)
         if (w.session == s.spec.id && (w.status == "waiting" || w.status == "paused")) watch.push_back(wakeup_(w, now_ms));
     std::vector<cluster::Json> heavy;
-    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()): cluster::Json::array()) {
+    for (const cluster::Json& j: cluster::json_clean(cluster::json_field(jobs, "jobs", cluster::Json::array()))) {
         const std::string owner = j.value("session", std::string());
         if (!owner.empty() && (owner == s.spec.id || owner == s.spec.name)) heavy.push_back(job_(j, now_ms / 1000));
     }
@@ -272,7 +273,7 @@ _cold cluster::Json cluster::background_collect(const cluster::Snapshot& s, cons
 _cold cluster::Json cluster::background_rows(const cluster::Json& data, const std::vector<std::string>& open)
 {
     cluster::Json rows = cluster::Json::array();
-    for (const cluster::Json& section: data.value("sections", cluster::Json::array())) {
+    for (const cluster::Json& section: cluster::json_field(data, "sections", cluster::Json::array())) {
         const std::string id = section.value("id", std::string());
         const std::function<void(const cluster::Json&)> add = [&rows, &id](const cluster::Json& list) {
             for (cluster::Json row: list) {
@@ -280,8 +281,8 @@ _cold cluster::Json cluster::background_rows(const cluster::Json& data, const st
                 rows.push_back(std::move(row));
             }
         };
-        add(section.value("items", cluster::Json::array()));
-        const cluster::Json folded = section.value("folded", cluster::Json::array());
+        add(cluster::json_field(section, "items", cluster::Json::array()));
+        const cluster::Json folded = cluster::json_field(section, "folded", cluster::Json::array());
         if (folded.empty()) continue;
         const bool shown = std::find(open.begin(), open.end(), id) != open.end();
         rows.push_back({{"key", "f:" + id}, {"section", id}, {"fold", id}, {"count", folded.size()}, {"open", shown}});
@@ -299,7 +300,7 @@ _cold std::string cluster::background_badge(const cluster::Snapshot& s, const cl
         ++count.total;
         count.running += a.status == "running" ? 1 : 0;
     }
-    for (const cluster::Json& j: jobs.is_object() ? jobs.value("jobs", cluster::Json::array()): cluster::Json::array()) {
+    for (const cluster::Json& j: cluster::json_clean(cluster::json_field(jobs, "jobs", cluster::Json::array()))) {
         const std::string state = j.value("state", std::string());
         const std::string owner = j.value("session", std::string());
         if ((owner != s.spec.id && owner != s.spec.name) || owner.empty() || (state != "running" && state != "queued")) continue;

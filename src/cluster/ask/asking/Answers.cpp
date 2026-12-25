@@ -19,6 +19,7 @@ File Description:
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Paths.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <chrono>
@@ -63,7 +64,7 @@ _cold std::string cluster::ask_state(const cluster::Ask& ask)
                     + std::to_string(answered) + "/" + std::to_string(c.to - c.from)) + ")" + (c.about.empty() ? "" : ": " + cluster::one_line(c.about, 200)) + "\n";
             }
         const cluster::Json& q = ask.questions[i];
-        const cluster::Json options = q.value("options", cluster::Json::array());
+        const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
         const int count = static_cast<int>(options.size());
         const bool multi = q.value("multiSelect", false);
         const std::string key = q.value("question", std::string());
@@ -116,7 +117,7 @@ _cold cluster::Json cluster::answers_noted(const cluster::Ask& ask, const cluste
             if (comma == std::string::npos) break;
             start = comma + 2;
         }
-        const cluster::Json options = q.value("options", cluster::Json::array());
+        const cluster::Json options = cluster::json_field(q, "options", cluster::Json::array());
         for (const auto &[option, note]: notes) {
             if (option < 0 || static_cast<std::size_t>(option) >= options.size() || cluster::trim(note).empty()) continue;
             const std::string label = options[static_cast<std::size_t>(option)].value("label", std::string());
@@ -220,7 +221,7 @@ _cold std::string cluster::answers_text(const cluster::Json& answers)
         for (const cluster::Json& category: answers) {
             if (!category.is_object()) continue;
             said += (said.empty() ? "[" : " [") + category.value("category", std::string()) + "]";
-            for (const cluster::Json& one: category.value("answers", cluster::Json::array()))
+            for (const cluster::Json& one: cluster::json_field(category, "answers", cluster::Json::array()))
                 if (one.is_object()) said += " " + quoted(one.value("question", cluster::Json(""))) + " = " + quoted(one.value("answer", cluster::Json(nullptr))) + ".";
         }
         return said;
@@ -269,7 +270,7 @@ _cold cluster::Json cluster::Asking::json(void) const
             std::vector<std::string> texts;
             for (const cluster::Json& q: ask->questions) {
                 texts.push_back(q.value("question", std::string()));
-                for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+                for (const cluster::Json& o: cluster::json_field(q, "options", cluster::Json::array()))
                     if (o.is_object()) texts.push_back(o.value("label", std::string()) + "\n" + o.value("description", std::string()) + "\n"
                         + (o.contains("preview") && o["preview"].is_string() ? o["preview"].get<std::string>() : std::string()));
             }

@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include "cluster/base/Field.hpp"
 
 QImage cluster::gui_ui::chart_(const cluster::Json& d, const cluster::Style& st)
 {
@@ -23,7 +24,7 @@ QImage cluster::gui_ui::chart_(const cluster::Json& d, const cluster::Style& st)
     p.setRenderHint(QPainter::Antialiasing);
     const std::vector<QColor> colors = {QColor(q_(st.accent)), QColor(q_(st.ok)), QColor(q_(st.warn)), QColor(q_(st.error)), QColor(q_(st.text))};
     const std::string kind = d.value("kind", std::string("bar"));
-    const cluster::Json labels = d.value("labels", cluster::Json::array());
+    const cluster::Json labels = cluster::json_field(d, "labels", cluster::Json::array());
     const cluster::Json& series = d["series"];
     const std::function<double(const cluster::Json&)> number = [](const cluster::Json& v) {return v.is_number() ? v.get<double>() : 0.0;};
     const std::function<QString(const cluster::Json&)> label = [](const cluster::Json& v) {return v.is_string() ? q_(v.get<std::string>()) : q_(v.dump(-1, ' ', false, cluster::JSON_LENIENT));};
@@ -167,8 +168,8 @@ QImage cluster::gui_ui::heatmap_(const cluster::Json& d, const cluster::Style& s
     p.setFont(font);
     const QColor low(q_(st.border));
     const QColor top(q_(st.accent));
-    const cluster::Json ylabels = d.value("ylabels", cluster::Json::array());
-    const cluster::Json xlabels = d.value("xlabels", cluster::Json::array());
+    const cluster::Json ylabels = cluster::json_field(d, "ylabels", cluster::Json::array());
+    const cluster::Json xlabels = cluster::json_field(d, "xlabels", cluster::Json::array());
     const int gap = size > 4 ? 2 : 0; // the smallest cells touch each other
     const bool labeled = size >= 8;   // a text in a smaller one: a smudge
     for (std::size_t r = 0; r < shownRows; ++r) {
@@ -206,7 +207,7 @@ void cluster::gui_ui::SessionView::displayForm(Window* window, const std::string
         std::function<cluster::Json()> read;
         if (type == "choice") {
             QComboBox* box = new QComboBox(&dialog);
-            for (const cluster::Json& option: field.value("options", cluster::Json::array()))
+            for (const cluster::Json& option: cluster::json_field(field, "options", cluster::Json::array()))
                 box->addItem(q_(option.is_string() ? option.get<std::string>() : option.dump(-1, ' ', false, cluster::JSON_LENIENT)));
             box->setCurrentText(value);
             read = [box]() {return cluster::Json(box->currentText().toStdString());};
@@ -347,7 +348,7 @@ QString cluster::gui_ui::SessionView::displayHtml(const cluster::Json& d, const 
                 + "; color:" + q_(st.bg) + "\">&nbsp;" + (d["buttons"][i].contains("clicked") ? QString("✓ ") : QString()) + esc_(d["buttons"][i].value("label", std::string()))
                 + "&nbsp;</span></a>&nbsp;&nbsp;";
     } else if (type == "form") {
-        const cluster::Json values = d.value("values", cluster::Json::object());
+        const cluster::Json values = cluster::json_field(d, "values", cluster::Json::object());
         html += "<table cellpadding=\"3\">";
         for (const cluster::Json& field: d["fields"]) {
             const std::string name = field.value("name", std::string());
@@ -385,7 +386,7 @@ QString cluster::gui_ui::SessionView::displayHtml(const cluster::Json& d, const 
         html += "<span style=\"font-size:13pt\"><i>" + esc_(d.value("unicode", std::string())) + "</i></span>";
     } else if (type == "file") {
         // a card per file: its preview, its name, size and type, Open / Folder / Save as
-        const cluster::Json files = d.value("files", cluster::Json::array());
+        const cluster::Json files = cluster::json_field(d, "files", cluster::Json::array());
         const QString display = q_(d.value("id", std::string()));
         html += "<table cellspacing=\"6\">";
         for (std::size_t i = 0; i < files.size(); ++i) {

@@ -17,6 +17,7 @@ File Description:
 #include "cluster/manager/Manager.hpp"
 #include "cluster/ask/Asking.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Field.hpp"
 #include <algorithm>
 #include <optional>
 
@@ -35,7 +36,7 @@ _cold std::string setting_value_(const cluster::Config& config, const std::strin
 
 _cold std::string default_label_(const cluster::Json& q)
 {
-    for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+    for (const cluster::Json& o: cluster::json_field(q, "options", cluster::Json::array()))
         if (o.value("default", false)) return o.value("label", std::string());
     return "";
 }
@@ -43,7 +44,7 @@ _cold std::string default_label_(const cluster::Json& q)
 _cold bool option_(const cluster::Json& question, const std::string& value)
 {
     // the text is the label of one of its options (any case)
-    const cluster::Json options = question.value("options", cluster::Json::array());
+    const cluster::Json options = cluster::json_field(question, "options", cluster::Json::array());
     return std::any_of(options.begin(), options.end(), [&value](const cluster::Json& o) {return cluster::lower(o.value("label", std::string())) == cluster::lower(value);});
 }
 
@@ -51,7 +52,7 @@ _cold bool option_(const cluster::Json& question, const std::string& value)
 
 _cold int cluster::ask_last(const cluster::Json& question)
 {
-    const int count = static_cast<int>(question.value("options", cluster::Json::array()).size());
+    const int count = static_cast<int>(cluster::json_field(question, "options", cluster::Json::array()).size());
     return std::max(0, count - 1 + (cluster::ask_other(question) ? 1 : 0) + (question.value("multiSelect", false) ? 1 : 0));
 }
 
@@ -119,7 +120,7 @@ _cold std::string cluster::Asking::interpret_(void)
     cluster::Json questions = cluster::Json::array();
     for (const cluster::Json& q: a.questions) {
         cluster::Json options = cluster::Json::array();
-        for (const cluster::Json& o: q.value("options", cluster::Json::array()))
+        for (const cluster::Json& o: cluster::json_field(q, "options", cluster::Json::array()))
             options.push_back(o.value("label", std::string()));
         cluster::Json one = {{"question", q.value("question", std::string())}, {"options", options}, {"default", default_label_(q)}};
         if (q.value("check", std::string()) == "number") one["or"] = "a number";
@@ -240,7 +241,7 @@ _cold std::string cluster::Asking::vet(const std::size_t question, const std::st
         why = cluster::ask_invalid(q, value);
         if (!why.empty() || value.empty() || !cluster::ask_interpreted(q) || option_(q, value)) return why;
         a.index = question;
-        a.cursor = static_cast<int>(q.value("options", cluster::Json::array()).size());
+        a.cursor = static_cast<int>(cluster::json_field(q, "options", cluster::Json::array()).size());
         a.other = value;
         a.touched = true;
         a.menu = false;

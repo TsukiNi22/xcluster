@@ -225,13 +225,23 @@ std::pair<ftxui::Element, int> cluster::tty_ui::TtyUi::pin_(const cluster::Snaps
     return {ftxui::vbox({head, std::move(body) | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, rows)}) | ftxui::borderRounded | ftxui::color(this->_theme.border), rows + 3};
 }
 
+ftxui::Element cluster::tty_ui::TtyUi::part_(const char* what, const std::function<ftxui::Element(void)>& draw)
+{
+    try {
+        return draw();
+    } catch (const std::exception& e) {
+        cluster::debug("render", std::string(what) + " could not be drawn: " + e.what());
+        return ftxui::text(std::string(" ") + what + " could not be drawn: " + cluster::one_line(e.what(), 160)) | ftxui::color(this->_theme.error);
+    }
+}
+
 ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
 {
     this->_listBox = ftxui::Box{0, -1, 0, -1};   // drawn again below when the layout shows them
     this->_gridBox = ftxui::Box{0, -1, 0, -1};
     const std::vector<cluster::Snapshot>& list = this->sessions_();
     const bool tasksShown = this->_active == TASKS_ID; // the Tasks session: its view in place of a transcript
-    if (list.empty() && tasksShown) return this->tasksView_(width, height); // no session yet: its tasks, its schedules still
+    if (list.empty() && tasksShown) return this->part_("the tasks", [&]() {return this->tasksView_(width, height);}); // no session yet: its tasks, its schedules still
     if (list.empty()) return ftxui::text("no session: " + this->_manager.config().keys.at("new_session") + " to start one") | ftxui::center | ftxui::flex;
     auto it = std::find_if(list.begin(), list.end(), [&](const cluster::Snapshot& s) {return s.spec.id == this->_active;});
     if (it == list.end()) {
@@ -239,7 +249,7 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
         it = list.begin();
     }
     const std::string layout = this->_manager.ui("layout", this->_manager.config().layout);
-    if (cluster::simple_on(this->_manager)) return this->simpleBody_(width, height, list);
+    if (cluster::simple_on(this->_manager)) return this->part_("the simple view", [&]() {return this->simpleBody_(width, height, list);});
 
     if (layout == "grid" && !list.empty()) {
         // as many columns as the cells keep their minimum size, the rows that do not fit scroll
@@ -274,7 +284,7 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
         for (std::size_t i = static_cast<std::size_t>(this->_gridFirst * columns); i < static_cast<std::size_t>(count) && i < static_cast<std::size_t>((this->_gridFirst + visible) * columns); ++i) {
             if (i % static_cast<std::size_t>(columns) == 0) grid.emplace_back();
             if (i == list.size()) { // the Tasks session: a cell like the sessions
-                grid.back().push_back(this->click_(this->tasksView_(cellWidth, cellHeight, true) | ftxui::borderStyled(tasksShown ? ftxui::HEAVY : ftxui::ROUNDED)
+                grid.back().push_back(this->click_(this->part_("the tasks", [&]() {return this->tasksView_(cellWidth, cellHeight, true);}) | ftxui::borderStyled(tasksShown ? ftxui::HEAVY : ftxui::ROUNDED)
                     | ftxui::color(tasksShown ? this->_theme.accent : this->_theme.border) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, outerWidth)
                     | ftxui::size(ftxui::HEIGHT, ftxui::EQUAL, outerHeight), 0, [this]() {
                         if (this->_active == TASKS_ID) return false;
@@ -287,8 +297,8 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
             const std::string id = list[i].spec.id;
             // the first cell of a tree / of the annexes: its bar on its first line
             const std::string head = i < this->_shownHeads.size() ? this->_shownHeads[i] : std::string();
-            ftxui::Element cell = head.empty() ? this->session_(list[i], cellWidth, cellHeight, true)
-                : ftxui::vbox({this->groupBar_(head, cellWidth), this->session_(list[i], cellWidth, std::max(1, cellHeight - 1), true)});
+            ftxui::Element cell = this->part_("this session", [&]() {return head.empty() ? this->session_(list[i], cellWidth, cellHeight, true)
+                : ftxui::vbox({this->groupBar_(head, cellWidth), this->session_(list[i], cellWidth, std::max(1, cellHeight - 1), true)});});
             // clicked: shown (the one shown: its text selected as usual)
             grid.back().push_back(this->click_(std::move(cell) | ftxui::borderStyled(active ? ftxui::HEAVY : ftxui::ROUNDED)
                 | ftxui::color(active ? this->_theme.accent : this->_theme.border) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, outerWidth)
@@ -317,9 +327,10 @@ ftxui::Element cluster::tty_ui::TtyUi::body_(const int width, const int height)
     }
     // list + active panel
     return ftxui::hbox({
-        this->sessionList_(list, height),
+        this->part_("the session list", [&]() {return this->sessionList_(list, height);}),
         ftxui::separatorLight() | ftxui::color(this->_theme.border),
-        (tasksShown ? this->tasksView_(width - LIST_WIDTH - 1, height) : this->session_(*it, width - LIST_WIDTH - 1, height, false)) | ftxui::flex,
+        this->part_(tasksShown ? "the tasks" : "this session", [&]() {return tasksShown ? this->tasksView_(width - LIST_WIDTH - 1, height)
+            : this->session_(*it, width - LIST_WIDTH - 1, height, false);}) | ftxui::flex,
     });
 }
 
@@ -415,8 +426,8 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
             | ftxui::bgcolor(face.face == cluster::Face::Waiting ? this->_theme.warn : this->_theme.accent), 0,
             [this]() {(void)this->shortcut_("settings");}),
         cluster::demo_enabled() ? ftxui::text(" DEMO ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn) : ftxui::emptyElement(),
-        this->updateMark_(),
-        this->askChip_(),
+        this->part_("the update mark", [this]() {return this->updateMark_();}),
+        this->part_("the question chip", [this]() {return this->askChip_();}),
         simple ? ftxui::emptyElement() : key(" " + modeLabel, "layout"),
         ftxui::text(" · " + this->_manager.ui("style", c.style) + (this->_manager.remote() ? " · remote" : "")) | ftxui::color(this->_theme.muted),
         ftxui::filler(),
@@ -471,7 +482,7 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
     this->_spinning = false;
     this->_reveal.frameStart();
     // the editor holding the answer on Other / the chat of a question (drawn in its popup): the prompt typed waits aside
-    ftxui::Element input = this->_askEdit.empty() ? this->prompt_(size.dimx) : ftxui::hbox({ftxui::text(" › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
+    ftxui::Element input = this->_askEdit.empty() ? this->part_("the prompt", [&]() {return this->prompt_(size.dimx);}) : ftxui::hbox({ftxui::text(" › ") | ftxui::color(this->_theme.accent) | ftxui::bold,
         ftxui::text(cluster::trim(this->_askEditSaved.text).empty() ? "answering the question above" : "your prompt waits aside, back once the question is left")
         | ftxui::color(this->_theme.muted) | ftxui::dim, ftxui::filler()});
     // the bottom line: the status / the last notice on the left, cut to the room left by the web access on the right
@@ -481,9 +492,9 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
         ftxui::filler(), webRow});
     // the transcript gets the rows left by what is under it (the voice bar, the completion, the chips of the images, a prompt of
     // several lines): its last ones (the turn going on) never under them
-    ftxui::Element voiceBar = this->voice_();
-    ftxui::Element completion = this->completion_();
-    ftxui::Element chips = this->images_();
+    ftxui::Element voiceBar = this->part_("the voice bar", [this]() {return this->voice_();});
+    ftxui::Element completion = this->part_("the completion", [this]() {return this->completion_();});
+    ftxui::Element chips = this->part_("the pictures", [this]() {return this->images_();});
     int under = 1; // the separator
     for (const ftxui::Element& part: {top, voiceBar, completion, chips, input, bottom}) {
         part->ComputeRequirement();
@@ -492,7 +503,7 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
     const int bodyHeight = std::max(3, size.dimy - under);
     ftxui::Element document = ftxui::vbox({
         top,
-        this->body_(size.dimx, bodyHeight) | ftxui::flex,
+        this->part_("the sessions", [&]() {return this->body_(size.dimx, bodyHeight);}) | ftxui::flex,
         voiceBar,
         completion,
         ftxui::separatorLight() | ftxui::color(this->_theme.border),
@@ -510,23 +521,26 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
         if (this->_note.starts_with("mapping")) this->_note = this->_status;
     }
     const std::optional<cluster::MachineProgress> scan = this->scanShown_();
+    const std::function<ftxui::Element(void)> settings = [&]() {return this->part_("the settings", [&]() {return this->settings_(size);});};
+    const std::function<ftxui::Element(void)> modal = [this]() {return this->part_("this popup", [this]() {return this->modal_();});};
+    const ftxui::Dimensions below{size.dimx, std::max(5, size.dimy - 1)}; // the room under the top bar
     // Normal: the note of a sub-session whose question waits on the global session (modal_, empty else)
     // a popup opened from the settings: over them (Esc: back to their page, their line)
-    ftxui::Element screen = this->_mode == Mode::Settings ? this->settings_(size) : this->overSettings_() ? ftxui::dbox({this->settings_(size), this->modal_()})
-        : this->_mode == Mode::Graph ? ftxui::vbox({top, this->graph_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
-        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Tree ? ftxui::vbox({top, this->tree_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
-        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Vision ? ftxui::vbox({top, this->vision_(ftxui::Dimensions{size.dimx, std::max(5, size.dimy - 1)}) | ftxui::flex})
-        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : ftxui::dbox({document, this->modal_()});
+    ftxui::Element screen = this->_mode == Mode::Settings ? settings() : this->overSettings_() ? ftxui::dbox({settings(), modal()})
+        : this->_mode == Mode::Graph ? ftxui::vbox({top, this->part_("the graph", [&]() {return this->graph_(below);}) | ftxui::flex})
+        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Tree ? ftxui::vbox({top, this->part_("the tree", [&]() {return this->tree_(below);}) | ftxui::flex})
+        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : this->_mode == Mode::Vision ? ftxui::vbox({top, this->part_("the vision", [&]() {return this->vision_(below);}) | ftxui::flex})
+        | ftxui::color(this->_theme.text) | ftxui::bgcolor(this->_theme.bg) : ftxui::dbox({document, modal()});
     // a long operation: its popup over the screen (its spinner turning); one running: redrawn (its popup at 0.4 s)
     if (this->_manager.progressActive()) this->_spinning = true;
     const std::optional<cluster::Progress> running = this->_manager.progress();
     const bool busy = running && running->id != this->_progressHidden;
-    if (busy) screen = ftxui::dbox({screen, this->progressBox_(*running)});
+    if (busy) screen = ftxui::dbox({screen, this->part_("the progress", [&]() {return this->progressBox_(*running);})});
     // what failed of what the user did: over everything (OK / Retry), once its progress popup is gone (one after the other)
-    if (const std::vector<cluster::Failure> failed = this->_manager.failures(); !failed.empty() && !busy) screen = ftxui::dbox({screen, this->failureBox_(failed)});
+    if (const std::vector<cluster::Failure> failed = this->_manager.failures(); !failed.empty() && !busy) screen = ftxui::dbox({screen, this->part_("the failure", [&]() {return this->failureBox_(failed);})});
     if (!scan) return screen;
     this->_spinning = true;
-    return ftxui::dbox({screen, this->scanBox_(*scan)});
+    return ftxui::dbox({screen, this->part_("the scan", [&]() {return this->scanBox_(*scan);})});
 }
 
 ftxui::Element cluster::tty_ui::TtyUi::updateMark_(void)
