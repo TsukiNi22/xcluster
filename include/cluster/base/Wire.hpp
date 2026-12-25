@@ -46,7 +46,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextPart, id, name, tokens, k
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ContextUsage, parts, total, window, threshold, messages, at)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Snapshot, spec, state, stopped, failure, metrics, entries, permissions, tools, skillsLoaded, skillsAvailable,
     slashCommands, commandHelp, files, partial, thinking, step, stepSince, stepDetail, turnSince, heard, streamed, thinkingTokens, steps, modelUsed, pid,
-    lastError, remoteUrl, bridgeState, queued, queue, queueGiven, queueFrom, version, warning, warningAt, todos, agents, older, context, turnOrigin, turnTools, turnCompacted, mcpServers, todoCalls)
+    lastError, remoteUrl, bridgeState, queued, queue, queueGiven, queueFrom, version, warning, warningAt, todos, agents, older, context, turnOrigin, turnTools, turnCompacted, mcpServers, todoCalls, asleep)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TaskEvent, type, arg, arg2, base, checked, met, match)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TaskSpawn, cwd, name, backend, mode, effort, profile, oneShot)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Task, id, prompt, target, after, status, session, created, group, label, answer, retries, started, ended,
