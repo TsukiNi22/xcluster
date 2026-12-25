@@ -92,6 +92,12 @@ _cold std::filesystem::path cluster::self_exe(void)
     return error ? std::filesystem::path("xcluster") : std::filesystem::path(exe);
 }
 
+_cold std::filesystem::path cluster::mcp_exe(void)
+{
+    const std::filesystem::path small = cluster::self_exe().parent_path() / "xcluster-mcp";
+    return ::access(small.c_str(), X_OK) == 0 ? small : cluster::self_exe(); // a build or an install without the helper
+}
+
 _cold std::string cluster::short_path(const std::string& path)
 {
     const char* home = std::getenv("HOME");

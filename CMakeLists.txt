@@ -124,6 +124,7 @@ set(SRC
     src/cluster/base/tools/Models.cpp
     src/cluster/base/tools/Upgrade.cpp
     src/cluster/base/tools/Files.cpp
+    src/cluster/base/tools/Memory.cpp
     src/cluster/base/tools/Shared.cpp
     src/cluster/base/tools/Debug.cpp
     src/cluster/base/tools/Regex.cpp
@@ -178,6 +179,7 @@ set(SRC
     src/cluster/manager/Manager-Method.cpp
     src/cluster/manager/Manager-Groups.cpp
     src/cluster/manager/Manager-Replica.cpp
+    src/cluster/manager/sync/Delta.cpp
     src/cluster/session/Prompt.cpp
     src/cluster/session/PromptNav.cpp
     src/cluster/session/PromptStash.cpp
@@ -235,6 +237,7 @@ set(SRC
     src/cluster/session/Display.cpp
     src/cluster/session/Attachments.cpp
     src/cluster/desktop/Icons.cpp
+    src/cluster/session/Embedded.cpp
     src/cluster/session/External.cpp
     src/cluster/manager/Store.cpp
     src/cluster/base/Git.cpp
@@ -353,9 +356,24 @@ set(SRC_RUN
     src/cluster/orchestrator/RunProfile.cpp
 )
 
-add_executable(${TARGET} ${SRC})
+# Helper: the MCP server of a session, one per agent (what it needs taken from the core, nothing of the window or the web)
+set(SRC_MCP
+    src/run/xcluster-mcp.cpp
+)
+
+# The core: the sources the tests link too, compiled once and shared with them; the front: what only xcluster links
+set(FRONT_REGEX "/(main|Tty|Gui|Docs)\\.cpp$|/ui/(tty/(app|input|prompt|view|popup|page)|gui)/")
+set(CORE_SRC ${SRC})
+list(FILTER CORE_SRC EXCLUDE REGEX "${FRONT_REGEX}")
+set(FRONT_SRC ${SRC})
+list(FILTER FRONT_SRC INCLUDE REGEX "${FRONT_REGEX}")
+add_library(xcluster_core OBJECT ${CORE_SRC})
+add_executable(${TARGET} ${FRONT_SRC} $<TARGET_OBJECTS:xcluster_core>)
 add_executable(xcluster-run ${SRC_RUN})
-set(COMPILED_TARGETS ${TARGET} xcluster-run)
+add_library(xcluster_static STATIC $<TARGET_OBJECTS:xcluster_core>)
+set_target_properties(xcluster_static PROPERTIES LINKER_LANGUAGE CXX)
+add_executable(xcluster-mcp ${SRC_MCP})
+set(COMPILED_TARGETS ${TARGET} xcluster-run xcluster-mcp xcluster_core)
 
 # =========================
 # Special Targets
@@ -496,7 +514,13 @@ else()
 endif()
 target_link_libraries(${TARGET} PRIVATE ${XCLUSTER_LIBS})
 target_compile_definitions(${TARGET} PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(xcluster_core PRIVATE ${XCLUSTER_LIBS})
+target_compile_definitions(xcluster_core PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(xcluster-run PRIVATE nlohmann_json::nlohmann_json)
+# a static library: only the objects MCP refers to, only the shared libraries these objects need
+target_link_libraries(xcluster-mcp PRIVATE xcluster_static ${XCLUSTER_LIBS})
+target_compile_definitions(xcluster-mcp PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_options(xcluster-mcp PRIVATE -Wl,--as-needed)
 
 # Unit tests (after the libraries and definitions: they link the same ones)
 if(BUILD_TESTS)
@@ -534,7 +558,7 @@ if(NOT XCLUSTER_PACKAGE)
 include(GNUInstallDirs) # load variable used for installation
 
 # Executables (component bin): same path for every variant (packages in conflict)
-install(TARGETS ${TARGET} xcluster-run
+install(TARGETS ${TARGET} xcluster-run xcluster-mcp
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT bin
 )
 
