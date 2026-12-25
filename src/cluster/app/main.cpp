@@ -13,6 +13,7 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/base/Memory.hpp"
 #include "cluster/app/Name.hpp"
 #include "cluster/app/Core.hpp"
 #include "cluster/app/Demo.hpp"
@@ -34,6 +35,7 @@ _cold static bool rtk_mode(const int argc, char* argv[])
 _cold int main(int argc, char* argv[])
 {
     // Init core class ...
+    cluster::memory_setup(); // before any thread
     cluster::Core core;
     std::signal(SIGPIPE, SIG_IGN); // a dead agent must not kill the cluster
 
