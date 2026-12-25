@@ -225,10 +225,10 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"reply", bool_("its end told to you as a message (default true)")}}, {"prompt"}),
         tool_("task_list", "Tasks of the queue and their status, result, retries (a failed one: its reason in \"error\"; the finished ones are archived after 30 minutes: archived: true lists them too).",
             {{"archived", bool_("also the archived tasks (default false)")}, {"status", str_("only this status: queued | running | done | failed | cancelled")}, {"id", str_("one task")}}, {}),
-        tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A task each, as many at once as the parallel sessions allow (the others queued); you are woken ONCE with "
+        tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A task each, as parallel as allowed (the rest queued); you are woken ONCE with "
             "their answers as [group fN ...] to merge - end your turn, never poll. tasks: [{session or cwd, prompt (else the common one), after: [indexes "
             "whose answers it gets]}]; match: {under: folder, has: a project marker file (default: git), name, max}: every project found (its session reused, "
-            "else created: shown to the user first, then confirmed: true); wait: {mode: all | first | count, count, timeout_minutes (then woken with what came), "
+            "else created: show the user, then confirmed: true); wait: {mode: all | first | count, count, timeout_minutes (then woken with what came), "
             "stop_others}; retry (a failed task once more, default true); merge: here | session (a session of its own merges); table: a comparison table too.",
             {{"label", str_("what the group does, a few words")}, {"prompt", str_("the common prompt")},
                 {"tasks", {{"type", "array"}, {"items", {{"type", "object"}}}, {"description", "[{session | cwd, prompt, after: [index]}]"}}},
@@ -243,7 +243,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "set (change priority, timeout_minutes, retry, max_cost, max_tokens, notify, prompt of one not ended).",
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
-        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). While xcluster runs. action: prompt (default: to session, you by default: \"[scheduled wN] text\") | notify "
+        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). While xcluster runs. action: prompt (default; to session, else you: \"[scheduled wN] text\") | notify "
             "(desktop) | spawn (options.cwd, text: its prompt) | task (options: task_add's) | command (options.command run locally, NO model: its output, "
             "when not empty, sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
             "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
@@ -265,12 +265,12 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"tz", str_("")}, {"until", str_("")}, {"max_runs", int_("")}, {"pause", bool_("paused / resumed")}, {"if", obj_("")}, {"options", obj_("")}}, {"id"}),
         tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
-        tool_("ask", "Ask the user questions in xcluster's popup (every front-end; replaces AskUserQuestion) and wait for the answers: for a real choice of "
-            "the user, not a question in text. Existing paths in any text become links; an option naming an image shows it. As many questions / options as the choice "
-            "needs (the popup scrolls), within the user's sizes. Option preview (shown beside the list under the cursor): markdown, a ```diff block, an image path, a "
+        tool_("ask", "Ask the user in xcluster's popup (replaces AskUserQuestion) and wait for the answers: for a real choice, "
+            "not a question in text. Existing paths become links; an option naming an image shows it. As many questions / options as the choice "
+            "needs, within the user's sizes. Option preview (shown beside the list): markdown, a ```diff block, an image path, a "
             "display block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - one for EVERY option compared. Recommended option "
-            "first, \" (Recommended)\" at the end of its label. The user may type their own answer (Other). The user may put it on later: the call returns at "
-            "once, the answers come later as a message. A message of the user while it waits: the call returns "
+            "first, \" (Recommended)\" ending its label. The user may type another answer, or answer later: the call returns at "
+            "once, the answers come as a message. A message of the user while it waits: the call returns "
             "it and the popup id (still open); call again with update: <id> and the questions as they should be now - an answer is "
             "kept on a question of the same text, \"was\" names the question (from 1) a rewritten one replaces, \"answer\": keep | adapt (kept, to check) | reset; "
             "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes): "
@@ -334,24 +334,23 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"session", session}, {"replace", {{"type", "array"}, {"description", "[{index, text}]"}}},
              {"delete", {{"type", "array"}, {"description", "[index, ...]"}}}, {"keep", {{"type", "integer"}, {"description", "keep the first N messages"}}}},
             {"session"}),
-        tool_("session_display", "WHEN you show the user a checklist, a table or a progress without a prompt. Show something in the transcript of a session (any sub-session, or g: yours) without a prompt: its agent "
-            "never sees it, the user does (terminal, window, web page). display = {type, title?, ...}: " + cluster::display_help() + ". Or only text (markdown).", {{"session", session}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}},
+        tool_("session_display", "WHEN you show the user a checklist, table or progress. Adds it to a session's transcript (a sub-session, or g: yours) without a prompt: "
+            "the user sees it, its agent never. display = {type, title?, ...}: " + cluster::display_help() + ". Or only text (markdown).", {{"session", session}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}},
             {"text", str_("markdown (when no display)")}, {"title", str_("its title")}}, {"session"}),
         tool_("session_display_update", "Replace a display you put (its id, given back by session_display): the steps of a long work, a "
             "progress, a checklist, a table that changes. The user sees it change in place.",
             {{"session", session}, {"id", str_("its id")}, {"display", {{"type", "object"}, {"description", "{type, ...}"}}}}, {"session", "id", "display"}),
         tool_("session_display_get", "A display of a session as it is now: the items the user ticked (checklist), the buttons clicked "
             "(actions), the values sent (form, they also come to you as a message).", {{"session", session}, {"id", str_("its id")}}, {"session", "id"}),
-        tool_("session_pin", "WHEN something must stay in view whatever the scroll (a plan, a checklist, a status). Pin something at the bottom of the view of a session (above its prompt, always visible whatever the scroll; one pin "
-            "per session, a new one replaces it): a task list / checklist / steps / form the user needs to keep seeing, a table, a note. A live "
+        tool_("session_pin", "WHEN something must stay in view whatever the scroll (a plan, checklist, form, table, status, note): pinned above the session's prompt (one pin "
+            "per session, a new one replaces it). A live "
             "display stays live while pinned (session_display_update). Give display (the id of a display, or a block {type, ...} put in the "
             "transcript and pinned at once) or index (an entry of session_transcript: a display or a message). Only when the user allowed it "
             "(settings: Global session can pin); they can unpin by hand.",
             {{"session", session}, {"display", {{"description", "id of a display (session_display), or a block {type, ...}"}}},
              {"index", {{"type", "integer"}, {"description", "an entry of the transcript (negative: from the end)"}}}, {"title", str_("its title")}}, {"session"}),
         tool_("session_unpin", "Remove the pin of a session (its item stays in the transcript).", {{"session", session}}, {"session"}),
-        tool_("autonome", "The autonomous mode (the user away: the sessions go on, what they ask decided by its options, the screens locked under its "
-            "dashboard): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
+        tool_("autonome", "The autonomous mode (user away: sessions go on, their asks decided by its options, screens locked): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
             "ask them its options first). Options: permissions global|deny|allow|auto, models deny|allow|global, questions later|recommended|global|mixed, "
             "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Every night: schedule_add action autonome. "
             "aside: leave a question or a permission request you were given to the user (session, request_id, why). Only the user quits it.",

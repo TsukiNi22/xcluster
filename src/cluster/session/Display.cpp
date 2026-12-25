@@ -767,15 +767,15 @@ _cold int cluster::stream_fed(const std::vector<std::string>& args, const std::s
 _cold std::string cluster::display_help(void)
 {
     return "markdown {text}; table {columns, rows: [[...]]}; chart {kind: bar | line | pie, labels, series: [{name, values}]}; "
-        "image {path | data + mime, alt}; diagram {dot: Graphviz source}; svg {svg: a drawing, a logo}; callout {level: info | success | warning | error, text}; "
+        "image {path | data + mime, alt}; diagram {dot: Graphviz}; svg {svg}; callout {level: info | success | warning | error, text}; "
         "progress {value, max, label}; code {language, code}; diff {diff: unified | before + after, file}; json {data}; tree {path, depth | root}; "
         "terminal {output: with its ANSI colors, command}; checklist {items: [text | {text, done}]}; steps {steps: [text | {text, state: done | "
         "current | todo | error}]}; timeline {tasks: [{name, start, end}] (YYYY-MM-DD or numbers)}; kanban {columns: [{name, cards: [text]}]}; "
-        "actions {buttons: [{label, prompt, session}]: clicked, the prompt sent to the session (default: the one shown)}; form {fields: [{name, label, "
+        "actions {buttons: [{label, prompt, session}]: a click sends prompt to session (default: shown one)}; form {fields: [{name, label, "
         "type: text | number | choice | bool | date, options, value}], submit}: its values come back to you; details {summary, text}; compare "
         "{left: {title, text}, right: {...}} | {before, after}; metrics {items: [{label, value, unit, delta, trend: [numbers]}]}; heatmap {rows: [[n]], "
-        "xlabels, ylabels} | {days: {YYYY-MM-DD: n}}; audio {path | text: spoken by the voice of xcluster}; math {latex}; file {path | paths: "
-        "files of this computer to open / download (png, pdf, zip, apk...: a preview for images and PDFs)}; each with an "
+        "xlabels, ylabels} | {days: {YYYY-MM-DD: n}}; audio {path | text: spoken}; math {latex}; file {path | paths: "
+        "local files to open / download (images, PDFs previewed)}; each with an "
         "optional title; an id given back (session_display_update)";
 }
 
