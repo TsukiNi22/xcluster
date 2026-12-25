@@ -69,6 +69,14 @@ def stop(core: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         core.kill()
 
+def until(ready: "typing.Callable[[], bool]", sec: float = 60) -> None:
+    end = time.time() + sec
+    while not ready() and time.time() < end:
+        time.sleep(0.2)
+
+def state(sid: str) -> str:
+    return next((s.get("state", "") for s in ask({"cmd": "list"}).get("data") or [] if s.get("id") == sid), "")
+
 def in_memory(sid: str) -> int:
     return (ask({"cmd": "transcript", "session": sid, "from": 0, "count": 1}).get("data") or {}).get("total", -1)
 
@@ -99,6 +107,15 @@ class Term:
         while not ready() and time.time() < end:
             self.pump(0.2)
         return ready()
+
+    def settled(self, quiet: float = 1.5, sec: float = 60) -> None:
+        """Read until the screen shows something and stopped changing for quiet seconds (sec at most)."""
+        end = time.time() + sec
+        shown, since = self.text(), time.time()
+        while time.time() < end and (not shown.strip() or time.time() - since < quiet):
+            self.pump(0.2)
+            if self.text() != shown:
+                shown, since = self.text(), time.time()
 
     def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
@@ -131,24 +148,25 @@ term = None
 try:
     mixed = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "mixed"}).get("data") or {}).get("id", "s1")
     heavy = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "heavy"}).get("data") or {}).get("id", "s2")
-    time.sleep(2)
+    until(lambda: state(mixed) == "idle" and state(heavy) == "idle")
     stop(core)
     # 43 short answers, then two cards of pictures of ~600 KB (together past 1 MB); 20 cards of 1.2 MB (24 MB)
     write_log(mixed, [(1, f"answer {i}") for i in range(43)] + [(7, card(100, 600_000)), (7, card(101, 600_000))])
     write_log(heavy, [(7, card(i, 1_200_000)) for i in range(20)])
     core = serve("--restore")
-    time.sleep(2)
+    until(lambda: in_memory(mixed) >= 45 and in_memory(heavy) >= 3)
     check("two heavy entries at the end: every entry before them still in memory", in_memory(mixed) == 45, str(in_memory(mixed)))
     kept = in_memory(heavy)
     check("only heavy entries: kept up to 8 MB (a few, not all, not one)", 3 <= kept <= 8, str(kept))
     term = Term()
-    term.pump(5)
+    term.settled()
     if "asked again at the next start" in term.text():  # the popup of the start (restore / map this computer): no
         term.send(b"n", 1.5)
     for _ in range(4):
         if "pic19.png" in term.text():
             break
-        term.send(b"\x1bn", 1.5)  # Alt+N: the next session
+        term.send(b"\x1bn", 0.5)  # Alt+N: the next session
+        term.settled()
     count = lambda: sum(1 for n in range(20) if f" pic{n}.png " in term.text())
     term.until(lambda: count() >= 12, 30)  # its older entries read in the background: a slow machine (the CI) takes longer
     shown = term.text()

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import termios
 import time
+import typing
 
 import pyte
 
@@ -33,7 +34,7 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def ask(request: dict) -> dict:
     s = socket.socket(socket.AF_UNIX)
-    s.settimeout(10)
+    s.settimeout(30)
     s.connect(f"{T}/sock")
     s.sendall((json.dumps(request) + "\n").encode())
     data = b""
@@ -65,6 +66,22 @@ class Term:
 
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
+
+    def until(self, ready: "typing.Callable[[], bool]", sec: float) -> bool:
+        """Read the screen until ready() holds (a slow machine: the CI, a build with sanitizers), sec at most."""
+        end = time.time() + sec
+        while not ready() and time.time() < end:
+            self.pump(0.2)
+        return ready()
+
+    def settled(self, quiet: float = 1.5, sec: float = 60) -> None:
+        """Read until the screen shows something and stopped changing for quiet seconds (sec at most)."""
+        end = time.time() + sec
+        shown, since = self.text(), time.time()
+        while time.time() < end and (not shown.strip() or time.time() - since < quiet):
+            self.pump(0.2)
+            if self.text() != shown:
+                shown, since = self.text(), time.time()
 
     def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
@@ -133,17 +150,30 @@ def find(screen: "pyte.Screen", needle: str) -> tuple[int, int]:
 def mouse(x: int, y: int, button: int = 35, release: bool = False) -> bytes:
     return f"\x1b[<{button};{x + 1};{y + 1}{'m' if release else 'M'}".encode()
 
+def underlined(needle: str, at: int = 1) -> bool:
+    y, x = find(term.screen, needle)
+    return y >= 0 and term.screen.buffer[y][x + at].underscore
+
+def opened_file() -> str:
+    if not os.path.exists(f"{T}/opened"):
+        return ""
+    with open(f"{T}/opened", encoding="utf-8") as out:
+        return out.read().strip()
+
 term = None
 try:
     term = Term()
-    term.pump(5)
+    term.settled()
     if "asked again at the next start" in term.text():
         term.send(b"n", 1.5)
     sid = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "paths"})["data"]["id"]
-    term.pump(2)
+    term.until(lambda: "paths" in term.text(), 30)
     ask({"cmd": "ui_focus", "session": sid})  # the session shown in the terminal
-    term.pump(2)
-    term.send(b"read it\r", 3)
+    term.settled()
+    term.send(b"read it\r")
+    # the whole answer drawn, and its paths looked up on the disk
+    term.until(lambda: underlined("(shot.png)") and underlined("notes/plan.md") and underlined("00-original"), 60)
+    term.settled()
     # the answer: its links (before any click: a click opens the viewer and may leave another view shown)
     for needle, what in (("(shot.png)", "a [label](path), drawn label (path)"), ("notes/plan.md", "a path relative to the folder of the session"), ("00-original", "a name under the folder above")):
         y, x = find(term.screen, needle)
@@ -157,13 +187,16 @@ try:
     check("a path then :line: the dot after it plain", y >= 0 and not term.screen.buffer[y][x + len("plan.md:2")].underscore, term.text()[-800:])
     y, x = find(term.screen, "99-missing")
     check("a name that is not on the disk: plain", y >= 0 and not term.screen.buffer[y][x + 1].underscore, term.text()[-800:])
-    term.send(b"\x1bl", 1.0)  # Alt+L: the links one by one
+    term.send(b"\x1bl")  # Alt+L: the links one by one
+    term.until(lambda: "Enter open" in term.text(), 30)
     check("Alt+L: a link lit, its target told", "link " in term.text() and "Enter open" in term.text(), term.text()[-600:])
-    term.send(b"\x1b", 0.8)
+    term.send(b"\x1b")
+    term.until(lambda: "Enter open" not in term.text(), 30)
     y, x = find(term.screen, "(shot.png)")
     if y >= 0:
-        term.send(mouse(x + 2, y, 0) + mouse(x + 2, y, 0, True), 1.5)
-        opened = open(f"{T}/opened", encoding="utf-8").read().strip() if os.path.exists(f"{T}/opened") else ""
+        term.send(mouse(x + 2, y, 0) + mouse(x + 2, y, 0, True))
+        term.until(lambda: opened_file() == PICTURE, 30)
+        opened = opened_file()
         check("a click on [the shot](shot.png): the picture in the viewer", opened == PICTURE, opened)
     os.path.exists(f"{T}/opened") and os.remove(f"{T}/opened")
     y, x = find(term.screen, "Read(" + T[:10])
@@ -171,10 +204,12 @@ try:
     if y >= 0:
         x += len("Read(")
         check("its path underlined", term.screen.buffer[y][x + 2].underscore, str(term.screen.buffer[y][x + 2]))
-        term.send(mouse(x + 3, y), 1.5)  # the mouse on it (a move, no button)
+        term.send(mouse(x + 3, y))  # the mouse on it (a move, no button)
+        term.until(lambda: "a click: open" in term.text(), 30)
         check("the mouse on it: its preview", "shot.png · a click: open" in term.text(), term.text()[-1500:])
-        term.send(mouse(x + 3, y, 0) + mouse(x + 3, y, 0, True), 1.5)
-        opened = open(f"{T}/opened", encoding="utf-8").read().strip() if os.path.exists(f"{T}/opened") else ""
+        term.send(mouse(x + 3, y, 0) + mouse(x + 3, y, 0, True))
+        term.until(lambda: opened_file() == PICTURE, 30)
+        opened = opened_file()
         check("a click opens it in the viewer", opened == PICTURE, opened)
         ry, rx = find(term.screen, "written to " + T[:10])
         check("the path of the result underlined too", ry >= 0 and term.screen.buffer[ry][rx + len("written to ") + 2].underscore, term.text()[-800:])

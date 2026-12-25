@@ -15,6 +15,7 @@ import sys
 import tempfile
 import termios
 import time
+import typing
 
 import pyte
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness"))
@@ -69,6 +70,22 @@ class Term:
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
+    def until(self, ready: "typing.Callable[[], bool]", sec: float) -> bool:
+        """Read the screen until ready() holds (a slow machine: the CI, a build with sanitizers), sec at most."""
+        end = time.time() + sec
+        while not ready() and time.time() < end:
+            self.pump(0.2)
+        return ready()
+
+    def settled(self, quiet: float = 1.5, sec: float = 60) -> None:
+        """Read until the screen shows something and stopped changing for quiet seconds (sec at most)."""
+        end = time.time() + sec
+        shown, since = self.text(), time.time()
+        while time.time() < end and (not shown.strip() or time.time() - since < quiet):
+            self.pump(0.2)
+            if self.text() != shown:
+                shown, since = self.text(), time.time()
+
     def send(self, data: bytes, wait: float = 0.5) -> None:
         os.write(self.fd, data)
         self.pump(wait)
@@ -97,30 +114,36 @@ def shown_names() -> list:
 term = None
 try:
     term = Term()
-    term.pump(5)
+    term.settled()
     if "asked again at the next start" in term.text():  # the popup of the start (restore / map this computer): no
         term.send(b"n", 1.5)
     ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "usage"})
-    term.pump(2)
+    term.settled()
     for _ in range(3):
         if "usage" in term.text():
             break
-        term.send(b"\x1bn", 1)  # Alt+N: the next session
+        term.send(b"\x1bn")  # Alt+N: the next session
+        term.settled()
     term.send(b"/usage", 0.5)
-    term.send(b"\r", 3)
+    term.send(b"\r")
+    term.until(lambda: "By instance" in term.text() and "total (26)" in term.text(), 60)  # 25 ledgers read
+    term.settled()
     shown = term.text()
     check("/usage: the table by instance with its total", "By instance" in shown and "total (26)" in shown, shown[-2500:])
     names = shown_names()
     check("      too many rows: a part of them shown, the rest told", 0 < len(names) < 25 and "▼ " in shown, str(names) + " | " + shown[-2500:])
     check("      the whole popup fits (only the rows scroll)", "PgUp PgDn: the rows (1-" in shown and "PgUp PgDn: scroll" not in shown, shown[-400:])
     first = names[0] if names else ""
-    term.send(b"\x1b[B" * 5, 1)  # Down: the rows scroll, the header and the total stay
+    term.send(b"\x1b[B" * 5)  # Down: the rows scroll, the header and the total stay
+    term.until(lambda: "▲ 5" in term.text(), 30)
     shown = term.text()
     check("Down: the rows scrolled", first not in shown_names() and "▲ 5" in shown, str(shown_names()) + " | " + shown[-2500:])
     check("      the header and the total still there", "lifetime" in shown and "total (26)" in shown, shown[-2500:])
-    term.send(b"\x1b[F", 1)  # End: the last rows
+    term.send(b"\x1b[F")  # End: the last rows
+    term.until(lambda: "inst25" in term.text() and "▼ " not in term.text(), 30)
     check("End: the last instance shown, nothing more below", "inst25" in term.text() and "▼ " not in term.text(), term.text()[-2500:])
-    term.send(b"\x1b[H", 1)  # Home: back to the first
+    term.send(b"\x1b[H")  # Home: back to the first
+    term.until(lambda: "▲ " not in term.text(), 30)
     check("Home: the first rows again", first in shown_names() and "▲ " not in term.text(), str(shown_names()))
 finally:
     if term:
