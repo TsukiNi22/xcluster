@@ -68,6 +68,7 @@ try:
     sg = settings_of("g")
     check("the global session: its hook and xcluster allowed only (connectors and skills its own)",
           sorted(sg) == ["hooks", "permissions"] and sg["permissions"] == {"allow": ["mcp__xcluster"], "deny": []}, json.dumps(sg))
+    check("sub_bash_max: a sub-session reads 8000 characters of a command output", s1.get("bashOutputMaxChars") == 8000 and "bashOutputMaxChars" not in sg, json.dumps(s1))
 
     before = starts_of(w1)
     said = c.ask({"cmd": "connectors", "session": w1, "connectors": ["Canva"]})
@@ -77,6 +78,7 @@ try:
 
     c.ask({"cmd": "settings_set", "section": "agent", "key": "poll_hint", "value": "false"})
     c.ask({"cmd": "settings_set", "section": "agent", "key": "lean_profile", "value": "false"})
+    c.ask({"cmd": "settings_set", "section": "agent", "key": "sub_bash_max", "value": "0"})
     c.ask({"cmd": "settings_set", "section": "agent", "key": "task_tools", "value": "global"})
     time.sleep(1.5)
     spawned = c.ask({"cmd": "spawn", "cwd": f"{c.T}/work/plain", "name": "w3", "parent": "g", "connectors": ["*"]})

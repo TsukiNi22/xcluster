@@ -117,6 +117,7 @@ sub_connectors = false     # a sub-session gets the claude.ai connectors (off: n
 lean_profile = true        # a sub-session without the tools of lean_deny, the skills of other kinds of projects by their name only
 lean_deny = ["ListAgents", "SendFeedback", "Artifact"]
 task_tools = "all"         # the task list tools (and their reminder): all | global (the global and sub-global sessions only), at their next start
+sub_bash_max = 8000        # characters of a command output a sub-session reads inline, the rest in a file it is told (4000-128000, 0: as claude does)
 
 [commands]                 # programs of the drivers
 sub_read = true            # a sub-session lists its own tasks / schedules (MCP task_list, schedule_list)

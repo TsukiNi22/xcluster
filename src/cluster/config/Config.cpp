@@ -336,6 +336,8 @@ _cold void cluster::Config::load(void)
     this->leanProfile = table["agent"]["lean_profile"].value_or(this->leanProfile);
     this->leanDeny = strings_(table["agent"]["lean_deny"], this->leanDeny);
     this->taskTools = table["agent"]["task_tools"].value_or(this->taskTools) == "global" ? "global" : "all";
+    this->subBashMax = static_cast<int>(table["agent"]["sub_bash_max"].value_or(this->subBashMax));
+    if (this->subBashMax != 0) this->subBashMax = std::clamp(this->subBashMax, 4000, 128000); // the bounds of claude
     this->toolsMode = table["tools"]["mode"].value_or(this->toolsMode) == "auto" ? "auto" : "manual";
     this->toolsPeriod = std::clamp(static_cast<int>(table["tools"]["period_days"].value_or(this->toolsPeriod)), 1, 365);
     this->toolsHideBelow = std::clamp(static_cast<int>(table["tools"]["hide_below"].value_or(this->toolsHideBelow)), 0, 1000);
