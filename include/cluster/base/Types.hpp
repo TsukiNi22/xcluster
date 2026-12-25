@@ -227,6 +227,7 @@ struct SessionSpec {
     std::string resumeAt;           // claude: after a rewind, the message the conversation goes on from (until a prompt)
     bool fork = false;              // claude: the next start resumes claudeId as a copy (--fork-session), the original untouched
     std::string model;              // model given to the agent (from the backend)
+    std::string modelSeen;          // the model the agent says it runs ([compaction] by_model matches it too)
     std::string mode = "default";   // permission mode
     std::string effort;             // thinking / reasoning effort (empty: the default of the agent)
     std::string profile;

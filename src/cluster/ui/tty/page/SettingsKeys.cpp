@@ -157,7 +157,7 @@ void cluster::tty_ui::TtyUi::settingsAction_(const std::string& key)
             return;
         }
         if (!global) {
-            this->_note = "system prompt of the sub-sessions saved: taken by each one at its next start (/clear, /model...)";
+            this->_note = "system prompt of the sub-sessions saved: taken by each one after its next compaction or /clear";
             return;
         }
         try {

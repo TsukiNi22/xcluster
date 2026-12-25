@@ -7022,11 +7022,16 @@ function overviewInto(body, theme) {
     return theme && overviewCard ? overviewCard : body;
 }
 const settingsChanged = new Map();
+// the settings of the page, then the aliases: asked by their section (hundreds of them)
+async function settingsRead() {
+    const data = await cmd({cmd: "settings_get"});
+    return data.concat(await cmd({cmd: "settings_get", section: "aliases"}).catch(() => []));
+}
 async function openDrawer() {
     closePanels();
     $("drawer").classList.remove("hidden");
     $("drawerNote").textContent = "loading…";
-    try { settingsData = await cmd({cmd: "settings_get"}); } catch (e) { settingsData = []; }
+    try { settingsData = await settingsRead(); } catch (e) { settingsData = []; }
     settingsChanged.clear();
     drawDrawer();
 }
@@ -7255,7 +7260,7 @@ function drawDrawer() {
                 go.addEventListener("click", async () => {
                     if (value.startsWith("none") || !confirm(value + "\n\nStart them again now (the working ones once idle)?")) return;
                     await act({cmd: "restart_behind", apply: true});
-                    settingsData = await cmd({cmd: "settings_get"});
+                    settingsData = await settingsRead();
                     drawDrawer();
                 });
                 row.append(el("label", "", label.trim()), el("div", "setting-help", value), go, el("div", "setting-help", s.help || ""));
@@ -7527,7 +7532,7 @@ $("drawerSave").addEventListener("click", async () => {
     }
     const count = settingsChanged.size;
     settingsChanged.clear();
-    try { settingsData = await cmd({cmd: "settings_get"}); } catch (e) { /* kept */ }
+    try { settingsData = await settingsRead(); } catch (e) { /* kept */ }
     drawDrawer();
     $("drawerNote").textContent = count ? "saved" + (next ? " (" + next + " at the next start)" : "") : "nothing changed";
 });

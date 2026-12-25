@@ -139,7 +139,9 @@ _cold void cluster::Manager::notesTick_(void)
                 const std::string after = item.value("after", std::string());
                 text += "- " + item.value("label", std::string()) + (file ? ": changed (read it again now)" : ": " + (item.value("before", std::string()).empty() ? std::string("(none)")
                     : item.value("before", std::string())) + " -> " + (after.empty() ? std::string("(none)") : after));
-                if (item.value("restart", false)) text += " (taken by your agent at its next start: your tools and system prompt are read when it starts)";
+                // --resume keeps the system prompt of the conversation (measured: ChangeCost.hpp), the tools are read at a start
+                if (item.value("restart", false)) text += key.ends_with("prompt") ? " (your system prompt itself: written again after a compaction or /clear, a restart keeps it)"
+                    : " (taken by your agent at its next start: its tools are read when it starts)";
                 text += "\n";
                 const std::size_t gt = item.value("label", std::string()).rfind("> ");
                 line += (line.empty() ? "" : "; ") + item.value("label", std::string()).substr(gt == std::string::npos ? 0 : gt + 2) + (file ? std::string(" changed") : " → " + after);

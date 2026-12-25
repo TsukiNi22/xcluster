@@ -63,6 +63,7 @@ _cold void cluster::Session::seenModel_(const std::string& model)
         if (segment.total() > 0) this->_data.metrics.earlier.emplace_back(this->_data.modelUsed, segment);
     }
     this->_data.modelUsed = model;
+    this->_data.spec.modelSeen = model;
 }
 
 _cold bool cluster::Session::liveModel(const std::string& model, const std::string& specModel, const std::string& backend)
@@ -79,6 +80,7 @@ _cold bool cluster::Session::liveModel(const std::string& model, const std::stri
     this->_liveAsked[id] = {{"model", specModel}, {"backend", backend}, {"launch", model}, {"before_model", this->_data.spec.model},
         {"before_backend", this->_data.spec.backend}, {"before_launch", this->_launch.backend.model}};
     this->_data.spec.model = specModel;
+    this->_data.spec.modelSeen.clear(); // the one of before: not of this choice
     this->_data.spec.backend = backend;
     this->_launch.backend.model = model;
     this->_launch.spec.model = specModel;

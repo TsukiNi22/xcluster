@@ -215,7 +215,7 @@ _cold std::vector<ConfigFile> config_files_(cluster::Manager& manager)
         {"global_prompt", cluster::expand_home(c.globalPrompt), "the system prompt of the global session (added to CLAUDE.md)",
             "the global session is started again on it (same conversation) after its turn", true, c.globalPromptWrite},
         {"sessions_prompt", cluster::expand_home(c.sessionsPrompt), "the system prompt of every sub-session (claude driver; empty: none)",
-            "each sub-session takes it at its next start (/clear, /model...)", true, c.sessionsPromptWrite},
+            "each sub-session takes it after its next compaction or /clear", true, c.sessionsPromptWrite},
         {"vocabulary", cluster::vocabulary_path(c.voice.vocabulary), "proper names written back in what the voice hears: \"name = how it is heard, ...\"",
             "the next sentence heard", true},
         {"voice_words", cluster::voice_words_path(c.voice.words), "words said alone while a voice transcription waits: [cancel] / [send], one per line",

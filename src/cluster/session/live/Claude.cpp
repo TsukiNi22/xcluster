@@ -177,6 +177,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         this->_data.spec.claudeId = event.value("session_id", this->_data.spec.claudeId);
         this->_data.spec.fork = false; // forked once: the copy goes on under its own id
         this->_data.modelUsed = event.value("model", std::string());
+        this->_data.spec.modelSeen = this->_data.modelUsed;
         if (event.contains("permissionMode") && this->_modeBack.empty()) this->_data.spec.mode = event.value("permissionMode", this->_data.spec.mode); // not a switch of a turn
         this->_data.skillsAvailable.clear();
         this->_data.slashCommands.clear(); // the ones of initialize too: told again here

@@ -633,7 +633,7 @@ void cluster::gui_ui::Window::settingAction(const std::string& key)
         return;
     }
     if (!global) {
-        this->message("system prompt of the sub-sessions saved: taken by each one at its next start (/clear, /model...)", false);
+        this->message("system prompt of the sub-sessions saved: taken by each one after its next compaction or /clear", false);
         return;
     }
     try {

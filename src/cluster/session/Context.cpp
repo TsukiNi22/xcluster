@@ -19,7 +19,8 @@ File Description:
 #include "cluster/session/Tree.hpp"        // cluster::kind_of, cluster::kind_name
 #include "cluster/base/Tools.hpp"          // cluster::data_dir, trim, lower, now, human_tokens, json_parse, expand_home
 #include <filesystem>                      // std::filesystem
-#include <algorithm>                       // std::find
+#include <algorithm>                       // std::find, std::any_of
+#include <initializer_list>                // std::initializer_list
 #include <fstream>                         // std::ifstream
 #include <mutex>                           // std::mutex
 #include <map>                             // std::map
@@ -65,9 +66,13 @@ _cold static bool model_matches_(const std::string& name, const cluster::Session
     const std::size_t slash = spec.backend.find('/');
     const std::string provider = cluster::lower(spec.backend.substr(0, slash));
     const std::string model = cluster::lower(!spec.model.empty() ? spec.model : slash == std::string::npos ? std::string() : spec.backend.substr(slash + 1));
+    const std::string seen = cluster::lower(spec.modelSeen.substr(0, spec.modelSeen.find('['))); // the model it runs (none chosen, an alias chosen)
     const std::string wanted = cluster::lower(name);
-    if (wanted == provider || wanted == model || wanted == provider + "/" + model || wanted == cluster::lower(spec.backend)) return true;
-    return ("-" + model + "-").find("-" + wanted + "-") != std::string::npos;
+    if (wanted == provider || wanted == cluster::lower(spec.backend)) return true;
+    const std::initializer_list<std::string> names = {model, seen};
+    return std::any_of(names.begin(), names.end(), [&wanted, &provider](const std::string& m) {
+        return !m.empty() && (wanted == m || wanted == provider + "/" + m || ("-" + m + "-").find("-" + wanted + "-") != std::string::npos);
+    });
 }
 
 //----------------------------------------------------------------//

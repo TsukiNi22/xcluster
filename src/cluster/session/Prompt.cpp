@@ -247,7 +247,8 @@ _cold std::string cluster::prompt_refused(const cluster::Config& config, const s
     const std::string name = shell ? std::string() : words.substr(0, space);
     const std::string arg = space == std::string::npos ? std::string() : cluster::unescape_path(cluster::trim(words.substr(space + 1)));
     if (global && (shell || ex)) return "not allowed: the !commands and the :commands of a prompt are the user's (the global session: its tools, the /commands)";
-    if (name == "update") return "the update is chosen by the user, in a terminal or a window of xcluster"; // (:update: a /command of the same name)
+    // (:update: a /command of the same name); the page applies the settings waiting (/update session | sessions), as its Restart button
+    if (name == "update" && (global || ex || (arg != "session" && arg != "sessions"))) return "the update is chosen by the user, in a terminal or a window of xcluster";
     if (web && !config.web.shell) {
         if (shell || (ex && line.find('!') != std::string::npos) || (ex && (name == "r" || name == "read")))
             return "the shell from the page is off (settings of the computer: Web > Shell from the page)";

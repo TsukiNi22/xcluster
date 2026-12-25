@@ -76,7 +76,7 @@ _cold cluster::Json spec_to_json_(const cluster::SessionSpec& spec)
 {
     return {
         {"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"backend", spec.backend}, {"claude_id", spec.claudeId}, {"leaf", spec.leaf}, {"resume_at", spec.resumeAt}, {"fork", spec.fork},
-        {"model", spec.model}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
+        {"model", spec.model}, {"model_seen", spec.modelSeen}, {"mode", spec.mode}, {"effort", spec.effort}, {"profile", spec.profile}, {"extra_args", spec.extraArgs},
         {"panels", spec.panels}, {"global", spec.global}, {"created", spec.created}, {"deleted", spec.deleted}, {"cost", std::isfinite(spec.cost) ? spec.cost : 0.0}, {"tokens", spec.tokens}, {"usage", spec.usage},
         {"summary", spec.summary}, {"summary_auto", spec.summaryAuto}, {"summary_turns", spec.summaryTurns}, {"category", spec.category}, {"lead", spec.lead}, {"role", spec.role}, {"tags", spec.tags}, {"labels_auto", spec.labelsAuto}, {"former_names", spec.formerNames}, {"mode_extern", spec.modeExtern}, {"turns", spec.turns},
         {"pin", spec.pin}, {"context", spec.context}, {"one_shot", spec.oneShot}, {"cached_at", spec.cachedAt}, {"cache_ttl", spec.cacheTtl}, {"used_at", spec.usedAt}, {"held", spec.held},
@@ -104,6 +104,7 @@ _cold cluster::SessionSpec spec_from_json_(const cluster::Json& json)
     spec.jobReport = json.value("job_report", std::string());
     spec.fork = json.value("fork", false);
     spec.model = json.value("model", std::string());
+    spec.modelSeen = json.value("model_seen", std::string());
     spec.mode = json.value("mode", std::string("default"));
     spec.effort = json.value("effort", std::string());
     spec.profile = json.value("profile", std::string());
@@ -337,6 +338,7 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         launch.extraArgs.insert(launch.extraArgs.end(), global.begin(), global.end());
         if (this->remote() && launch.backend.provider.driver == "claude") launch.remoteName = config.remoteName; // on again
     }
+    if (spec.model != launch.backend.model) spec.modelSeen.clear(); // another choice: what ran before says nothing of it
     spec.model = launch.backend.model;
     if (launch.backend.provider.driver == "claude") { // its context at most (compacted past it): the rule winning for it (Context.hpp)
         launch.contextCap = cluster::context_cap(config, spec).size;

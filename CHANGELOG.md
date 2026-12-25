@@ -45,6 +45,9 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- A changed system prompt is no longer announced as taken at the next start: a resumed conversation keeps it until a compaction or /clear.
+- Web page: /update session and /update sessions, and the Restart button of Settings > Overview, work; the Aliases page shows its aliases.
+- Compaction sizes by model also match the model the agent runs, not only the one chosen for the session.
 - Remote Control is refused, with the reason, when the environment claude inherits holds an API key, another endpoint or a cloud.
 - The tokens of sub-agents count in the share of a window a session spent.
 - Haiku 5.5: a request over 100k input tokens is priced at its own tier in the numbers read from the transcripts.
