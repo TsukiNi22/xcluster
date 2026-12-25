@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## v3.24.1 - 2026-12-25
+
+### Added
+- What a session reports up to who started it: `session` (default), `all`, `end`, `none`, per session (`session_spawn`, `session_set_mode`, `/report`), with `[agent] report_rule`, `report_max`, `report_everything`.
+- A parent may subscribe to the steps, errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`; `report` / `on` of a job).
+- `session_status` and `session_list` give the last kept text and its time.
+- A blocked session (permission, question) is told to who started it; background work that died without waking its session is told once.
+
+### Changed
+- The step of a wait is kept in its session: no longer sent up after 10 minutes. `relay = "all"` of an older config becomes `report_rule = "all"`.
+
 ## v3.24.0 - 2026-12-24
 
 ### Added

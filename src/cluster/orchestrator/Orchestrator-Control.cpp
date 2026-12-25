@@ -183,7 +183,8 @@ _cold std::vector<cluster::Json> cluster::orchestrator_tools(void)
     const cluster::Json id = str("job id (j3)");
     const cluster::Json common = {{"command", str("the shell command")}, {"class", str("build | tests | container | gpu | custom (default: guessed from the command)")},
         {"prio", num("-10..10, higher first (default 0)")}, {"name", str("a short name shown in the queue")}, {"cwd", str("folder it runs in (default: the one of xcluster)")},
-        {"timeout_minutes", num("killed when it runs longer")}, {"ram_mb", num("memory it needs, when not the usual of its class")}};
+        {"timeout_minutes", num("killed when it runs longer")}, {"ram_mb", num("memory it needs, when not the usual of its class")},
+        {"report", str("end to: self|parent|both")}, {"on", str("end|error")}};
     cluster::Json run = common;
     run["timeout"] = num("seconds to wait here (default 100, 110 max): then the job is told waiting / running and goes on, follow it with job_status / job_wait");
     cluster::Json add = common;
@@ -409,6 +410,9 @@ _cold cluster::Json cluster::Orchestrator::add_(const cluster::Json& request, co
     job.session = caller.kind == "sub" ? caller.session : caller.kind == "global" ? (str_(request, "session").empty() ? std::string(GLOBAL_ID) : str_(request, "session")) : str_(request, "session");
     job.callback = bool_(request, "callback", request.value("cmd", std::string()) != "heavy_run" && job.origin == "run") && !job.session.empty();
     job.ramMb = std::max(0, int_(request, "ram_mb", 0));
+    job.report = str_(request, "report");
+    if (job.report != "self" && job.report != "parent" && job.report != "both") job.report.clear();
+    if (str_(request, "on") == "error") job.on = "error";
     job.timeoutSeconds = std::max(0, int_(request, "timeout_minutes", 0) * 60);
     job.created = cluster::now_ms();
     cluster::Json out;
@@ -441,6 +445,14 @@ _cold cluster::Json cluster::Orchestrator::waitFor_(const std::string& id, const
         }
         this->_cv.wait_for(lock, std::chrono::milliseconds(500));
     }
+}
+
+bool cluster::Orchestrator::awaited(const std::string& session) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return std::any_of(this->_jobs.begin(), this->_jobs.end(), [&session](const cluster::Job& job) {
+        return job.session == session && job.callback && job.report != "parent" && !ended_(job);
+    });
 }
 
 _cold cluster::Json cluster::Orchestrator::list_(const cluster::Json& request, const cluster::Orchestrator::Caller& caller) const

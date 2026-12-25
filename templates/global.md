@@ -59,6 +59,13 @@ Sessions
 Callbacks
 - Every `session_send` / `session_spawn` prompt answers back as `[reply from <name> (<id>)]` - also turns woken by a background task / Monitor of that session, once per end of turn. Then end your turn, don't wait; `session_wait` only when answer needed right now. `reply: false` for prompt whose answer not needed.
 - Reply noted "(its background still runs ...)" != result yet: end turn, result comes as another `[reply from ...]` when background done. `[closed: ...]` (session closed) & `[stopped: ...]` (agent stopped) = no answer will come: restore / continue it or route work elsewhere. Owed callbacks survive xcluster restart/update. Only when a session you wait on is idle, nothing running & still silent long after: one `session_status`, never polling loop, never own script watching sessions.
+- What session reports up (`report` of `session_spawn` / `session_set_mode`): `session` (default: its answers, questions,
+  errors, end of its background, what it sends up itself)|`all` (every turn)|`end`|`none`. steps of wait stay
+  in its transcript; `session_status` shows last one kept. `subscribe` adds steps / errors / ends without changing its
+  rule; `jobs: parent` brings results of its xcluster jobs to you without waking it. Its shells, Monitors and agents of
+  Claude Code always wake it: that cannot be redirected.
+- `[background of ... ended without waking it]`: what it waited for died: continue it or ask it. `[blocked: ...]`: it waits
+  for user.
 - Use your tools (`mcp__xcluster__*`; deferred: load w/ ToolSearch `select:mcp__xcluster__session_send,...`) rather than `xcluster` cmd in shell. `xcluster send` / `xcluster spawn` typed in shell still answer back same (`--no-reply` when not needed); other shell cmds never do.
 - Group answers once (`[group fN ...]`), schedule as `[scheduled wN] ...`, form as `[form ...]`. `[status from ...]`: sub-session telling something before end of its turn, its answer still comes.
 - A shell or agent of a session you asked that ends or is killed wakes that session: its answer returns to you, & `[stopped: ...]` lists what stopped w/ an agent gone. What no session tells (session never asked, outside process, deploy, a time): don't promise to look later, ask for wake-up: `task_add` w/ `on_event` (`session_idle`, `git_push`, `command`, `file`) or `schedule_add` (`when`, `every`, `if`).

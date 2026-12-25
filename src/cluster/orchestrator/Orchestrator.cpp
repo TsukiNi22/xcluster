@@ -84,7 +84,7 @@ _cold cluster::Json to_json_(const cluster::Job& j)
     return {{"id", j.id}, {"name", j.name}, {"class", j.cls}, {"session", j.session}, {"origin", j.origin}, {"command", j.command}, {"argv", j.argv}, {"cwd", j.cwd},
         {"prio", j.prio}, {"state", j.state}, {"reason", j.reason}, {"by", j.by}, {"stopped_by", j.stoppedBy}, {"created", j.created}, {"started", j.started},
         {"ended", j.ended}, {"stopped_at", j.stoppedAt}, {"stopped_ms", j.stoppedMs}, {"pid", j.pid}, {"pid_start", j.pidStart}, {"code", j.code}, {"threads", j.threads},
-        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"tail", j.tail}, {"log", j.log}};
+        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"report", j.report}, {"on", j.on}, {"tail", j.tail}, {"log", j.log}};
 }
 
 _cold cluster::Job from_json_(const cluster::Json& o)
@@ -115,6 +115,8 @@ _cold cluster::Job from_json_(const cluster::Json& o)
     j.ramMb = o.value("ram_mb", 0);
     j.timeoutSeconds = o.value("timeout", 0);
     j.callback = o.value("callback", false);
+    j.report = o.value("report", std::string());
+    j.on = o.value("on", std::string());
     j.tail = o.value("tail", std::string());
     j.log = o.value("log", std::string());
     return j;
@@ -872,7 +874,11 @@ _cold void cluster::Orchestrator::finish_(cluster::Job& job, const std::string& 
         text += (reason.empty() ? std::string(", no reason given") : ", reason: \"" + reason + "\"") + ", after " + duration_(job.ended - std::max(job.started, job.created));
     const std::string tail = cluster::tail_of(job.tail, 1500);
     if (!tail.empty()) text += "\n" + tail;
-    if (job.callback && !session.empty() && this->_hooks.tell && by != "archived") this->post_([this, session, text]() {this->_hooks.tell(session, text);});
+    if (!session.empty() && by != "archived") {
+        const cluster::Job done = job;
+        if (this->_hooks.ended) this->post_([this, done, text]() {this->_hooks.ended(done, text);});
+        else if (job.callback && this->_hooks.tell) this->post_([this, session, text]() {this->_hooks.tell(session, text);});
+    }
     const bool bad = state != "done";
     if (this->_hooks.notify && ((state == "killed" && c.notifyKilled && by != "archived") || (state == "done" && c.notifyDone)))
         this->post_([this, id, state, text, bad]() {this->_hooks.notify("job", "job " + id + " " + state, cluster::one_line(text, 160), bad);});

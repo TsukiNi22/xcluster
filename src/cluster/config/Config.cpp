@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/tools/CodeExternal.hpp"
+#include "cluster/manager/Report.hpp"     // cluster::report_rank
 #include "cluster/session/Context.hpp"      // cluster::context_choice
 #include "cluster/session/Origin.hpp"
 #include "cluster/config/Config.hpp"
@@ -317,8 +318,14 @@ _cold void cluster::Config::load(void)
     this->workMethodDetect = table["agent"]["work_method_detect"].value_or(this->workMethodDetect);
     this->listReminder = table["agent"]["list_reminder"].value_or(this->listReminder);
     this->codeNudge = table["agent"]["code_nudge"].value_or(this->codeNudge);
-    this->relay = table["agent"]["relay"].value_or(this->relay);
-    if (this->relay != "all") this->relay = "final";
+    if (table["agent"]["relay"].value_or(std::string()) == "all") this->reportRule = "all"; // before 3.24.1
+    this->reportRule = table["agent"]["report_rule"].value_or(this->reportRule);
+    if (cluster::report_rank(this->reportRule) < 0) this->reportRule = "session";
+    this->reportMax = table["agent"]["report_max"].value_or(this->reportMax);
+    if (cluster::report_rank(this->reportMax) < 0) this->reportMax = "all";
+    this->jobReport = table["agent"]["job_report"].value_or(this->jobReport);
+    if (this->jobReport != "parent" && this->jobReport != "both") this->jobReport = "self";
+    this->reportEverything = table["agent"]["report_everything"].value_or(this->reportEverything);
     this->relayBatch = std::clamp(static_cast<int>(table["agent"]["relay_batch"].value_or(this->relayBatch)), 0, 60);
     this->compactWait = table["agent"]["compact_wait"].value_or(this->compactWait);
     this->pollHint = table["agent"]["poll_hint"].value_or(this->pollHint);

@@ -20,6 +20,7 @@ File Description:
     /* type */
     #define _Attribute
     #include <utils/utils.hpp>                    // _cold, _nodiscard
+    #include "cluster/manager/Report.hpp"             // cluster::report_rank
     #include "cluster/voice/VoiceLogic.hpp"       // cluster::Front
     #include "../session/PromptStash.hpp"         // cluster::StashAdd
     #include "../session/ChangeCost.hpp"          // cluster::ChangeCost
@@ -62,6 +63,7 @@ class Web;
 class Voice;
 struct ReplicaState;                // Manager-Replica.cpp: this process an interface of another one (its core)
 class Orchestrator;                // Orchestrator.hpp: the heavy jobs of the sessions queued and limited
+struct Job;                        // Orchestrator.hpp: one of them
 //----------------------------------------------------------------//
 /* STRUCT */
 
@@ -125,6 +127,7 @@ struct SpawnRequest {
     bool scratch = false;       // a neutral session: no folder given, a new one of its own (<data dir>/scratch/<id>, kept when it closes)
     std::vector<std::string> connectors{}; // the claude.ai connectors it may use ("*": all); a sub-session has none else ([agent] sub_connectors)
     bool oneTask = false;       // asked for one task (one_shot), whether archived or not: its context at most is the one of the one-shots
+    std::string report{};       // what of it reaches the one that starts it (session | all | end | none), empty: [agent] report_rule
 };
 
 struct TreeSplitPart {
@@ -226,7 +229,17 @@ class Manager {
             std::int64_t at = 0;                        // when it came (ms)
         };
         std::vector<Relay> _relays;                     // sent together once the first is [agent] relay_batch seconds old (one turn of the global for several)
-        std::map<std::string, Relay> _heldRelays;       // [agent] relay final: a wake-up turn whose background still runs, held until its next turn (10 min at most)
+        struct Kept {                                   // the last turn of a session that was not told, or that left a background running
+            std::string text;
+            std::int64_t at = 0;                        // when it came (ms)
+            bool awaiting = false;                      // its background ran: watched, told once when it ends without waking the session
+            std::int64_t idleSince = 0;                 // ms it was first seen idle with nothing running (0: busy)
+        };
+        std::map<std::string, Kept> _kept;              // by session (kept in the state)
+        std::map<std::string, std::map<std::string, unsigned>> _subscribed; // session -> who subscribed to it: its REPORT_* mask (kept in the state)
+        std::set<std::string> _reportNext;              // sessions that asked to send up the next turn their background wakes them for
+        std::set<std::string> _blockedTold;             // permission requests already told to who follows their session
+        std::int64_t _keptChecked = 0;                  // the last look at the awaited backgrounds (ms)
         bool _globalNew = false;                        // the global session starts a new conversation (marked in its transcript)
         std::atomic<std::uint64_t> _focusVersion{0};
         std::atomic<std::uint64_t> _raiseVersion{0};    // a notification clicked: the interface to the front
@@ -436,6 +449,10 @@ class Manager {
         void replyUndo_(const std::string& id);
         void archiveOneShot_(const std::string& id);        // a one-shot session whose answer was relayed: closed to the trash when nothing keeps it
         void relayFlush_(void);                         // the answers waiting for the global session sent together (each second)
+        void keptWatch_(void);                          // a background that ended without waking its session: told once
+        void tellOwners_(const std::set<std::string>& who, const std::string& text); // told: the global session by a prompt, a sub-session at its next step
+        void jobEnded_(const cluster::Job& job, const std::string& text); // the end of a job told to its session and / or the one that started it
+        void blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, bool globalTold);
         void replyEnd_(const cluster::Event& event, const std::string& name, const bool all = false);   // an end of turn: the global session told
         _cold bool describe_(const std::string& id, const std::string& text, const bool given); // false: no such session
         _cold void describeAuto_(const std::string& id);    // written by xcluster (its thread)
@@ -621,7 +638,7 @@ class Manager {
         _cold void limitsWarn(void);                                         // the share of a limit reached: told once
         _cold _nodiscard cluster::Json accountsJson(void);                   // the providers (state) and the spending, cached a few seconds
         _cold _nodiscard std::string authKind(const std::string& backend) const;   // api (an API key: billed per token) | auth (a login: a subscription) | local
-        _cold std::string reportStatus(const std::string& id, const std::string& text); // a sub-session tells whoever follows it now (MCP report_status); its message
+        _cold std::string reportStatus(const std::string& id, const std::string& text, const std::string& kind = "", bool next = false); // a sub-session tells whoever follows it now (MCP report_status); its message
         _cold std::string playSound(const std::string& name);               // the soundboard of the Debug page: a sound of the notifications (all: each one, one after the other) played on this computer, whatever the settings; its message
         _cold void showcaseUpgrade(void);                                   // the Debug page: a pretend newer version offered
         _cold _nodiscard cluster::UpgradeOffer upgradeOffer(void) const;    // a newer xcluster installed (the core's)
@@ -804,6 +821,10 @@ class Manager {
         _cold _nodiscard cluster::Json pin(const std::string& id, const cluster::Json& what, const std::string& by = "user");
         _cold void unpin(const std::string& id, const std::string& by = "user");
         _cold _nodiscard cluster::Json pinOf(const std::string& id) const;
+        // what a session reports up, changed by who started it or by the user. rule: session | all | end | none | default; subscribe: steps,errors,ends |
+        // all | none (of by, the rule untouched); jobs: self | parent | both | default. An empty one: left as it is. Returns what now applies
+        _cold std::string setReport(const std::string& id, const std::string& by, const std::string& rule, const std::string& subscribe, const std::string& jobs);
+        _nodiscard cluster::Json reportInfo(const std::string& id); // {rule, jobs, subscribers, kept: {at, text}}
         void replyTo(const std::string& id, const std::string& by = GLOBAL_ID); // the end of its next turn sent to the global session; by a sub-session: its wake-up turns told to it
         bool notifyDesktop(const std::string& title, const std::string& text, const bool urgent = false); // false: notifications off
         // its face, buttons, sound; one per session (replaced); kind: global | done | permission | question | error | limit | web | task |

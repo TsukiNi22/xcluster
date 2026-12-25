@@ -55,6 +55,7 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
         {"mode", "[mode]: permission mode of the session; none: pick it"},
         {"mode-local", "<mode>: permission mode of the session in its folder (= /mode)"},
         {"mode-extern", "[mode]: mode of its requests on files outside its folder (none: the setting extern_mode)"},
+        {"report", "[session|all|end|none|default] | jobs self|parent|both|default: what the session reports up to who started it (none: what applies)"},
         {"rename", "<name>: rename the session"},
         {"describe", "[text]: its short description (none: written again)"},
         {"category", "[word]: its category (one word: bugfix, docs...; none: removed)"},
@@ -416,6 +417,11 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
             manager.setMode(session, arg);
         } else if (name == "mode-extern") {
             manager.setModeExtern(session, cluster::trim(arg));
+        } else if (name == "report") {
+            const std::vector<std::string> words = cluster::split(cluster::lower(cluster::trim(arg)), ' ');
+            const bool jobs = !words.empty() && words.front() == "jobs";
+            result.message = manager.setReport(session, "user", jobs || words.empty() ? std::string() : words.front(), std::string(),
+                jobs && words.size() > 1 ? words[1] : std::string());
         } else if (name == "continue" || name == "retry") {
             result.message = manager.resume(session);
         } else if (name == "rename") {

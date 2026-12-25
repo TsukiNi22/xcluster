@@ -91,6 +91,9 @@ your answer to the user).
   (`on_event`: `session_idle`, `git_push`, `file`; `after`), when you have them; otherwise say in your final message that nothing follows it.
 - `report_status`: tells whoever follows you something now, without ending your turn (`[status from ...]`). Only for what cannot
   wait for your final message, which reaches them by itself: a long work blocked, a result they need at once. One every 30 s.
+- Who started you reads your answers, questions, errors and the end of your background work, not its steps. To send one up:
+  `report_status` (`kind`: step | error | critical), `next: true` for the next turn your background wakes you for, or
+  `report: parent | both` (`on: error`) on a job you queue. No call needed for the default.
 - A session started by one of your tasks (`spawn`) answers you the same way: its result as `[tasks] ...`, and its later
   woken turns as `[reply from <name> (<id>)] ...`; `[closed: ...]` / `[stopped: ...]` say it will not answer.
 - Token economy: every wake-up re-reads your whole context. One call or one background task that does everything and that you

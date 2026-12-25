@@ -143,6 +143,13 @@ Callbacks
   stopped) mean no answer will come: restore / continue it or route the work elsewhere. The callbacks owed survive a
   restart or an update of xcluster. Only when a session you wait on is idle with nothing running and still silent
   long after: one `session_status`, never a polling loop, and never a script of yours that watches sessions.
+- What a session reports up (`report` of `session_spawn` / `session_set_mode`): `session` (default: its answers, questions,
+  errors, the end of its background, what it sends up itself) | `all` (every turn) | `end` | `none`. The steps of a wait stay
+  in its transcript; `session_status` shows the last one kept. `subscribe` adds steps / errors / ends without changing its
+  rule; `jobs: parent` brings the results of its xcluster jobs to you without waking it. Its shells, Monitors and agents of
+  Claude Code always wake it: that cannot be redirected.
+- `[background of ... ended without waking it]`: what it waited for died: continue it or ask it. `[blocked: ...]`: it waits
+  for the user.
 - Use your tools (`mcp__xcluster__*`; deferred: load them with ToolSearch `select:mcp__xcluster__session_send,...`) rather
   than the `xcluster` command in your shell. `xcluster send` / `xcluster spawn` typed in your shell still answer back the
   same (`--no-reply` when you do not need it); the other commands of the shell never do.

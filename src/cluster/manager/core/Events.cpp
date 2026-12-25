@@ -123,6 +123,8 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                             "when you know what the user wants; else leave it to the user (its popup is shown to them).", false, {}, "mcp");
                     } catch (const utils::exception::IException&) {}
                 }
+                if (snap && !snap->permissions.empty())
+                    this->blocked_(event.session, name, snap->permissions.back().requestId, "a question to the user", this->config().globalAnswers);
                 break;
             }
             {
@@ -154,6 +156,13 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                 n.actions = safety ? std::vector<std::pair<std::string, std::string>>{{"allow", "Run it anyway"}, {"deny", "Leave it"}, {"open", "Open"}}
                     : std::vector<std::pair<std::string, std::string>>{{"allow", "Allow"}, {"deny", "Deny"}, {"open", "Open"}};
                 (void)this->notify(n, safety ? "error" : "permission");
+            }
+            if (event.session != GLOBAL_ID) { // who started it is told whatever its report rule; the global session once, by one of the two
+                const std::optional<cluster::Snapshot> asked = this->snapshot(event.session);
+                if (asked && !asked->permissions.empty()) {
+                    const std::string mode = this->permissionMode_(*asked, asked->permissions.back());
+                    this->blocked_(event.session, name, asked->permissions.back().requestId, event.text, this->config().bypassToGlobal && (mode == "auto" || mode == "dontAsk"));
+                }
             }
             if (event.session != GLOBAL_ID && this->config().bypassToGlobal) {
                 // a sub-session in a mode that never asks the user (bypassPermissions, auto, dontAsk): what it still asks - the safety check of

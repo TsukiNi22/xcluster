@@ -74,6 +74,8 @@ struct Job {
     int rssMb = 0;                  // seen
     int timeoutSeconds = 0;         // killed past it (0: none)
     bool callback = false;          // the owner is woken up when it ends
+    std::string report;             // whom its end goes to: self | parent | both; "": the setting of its session
+    std::string on;                 // error: its parent told only when it did not finish well; "": at every end
     std::string tail;               // the end of its output
     std::string log;                // run: the file of its whole output
     // not saved
@@ -92,6 +94,7 @@ struct OrchHooks {                  // what the manager gives the orchestrator
     std::function<std::string(void)> active;                                    // the session the user shows
     std::function<std::string(const std::string&)> nameOf;                      // a session's name
     std::function<void(const std::string&, const std::string&)> tell;           // a session woken up (a prompt), else a notice
+    std::function<void(const cluster::Job&, const std::string&)> ended;          // a job of a session ended: the manager says who reads it (else: tell)
     std::function<void(const std::string&, const bool)> notice;                 // a notice of the interfaces
     std::function<void(const std::string&, const std::string&, const std::string&, const bool)> notify;    // kind, title, text, urgent: the desktop / the app
     std::function<std::vector<std::pair<std::string, int>>(void)> sessions;     // id and agent process of every session
@@ -182,6 +185,7 @@ class Orchestrator {
         _cold void save(void);
         _cold void load(void);
         _cold void rescan(void);                    // the hardware scanned again and saved
+        _nodiscard bool awaited(const std::string& session) const; // a job of this session still runs and will wake it
         // the commands of the control socket (job_*, heavy_run, hardware_scan, orch_*): the answer, throws when refused
         _cold _nodiscard cluster::Json handle(const std::string& cmd, const cluster::Json& request, const cluster::OrchCaller& caller);
         // a xcluster-run wrapper on its connection: returns when its command ended or the connection dropped

@@ -389,7 +389,10 @@ class Config {
         bool workMethodDetect = false;      // the global session may propose a method from the habits of the user (the user answers Allow / Deny)
         bool listReminder = true;           // a long turn with no task list, or a list left as it is: reminded once a turn (hidden)
         bool codeNudge = true;              // the 3rd direct call of xcluster's tools in a turn: code mode reminded once a turn (hidden)
-        std::string relay = "final";        // the wake-up turns of a sub-session told the global session: final (not the ones whose background still runs) | all
+        std::string reportRule = "session"; // what of a session reaches who started it: session (its ends, what it sends up) | all | end | none
+        std::string reportMax = "all";      // the highest rule a session or a global session may choose
+        std::string jobReport = "self";     // whom the end of a job of the queue wakes: self | parent | both
+        bool reportEverything = false;      // every turn of every session told (as before 3.24.1)
         int relayBatch = 3;                 // seconds the answers for the global session wait to go together (0: at once)
         bool compactWait = false;           // a sub-session whose turn ends on a long background job, its context over half full: compacted meanwhile
         bool pollHint = true;               // a Bash call of an agent that waits by polling (sleep > 20 s, until loops) gets one line of advice (a PostToolUse hook)

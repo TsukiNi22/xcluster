@@ -56,10 +56,10 @@ def run(batch: int, sub: bool) -> None:
     finally:
         c.clean()
 
-def run_wait(relay: str, compact: bool) -> None:
-    """A sub-session whose turn ends on a background job: its wait step relayed (all) or held (final); compact_wait: compacted meanwhile."""
-    config = CONFIG.replace("{BATCH}", "0").replace("{SUB}", "false").replace("[commands]", f'relay = "{relay}"\ncompact_wait = {"true" if compact else "false"}\n[commands]', 1)
-    c = Core(f"relay{relay}", config, "fake_claude.py", {**AGENT, "FAKE_BG_STEP": "3", "FAKE_CLAUDE_CONTEXT": "200000", "XCLUSTER_CONTEXT_SECONDS": "1",
+def run_wait(rule: str, compact: bool) -> None:
+    """A sub-session whose turn ends on a background job: its wait step relayed (all) or kept (session); compact_wait: compacted meanwhile."""
+    config = CONFIG.replace("{BATCH}", "0").replace("{SUB}", "false").replace("[commands]", f'report_rule = "{rule}"\ncompact_wait = {"true" if compact else "false"}\n[commands]', 1)
+    c = Core(f"relay{rule}", config, "fake_claude.py", {**AGENT, "FAKE_BG_STEP": "3", "FAKE_CLAUDE_CONTEXT": "200000", "XCLUSTER_CONTEXT_SECONDS": "1",
          "FAKE_CONTEXT_USAGE": json.dumps({"categories": [], "totalTokens": 200000, "maxTokens": 300000, "autoCompactThreshold": 267000})}, enabled=True)
     try:
         c.start()
@@ -69,12 +69,12 @@ def run_wait(relay: str, compact: bool) -> None:
         c.ask({"cmd": "send", "session": a, "text": "bgjob", "reply": True, "from": "global", "origin": "mcp"})
         relayed = lambda: [p for p in c.prompts() if "[reply from bw" in p]
         woken = lambda: [p for p in relayed() if "a turn woken up by its background task" in p and "still runs" not in p]
-        check(f"relay = {relay}: the answer of the job's start relayed, the end of the job too", c.wait(lambda: bool(woken()), 40), str(relayed())[-600:])
+        check(f"report_rule = {rule}: the answer of the job's start relayed, the end of the job too", c.wait(lambda: bool(woken()), 40), str(relayed())[-600:])
         step = [p for p in relayed() if "bg step: still waiting" in p]
-        if relay == "all":
-            check("relay = all: the step of its wait relayed as well", bool(step), str(relayed())[-600:])
+        if rule == "all":
+            check("report_rule = all: the step of its wait relayed as well", bool(step), str(relayed())[-600:])
         else:
-            check("relay = final: the step of its wait held (its next turn says more)", not step, str(relayed())[-600:])
+            check("report_rule = session: the step of its wait kept in the session", not step, str(relayed())[-600:])
         compacted = [p for p in c.prompts() if p.strip('"') == "/compact"]
         if compact:
             check("compact_wait: its context over half full while its job runs: compacted meanwhile", bool(compacted), str(c.prompts())[-400:])
@@ -85,6 +85,6 @@ def run_wait(relay: str, compact: bool) -> None:
 
 run(3, True)
 run(0, False)
-run_wait("final", True)
+run_wait("session", True)
 run_wait("all", False)
 fake_harness.finish()

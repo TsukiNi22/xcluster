@@ -28,6 +28,7 @@ _cold void cluster::Manager::startOrchestrator_(void)
         return snap ? snap->spec.name : id;
     };
     hooks.tell = [this](const std::string& session, const std::string& text) {this->tell_(session, text);};
+    hooks.ended = [this](const cluster::Job& job, const std::string& text) {this->jobEnded_(job, text);};
     hooks.notice = [this](const std::string& text, const bool error) {this->notice_("", text, error);};
     hooks.notify = [this](const std::string& kind, const std::string& title, const std::string& text, const bool urgent) {
         cluster::Notification n;

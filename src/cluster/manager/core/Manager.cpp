@@ -144,6 +144,11 @@ _cold void cluster::Manager::load(void)
         (void)read("replies", [&]() {this->_replies = state->value("replies", std::map<std::string, int>());});
         (void)read("followed", [&]() {this->_followed = state->value("followed", std::map<std::string, std::set<std::string>>());});
         (void)read("one_shot", [&]() {this->_oneShot = state->value("one_shot", std::set<std::string>());});
+        (void)read("subscribed", [&]() {this->_subscribed = state->value("subscribed", std::map<std::string, std::map<std::string, unsigned>>());});
+        (void)read("kept", [&]() {
+            for (const auto& [id, kept]: state->value("kept", cluster::Json::object()).items())
+                this->_kept[id] = {kept.value("text", std::string()), kept.value("at", std::int64_t(0)), kept.value("awaiting", false), 0};
+        });
         if (state->contains("queued") && (*state)["queued"].is_object() && !(*state)["queued"].empty()) // sent again once their session runs (handoff_)
             this->_handoff = {{"turns", cluster::Json::array()}, {"queued", (*state)["queued"]}, {"at", cluster::now()}};
         // a counter left out: the next ids still never one of a session, a task or a schedule kept
@@ -207,6 +212,10 @@ _cold void cluster::Manager::save(void) const
         state["replies"] = this->_replies;
         state["followed"] = this->_followed;
         state["one_shot"] = this->_oneShot;
+        state["subscribed"] = this->_subscribed;
+        state["kept"] = cluster::Json::object();
+        for (const auto& [id, kept]: this->_kept)
+            state["kept"][id] = {{"text", kept.text}, {"at", kept.at}, {"awaiting", kept.awaiting}};
         // the prompts waiting in the queues (and the ones of the last run not given back yet): a quit / crash keeps them, sent again
         cluster::Json queued = this->_handoff.is_object() && this->_handoff.contains("queued") && this->_handoff["queued"].is_object() ? this->_handoff["queued"] : cluster::Json::object();
         for (const auto &[id, session]: this->_sessions) {

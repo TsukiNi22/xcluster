@@ -42,10 +42,17 @@ target_include_directories(layout_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CM
 target_compile_definitions(layout_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(layout_tests PRIVATE ${XCLUSTER_LIBS})
 
+# report_tests: what a session reports to the one who started it (Report.hpp, header only)
+add_executable(report_tests session/report_rules.cpp)
+target_include_directories(report_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
+target_compile_options(report_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
+target_compile_definitions(report_tests PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(report_tests PRIVATE ${XCLUSTER_LIBS})
+
 # =========================
 # Modes
 # =========================
-foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests)
+foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests report_tests)
     target_compile_options(${test} PRIVATE
         $<$<CONFIG:Debug>:-g -ggdb3>
         $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
@@ -65,6 +72,7 @@ add_test(NAME session_tree COMMAND tree_tests)
 add_test(NAME ask_layout COMMAND layout_tests)
 add_test(NAME prompt_marks COMMAND marks_tests)
 add_test(NAME voice_logic COMMAND voice_tests)
+add_test(NAME report_rules COMMAND report_tests)
 foreach(check session/name app/docs)
     get_filename_component(script ${check} NAME)
     add_test(NAME ${script} COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/${check}.sh $<TARGET_FILE:${TARGET}>)

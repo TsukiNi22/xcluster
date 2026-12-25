@@ -160,6 +160,9 @@ _cold std::string session_info_(cluster::Manager& manager, const std::string& id
     put("model", (model.empty() ? std::string("the default of the agent") : model) + (spec.model.empty() || spec.model == model ? "" : "  (asked: " + spec.model + ")"));
     put("thinking", spec.effort.empty() ? std::string("default (the one of the agent)") : spec.effort);
     put("mode", spec.mode + " in its folder · extern " + (spec.modeExtern.empty() ? manager.config().externMode + " (setting)" : spec.modeExtern) + " (/mode-extern)");
+    const cluster::Json report = manager.reportInfo(spec.id);
+    put("report", report.value("rule", std::string()) + " · jobs " + report.value("jobs", std::string()) + " (/report)"
+        + (report.contains("kept") ? " · last kept " + cluster::took(cluster::now_ms() - report["kept"].value("at", std::int64_t{0}) * 1000) + " ago" : std::string()));
     put("folder", cluster::short_path(spec.cwd));
     put("conversation", (spec.claudeId.empty() ? std::string("not started") : spec.claudeId) + " · " + std::to_string(cluster::live_turns(m)) + " turn(s)");
     put("tokens", manager.tokensLabel(*snap, false) + " (last turn " + cluster::human_tokens(m.last.total()) + ", cache read " + cluster::human_tokens(cluster::live_total(m).cacheRead)

@@ -107,11 +107,12 @@ _cold cluster::Json cluster::mcp_tools(void)
             "For a one-off task set one_shot: true, the session is then archived by itself when it is done.",
             {{"cwd", str_("project folder (~ allowed) or a project name of machine.md")}, {"name", str_("name of the session (default: the folder name)")}, {"backend", str_("provider[/model], default from the config")},
              {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}, {"profile", str_("profile of the config")}, {"prompt", str_("first prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answers (first prompt, wake-ups) sent back to you as \"[reply from ...]\" (default true)"}}},
-             {"one_shot", {{"type", "boolean"}, {"description", "for ONE precise task: trashed (restorable) once its answer is relayed (needs reply and the setting Archive one-shot sessions; kept when the user typed in it, looks at it or it waits for them). Never for a project you will talk to again (default false)"}}},
+             {"one_shot", {{"type", "boolean"}, {"description", "for ONE precise task: trashed once its answer is relayed (needs reply + setting Archive one-shot sessions; kept if the user typed in it, looks at it or is awaited). Never for a project you will talk to again (default false)"}}},
              {"effort", str_("thinking effort: default | low | medium | high | xhigh | max")},
              {"context", str_("its context at most, compacted past it: " + cluster::Config::contextBounds() + " (200k, 500k) or auto (the setting). Sized to the task: "
                  "each turn, and a wake-up after its cache expired, costs what it holds")},
              {"role", str_("its role in a team (plan, code, review, cheap...: models_policy roles): a badge; the policy's team on and no backend: that role's backend")},
+             {"report", str_("reaches you: session (default) | all | end | none")},
              {"kind", str_("sub-session (default: a worker under its parent) | sub-global (may have sessions under it) | global (root of a new tree) | annex (outside every tree)")},
              {"parent", str_("the global / sub-global it goes under (default: you)")},
              {"connectors", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "WHEN its task needs a claude.ai connector (Gmail, Canva...): their "
@@ -124,7 +125,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
                  "inside the project folder of the session or the home of the user only, no hidden folder; the number is limited by a setting"}}}},
             {"session", "text"}),
-        tool_("session_wait", "WHEN you need the answer of a short job within this turn (else end your turn: the reply comes back). Wait until a session is done (up to timeout seconds, 110 max) and get only its last answer (not its context); outcome: finished | cancelled "
+        tool_("session_wait", "WHEN you need a short job's answer within this turn (else end your turn: the reply comes back). Waits (timeout seconds, 110 max), returns its last answer only; outcome: finished | cancelled "
             "| error | closed, only finished is done. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
             {"session"}),
         tool_("session_allow", "Answer a pending permission of a session; a question of its agent (AskUserQuestion, its options in "
@@ -142,7 +143,8 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("session_update", "Apply now the settings open sessions wait for (a compaction size under what they hold, tools): costs tokens, so only when the "
             "user asks. Over their threshold it only tells the cost: give it to them, call again (within 2 min) on their yes.",
             {{"session", str_("one session; none: all concerned")}}, {}),
-        tool_("session_set_mode", "Permission mode of a session.",{{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}}, {"session", "mode"}),
+        tool_("session_set_mode", "Permission mode of a session / what it reports to you.",{{"session", session}, {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")},
+            {"report", str_("session|all|end|none|default")}, {"subscribe", str_("steps,errors,ends|all|none")}, {"jobs", str_("its job ends: self|parent|both")}}, {"session"}),
         tool_("models_policy", "The model / thinking policy of the user: the default model and effort, whether they are advised or forced, the allowed ones, "
             "the costly ones (the user is asked first), and the model of the global session. Read it before choosing the model of a sub-session.", {}, {}),
         tool_("session_set_model", "Model and / or thinking effort of a session (the same conversation goes on); none given: its current ones and the "
@@ -210,12 +212,12 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"add_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to add"}}},
              {"remove_tags", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "tags to remove"}}}}, {"session"}),
         tool_("session_cd", "Move a session to another project folder (a new conversation there, same name).", {{"session", session}, {"cwd", str_("folder")}}, {"session", "cwd"}),
-        tool_("task_add", "WHEN work must wait for other work (after, after_sessions) or an event (on_event) instead of you waiting. Queue a task for a free session (target: session, folder, or empty: any idle one); runs when its triggers are met "
+        tool_("task_add", "WHEN work must wait for other work (after, after_sessions) or an event (on_event). Queues a task for a free session (target: session, folder, empty: any idle); runs when triggers met "
             "and a place is free (max_parallel). Its result (capped) stays in task_list; \"{{t3.result}}\" in a prompt: the result of t3 (t3 runs first). "
             "Cheaper than a session: no new context.",
             {{"prompt", str_("the task")}, {"target", str_("session or folder (optional)")}, {"after", strs_("task ids to finish first")},
              {"after_sessions", strs_("sessions (id / name) that must be idle first")},
-             {"on_event", obj_("{type: session_idle (session) | git_push (repo, branch) | command (command; met on exit 0 or code: N, and stdout / contains / regex; every: seconds or 'constantly' (default 30); fail_after: N failures in a row fail the task, 0 never) | file (path, changed: modified, not only present)}")},
+             {"on_event", obj_("{type: session_idle (session) | git_push (repo, branch) | command (command; met on exit 0 or code: N, and stdout / contains / regex; every: seconds | 'constantly' (default 30); fail_after: N failures in a row fail it, 0 never) | file (path, changed: modified)}")},
              {"spawn", obj_("its own session instead of looking for one: {cwd, name, backend, mode, effort, profile, one_shot (closed to the trash after it)}")},
              {"priority", int_("higher first (default 0)")}, {"timeout_minutes", int_("stopped when running longer")},
              {"retry", int_("tried again this many times after an error")}, {"retry_delay_minutes", int_("wait before a new try")},
@@ -223,7 +225,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"max_cost", {{"type", "number"}, {"description", "stopped when its session costs more (USD)"}}}, {"max_tokens", int_("stopped past this many tokens")},
              {"expect", str_("output asked: compact, or a file path it writes (the result is then the file)")}, {"notify", bool_("a desktop notification at its end")},
              {"reply", bool_("its end told to you as a message (default true)")}}, {"prompt"}),
-        tool_("task_list", "Tasks of the queue and their status, result, retries (a failed one: its reason in \"error\"; the finished ones are archived after 30 minutes: archived: true lists them too).",
+        tool_("task_list", "Queued tasks: status, result, retries (failure reason in \"error\"; finished ones archived after 30 min: archived: true lists them).",
             {{"archived", bool_("also the archived tasks (default false)")}, {"status", str_("only this status: queued | running | done | failed | cancelled")}, {"id", str_("one task")}}, {}),
         tool_("session_fanout", "WHEN one request goes to 3+ sessions or projects: one call, one answer for all. A task each, as parallel as allowed (the rest queued); you are woken ONCE with "
             "their answers as [group fN ...] to merge - end your turn, never poll. tasks: [{session or cwd, prompt (else the common one), after: [indexes "
@@ -243,7 +245,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             "set (change priority, timeout_minutes, retry, max_cost, max_tokens, notify, prompt of one not ended).",
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
-        tool_("schedule_add", "WHEN something must happen at a time or again and again (a reminder, a periodic check). While xcluster runs. action: prompt (default; to session, else you: \"[scheduled wN] text\") | notify "
+        tool_("schedule_add", "WHEN something must happen at a time or repeatedly (while xcluster runs). action: prompt (default; to session, else you: \"[scheduled wN] text\") | notify "
             "(desktop) | spawn (options.cwd, text: its prompt) | task (options: task_add's) | command (options.command run locally, NO model: its output, "
             "when not empty, sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
             "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
@@ -256,14 +258,14 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"tz", str_("timezone of the above (default: this computer's)")}, {"until", str_("ended after this time (when's formats)")}, {"max_runs", int_("ended after this many runs")},
              {"reset", str_("5h | 7d")}, {"ack", bool_("asked again until acknowledged")}, {"nag", int_("minutes between asks (default 10)")},
              {"if", obj_("{session_idle, command (+ code, stdout / contains / regex: what it must return; fail_after: failures in a row before the schedule is cancelled), file_changed, usage}")},
-             {"options", obj_("spawn: {cwd, name, backend, mode, effort, profile, one_shot}; task: the options of task_add (target, priority, retry...); command: {command, output: prompt | notify, cwd, timeout_seconds}; autonome: {minutes or end HH:MM, permissions, models, questions, global_questions, retries}")},
+             {"options", obj_("spawn: {cwd, name, backend, mode, effort, profile, one_shot}; task: task_add options; command: {command, output: prompt | notify, cwd, timeout_seconds}; autonome: {minutes or end HH:MM, permissions, models, questions, global_questions, retries}")},
              {"dry_run", bool_("nothing made: the next times it would fire")}}, {"text"}),
         tool_("schedule_list", "The schedules: id, status, next time and the next ones, rules, conditions, runs, skipped, last runs (history), note.",
             {{"archived", bool_("also the archived")}, {"id", str_("one schedule")}}, {}),
         tool_("schedule_edit", "Change a schedule not ended: any field of schedule_add (when, text, every, cron, days, window, quiet, tz, until, max_runs, if, options...), pause: true / false.",
             {{"id", str_("schedule id (w1...)")}, {"when", str_("a new time")}, {"text", str_("")}, {"every", int_("minutes")}, {"cron", str_("")}, {"days", str_("")}, {"window", str_("")}, {"quiet", str_("")},
              {"tz", str_("")}, {"until", str_("")}, {"max_runs", int_("")}, {"pause", bool_("paused / resumed")}, {"if", obj_("")}, {"options", obj_("")}}, {"id"}),
-        tool_("schedule_act", "Act on a schedule: pause | resume | snooze (minutes: pushed back, default 30) | ack (stops the asks of an ack reminder) | trigger (run now, its conditions skipped) | cancel | delete | archive | unarchive.",
+        tool_("schedule_act", "Schedule: pause | resume | snooze (minutes, default 30) | ack (stops an ack reminder) | trigger (now, conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
         tool_("ask", "Ask the user in xcluster's popup (replaces AskUserQuestion) and wait for the answers: for a real choice, "
             "not a question in text. Existing paths become links; an option naming an image shows it. As many questions / options as the choice "
@@ -285,8 +287,9 @@ _cold cluster::Json cluster::mcp_tools(void)
                 {"required", {"name", "questions"}}}}}}}, {}),
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
-        tool_("report_status", "WHEN a long turn has news before its end (a milestone, a blocker, a question). A sub-session tells whoever follows it (the global session, the session whose task it runs) something now, without ending its turn: \"[status from <name> (<id>)] text\". "
-            "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")}}, {"text"}),
+        tool_("report_status", "WHEN a long turn has news before its end (milestone, blocker, question). Tells whoever follows you now, turn not ended: \"[status from <name> (<id>)] text\". "
+            "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")},
+                {"kind", str_("step|error|critical")}, {"next", {{"type", "boolean"}, {"description", "send up your next background wake"}}}}, {}),
         tool_("schedule_cancel", "Cancel a schedule.", {{"id", str_("schedule id (w1...)")}}, {"id"}),
         tool_("task_cancel", "Cancel a task.", {{"id", str_("task id (t1...)")}}, {"id"}),
         tool_("search", "Full-text search in the history of every session, and in their categories and tags (\"#bugfix\": the sessions with that category or tag only). "
@@ -350,7 +353,7 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"session", session}, {"display", {{"description", "id of a display (session_display), or a block {type, ...}"}}},
              {"index", {{"type", "integer"}, {"description", "an entry of the transcript (negative: from the end)"}}}, {"title", str_("its title")}}, {"session"}),
         tool_("session_unpin", "Remove the pin of a session (its item stays in the transcript).", {{"session", session}}, {"session"}),
-        tool_("autonome", "The autonomous mode (user away: sessions go on, their asks decided by its options, screens locked): action state (on, options, counts, the last decisions) or start - only after the user said yes in a question (\"I'm leaving\": "
+        tool_("autonome", "The autonomous mode (user away: sessions go on, asks decided by its options, screens locked): state (options, counts, last decisions) or start - only after the user's yes in a question (\"I'm leaving\": "
             "ask them its options first). Options: permissions global|deny|allow|auto, models deny|allow|global, questions later|recommended|global|mixed, "
             "global_questions wait|answer, retries (0 no limit), minutes or until (unix s: the end of its window). Every night: schedule_add action autonome. "
             "aside: leave a question or a permission request you were given to the user (session, request_id, why). Only the user quits it.",

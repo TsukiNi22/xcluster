@@ -104,8 +104,11 @@ delegate_reminder = "both" # the global session reminded to send the work of a p
                            #   or reads a lot itself) | both | off
 list_reminder = true       # 15 tool calls with no task list, or a list with an item open untouched for 10 calls: one hidden line, once a turn
 code_nudge = true          # the 3rd call of xcluster's tools one by one in a turn: code mode suggested, hidden, once a turn
-relay = "final"            # the answers of the sub-sessions given to the global session: final (a turn woken by its background while more of
-                           # it runs is held, 10 min at most) | all
+report_rule = "session"    # what of a session reaches who started it, beside its answers, questions and errors (always told): session (the end
+                           # of its background work, what it sends up itself) | end | all (every turn) | none
+report_max = "all"         # the highest rule a session or a global session may choose
+job_report = "self"        # end of a job of the queue: self (its session woken) | parent (the one that started it, the session not woken) | both
+report_everything = false  # every turn of every session told, as before 3.24.1
 relay_batch = 3            # seconds the answers arriving together wait to be given as one prompt (0: at once)
 compact_wait = false       # a session waiting on its background with its context over half full: compacted (its wake-up re-reads less)
 poll_hint = true           # a sleep over 20 s or a wait loop in a command: one line of advice (run_in_background, Monitor), once in 10 min

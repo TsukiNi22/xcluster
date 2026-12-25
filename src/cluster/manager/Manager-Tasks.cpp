@@ -685,10 +685,22 @@ _cold void cluster::Manager::tell_(const std::string& by, const std::string& tex
     this->notice_("", text);
 }
 
-_cold std::string cluster::Manager::reportStatus(const std::string& id, const std::string& text)
+_cold std::string cluster::Manager::reportStatus(const std::string& id, const std::string& text, const std::string& kind, const bool next)
 {
     // a sub-session tells whoever follows it now, without ending its turn (MCP report_status); its final message reaches them by itself: this is for what cannot wait
-    if (cluster::trim(text).empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "report_status: nothing to say");
+    // next: the next turn its background wakes it for goes up too. Under a rule "end" or "none", only what is critical goes up before the end
+    if (!next && cluster::trim(text).empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "report_status: nothing to say");
+    const std::optional<cluster::Snapshot> snap = this->snapshot(id);
+    const cluster::Config& config = this->config();
+    const std::string rule = cluster::report_effective(snap ? snap->spec.report : std::string(), config.reportRule, config.reportMax, config.reportEverything);
+    const unsigned what = kind == "error" || kind == "critical" ? cluster::REPORT_ERRORS : cluster::REPORT_STEPS;
+    const bool allowed = kind == "critical" || cluster::report_rank(rule) >= cluster::report_rank("session");
+    if (next) {
+        if (!allowed) return "the report rule of this session is " + rule + ": its steps stay here";
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_reportNext.insert(id);
+        if (cluster::trim(text).empty()) return "the next turn your background wakes you for goes up too";
+    }
     std::vector<std::string> followers;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -696,12 +708,22 @@ _cold std::string cluster::Manager::reportStatus(const std::string& id, const st
         const auto last = this->_reported.find(id);
         if (last != this->_reported.end() && now - last->second < 30)
             throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "report_status: one every 30 s (each one costs a turn of who reads it); the rest in your final message");
+        std::set<std::string> who;
         const auto it = this->_followed.find(id);
-        if (it != this->_followed.end()) followers.assign(it->second.begin(), it->second.end());
+        if (allowed && it != this->_followed.end()) { // the one who started it only, when it follows it
+            const std::string parent = snap && !snap->spec.parent.empty() ? snap->spec.parent : std::string(GLOBAL_ID);
+            if (it->second.contains(parent)) who.insert(parent);
+            else who = it->second;
+        }
+        const auto subscribers = this->_subscribed.find(id);
+        if (subscribers != this->_subscribed.end())
+            for (const auto& [by, mask]: subscribers->second)
+                if ((mask & what) != 0) who.insert(by);
+        who.erase(id);
+        followers.assign(who.begin(), who.end());
         if (!followers.empty()) this->_reported[id] = now;
     }
-    if (followers.empty()) return "nobody follows this session: your final message reaches the user";
-    const std::optional<cluster::Snapshot> snap = this->snapshot(id);
+    if (followers.empty()) return allowed ? "nobody follows this session: your final message reaches the user" : "the report rule of this session is " + rule + ": only kind critical goes up before the end";
     const std::string message = "[status from " + (snap ? snap->spec.name : id) + " (" + id + ")]\n" + cluster::head_utf8(text, 2000);
     for (const std::string& by: followers) {
         if (by != GLOBAL_ID) {

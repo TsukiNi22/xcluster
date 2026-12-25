@@ -398,9 +398,17 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "code_nudge", "Code mode reminder", SettingKind::Bool, {}, "a session reminded (hidden, once a turn) at its 3rd call of xcluster's "
                 "tools one by one: one code mode script for 3+ calls, a loop or a big result", false,
                 [](const cluster::Config& cf) {return cf.codeNudge ? std::string("true") : std::string("false");}},
-            {"agent", "relay", "Sub-sessions: turns told to the global", SettingKind::Choice, {"final", "all"}, "the turns a sub-session starts by itself (a "
-                "background job or a Monitor done) told the global session: final - not the ones that end while its background still runs (told after 10 "
-                "minutes if nothing follows); all - every one (a turn of the global session each)", false, [](const cluster::Config& cf) {return cf.relay;}},
+            {"agent", "report_rule", "What a session reports up", SettingKind::Choice, {"session", "end", "all", "none"}, "what of a new session reaches the one "
+                "that started it, beside the answers to its prompts, its questions and its errors (always told). session: the end of its background work "
+                "and what it sends up itself; end: the end only; all: every turn; none: nothing more", false, [](const cluster::Config& cf) {return cf.reportRule;}},
+            {"agent", "report_max", "Highest report rule allowed", SettingKind::Choice, {"all", "session", "end", "none"}, "a session or the global session "
+                "never chooses more than this", false, [](const cluster::Config& cf) {return cf.reportMax;}},
+            {"agent", "job_report", "End of a job: who is woken", SettingKind::Choice, {"self", "parent", "both"}, "a job of the queue done: its session "
+                "(self), the one that started that session, which then is not woken (parent), or both. Background shells, Monitors and agents of Claude "
+                "Code always wake their own session", false, [](const cluster::Config& cf) {return cf.jobReport;}},
+            {"agent", "report_everything", "Report every turn of every session", SettingKind::Bool, {}, "as before 3.24.1: each turn a background wakes, "
+                "whatever the rule of the session (a turn of the one reading it each)", false,
+                [](const cluster::Config& cf) {return cf.reportEverything ? std::string("true") : std::string("false");}},
             {"agent", "relay_batch", "Answers to the global: grouped (s)", SettingKind::Int, {}, "the answers for the global session that come within so many "
                 "seconds go as one prompt (one turn of it for several); 0: each at once", false, [](const cluster::Config& cf) {return std::to_string(cf.relayBatch);}},
             {"agent", "compact_wait", "Compact while a long job runs", SettingKind::Bool, {}, "a sub-session whose turn ends on a background job still "

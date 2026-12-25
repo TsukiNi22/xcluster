@@ -260,6 +260,14 @@ _cold void cluster::Session::setContext(const std::string& size)
     this->touch_();
 }
 
+_cold void cluster::Session::setReport(const std::string& rule, const std::string& jobs)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_data.spec.report = rule;
+    this->_data.spec.jobReport = jobs;
+    this->touch_();
+}
+
 _cold void cluster::Session::setPlace(const std::string& kind, const std::string& parent)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

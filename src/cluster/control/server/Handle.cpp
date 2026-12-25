@@ -345,8 +345,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             data = cluster::Json::array();
             if (state != "archived" && state != "trash")
                 for (const cluster::Snapshot& snap: manager.list(request.value("global", true)))
-                    if (matches(snap.spec) && (state == "open" || state == "all" || state == cluster::state_name(snap.state)))
+                    if (matches(snap.spec) && (state == "open" || state == "all" || state == cluster::state_name(snap.state))) {
                         data.push_back((from_global || from_sub) && !request.value("detail", false) ? cluster::control_detail::brief_(manager.toJson(snap, false), from_global && manager.config().labelHints) : manager.toJson(snap, false));
+                        if (request.value("detail", false)) data.back()["report"] = manager.reportInfo(snap.spec.id);
+                    }
             if (state == "archived" || state == "trash" || state == "all")
                 for (const cluster::SessionSpec& spec: manager.trash())
                     if (matches(spec)) data.push_back({{"id", spec.id}, {"name", spec.name}, {"cwd", spec.cwd}, {"state", "archived"}, {"summary", spec.summary}, {"category", spec.category}, {"tags", spec.tags}});
@@ -357,7 +359,10 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 data = {{"report", manager.translator().report(cluster::control_detail::arg_(request, "report")).value_or("")}};
         } else if (cmd == "status" || cmd == "read") {
             const std::optional<cluster::Snapshot> snap = manager.snapshot(session());
-            if (snap) data = manager.toJson(*snap, true);
+            if (snap) {
+                data = manager.toJson(*snap, true);
+                data["report"] = manager.reportInfo(snap->spec.id); // its rule, and the last turn kept to itself
+            }
         } else if (cmd == "spawn") {
             std::string backend = cluster::control_detail::arg_(request, "backend");
             if (manager.config().policy.team && backend.empty() && !cluster::control_detail::arg_(request, "role").empty()) // a team by roles: the backend of its role
@@ -397,6 +402,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             made.context = cluster::control_detail::arg_(request, "context");
             made.oneTask = request.value("one_shot", false);
             made.role = cluster::control_detail::arg_(request, "role");
+            made.report = cluster::control_detail::arg_(request, "report");
             made.kind = cluster::control_detail::arg_(request, "kind");
             if (request.contains("connectors") && request["connectors"].is_array()) // the claude.ai connectors it may use (a sub-session: none else)
                 for (const cluster::Json& name: request["connectors"])
@@ -650,7 +656,17 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "work_method: action read | sample | propose");
             }
         } else if (cmd == "mode") {
-            manager.setMode(session(), cluster::control_detail::arg_(request, "mode"));
+            const std::string mode = cluster::control_detail::arg_(request, "mode");
+            const std::string rule = cluster::control_detail::arg_(request, "report");
+            const std::string subscribe = cluster::control_detail::arg_(request, "subscribe");
+            const std::string jobs = cluster::control_detail::arg_(request, "jobs");
+            const bool report = !rule.empty() || !subscribe.empty() || !jobs.empty();
+            if (!mode.empty() || !report) manager.setMode(session(), mode);
+            if (report) { // what of it reaches who started it: theirs (or the user's) to set, not the session's own
+                if (from_sub && manager.resolve(session()) == owner)
+                    throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "report: who started a session sets it, not the session itself");
+                data = {{"message", manager.setReport(session(), from_sub ? owner : asker.empty() ? std::string(GLOBAL_ID) : asker, rule, subscribe, jobs)}};
+            }
         } else if (cmd == "connectors") {
             std::vector<std::string> names;
             if (request.contains("connectors") && request["connectors"].is_array())
@@ -907,7 +923,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "report_status") {
             // a sub-session tells whoever follows it now (its gate: subGate_, its own name only)
             if (!from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "report_status: a sub-session only");
-            data = {{"done", manager.reportStatus(owner, cluster::control_detail::arg_(request, "text"))}};
+            data = {{"done", manager.reportStatus(owner, cluster::control_detail::arg_(request, "text"), cluster::control_detail::arg_(request, "kind"), request.value("next", false))}};
         } else if (cmd == "play_sound") {
             // the soundboard of the Debug page: a sound of the notifications, on this computer
             data = {{"message", manager.playSound(cluster::control_detail::arg_(request, "sound", "all"))}};

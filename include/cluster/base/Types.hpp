@@ -212,6 +212,8 @@ struct ToolRun {
 // Description of a session, saved in state.json (restore / trash)
 struct SessionSpec {
     bool halted = false;        // stopped by force by the user: its queue kept until their next prompt or /continue-work
+    std::string report;             // what of it reaches who started it: session | all | end | none (Report.hpp); "": [agent] report_rule
+    std::string jobReport;          // whom the end of its jobs wakes: self | parent | both; "": [agent] job_report
     std::string id;                 // short id (s1, s2...), stable
     std::string name;               // renamable
     std::string modeExtern;         // permission mode for the files outside its folder (bypassPermissions: allowed, auto: the global decides, else asked; empty: [agent] extern_mode)

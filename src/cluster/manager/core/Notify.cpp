@@ -19,6 +19,7 @@ File Description:
 #include "cluster/config/Settings.hpp"
 #include "cluster/manager/Manager.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_cap
+#include "cluster/manager/Report.hpp"     // cluster::report_parent
 #include "cluster/tools/Plugins.hpp"
 #include "cluster/tools/Skills.hpp"
 #include "cluster/session/Tree.hpp"
@@ -388,42 +389,61 @@ void cluster::Manager::replyUndo_(const std::string& id)
 
 void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string& name, const bool all)
 {
-    // an end of turn (done, error, interrupted, agent exited) of a session the global session started a turn on: one message back to it.
-    // A turn no prompt started (a Monitor / background task woke the agent up) of a followed session is answered too.
-    // A sub-session that queued a task on it is told its wake-up turns the same way (its first end: by the task).
-    bool reply = false;
-    bool owed = false;  // a callback owed was given: the saved state follows
-    std::vector<std::string> subs;
+    // an end of turn (done, error, interrupted, agent exited) of a session another one started a turn on. The answer owed: told to who asked, at once.
+    // Else the turns its background woke: told to who started it as far as its report rule asks (Report.hpp) and to who subscribed. What is not told
+    // stays in its transcript, its last one in _kept
+    const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
+    const cluster::Config& config = this->config();
+    cluster::ReportTurn turn;
+    turn.exited = event.kind == cluster::Event::Kind::Exited;
+    turn.error = event.error;
+    turn.interrupted = event.interrupted;
+    turn.spontaneous = event.spontaneous;
+    turn.waiting = !turn.exited && ((snap && cluster::background_busy(*snap)) || (this->_orch && this->_orch->awaited(event.session)));
+    const std::string rule = cluster::report_effective(snap ? snap->spec.report : std::string(), config.reportRule, config.reportMax, config.reportEverything);
+    const std::string parent = snap && !snap->spec.parent.empty() ? snap->spec.parent : std::string(GLOBAL_ID);
+    std::set<std::string> told;     // who is told this turn
+    bool owed = false;              // a callback owed was given: the saved state follows
+    bool followed = false;          // someone waits for what it does
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         auto it = this->_replies.find(event.session);
-        const auto followers = this->_followed.find(event.session);
         // the callback owed goes with the turn it is for: a turn of the user ending while the prompt of the global session waits in the queue is not its answer
-        if (it != this->_replies.end() && it->second > 0 && (event.kind == cluster::Event::Kind::Exited || event.asked || !event.askedLater)) {
-            reply = true;
+        if (it != this->_replies.end() && it->second > 0 && (turn.exited || event.asked || !event.askedLater)) {
             owed = true;
+            turn.owed = true;
+            told.insert(GLOBAL_ID);
             if (all || --it->second == 0) this->_replies.erase(it);
-        } else if (event.spontaneous && followers != this->_followed.end() && followers->second.contains(GLOBAL_ID)) {
-            reply = true;
         }
-        if (event.spontaneous && followers != this->_followed.end())
-            for (const std::string& by: followers->second)
-                if (by != GLOBAL_ID) subs.push_back(by);
+        if (turn.spontaneous) turn.asked = this->_reportNext.erase(event.session) > 0;
+        const auto followers = this->_followed.find(event.session);
+        if (followers != this->_followed.end() && !followers->second.empty()) {
+            followed = true;
+            cluster::ReportTurn unasked = turn;
+            unasked.owed = false;
+            if (cluster::report_parent(rule, unasked)) { // the one who started it only, when it follows it; else who asked it something
+                if (followers->second.contains(parent)) told.insert(parent);
+                else told.insert(followers->second.begin(), followers->second.end());
+            }
+        }
+        const auto subscribers = this->_subscribed.find(event.session);
+        if (subscribers != this->_subscribed.end())
+            for (const auto& [by, mask]: subscribers->second) {
+                followed = true;
+                if (cluster::report_subscriber(mask, turn)) told.insert(by);
+            }
+        told.erase(event.session);
+        if (followed && (turn.owed || turn.spontaneous || turn.exited)) {
+            if (turn.waiting || told.empty())
+                this->_kept[event.session] = {cluster::head_utf8(event.text, 600), cluster::now_ms(), turn.waiting, 0};
+            else
+                this->_kept.erase(event.session);
+        }
     }
     if (owed) this->save();
-    if (!reply && subs.empty()) return;
-    const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
-    const bool waiting = snap && cluster::background_busy(*snap); // its result not there yet: said, so nobody polls it
-    const char* kind = event.kind == cluster::Event::Kind::Exited ? "[stopped: " : event.error ? "[error from " : event.interrupted ? "[interrupted: " : "[reply from ";
-    const std::string text = std::string(kind) + name + " (" + event.session + ")]\n"
-        + (event.spontaneous && event.kind != cluster::Event::Kind::Exited ? "(a turn woken up by its background task / Monitor done: its result)\n" : "")
-        + (waiting && event.kind != cluster::Event::Kind::Exited ? "(its background still runs: its result comes back to you by itself as another [reply from ...] when it is done - no need to poll it)\n" : "")
-        + cluster::head_utf8(event.text, 6000);
-    for (const std::string& by: subs)
-        this->tell_(by, text);
-    const cluster::Config& config = this->config();
-    if (config.compactWait && waiting && snap && !snap->spec.global && snap->context.window > 0 && snap->context.total * 2 > snap->context.window) {
-        {   // xcluster's own choice (the setting on): never held by the cost confirmation of a /compact typed by hand
+    // xcluster's own choice (the setting on): never held by the cost confirmation of a /compact typed by hand
+    if (followed && config.compactWait && turn.waiting && snap && !snap->spec.global && snap->context.window > 0 && snap->context.total * 2 > snap->context.window) {
+        {
             std::lock_guard<std::mutex> lock(this->_mutex);
             this->_compactAsked[event.session] = cluster::now_ms();
         }
@@ -433,48 +453,184 @@ void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string&
             cluster::debug("core", "compact_wait: " + std::string(e.info()));
         }
     }
-    if (!reply) return;
-    const bool finished = !event.error && !event.interrupted; // a one-shot session closed after it (never while its background runs)
-    const std::int64_t now = cluster::now_ms();
+    const bool finished = !event.error && !event.interrupted && !turn.waiting; // a one-shot session closed after it (never while its background runs)
+    const char* kind = turn.exited ? "[stopped: " : event.error ? "[error from " : event.interrupted ? "[interrupted: " : "[reply from ";
+    const std::string text = std::string(kind) + name + " (" + event.session + ")]\n"
+        + (event.spontaneous && !turn.exited ? "(a turn woken up by its background task / Monitor done: its result)\n" : "")
+        + (turn.waiting && rule != "none" ? "(its background still runs: its result comes back to you by itself as another [reply from ...] when it is done - no need to poll it)\n" : "")
+        + cluster::head_utf8(event.text, 6000);
+    const bool global = told.erase(GLOBAL_ID) > 0;
+    for (const std::string& by: told)
+        this->tell_(by, text);
+    if (!global && !(followed && finished && turn.spontaneous)) return;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        if (config.relay == "final" && !owed && event.spontaneous && waiting && finished && event.kind != cluster::Event::Kind::Exited) {
-            this->_heldRelays[event.session] = {text, event.session, false, now}; // a step of its wait: its next turn says more
-            return;
-        }
-        this->_heldRelays.erase(event.session); // this turn says more
-        this->_relays.push_back({text, event.session, finished, now});
+        this->_relays.push_back({global ? text : std::string(), event.session, finished, cluster::now_ms()}); // no text: only its closing, when it is for one task
     }
     if (config.relayBatch == 0) this->relayFlush_();
 }
 
+void cluster::Manager::jobEnded_(const cluster::Job& job, const std::string& text)
+{
+    // the end of a job of a session: read by its session (woken), by the one that started it, or both. The job says, else the redirection set on its
+    // session, else the setting; a session whose rule is under "session" cannot send it up by itself
+    const std::optional<cluster::Snapshot> snap = this->snapshot(job.session);
+    const cluster::Config& config = this->config();
+    std::string route = job.report;
+    if (snap && !route.empty() && route != "self"
+        && cluster::report_rank(cluster::report_effective(snap->spec.report, config.reportRule, config.reportMax, config.reportEverything)) < cluster::report_rank("session"))
+        route.clear();
+    if (snap && !snap->spec.jobReport.empty()) route = snap->spec.jobReport;
+    else if (route.empty()) route = config.jobReport;
+    const std::string parent = job.session == GLOBAL_ID || !snap ? std::string() : snap->spec.parent.empty() ? std::string(GLOBAL_ID) : snap->spec.parent;
+    const bool up = !parent.empty() && parent != job.session && route != "self" && !(job.on == "error" && job.state == "done");
+    if (job.callback && !(up && route == "parent")) this->tell_(job.session, text);
+    if (!up) return;
+    if (route == "parent") {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        this->_kept.erase(job.session); // its session is not to be woken: nothing lost
+    }
+    this->tellOwners_({parent}, "[job of " + snap->spec.name + " (" + job.session + ")]\n" + text);
+}
+
+void cluster::Manager::tellOwners_(const std::set<std::string>& who, const std::string& text)
+{
+    bool global = false;
+    for (const std::string& by: who) {
+        if (by == GLOBAL_ID) global = true;
+        else this->tell_(by, text);
+    }
+    if (!global) return;
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    this->_relays.push_back({text, "", false, cluster::now_ms()});
+}
+
+void cluster::Manager::keptWatch_(void)
+{
+    // the background a session waited for died (a shell past its 2 h, killed, a restart) and did not wake it: told once, without a model
+    const std::int64_t now = cluster::now_ms();
+    std::vector<std::string> watched;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (now - this->_keptChecked < 15000) return;
+        this->_keptChecked = now;
+        for (const auto& [id, kept]: this->_kept)
+            if (kept.awaiting) watched.push_back(id);
+    }
+    for (const std::string& id: watched) {
+        const std::optional<cluster::Snapshot> snap = this->snapshot(id);
+        if (!snap) continue; // not there (yet): forgotten when it is closed
+        const bool quiet = snap->state == cluster::State::Idle && !cluster::background_busy(*snap) && snap->queued == 0 && snap->asked() == 0 && !(this->_orch && this->_orch->awaited(id));
+        std::set<std::string> who;
+        std::string text;
+        {
+            std::lock_guard<std::mutex> lock(this->_mutex);
+            const auto it = this->_kept.find(id);
+            if (it == this->_kept.end()) continue;
+            if (!quiet) it->second.idleSince = 0;
+            else if (it->second.idleSince == 0) it->second.idleSince = now;
+            if (!quiet || now - it->second.idleSince < 60000) continue;
+            it->second.awaiting = false;
+            text = "[background of " + snap->spec.name + " (" + id + ") ended without waking it]\nlast: " + it->second.text;
+            const cluster::Config& config = this->config();
+            const auto followers = this->_followed.find(id);
+            if (followers != this->_followed.end() && cluster::report_effective(snap->spec.report, config.reportRule, config.reportMax, config.reportEverything) != "none") {
+                const std::string parent = snap->spec.parent.empty() ? std::string(GLOBAL_ID) : snap->spec.parent;
+                if (followers->second.contains(parent)) who.insert(parent);
+                else who = followers->second;
+            }
+            const auto subscribers = this->_subscribed.find(id);
+            if (subscribers != this->_subscribed.end())
+                for (const auto& [by, mask]: subscribers->second)
+                    if ((mask & (cluster::REPORT_ERRORS | cluster::REPORT_ENDS)) != 0) who.insert(by);
+            who.erase(id);
+        }
+        this->tellOwners_(who, text);
+        this->save();
+    }
+}
+
+void cluster::Manager::blocked_(const std::string& session, const std::string& name, const std::string& requestId, const std::string& what, const bool globalTold)
+{
+    // a session stopped on a permission or a question: who started it is told whatever its rule, once a request (the global session already told by the
+    // setting that lets it answer: not twice)
+    if (session == GLOBAL_ID || requestId.empty()) return;
+    const std::optional<cluster::Snapshot> snap = this->snapshot(session);
+    if (!snap) return;
+    std::set<std::string> who;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const auto followers = this->_followed.find(session);
+        if (followers == this->_followed.end()) return;
+        const std::string parent = snap->spec.parent.empty() ? std::string(GLOBAL_ID) : snap->spec.parent;
+        if (followers->second.contains(parent)) who.insert(parent);
+        else who = followers->second;
+        who.erase(session);
+        if (globalTold) who.erase(GLOBAL_ID);
+        if (who.empty()) return;
+        if (this->_blockedTold.size() > 2000) this->_blockedTold.clear();
+        if (!this->_blockedTold.insert(session + "/" + requestId).second) return;
+    }
+    this->tellOwners_(who, "[blocked: " + name + " (" + session + ")]\nit waits for the user: " + cluster::one_line(what, 400));
+}
+
+cluster::Json cluster::Manager::reportInfo(const std::string& id)
+{
+    const std::string session = this->resolve(id);
+    const std::optional<cluster::Snapshot> snap = this->snapshot(session);
+    const cluster::Config& config = this->config();
+    cluster::Json info = {{"rule", cluster::report_effective(snap ? snap->spec.report : std::string(), config.reportRule, config.reportMax, config.reportEverything)},
+        {"jobs", snap && !snap->spec.jobReport.empty() ? snap->spec.jobReport : config.jobReport}};
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    const auto subscribers = this->_subscribed.find(session);
+    if (subscribers != this->_subscribed.end()) info["subscribers"] = subscribers->second;
+    const auto kept = this->_kept.find(session);
+    if (kept != this->_kept.end()) info["kept"] = {{"at", kept->second.at / 1000}, {"text", kept->second.text}};
+    return info;
+}
+
+std::string cluster::Manager::setReport(const std::string& id, const std::string& by, const std::string& rule, const std::string& subscribe, const std::string& jobs)
+{
+    const std::string session = this->resolve(id);
+    const std::shared_ptr<cluster::Session> target = this->get_(session);
+    const cluster::SessionSpec spec = target->spec();
+    if (!rule.empty() && rule != "default" && cluster::report_rank(rule) < 0)
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "report: session, all, end, none or default");
+    if (!jobs.empty() && jobs != "default" && jobs != "self" && jobs != "parent" && jobs != "both")
+        throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "jobs: self, parent, both or default");
+    const int mask = cluster::report_mask(subscribe);
+    if (mask < 0) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "subscribe: steps, errors, ends (several by commas), all or none");
+    if (!rule.empty() || !jobs.empty())
+        target->setReport(rule.empty() ? spec.report : rule == "default" ? std::string() : rule, jobs.empty() ? spec.jobReport : jobs == "default" ? std::string() : jobs);
+    if (!subscribe.empty() && by != session) {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (mask > 0) this->_subscribed[session][by] = static_cast<unsigned>(mask);
+        else if (this->_subscribed.contains(session)) this->_subscribed[session].erase(by);
+    }
+    this->save();
+    const cluster::Json info = this->reportInfo(session);
+    return "report: " + info.value("rule", std::string()) + ", jobs: " + info.value("jobs", std::string())
+        + (info.contains("subscribers") && !info["subscribers"].empty() ? ", subscribers: " + std::to_string(info["subscribers"].size()) : "");
+}
+
 void cluster::Manager::relayFlush_(void)
 {
-    // the answers waiting for the global session, once the first is relay_batch seconds old: one prompt (one turn of it); a held turn of a sub-session
-    // whose background never ends: given after 10 minutes
+    // the answers waiting for the global session, once the first is relay_batch seconds old: one prompt (one turn of it)
+    this->keptWatch_();
     std::vector<Relay> ready;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        const std::int64_t now = cluster::now_ms();
-        for (auto it = this->_heldRelays.begin(); it != this->_heldRelays.end();) {
-            if (now - it->second.at < 600000) {
-                ++it;
-                continue;
-            }
-            this->_relays.push_back({it->second.text, it->second.id, false, 0});
-            it = this->_heldRelays.erase(it);
-        }
-        if (this->_relays.empty() || now - this->_relays.front().at < static_cast<std::int64_t>(this->config().relayBatch) * 1000) return;
+        if (this->_relays.empty() || cluster::now_ms() - this->_relays.front().at < static_cast<std::int64_t>(this->config().relayBatch) * 1000) return;
         ready.swap(this->_relays);
     }
     std::string text;
     std::vector<std::string> archive;
     for (const Relay& relay: ready) {
-        text += (text.empty() ? "" : "\n\n") + relay.text;
+        if (!relay.text.empty()) text += (text.empty() ? "" : "\n\n") + relay.text;
         if (relay.finished) archive.push_back(relay.id);
     }
     cluster::guarded([this, text, archive]() {
-        for (int tries = 0;; ++tries) {
+        for (int tries = 0; !text.empty(); ++tries) {
             try {
                 this->send(GLOBAL_ID, text, true, {}, "mcp");
                 break;
