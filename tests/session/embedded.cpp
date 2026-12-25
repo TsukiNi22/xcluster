@@ -54,7 +54,7 @@ static void cards_(const std::filesystem::path& log)
     const std::string first(200000, 'A');
     const std::string second(300000, 'B');
     const cluster::Json card = {{"type", "file"}, {"id", "d1"}, {"files", {{{"name", "a.png"}, {"preview", first}}, {{"name", "b.png"}, {"preview", second}},
-        {{"name", "c.txt"}}}}}};
+        {{"name", "c.txt"}}}}};
     (void)add_(log, line_(cluster::Json{{"type", "callout"}, {"id", "d0"}, {"text", "before"}}.dump()));
     const std::uint64_t at = add_(log, line_(card.dump()));
     std::string held = card.dump();
