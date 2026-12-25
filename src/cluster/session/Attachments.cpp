@@ -16,6 +16,7 @@ File Description:
 #include "cluster/session/Attachments.hpp"
 #include "cluster/session/Pictures.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Field.hpp"
 #include <filesystem>
 #include <functional>
 #include <sys/stat.h>
@@ -441,12 +442,12 @@ _cold std::string cluster::attach_line(const std::vector<std::string>& images)
         std::ifstream note(path.parent_path() / ("." + file.substr(0, file.find('-')) + ".info"), std::ios::binary);
         if (!note) continue;
         const cluster::Json known = cluster::Json::parse(note, nullptr, false);
-        const std::string origin = cluster::json_field(known, "from", std::string());
+        const std::string origin = cluster::json_field(known, "from", std::string()).get<std::string>();
         if (from.find(origin) == std::string::npos) from += (from.empty() ? "" : ", ") + origin;
-        const int width = cluster::json_field(known, "width", 0);
-        const std::string full = cluster::json_field(known, "full", std::string());
-        list += std::string(list.empty() ? "" : "; ") + "#" + std::to_string(i + 1) + " " + cluster::json_field(known, "name", file);
-        if (width > 0) list += " " + std::to_string(width) + "x" + std::to_string(cluster::json_field(known, "height", 0));
+        const int width = cluster::json_field(known, "width", 0).get<int>();
+        const std::string full = cluster::json_field(known, "full", std::string()).get<std::string>();
+        list += std::string(list.empty() ? "" : "; ") + "#" + std::to_string(i + 1) + " " + cluster::json_field(known, "name", file).get<std::string>();
+        if (width > 0) list += " " + std::to_string(width) + "x" + std::to_string(cluster::json_field(known, "height", 0).get<int>());
         list += " " + (full.empty() ? images[i] : full);
     }
     return list.empty() ? "" : std::string(LINE_OPEN) + "from=\"" + from + "\">" + list + LINE_CLOSE;
