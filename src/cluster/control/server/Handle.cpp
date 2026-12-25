@@ -953,6 +953,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // every option of the settings page: its section, key, value, choices and help
             const std::string section = cluster::control_detail::arg_(request, "section");
             data = cluster::Json::array();
+            if (from_web && (section.empty() || section == "accounts")) manager.refreshAccounts(); // the settings page opened: asked again
             cluster::accounts_status_set(manager.accountsJson()); // the Accounts page: the providers and the spending as they are now
             for (const cluster::SettingsPage& page: cluster::settings_pages(manager.config()))
                 for (const cluster::Setting& setting: page.settings)
@@ -1262,6 +1263,9 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "voice_engines") {
             // the engines of the voice: what each one handles, its limits, its free use, its links, ready, used
             data = cluster::voice_engines_json(manager.config());
+        } else if (cmd == "accounts_refresh") {
+            manager.refreshAccounts();
+            data = cluster::Json::object();
         } else if (cmd == "providers") {
             data = cluster::Json::array();
             for (const cluster::Provider& p: manager.auth().providers()) {

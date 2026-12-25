@@ -23,6 +23,7 @@ File Description:
 #include "cluster/app/StartMenu.hpp"
 #include "cluster/desktop/Icons.hpp"
 #include "cluster/control/Mcp.hpp"
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/app/Docs.hpp"
 #include "cluster/app/Name.hpp"
@@ -268,6 +269,7 @@ _cold int cluster::Core::auth_(void)
     const std::string sub = this->_words.size() > 1 ? this->_words[1] : "list";
 
     if (sub == "list" || sub == "status") {
+        cluster::shared_fact_drop("auth-"); // asked by hand: the states as they are now, told to the running instances
         for (const cluster::Provider& p: auth.providers()) {
             const auto [ready, detail] = auth.status(p);
             if (this->_options.rtk) std::cout << (ready ? "ok" : "--") << "|" << p.name << "|" << p.driver << "|" << detail << "\n";

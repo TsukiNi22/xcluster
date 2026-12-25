@@ -34,6 +34,7 @@ File Description:
 #include "cluster/agent/Models.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/usage/Usage.hpp"
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Wire.hpp"
 #include <sys/prctl.h>
@@ -191,6 +192,9 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
             break;
         case cluster::Event::Kind::TurnDone:
             this->recordUsage_(event.session);
+            if (event.error && (event.text.find("authentication_error") != std::string::npos || event.text.find("API Error: 401") != std::string::npos
+                    || event.text.find("Please run /login") != std::string::npos))
+                cluster::shared_fact_drop("auth-"); // refused: the login asked again by every instance
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
                 if (this->_toolLift.erase(event.session) > 0) this->_toolsAt = 0; // the tools its prompt named: hidden again at once (toolsTick_)

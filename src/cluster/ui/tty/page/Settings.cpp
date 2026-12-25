@@ -113,6 +113,7 @@ void cluster::tty_ui::TtyUi::handOver_(const std::string& command)
 void cluster::tty_ui::TtyUi::openSettings_(void)
 {
     // reopened on the page and the line they were left on (closed, saved or not)
+    this->_manager.refreshAccounts();
     this->_pages = cluster::settings_pages(this->_manager.config());
     this->_page = this->_page >= 0 && this->_page < static_cast<int>(this->_pages.size()) ? this->_page : 0;
     const int lines = static_cast<int>(this->_pages[static_cast<std::size_t>(this->_page)].settings.size());

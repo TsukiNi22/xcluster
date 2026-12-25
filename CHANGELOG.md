@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The window draws the markdown tables of the answers.
 
 ### Fixed
+- Login states of the agents (claude, codex, opencode, ollama, keyring): asked once for all instances and only after a change (login, logout, credential file, settings, a refused turn, the accounts page), at least every 30 min. Before: every ~10 s by each instance, with every front-end reloading after each check.
 - Sessions stuck on "waiting for the model" after a popup of xcluster answered mid-turn.
 - Tables: an empty cell (often the first of the header) no longer shifts the columns; one splitter for every front-end and the translated view (`\|`, code spans, `<br>`, alignment, no outer pipes; too narrow: the columns left out are told).
 - An open question of the global session could hold it, and the sessions behind it, for hours.

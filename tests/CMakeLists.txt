@@ -56,6 +56,14 @@ foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests)
     )
 endforeach()
 
+# shared_cache_tests: the outside facts shared by every instance (shared_cache.cpp), built like unit_tests
+add_executable(shared_cache_tests agent/shared_cache.cpp ${TEST_SRC})
+target_include_directories(shared_cache_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
+target_compile_options(shared_cache_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
+target_compile_definitions(shared_cache_tests PRIVATE ${XCLUSTER_DEFINITIONS})
+target_link_libraries(shared_cache_tests PRIVATE ${XCLUSTER_LIBS})
+target_link_options(shared_cache_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
+
 # =========================
 # CTest
 # =========================
@@ -65,12 +73,13 @@ add_test(NAME session_tree COMMAND tree_tests)
 add_test(NAME ask_layout COMMAND layout_tests)
 add_test(NAME prompt_marks COMMAND marks_tests)
 add_test(NAME voice_logic COMMAND voice_tests)
+add_test(NAME shared_cache COMMAND shared_cache_tests)
 foreach(check session/name app/docs)
     get_filename_component(script ${check} NAME)
     add_test(NAME ${script} COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/${check}.sh $<TARGET_FILE:${TARGET}>)
 endforeach()
 add_test(NAME heavy_shims COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tasks/heavy_shims.sh $<TARGET_FILE:xcluster-run>)
-set(CHECKS_AGENT change_notes skills_mcp prompt_tools shared_connectors mcp_budget code_mode nudges tool_manager tool_rotation mcp_reconnect vision compress_sync helper improve providers duplicates model_header compact_sizes)
+set(CHECKS_AGENT auth_probe change_notes skills_mcp prompt_tools shared_connectors mcp_budget code_mode nudges tool_manager tool_rotation mcp_reconnect vision compress_sync helper improve providers duplicates model_header compact_sizes)
 set(CHECKS_APP close_fast start_choice start_menu update_live)
 set(CHECKS_ASK ask_tool ask_restart ask_update ask_categories ask_global_live ask_popup_sizes ask_field_paste autonomous_popup ask_cancel later_questions autonomous_block interrupt_blocked)
 set(CHECKS_CONTROL command_shapes claude_settings_shape display_shapes session_link relay security_gates)

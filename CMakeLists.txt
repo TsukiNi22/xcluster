@@ -124,6 +124,7 @@ set(SRC
     src/cluster/base/tools/Models.cpp
     src/cluster/base/tools/Upgrade.cpp
     src/cluster/base/tools/Files.cpp
+    src/cluster/base/tools/Shared.cpp
     src/cluster/base/tools/Debug.cpp
     src/cluster/base/tools/Regex.cpp
     src/cluster/app/Docs.cpp

@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/agent/Models.hpp"
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/app/Demo.hpp"
 #include <filesystem>
@@ -104,13 +105,13 @@ _cold static Choices list_models_(const cluster::Config& config, const cluster::
         for (const cluster::Json& model: codex_models_())
             if (text_(model, "visibility") != "hide") add(text_(model, "slug"), "Codex");
     } else if (provider.name.starts_with("ollama") && !cluster::demo_enabled() && cluster::has_command("ollama")) {
-        const std::vector<std::string> lines = cluster::split(cluster::capture({"ollama", "list"}, "", 3).out, '\n');
+        const std::vector<std::string> lines = cluster::split(cluster::shared_run("ollama-list", {"ollama", "list"}, "", 60, 3).value("out", std::string()), '\n');
         for (std::size_t i = 1; i < lines.size(); ++i) {
             const std::vector<std::string> fields = cluster::split(lines[i], ' ');
             if (!fields.empty()) add(fields[0], "local (Ollama)");
         }
     } else if (provider.driver == "opencode" && cluster::has_command(config.command("opencode"))) {
-        const std::vector<std::string> lines = cluster::split(cluster::capture({config.command("opencode"), "models"}, "", 5).out, '\n');
+        const std::vector<std::string> lines = cluster::split(cluster::shared_run("opencode-models", {config.command("opencode"), "models"}, "", 600, 5).value("out", std::string()), '\n');
         for (std::size_t i = 0; i < lines.size() && out.size() < 80; ++i)
             if (lines[i].find('/') != std::string::npos && lines[i].find(' ') == std::string::npos) add(lines[i], "opencode");
     }
