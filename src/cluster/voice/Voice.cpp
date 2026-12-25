@@ -267,7 +267,7 @@ _cold void cluster::Voice::listen_(void)
         this->_listenPid = process.spawn();
         if (this->_listenPid == 0) { // the child
             (void)::prctl(PR_SET_PDEATHSIG, SIGTERM); // gone with this thread, whatever ends xcluster: no microphone left open
-            (void)::execvp(argv[0], argv.data()); // xstyle: ignore LU-SYSCALL (prctl between the fork and the exec)
+            (void)::execvp(argv[0], argv.data());
             ::_exit(127);
         }
     } catch (const utils::exception::IException& e) {
