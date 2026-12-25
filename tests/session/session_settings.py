@@ -69,6 +69,7 @@ try:
     check("the global session: its hook and xcluster allowed only (connectors and skills its own)",
           sorted(sg) == ["hooks", "permissions"] and sg["permissions"] == {"allow": ["mcp__xcluster"], "deny": []}, json.dumps(sg))
     check("sub_bash_max: a sub-session reads 8000 characters of a command output", s1.get("bashOutputMaxChars") == 8000 and "bashOutputMaxChars" not in sg, json.dumps(s1))
+    check("sub_short_skills off: the skill list of claude", "skillListingBudgetFraction" not in s1, json.dumps(s1))
 
     before = starts_of(w1)
     said = c.ask({"cmd": "connectors", "session": w1, "connectors": ["Canva"]})

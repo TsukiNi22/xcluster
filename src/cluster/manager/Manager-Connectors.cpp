@@ -294,6 +294,7 @@ _cold std::string cluster::Manager::sessionSettings_(const cluster::SessionSpec&
     if (!flags["skillOverrides"].empty()) settings["skillOverrides"] = flags["skillOverrides"];
     if (flags.contains("enabledPlugins")) settings["enabledPlugins"] = flags["enabledPlugins"];
     if (sub && c.subBashMax > 0) settings["bashOutputMaxChars"] = c.subBashMax; // past it: a file, its path given
+    if (sub && c.subShortSkills) settings["skillListingBudgetFraction"] = 0.005; // half of claude's
     const std::filesystem::path file = cluster::runtime_dir() / "settings" / (spec.id + ".json");
     std::error_code error;
     if (settings.empty()) {

@@ -439,6 +439,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "sub_bash_max", "Sub-sessions: command output read", SettingKind::Int, {}, "characters of a "
                 "command output a sub-session reads at once; a longer one is kept in a file, its path given (4000-128000; 0: as Claude Code does, 30000); at their next start", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.subBashMax);}},
+            {"agent", "sub_short_skills", "Sub-sessions: short skill list", SettingKind::Bool, {}, "half the usual room for the list of skills: the least used "
+                "are listed by their name only (they may be picked less often); at their next start", false,
+                [](const cluster::Config& cf) {return cf.subShortSkills ? std::string("true") : std::string("false");}},
             {"agent", "sub_read", "Sub-sessions: see their tasks", SettingKind::Bool, {}, "a sub-session lists its own tasks and schedules (MCP task_list, "
                 "schedule_list: the ones it made; never the others). Off: it has no such tool", false, [](const cluster::Config& cf) {return cf.subRead ? std::string("true") : std::string("false");}},
             {"agent", "sub_tasks", "Sub-sessions: queue tasks", SettingKind::Bool, {}, "a sub-session queues tasks for itself or another session (MCP "
