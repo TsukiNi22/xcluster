@@ -103,6 +103,9 @@ foreach(component IN LISTS ARCH_COMPONENTS)
     # Content: .PKGINFO first, .MTREE, then the tree, owned by root
     file(GLOB entries RELATIVE "${root}" "${root}/*")
     list(REMOVE_ITEM entries ".PKGINFO" ".MTREE")
+    if(entries AND NOT entries STREQUAL "usr") # /bin is a link to /usr/bin: pacman refuses such a package
+        message(FATAL_ERROR "Arch package ${name}: files outside usr/ (${entries})")
+    endif()
     set(owner --uid 0 --gid 0 --uname root --gname root)
     execute_process(
         COMMAND ${ARCH_BSDTAR} -czf .MTREE --format=mtree ${owner}

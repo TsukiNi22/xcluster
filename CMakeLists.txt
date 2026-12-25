@@ -597,7 +597,6 @@ set(CPACK_PACKAGE_CONTACT "contact@tsukini.studio")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
 
-set(CPACK_GENERATOR "RPM;DEB")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION # folders owned by the shells and the system
     /usr/share/bash-completion
     /usr/share/bash-completion/completions
@@ -608,15 +607,30 @@ set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION # folders owned by the shells 
     /usr/share/licenses
 )
 
-# Arch Linux (pacman): CPack External generator, one .pkg.tar.zst per component written by cmake/package/CPackArch.cmake
+# The shared libraries of a package are those of the system that builds it: the CI builds each format in its own distribution
+# (RPM Fedora, DEB Debian, ARCH Arch Linux) and sets XCLUSTER_PACKAGE_FORMATS to this format
+set(XCLUSTER_PACKAGE_FORMATS "" CACHE STRING "Formats of the packages: RPM, DEB, ARCH (empty: all of them)")
+set(PACKAGE_FORMATS ${XCLUSTER_PACKAGE_FORMATS})
 find_program(BSDTAR_PROGRAM bsdtar)
-if(BSDTAR_PROGRAM)
-    list(APPEND CPACK_GENERATOR "External")
+if(NOT PACKAGE_FORMATS)
+    set(PACKAGE_FORMATS RPM DEB)
+    if(BSDTAR_PROGRAM)
+        list(APPEND PACKAGE_FORMATS ARCH)
+    else()
+        message(STATUS "Arch packages skipped: bsdtar (libarchive) not found")
+    endif()
+elseif("ARCH" IN_LIST PACKAGE_FORMATS AND NOT BSDTAR_PROGRAM)
+    message(FATAL_ERROR "Arch packages need bsdtar (libarchive)")
+endif()
+
+# Arch Linux (pacman): CPack External generator, one .pkg.tar.zst per component written by cmake/package/CPackArch.cmake
+set(CPACK_GENERATOR ${PACKAGE_FORMATS})
+if("ARCH" IN_LIST PACKAGE_FORMATS)
+    list(TRANSFORM CPACK_GENERATOR REPLACE "^ARCH$" "External")
     set(CPACK_EXTERNAL_ENABLE_STAGING ON)
     set(CPACK_EXTERNAL_PACKAGE_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/package/CPackArch.cmake")
-else()
-    message(STATUS "Arch packages skipped: bsdtar (libarchive) not found")
 endif()
+set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_SOURCE_DIR}/cmake/package/CPackProjectConfig.cmake") # prefix of each generator
 
 # Package base: the executable <name>
 set(PACKAGE_BIN "${TARGET}")
@@ -766,6 +780,13 @@ set(CPACK_ARCH_BIN_PACKAGE_ARCHITECTURE "${CMAKE_SYSTEM_PROCESSOR}")
 set(CPACK_RPM_PACKAGE_LICENSE "MIT")
 
 # Debian
+# Written: read from dpkg when unset, empty where it is missing, and apt ignores a package without an architecture
+set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
+# Built on Debian: the versions of the shared libraries are read from the executable (dpkg-shlibdeps)
+find_program(SHLIBDEPS_PROGRAM dpkg-shlibdeps)
+if(SHLIBDEPS_PROGRAM AND EXISTS "/etc/debian_version")
+    set(CPACK_DEBIAN_BIN_PACKAGE_SHLIBDEPS ON)
+endif()
 set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TsukiNi22")
 set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/TsukiNi22/xcluster")
 # Half the size of the default gzip: the packages repository takes no file over 100 MB

@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[sessions] stall_minutes` (10): messages waiting behind a turn without a sign of life: why it holds, one recovery.
 
 ### Changed
+- Terminal and window: typing and display stay fast in long conversations (built lines kept, work moved off the key path, slow when unfocused).
+- Packages: DEB built on Debian 13 and Arch on Arch Linux; a format is published once it installs and runs in a clean container.
 - The start menu is back exactly as in 3.22.1 (terminal and window), with the instances behind `i`.
 - `[ui] start_instance`: `main` (default), `last`; the instance is no longer asked before the menu.
 - A queued prompt or a sub-session reply never cuts a compaction.
@@ -44,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The window draws the markdown tables of the answers.
 
 ### Fixed
+- DEB without an architecture (ignored by apt); Arch package installed outside `/usr`.
 - Sessions stuck on "waiting for the model" after a popup of xcluster answered mid-turn.
 - Tables: an empty cell (often the first of the header) no longer shifts the columns; one splitter for every front-end and the translated view (`\|`, code spans, `<br>`, alignment, no outer pipes; too narrow: the columns left out are told).
 - An open question of the global session could hold it, and the sessions behind it, for hours.

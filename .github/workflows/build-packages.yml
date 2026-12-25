@@ -22,8 +22,14 @@ concurrency:
 
 env:
   NAME: "xcluster" # the packages <name>-op / -db / -as (the executable) and the global <name>, each in the stable or the -pre channel
+  # libutils of the Debian and Arch builds: built from its sources (its published packages are built on Fedora, their static
+  # libraries do not link elsewhere)
+  LIBUTILS_TAG: "v5.3.1-pre"
+  LIBUTILS_COMMIT: "73060b2ea8562eb922a366fc4e04a8c7167b8c3b"
 
 jobs:
+  # RPM (Fedora). DEB and Arch below, each built in its own distribution; every format is installed in a clean container before
+  # it is published
   build-packages:
     runs-on: ${{ vars.RUNNER }}
     defaults:
@@ -58,7 +64,8 @@ jobs:
         run: |
           set -e
           git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
-          cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }}
+          cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
+            -DXCLUSTER_PACKAGE_FORMATS=RPM
           cmake --build build --target package_release --parallel $(nproc)
         timeout-minutes: 150 # Debug, Asan and Optimized, the compilations bounded by the memory (cmake/jobs-gate.sh)
 
@@ -68,25 +75,237 @@ jobs:
       - name: Check packages
         run: |
           set -euo pipefail
-          # Expected files: <name>-<variant>-<version>-Linux-bin.<ext> and <name>-<version>-Linux.<ext> (<version> = X.Y.Z or pre-X.Y.Z)
+          # Expected files: <name>-<variant>-<version>-Linux-bin.rpm and <name>-<version>-Linux.rpm (<version> = X.Y.Z or pre-X.Y.Z)
           check() { # <package> <file pattern>
-            for ext in rpm deb; do
-              pattern="${2//@ext@/$ext}"
-              FILE=$(find ./build -maxdepth 1 -name "$pattern" -print -quit)
-              if [ -z "$FILE" ]; then
-                echo "::error title=Missing package (${ext^^})::Package '$1' (.$ext) not found (pattern: $pattern)"
-                exit 1
-              fi
-              echo "✓ Package '$1' (.$ext) ok -> $(basename "$FILE")"
-            done
+            FILE=$(find ./build -maxdepth 1 -name "$2" -print -quit)
+            if [ -z "$FILE" ]; then
+              echo "::error title=Missing package (RPM)::Package '$1' (.rpm) not found (pattern: $2)"
+              exit 1
+            fi
+            echo "✓ Package '$1' (.rpm) ok -> $(basename "$FILE")"
           }
 
           for variant in op db as; do
-            check "$NAME-$variant" "$NAME-$variant-*-Linux-bin.@ext@"
+            check "$NAME-$variant" "$NAME-$variant-*-Linux-bin.rpm"
           done
-          check "$NAME" "$NAME-*-Linux.@ext@"
+          check "$NAME" "$NAME-*-Linux.rpm"
 
-      - name: Check packages (Arch)
+      - name: Upload compiled packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: compiled-packages-rpm
+          path: build/*.rpm
+          retention-days: 1
+
+  check-rpm:
+    needs: build-packages
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: fedora:44
+
+    steps:
+      - name: Download compiled packages
+        uses: actions/download-artifact@v7
+        with:
+          name: compiled-packages-rpm
+          path: packages
+
+      - name: Install in a clean container and run
+        run: |
+          set -euo pipefail
+          cd packages
+          for variant in as db op; do
+            dnf install -y -q ./"$NAME"-"$variant"-*-Linux-bin.rpm
+            ASAN_OPTIONS=detect_leaks=0 /usr/bin/xcluster --version
+            rpm -e "$(rpm -qp --qf '%{NAME}' ./"$NAME"-"$variant"-*-Linux-bin.rpm)"
+          done
+          dnf install -y -q ./"$NAME"-op-*-Linux-bin.rpm ./"$NAME"-*-Linux.rpm
+          /usr/bin/xcluster --version
+
+  build-deb:
+    continue-on-error: true # not proven: this format is not published, the other ones are
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: debian:trixie # the oldest Debian the DEB runs on (Qt 6.8)
+
+    steps:
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential clang libclang-rt-dev cmake git ca-certificates python3 \
+            pkg-config dpkg-dev file binutils libssl-dev nlohmann-json3-dev libtomlplusplus-dev qt6-base-dev
+        timeout-minutes: 15
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Build and install libutils
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch "$LIBUTILS_TAG" https://github.com/TsukiNi22/libutils.git /tmp/libutils
+          if [ "$(git -C /tmp/libutils rev-parse HEAD)" != "$LIBUTILS_COMMIT" ]; then
+            echo "::error title=libutils::the tag $LIBUTILS_TAG is not the commit $LIBUTILS_COMMIT"
+            exit 1
+          fi
+          mkdir -p /tmp/libutils-packages
+          for type in Debug Asan Optimized dev; do
+            build_type="$type"
+            dev=OFF
+            if [ "$type" = dev ]; then
+              build_type=Optimized
+              dev=ON
+            fi
+            cmake -S /tmp/libutils -B /tmp/build-utils -DCMAKE_BUILD_TYPE="$build_type" -DUTILS_DEV_PACKAGE="$dev"
+            cmake --build /tmp/build-utils --parallel "$(nproc)"
+            (cd /tmp/build-utils && cpack -G DEB)
+            find /tmp/build-utils -maxdepth 1 -name '*.deb' -exec mv {} /tmp/libutils-packages/ \;
+          done
+          apt-get install -y -qq --no-install-recommends /tmp/libutils-packages/*.deb
+        timeout-minutes: 45
+
+      - name: Build packages (Release)
+        run: |
+          set -e
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
+          cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
+            -DXCLUSTER_PACKAGE_FORMATS=DEB
+          cmake --build build --target package_release --parallel $(nproc)
+        timeout-minutes: 150
+
+      - name: Check packages
+        run: |
+          set -euo pipefail
+          # Expected files: <name>-<variant>-<version>-Linux-bin.deb and <name>-<version>-Linux.deb (<version> = X.Y.Z or pre-X.Y.Z)
+          check() { # <package> <file pattern>
+            FILE=$(find ./build -maxdepth 1 -name "$2" -print -quit)
+            if [ -z "$FILE" ]; then
+              echo "::error title=Missing package (DEB)::Package '$1' (.deb) not found (pattern: $2)"
+              exit 1
+            fi
+            echo "✓ Package '$1' (.deb) ok -> $(basename "$FILE")"
+          }
+
+          for variant in op db as; do
+            check "$NAME-$variant" "$NAME-$variant-*-Linux-bin.deb"
+          done
+          check "$NAME" "$NAME-*-Linux.deb"
+
+      - name: Upload compiled packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: compiled-packages-deb
+          path: build/*.deb
+          retention-days: 1
+
+  check-deb:
+    needs: build-deb
+    continue-on-error: true # not proven: this format is not published, the other ones are
+    outputs:
+      proven: ${{ steps.run.outputs.proven }}
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: debian:trixie
+
+    steps:
+      - name: Download compiled packages
+        uses: actions/download-artifact@v7
+        with:
+          name: compiled-packages-deb
+          path: packages
+
+      - name: Install in a clean container and run
+        id: run
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          cd packages
+          for file in ./*.deb; do
+            if [ "$(dpkg-deb -f "$file" Architecture)" != amd64 ]; then
+              echo "::error title=Architecture::$file has no amd64 architecture"
+              exit 1
+            fi
+          done
+          for variant in as db op; do
+            apt-get install -y -qq --no-install-recommends ./"$NAME"-"$variant"-*-Linux-bin.deb
+            ASAN_OPTIONS=detect_leaks=0 /usr/bin/xcluster --version
+            dpkg -r "$(dpkg-deb -f ./"$NAME"-"$variant"-*-Linux-bin.deb Package)"
+          done
+          apt-get install -y -qq --no-install-recommends ./"$NAME"-op-*-Linux-bin.deb ./"$NAME"-*-Linux.deb
+          /usr/bin/xcluster --version
+          echo "proven=true" >> "$GITHUB_OUTPUT"
+
+  build-arch:
+    continue-on-error: true # not proven: this format is not published, the other ones are
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: archlinux:latest
+
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel clang compiler-rt cmake git python openssl nlohmann-json tomlplusplus qt6-base
+        timeout-minutes: 15
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Build and install libutils
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch "$LIBUTILS_TAG" https://github.com/TsukiNi22/libutils.git /tmp/libutils
+          if [ "$(git -C /tmp/libutils rev-parse HEAD)" != "$LIBUTILS_COMMIT" ]; then
+            echo "::error title=libutils::the tag $LIBUTILS_TAG is not the commit $LIBUTILS_COMMIT"
+            exit 1
+          fi
+          mkdir -p /tmp/libutils-packages
+          for type in Debug Asan Optimized dev; do
+            build_type="$type"
+            dev=OFF
+            if [ "$type" = dev ]; then
+              build_type=Optimized
+              dev=ON
+            fi
+            cmake -S /tmp/libutils -B /tmp/build-utils -DCMAKE_BUILD_TYPE="$build_type" -DUTILS_DEV_PACKAGE="$dev"
+            cmake --build /tmp/build-utils --parallel "$(nproc)"
+            (cd /tmp/build-utils && cpack -G External)
+            find /tmp/build-utils -maxdepth 1 -name '*.pkg.tar.zst' -exec mv {} /tmp/libutils-packages/ \;
+          done
+          pacman -U --noconfirm /tmp/libutils-packages/*.pkg.tar.zst
+        timeout-minutes: 45
+
+      - name: Build packages (Release)
+        run: |
+          set -e
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
+          cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
+            -DXCLUSTER_PACKAGE_FORMATS=ARCH
+          cmake --build build --target package_release --parallel $(nproc)
+        timeout-minutes: 150
+
+      - name: Check packages
         run: |
           set -euo pipefail
           # Expected files: <package>-<pkgver>-<pkgrel>-<arch>.pkg.tar.zst, one per package (named like the RPM / DEB packages)
@@ -108,17 +327,55 @@ jobs:
       - name: Upload compiled packages
         uses: actions/upload-artifact@v6
         with:
-          name: compiled-packages
-          path: |
-            build/*.rpm
-            build/*.deb
-            build/*.pkg.tar.zst
+          name: compiled-packages-arch
+          path: build/*.pkg.tar.zst
           retention-days: 1
+
+  check-arch:
+    needs: build-arch
+    continue-on-error: true # not proven: this format is not published, the other ones are
+    outputs:
+      proven: ${{ steps.run.outputs.proven }}
+    runs-on: ${{ vars.RUNNER }}
+    defaults:
+      run:
+        shell: bash
+
+    container:
+      image: archlinux:latest
+
+    steps:
+      - name: Download compiled packages
+        uses: actions/download-artifact@v7
+        with:
+          name: compiled-packages-arch
+          path: packages
+
+      - name: Install in a clean container and run
+        id: run
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm > /dev/null
+          cd packages
+          for variant in as db op; do
+            pacman -U --noconfirm ./"$NAME"-"$variant"-*x86_64.pkg.tar.zst
+            name="$(pacman -Qqp ./"$NAME"-"$variant"-*x86_64.pkg.tar.zst)"
+            if pacman -Qlq "$name" | grep -v '^/usr/'; then
+              echo "::error title=Layout::$name installs files outside /usr"
+              exit 1
+            fi
+            ASAN_OPTIONS=detect_leaks=0 /usr/bin/xcluster --version
+            pacman -R --noconfirm "$name"
+          done
+          pacman -U --noconfirm ./"$NAME"-op-*x86_64.pkg.tar.zst ./"$NAME"-*any.pkg.tar.zst
+          /usr/bin/xcluster --version
+          echo "proven=true" >> "$GITHUB_OUTPUT"
 
   # >>> gh-pages >>> (removed by setup.sh without the gh-pages option: the packages stay as artifacts of the run)
   sync-online-packages:
-    needs: build-packages
-    if: needs.build-packages.result == 'success'
+    needs: [build-packages, check-rpm, check-deb, check-arch]
+    # The RPM always; DEB and Arch only when their install in a clean container passed
+    if: ${{ !cancelled() && needs.build-packages.result == 'success' && needs.check-rpm.result == 'success' }}
     permissions:
       contents: write
 
@@ -131,12 +388,34 @@ jobs:
       image: ghcr.io/tsukini22/package:latest
 
     steps:
-      - name: Download compiled packages
+      - name: Download compiled packages (RPM)
         uses: actions/download-artifact@v7
         with:
-          pattern: compiled-packages*
-          merge-multiple: true
+          name: compiled-packages-rpm
           path: build
+
+      - name: Download compiled packages (DEB)
+        if: needs.check-deb.outputs.proven == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: compiled-packages-deb
+          path: build
+
+      - name: Download compiled packages (Arch)
+        if: needs.check-arch.outputs.proven == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          name: compiled-packages-arch
+          path: build
+
+      - name: Formats not published
+        if: needs.check-deb.outputs.proven != 'true' || needs.check-arch.outputs.proven != 'true'
+        env:
+          DEB: ${{ needs.check-deb.outputs.proven }}
+          ARCH: ${{ needs.check-arch.outputs.proven }}
+        run: |
+          [ "$DEB" = true ] || echo "::warning title=DEB not published::its build or its install in a clean container failed"
+          [ "$ARCH" = true ] || echo "::warning title=Arch not published::its build or its install in a clean container failed"
 
       - name: Checkout xcluster - gh-pages
         uses: actions/checkout@v5
@@ -203,6 +482,7 @@ jobs:
           gpg --batch --yes --pinentry-mode loopback --passphrase "${{ secrets.GPG_PASSPHRASE }}" --detach-sign --armor repodata/repomd.xml
 
       - name: Sync files into gh-pages (DEB)
+        if: needs.check-deb.outputs.proven == 'true'
         run: |
           set -euo pipefail
           POOL_DIR="gh-pages/debian/pool/main"
@@ -221,6 +501,7 @@ jobs:
           prune_pre "$POOL_DIR" deb
 
       - name: Update metadata and signature (DEB)
+        if: needs.check-deb.outputs.proven == 'true'
         working-directory: gh-pages/debian
         run: |
           set -euo pipefail
@@ -256,6 +537,7 @@ jobs:
             --clearsign -o dists/stable/InRelease dists/stable/Release
 
       - name: Sync files into gh-pages (Arch)
+        if: needs.check-arch.outputs.proven == 'true'
         run: |
           set -euo pipefail
           REPO_DIR="gh-pages/arch/x86_64"
@@ -276,6 +558,7 @@ jobs:
               | while read -r file; do echo "Prune old pre-release: $file"; rm -f "${REPO_DIR:?}/${file:?}" "${REPO_DIR:?}/${file:?}.sig"; done
 
       - name: Update metadata and signature (Arch)
+        if: needs.check-arch.outputs.proven == 'true'
         working-directory: gh-pages/arch/x86_64
         run: |
           set -euo pipefail
