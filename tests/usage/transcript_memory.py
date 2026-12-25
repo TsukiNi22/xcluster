@@ -93,6 +93,17 @@ try:
     head = (ask({"cmd": "transcript", "session": sid, "from": 0, "count": 1}).get("data") or {}).get("entries", [{}])[0].get("text", "")
     check("back to the very start of the log", head.startswith("entry 0 "), head[:40])
     check("nothing older left", got.get("older", -1) == 0, json.dumps(got))
+    # read from the disk in pieces: every entry there once, in its order
+    seen = []
+    start = 0
+    total = in_memory(sid)
+    while start < total:
+        page = (ask({"cmd": "transcript", "session": sid, "from": start, "count": 500}).get("data") or {}).get("entries", [])
+        if not page:
+            break
+        seen += [int(e["text"].split()[1]) for e in page if e.get("text", "").startswith("entry ")]
+        start += len(page)
+    check("every entry read back once, in order", seen == list(range(ENTRIES)), f"{len(seen)} read, first gaps: {seen[:3]}")
 finally:
     stop(core)
     os.system(f"pkill -f {T} > /dev/null 2>&1")
