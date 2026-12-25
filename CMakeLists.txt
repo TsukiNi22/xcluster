@@ -214,6 +214,7 @@ set(SRC
     src/cluster/tools/CodeMode-Settings.cpp
     src/cluster/tools/Skills.cpp
     src/cluster/tools/Plugins.cpp
+    src/cluster/tools/Aliases.cpp
     src/cluster/manager/Policy.cpp
     src/cluster/session/Tree.cpp
     src/cluster/base/Paths.cpp

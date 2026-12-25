@@ -272,8 +272,8 @@ _cold bool cluster::setting_protected(const std::string& section, const std::str
         "mcp.servers", "mcp.shared", "orchestrator.sub_add", "orchestrator.sub_kill_own", "orchestrator.sub_see_others", "orchestrator.kill_on_oom", "orchestrator.memory_guard", "orchestrator.guard_free_mb", "ui.editor", "ui.image_viewer", "ui.terminal", "user.editor", "service.terminal", "service.python", "service.frontend", "voice.listen_command", "voice.say_command",
         // the path of a file the global session may then read and write (config_read, config_write): ~/.bashrc, ~/.ssh/id_rsa
         "voice.words", "voice.vocabulary", "global.prompt", "sessions.prompt",
-        "codemode.sandbox"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
-    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "tooldup" || section == "limits" || section == "policy" || section == "attachments" || section == "images"
+        "codemode.sandbox", "agent.alias_rights"}; // the scripts of the code-mode skill out of the OS sandbox: with the rights of the user
+    return section == "commands" || section == "mcp_tools" || section == "plugins" || section.starts_with("plugins.") || section == "tooldup" || section == "limits" || section == "policy" || section == "attachments" || section == "images" || section == "aliases"
         || (section == "sessions" && key == "budget_usd") || keys.contains(section + "." + key);
 }
 

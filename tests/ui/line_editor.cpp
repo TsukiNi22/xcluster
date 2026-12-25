@@ -48,6 +48,7 @@ int shares_checks(void); // who spent what of a window: usage/shares.cpp
 int background_checks(void); // the background work of a session: background_view.cpp
 int change_cost_checks(void); // what a pending change costs: session/change_cost.cpp
 int pictures_checks(void); // the pictures of a prompt: session/pictures.cpp
+int aliases_checks(void);  // the alias registry: tools/aliases.cpp
 int table_checks(void); // the markdown tables, every front-end: markdown_tables.cpp
 int field_checks(void); // data with nulls, read and drawn: json_field.cpp
 
@@ -797,6 +798,7 @@ int main(void)
     failures += background_checks();
     failures += change_cost_checks();
     failures += pictures_checks();
+    failures += aliases_checks();
     failures += table_checks();
     failures += field_checks();
     if (failures == 0) std::cout << "line_editor: ok" << std::endl;

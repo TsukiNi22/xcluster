@@ -1263,6 +1263,7 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             [name](const cluster::Config& cf) {return cf.keys.contains(name) ? cf.keys.at(name) : std::string();}});
     }
     pages.push_back(cluster::orchestrator_settings_page()); // Orchestrator-Settings.cpp
+    pages.push_back(cluster::aliases_settings_page());      // Aliases.cpp
     // the special pages at the end (a line of tabs of their own): the Overview, Code mode, then Debug
     pages.push_back(overview_page_(pages));
     pages.push_back(cluster::code_mode_settings_page(c));

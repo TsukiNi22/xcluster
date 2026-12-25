@@ -496,7 +496,7 @@ _cold cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::Json& r
 
 _cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
 {
-    cluster::Json tools = cluster::Json::array({"report_status", "summarize"}); // summarize: a file / a text read by a small model, its gist only in its context
+    cluster::Json tools = cluster::Json::array({"report_status", "summarize", "shell_alias"}); // summarize: a file / a text read by a small model, its gist only in its context
     if (lead) { // a sub-global: the sessions under it (and of its category), their tasks and schedules, their places, a push asked to the user
         for (const char* tool: {"session_list", "session_status", "session_read", "session_send", "session_wait", "session_interrupt", "session_close", "session_describe",
             "lead_push", "task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act",

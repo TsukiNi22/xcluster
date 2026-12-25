@@ -112,6 +112,8 @@ _cold _nodiscard std::string install_package(const std::string& package, cluster
 // global session (MCP: settings_set, config_write) - it asks the user to change them in the settings page
 // the Code mode page (CodeMode-Settings.cpp): the stats of the code modes for a period, the settings of the code-mode skill, the route of each server, the profiles
 _cold _nodiscard cluster::SettingsPage code_mode_settings_page(const cluster::Config& config);
+// the Aliases page (Aliases.cpp): what the sessions decide, then every alias of the shell, the ones to decide first
+_cold _nodiscard cluster::SettingsPage aliases_settings_page(void);
 _cold _nodiscard bool setting_protected(const std::string& section, const std::string& key);
 _cold _nodiscard bool web_may(const cluster::Config& config, const std::string& section);   // a device of the web page may change this section ([web] settings)
 inline constexpr const char* WEB_READ_ONLY = "read only from the web page: the computer allows it in its settings (Web > Settings from the page)";

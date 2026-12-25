@@ -323,6 +323,8 @@ _cold void cluster::Config::load(void)
     if (cluster::report_rank(this->reportRule) < 0) this->reportRule = "session";
     this->reportMax = table["agent"]["report_max"].value_or(this->reportMax);
     if (cluster::report_rank(this->reportMax) < 0) this->reportMax = "all";
+    this->aliasRights = table["agent"]["alias_rights"].value_or(this->aliasRights);
+    if (this->aliasRights != "ask" && this->aliasRights != "off") this->aliasRights = "undecided";
     this->jobReport = table["agent"]["job_report"].value_or(this->jobReport);
     if (this->jobReport != "parent" && this->jobReport != "both") this->jobReport = "self";
     this->reportEverything = table["agent"]["report_everything"].value_or(this->reportEverything);

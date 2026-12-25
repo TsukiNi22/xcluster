@@ -17,6 +17,7 @@ File Description:
 #include "cluster/voice/VoiceEngines.hpp"
 #include "cluster/tools/CodeExternal.hpp"
 #include "cluster/tools/ToolManager.hpp"
+#include "cluster/tools/Aliases.hpp"
 #include "cluster/voice/Vocabulary.hpp"
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_choice, context_override, context_measured
@@ -290,6 +291,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
         if (where.first == "codemode") cluster::codemode_setting_set(where.second, change.second);
         else if (where.first == "toolstate") cluster::tools_state_set(where.second, change.second); // <config>/tools.json, never config.toml
         else if (where.first == "tooldup") cluster::tools_duplicate_set(where.second, change.second); // the same file
+        else if (where.first == "aliases") (void)cluster::alias_decide(where.second, change.second, "user"); // <config>/aliases.json
         else others = true;
     }
     if (!others) return;
@@ -306,7 +308,7 @@ _cold void cluster::settings_write(const cluster::Config& config,
     }
     for (const auto &[where, change]: changes) {
         const auto &[section, key] = where;
-        if (section == "codemode" || section == "toolstate" || section == "tooldup") continue;
+        if (section == "codemode" || section == "toolstate" || section == "tooldup" || section == "aliases") continue;
         const std::string value = encode_(change.first, change.second);
         std::size_t start = lines.size();
         std::size_t end = lines.size();

@@ -17,6 +17,7 @@ File Description:
 #include "cluster/orchestrator/Orchestrator.hpp"
 #include "cluster/session/Attachments.hpp"
 #include "cluster/tools/CodeExternal.hpp"
+#include "cluster/tools/Aliases.hpp"
 #include "cluster/voice/VoiceEngines.hpp"
 #include "cluster/session/External.hpp"
 #include "cluster/manager/Services.hpp"
@@ -262,6 +263,21 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (from_sub || from_web) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the code mode is the global session's");
             manager.codeMode().record(request);
             if (request.value("close", false) == true) manager.codeMode().close();
+        } else if (cmd == "shell_alias") {
+            // the alias registry: listed, and decided by a session within [agent] alias_rights (the user: the settings page)
+            if (cluster::control_detail::arg_(request, "action", "list") == "decide") {
+                const std::optional<cluster::Snapshot> asker = from_sub ? manager.snapshot(owner) : std::nullopt;
+                const std::string by = from_sub ? "session:" + (asker ? asker->spec.name : owner) : from_global ? std::string("session:global") : std::string("user");
+                data = {{"done", cluster::alias_decide(cluster::control_detail::arg_(request, "name"), cluster::control_detail::arg_(request, "decision"), by,
+                    cluster::control_detail::arg_(request, "note"), manager.config().aliasRights)}};
+            } else {
+                const std::string name = cluster::control_detail::arg_(request, "name");
+                data = cluster::Json::array();
+                for (const cluster::Alias& a: cluster::alias_list(true)) // one asked, else those nobody decided which are not plain shortcuts
+                    if (name.empty() ? a.decision == "undecided" && a.category != "shortcut" : a.name == name)
+                        data.push_back({{"name", a.name}, {"value", a.value}, {"category", a.category}, {"applies", a.decision == "undecided" ? a.standard : a.decision},
+                            {"decision", a.decision}, {"by", a.by}, {"note", a.note}});
+            }
         } else if (cmd == "code_profile_list") {
             // the profiles of the code mode: their header, the custom servers each one applies to (by its name), the route it gives
             data = cluster::Json::array();
@@ -972,7 +988,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             cluster::accounts_status_set(manager.accountsJson()); // the Accounts page: the providers and the spending as they are now
             for (const cluster::SettingsPage& page: cluster::settings_pages(manager.config()))
                 for (const cluster::Setting& setting: page.settings)
-                    if (section.empty() || section == setting.section)
+                    if (section.empty() ? setting.section != "aliases" : section == setting.section) // the aliases (hundreds): asked by their section
                         data.push_back({{"section", setting.section}, {"key", setting.key}, {"label", setting.label}, {"value", setting.value(manager.config())},
                             {"problem", cluster::setting_requirement(manager, setting, setting.value(manager.config())).problem},
                             {"package", cluster::setting_requirement(manager, setting, setting.value(manager.config())).package},

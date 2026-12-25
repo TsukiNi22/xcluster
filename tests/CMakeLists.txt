@@ -7,7 +7,7 @@ set(TEST_SRC ${SRC})
 list(FILTER TEST_SRC EXCLUDE REGEX "/(main|Tty|Gui|Docs)\\.cpp$|/ui/(tty/(app|input|prompt|view|popup|page)|gui)/")
 list(TRANSFORM TEST_SRC PREPEND ${CMAKE_SOURCE_DIR}/)
 
-add_executable(unit_tests ui/line_editor.cpp ui/background_view.cpp ui/json_field.cpp ui/markdown_tables.cpp ui/vision_view.cpp usage/burn.cpp usage/shares.cpp session/change_cost.cpp session/pictures.cpp ${TEST_SRC})
+add_executable(unit_tests ui/line_editor.cpp ui/background_view.cpp ui/json_field.cpp ui/markdown_tables.cpp ui/vision_view.cpp usage/burn.cpp usage/shares.cpp session/change_cost.cpp session/pictures.cpp tools/aliases.cpp ${TEST_SRC})
 target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
 target_compile_options(unit_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/include/cluster/base/JsonAssert.hpp")
 target_compile_definitions(unit_tests PRIVATE ${XCLUSTER_DEFINITIONS})
