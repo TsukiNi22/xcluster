@@ -573,7 +573,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             // the sub-agents of a session (with their activity), or of every session (without it)
             const std::string id = cluster::control_detail::arg_(request, "session");
             data = cluster::Json::array();
-            for (const cluster::Snapshot& s: manager.list(true)) {
+            for (const cluster::Snapshot& s: manager.listLight(true)) {
                 if (!id.empty() && s.spec.id != manager.resolve(id)) continue;
                 for (const cluster::SubAgent& a: s.agents) {
                     cluster::Json item = a;
@@ -823,7 +823,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
         } else if (cmd == "todos") {
             // the todo list of each session (its TodoWrite now)
             data = cluster::Json::array();
-            for (const cluster::Snapshot& s: manager.list(true))
+            for (const cluster::Snapshot& s: manager.listLight(true))
                 if (!s.todos.empty()) data.push_back({{"session", s.spec.id}, {"name", s.spec.global ? std::string("global") : s.spec.name}, {"todos", s.todos}});
         } else if (cmd == "search") {
             data = cluster::Json::array();

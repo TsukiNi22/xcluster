@@ -23,6 +23,7 @@ File Description:
     #include <utils/utils.hpp>        // _cold, _nodiscard, utils::encapsulation::Process
     #include "../base/Types.hpp"      // cluster::Snapshot, cluster::Json
     #include "../agent/Auth.hpp"      // cluster::Backend, cluster::Env
+    #include "../manager/sync/Delta.hpp" // cluster::Delta
     #include "../base/Tools.hpp"      // cluster::ProcessInfo
     #include <functional>             // std::function
     #include <filesystem>             // std::filesystem::path
@@ -165,7 +166,8 @@ class Session {
         std::atomic<std::int64_t> _forcedAt{0};   // a forced stop under way since (ms): nothing its agent says is read any more
         std::string _marker;                // XCLUSTER_AGENT of its agent: what it started, even detached from it
         std::uint64_t _agentStart = 0;      // the start time of that process: never another one that took its pid
-        std::int64_t _heard = 0;            // the last line read from its agent (ms)
+        std::int64_t _heard = 0;            // the last line read from its agent (ms), its start before the first one
+        bool _timers = false;               // its agent set a wake-up of its own (ScheduleWakeup, CronCreate): never put to sleep
         struct LateWake {                   // the end of a task never seen starting (a Monitor?): claude may start a turn by itself; if not, woken
             cluster::Queued prompt;
             std::int64_t due = 0;
@@ -262,6 +264,8 @@ class Session {
         _cold void unblock_(void);                         // (locked) nothing left waiting on the user: its turn goes on, idle when it is over already
         _cold void idle_(void);                            // (locked) no turn runs: idle, its queue sent
         _cold void trim_(void);                            // (locked) the entries in memory within the budget: the oldest ones dropped, counted in older
+        _cold void log_(const cluster::Entry& entry, const std::string& text); // (locked) a line of its log, not flushed
+        _cold void logDisplay_(const std::string& text);   // (locked) the newest entry, a display: logged whole, its bytes then left in the log
 
         // ------------ Function ---------- //
         _nodiscard inline bool held_(void) const {return this->_hold || this->_data.spec.halted;}; // (locked) its queue not to be sent: a change of its agent waits, or the user stopped it
@@ -270,6 +274,8 @@ class Session {
     public:
         // ---------- Pre-Function -------- //
         _cold void start(void);
+        _cold void startParked(void); // restored: its agent started with its first prompt, unless something needs it now
+        _cold bool sleepIdle(const std::int64_t idleMs); // idle longer and nothing waiting on its agent: the agent ended
         _cold _nodiscard bool handable(void) const;          // a claude agent running: an update hands it over, never waits for it
         _cold _nodiscard cluster::Json detach(void);         // (update) its reader stopped, what it is at returned; never destroyed after (empty: not handed)
         _cold void hand(const cluster::Json& kept);          // what detach() gave, before start()
@@ -359,6 +365,9 @@ class Session {
         _cold _nodiscard cluster::Queued rewind(const int back = 1, std::vector<std::string>* dropped = nullptr, const bool byUser = true); // claude: the last `back` prompts removed from the conversation, the oldest of them returned (dropped: the prompts after it; byUser: a take-back of the user, what was removed kept in rewind/; false: a keep-warm wake-up)
         _nodiscard cluster::Snapshot snapshot(void) const;
         _nodiscard cluster::Snapshot snapshotLight(void) const; // without its entries (never copied): its name, labels, state, metrics
+        _nodiscard bool holds(void) const;                      // a request waiting
+        // for a front-end that holds these entries (their hashes): only the ones it lacks; now: the hashes of all of them
+        _nodiscard cluster::Snapshot snapshotSince(const std::vector<std::uint64_t>& held, std::vector<std::uint64_t>& now, cluster::Delta& delta) const;
         _nodiscard cluster::SessionSpec spec(void) const;
         _nodiscard cluster::State state(void) const;
         _nodiscard std::tuple<cluster::State, std::size_t, bool> brief(void) const; // state, permissions waiting, one of them a safety check

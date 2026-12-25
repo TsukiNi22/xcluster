@@ -535,6 +535,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"sessions", "memory_total_mb", "Transcripts in memory, all (MB)", SettingKind::Int, {}, "every conversation in memory together: past this size, the "
                 "oldest entries of each are dropped from memory (still in their log, read again on demand)", false,
                 [](const cluster::Config& cf) {return std::to_string(cf.memoryTotalMb);}},
+            {"sessions", "sleep_idle_minutes", "Sleep after idle (min)", SettingKind::Int, {}, "a session idle this long has its agent ended (its "
+                "memory given back), started again with its conversation at the next prompt, schedule or message; never the global one, one kept warm, "
+                "reached by Remote Control, with a background task, a question or a wake-up waiting; 0: never (the default), else 60 at least", false,
+                [](const cluster::Config& cf) {return std::to_string(cf.sleepIdleMinutes);}},
             {"sessions", "memory_entries", "Transcript in memory (entries)", SettingKind::Int, {}, "also at most this number of entries in memory per "
                 "conversation; 0: off (the size only, the default)", false, [](const cluster::Config& cf) {return std::to_string(cf.memoryEntries);}},
             {"sessions", "session_policy", "Session policy", SettingKind::Choice, {"parent-child-strict", "parent-child", "siblings", "all-levels", "cross-tree"},

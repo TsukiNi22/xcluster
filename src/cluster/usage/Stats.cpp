@@ -74,7 +74,7 @@ _cold std::vector<cluster::Json> cluster::stats_blocks(cluster::Manager& manager
     const std::vector<cluster::UsageRecord> ledger = manager.usageLedger();
     const std::vector<cluster::Json> events = manager.statsEvents(now - 90 * 86400);
     std::map<std::string, std::string> names;     // a session id: its name (open or closed)
-    for (const cluster::Snapshot& s: manager.list(true))
+    for (const cluster::Snapshot& s: manager.listLight(true))
         names[s.spec.id] = s.spec.global ? "global" : s.spec.name;
     for (const cluster::SessionSpec& spec: manager.trash())
         names.emplace(spec.id, spec.name + " (closed)");

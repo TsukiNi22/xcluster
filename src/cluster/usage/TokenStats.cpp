@@ -137,7 +137,7 @@ _cold cluster::Json cluster::token_stats(cluster::Manager& manager, const std::s
     local.tm_hour = local.tm_min = local.tm_sec = 0;
     const std::array<std::int64_t, 4> from = {static_cast<std::int64_t>(std::mktime(&local)), now - 7 * 86400, now - 30 * 86400, 0};
     std::map<std::string, std::string> names; // a session id: its name (open or closed)
-    for (const cluster::Snapshot& s: manager.list(true))
+    for (const cluster::Snapshot& s: manager.listLight(true))
         names[s.spec.id] = s.spec.global ? "global" : s.spec.name;
     for (const cluster::SessionSpec& spec: manager.trash())
         names.emplace(spec.id, spec.name + " (closed)");

@@ -312,6 +312,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
                 this->entry_(cluster::EntryKind::Thinking, block.value("thinking", std::string()));
                 this->_data.thinking.clear();
             } else if (kind == "tool_use") {
+                if (const std::string name = block.value("name", std::string()); name == "ScheduleWakeup" || name == "CronCreate") this->_timers = true;
                 this->tool_(block.value("id", std::string()), block.value("name", std::string()), block.value("input", cluster::Json::object()));
                 this->delegateWork_(block.value("name", std::string()), block.value("input", cluster::Json::object()));
                 this->step_("tools");
