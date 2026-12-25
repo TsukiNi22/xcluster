@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Setting `[agent] task_tools`: the task list tools for all sessions (default) or for the global and sub-global ones only.
 - Setting `[agent] sub_short_skills` (off): half the room for the skill list of a sub-session.
 - Setting `[agent] sub_bash_max` (8000): a longer command output of a sub-session is kept in a file, its path given.
+- Setting `[agent] replies_wait` (off): an answer whose background still runs, with no question, is read with the next prompt instead of waking its reader.
 
 ### Changed
 

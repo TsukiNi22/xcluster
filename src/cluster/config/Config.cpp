@@ -328,6 +328,7 @@ _cold void cluster::Config::load(void)
     this->jobReport = table["agent"]["job_report"].value_or(this->jobReport);
     if (this->jobReport != "parent" && this->jobReport != "both") this->jobReport = "self";
     this->reportEverything = table["agent"]["report_everything"].value_or(this->reportEverything);
+    this->repliesWait = table["agent"]["replies_wait"].value_or(this->repliesWait);
     this->relayBatch = std::clamp(static_cast<int>(table["agent"]["relay_batch"].value_or(this->relayBatch)), 0, 60);
     this->compactWait = table["agent"]["compact_wait"].value_or(this->compactWait);
     this->pollHint = table["agent"]["poll_hint"].value_or(this->pollHint);

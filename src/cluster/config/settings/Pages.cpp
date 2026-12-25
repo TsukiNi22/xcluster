@@ -409,6 +409,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
             {"agent", "report_everything", "Report every turn of every session", SettingKind::Bool, {}, "as before 3.24.1: each turn a background wakes, "
                 "whatever the rule of the session (a turn of the one reading it each)", false,
                 [](const cluster::Config& cf) {return cf.reportEverything ? std::string("true") : std::string("false");}},
+            {"agent", "replies_wait", "Interim answers wait", SettingKind::Bool, {}, "an answer of a session whose background still runs, with no question "
+                "in it, does not start a turn of the one reading it: it comes with their next prompt (the final result still wakes them)", false,
+                [](const cluster::Config& cf) {return cf.repliesWait ? std::string("true") : std::string("false");}},
             {"agent", "relay_batch", "Answers to the global: grouped (s)", SettingKind::Int, {}, "the answers for the global session that come within so many "
                 "seconds go as one prompt (one turn of it for several); 0: each at once", false, [](const cluster::Config& cf) {return std::to_string(cf.relayBatch);}},
             {"agent", "compact_wait", "Compact while a long job runs", SettingKind::Bool, {}, "a sub-session whose turn ends on a background job still "

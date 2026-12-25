@@ -394,6 +394,7 @@ class Config {
         std::string reportMax = "all";      // the highest rule a session or a global session may choose
         std::string jobReport = "self";     // whom the end of a job of the queue wakes: self | parent | both
         bool reportEverything = false;      // every turn of every session told (as before 3.24.1)
+        bool repliesWait = false;           // an interim answer that asks nothing goes with the next prompt of its reader (no turn of its own)
         std::string aliasRights = "undecided"; // what a session decides of the aliases: undecided (those nobody decided) | ask (it proposes) | off
         int relayBatch = 3;                 // seconds the answers for the global session wait to go together (0: at once)
         bool compactWait = false;           // a sub-session whose turn ends on a long background job, its context over half full: compacted meanwhile

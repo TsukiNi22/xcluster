@@ -109,6 +109,7 @@ report_rule = "session"    # what of a session reaches who started it, beside it
 report_max = "all"         # the highest rule a session or a global session may choose
 job_report = "self"        # end of a job of the queue: self (its session woken) | parent (the one that started it, the session not woken) | both
 report_everything = false  # every turn of every session told, as before 3.24.1
+replies_wait = false       # an answer whose background still runs, with no question: read with the next prompt, no turn for it
 relay_batch = 3            # seconds the answers arriving together wait to be given as one prompt (0: at once)
 compact_wait = false       # a session waiting on its background with its context over half full: compacted (its wake-up re-reads less)
 poll_hint = true           # a sleep over 20 s or a wait loop in a command: one line of advice (run_in_background, Monitor), once in 10 min

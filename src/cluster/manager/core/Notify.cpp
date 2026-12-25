@@ -459,9 +459,20 @@ void cluster::Manager::replyEnd_(const cluster::Event& event, const std::string&
         + (event.spontaneous && !turn.exited ? "(a turn woken up by its background task / Monitor done: its result)\n" : "")
         + (turn.waiting && rule != "none" ? "(its background still runs: its result comes back to you by itself as another [reply from ...] when it is done - no need to poll it)\n" : "")
         + cluster::head_utf8(event.text, 6000);
+    // [agent] replies_wait: an interim answer that asks nothing is read with the next prompt of who is told, no turn of its own
+    const bool later = config.repliesWait && turn.waiting && !event.error && !event.interrupted && event.text.find('?') == std::string::npos;
+    const std::function<bool(const std::string&)> aside = [this, &text](const std::string& by) {
+        try {
+            this->get_(by)->addContext(text);
+            return true;
+        } catch (const utils::exception::IException&) {
+            return false; // not there: told the usual way
+        }
+    };
     const bool global = told.erase(GLOBAL_ID) > 0;
     for (const std::string& by: told)
-        this->tell_(by, text);
+        if (!later || !aside(by)) this->tell_(by, text);
+    if (later && global && aside(GLOBAL_ID)) return;
     if (!global && !(followed && finished && turn.spontaneous)) return;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
