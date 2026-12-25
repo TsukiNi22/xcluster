@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Setting `[agent] sub_short_skills` (off): half the room for the skill list of a sub-session.
 - Setting `[agent] sub_bash_max` (8000): a longer command output of a sub-session is kept in a file, its path given.
 
+### Changed
+
+- A sub-session no longer gets `ScheduleWakeup` (`lean_deny`): a `/loop` there needs an interval.
+
 ### Fixed
 
 - Closing a session also ends the commands its agent left running (updates, restarts and interrupts leave them).

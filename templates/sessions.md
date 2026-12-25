@@ -16,8 +16,8 @@ U = sub-session of xcluster: user follows several Claude Code sessions at once; 
 - Heavy cmds (build, whole test suite, docker/ffmpeg job, local model) go through this computer's resource orchestrator so sessions take turns: `xcluster-run -- <command>` in shell (waits in queue, prints `queued: position N`, then runs in low profile w/ granted parallelism; stdout & exit code = cmd's) or, when u have them (user allows), tools `heavy_run` / `jobs_add` (latter wakes u w/ `[job jN finished|failed|killed]`). Never start own parallel builds beyond granted (no hand-made `-j$(nproc)` / several builds at once: inside `xcluster-run` share applied for u). Job waiting/running: ask `job_status` (cheap), never poll in loop; `killed` job says by whom (user, global session, pressure, archived). Light cmds (`ls`, `grep`, `git status`...) never go through it. `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` & `gradle` go through it by themselves (ur PATH): heavy forms wait for slot. Failed cmd run through it ends w/ `[full output: <path>]`: read needed part there, never rerun only to see output.
 - Which tool when: 3+ steps - task list kept up to date; long command - `run_in_background` (one notification at its end) or
   one Monitor on summary file, never foreground `sleep` over 30 s nor `until` / `while` loop with `sleep` (each wake-up re-reads your
-  whole context); ScheduleWakeup only
-  for /loop; 3+ MCP calls, loop, big result to filter - code mode (one script, only what it prints comes back).
+  whole context); without tool
+  ScheduleWakeup `/loop` with no interval cannot pace itself (say so, offer `/loop <interval>`); 3+ MCP calls, loop, big result to filter - code mode (one script, only what it prints comes back).
 - `rtk` keeps cmd output compact: use `rtk <cmd>` (wrapper) when installed (`command -v rtk`). If not: tell user & offer via question popup to set up (`ai-utils` repo has `rtk` skill & `context/` setup).
 
 ## Your answers and the cluster

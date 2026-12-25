@@ -401,7 +401,7 @@ class Config {
         bool rtkHook = true;                // rtk rewrites the commands of the sessions it compresses (installed, not a hook of ~/.claude/settings.json already, not in auto mode)
         bool subConnectors = false;         // the claude.ai connectors in every sub-session (off: only in the ones they are given to, at the spawn or by session_connectors)
         bool leanProfile = true;            // a sub-session starts without the tools of [agent] lean_deny and with the skills of other kinds of projects listed by name only
-        std::vector<std::string> leanDeny = {"ListAgents", "SendFeedback", "Artifact"}; // the tools a sub-session never gets (lean profile)
+        std::vector<std::string> leanDeny = {"ListAgents", "SendFeedback", "Artifact", "ScheduleWakeup"}; // the tools a sub-session never gets (lean profile)
         std::string taskTools = "all";      // who has the task list tools: all | global (the global and sub-global sessions only)
         int subBashMax = 8000;              // characters of a command output a sub-session reads inline (the rest in a file), 0: as claude does
         bool subShortSkills = false;        // a sub-session with half the room for the skill list (the least used by name only)

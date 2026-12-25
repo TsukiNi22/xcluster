@@ -62,7 +62,7 @@ try:
     check("      not a C++ project: its C++ skills by name too", (s2.get("skillOverrides") or {}).get("cpp-style") == "name-only", json.dumps(s2))
     argv2 = [json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ") and f"/settings/{w2}.json" in line][-1:]
     taken = argv2[0][argv2[0].index("--disallowedTools") + 1:] if argv2 and "--disallowedTools" in argv2[0] else []
-    check("lean_deny: a sub-session never gets ListAgents, SendFeedback, Artifact", all(t in taken for t in ("ListAgents", "SendFeedback", "Artifact")),
+    check("lean_deny: a sub-session never gets ListAgents, SendFeedback, Artifact, ScheduleWakeup", all(t in taken for t in ("ListAgents", "SendFeedback", "Artifact", "ScheduleWakeup")),
           json.dumps(argv2))
 
     sg = settings_of("g")
