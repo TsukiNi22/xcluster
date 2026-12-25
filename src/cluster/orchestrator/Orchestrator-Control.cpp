@@ -209,10 +209,10 @@ _cold std::vector<cluster::Json> cluster::orchestrator_tools(void)
     add["callback"] = flag("you are woken up with a message [job jN ...] (exit code, duration, tail) when it ends or is killed (default true)");
     add["session"] = str("the session the job belongs to and to wake up (global session only; default: you)");
     return {
-        tool("heavy_run", "Run a HEAVY command (a build, the tests, a container / media job, a local model) through the resource orchestrator of this computer: it waits in the queue "
+        tool("heavy_run", "Run a HEAVY command (a build, the tests, a container / media job, a local model) through the resource orchestrator: it waits in the queue "
             "for a free slot, then runs in the low profile (nice, ionice, the parallelism lowered to the share granted), and its result comes back HERE: finished (exit code, duration, "
             "tail of its output), failed, killed (by whom), or - when it waits or runs longer than the timeout - waiting (position, ETA, what it waits for) / running: then go on with "
-            "something else and ask job_status (cheap) or job_wait, never poll in a loop. Use it instead of running heavy commands yourself, or `xcluster-run -- <cmd>` in your own shell. "
+            "something else and ask job_status (cheap) or job_wait, no sleep loop, no sleep >30 s. Use it instead of running heavy commands yourself, or `xcluster-run -- <cmd>` in your own shell. "
             "Light commands (ls, grep, git status...) never go through it.", run, {"command"}),
         tool("jobs_add", "Queue a heavy command WITHOUT waiting for it: you get its id and position at once, and are woken up with a message [job jN finished|failed|killed] "
             "(exit code, duration, tail of the output; killed: by whom) when it ends, so end your turn instead of polling. Same queue and low profile as heavy_run.", add, {"command"}),
@@ -221,7 +221,7 @@ _cold std::vector<cluster::Json> cluster::orchestrator_tools(void)
             {"session", str("only this session (the global session)")}}, {}),
         tool("job_status", "One job, cheap: its state - finished (exit code, duration, tail), killed (by whom: user / global / pressure / archived), failed, waiting (position, ETA, what it "
             "waits for), running, stopped (partial: stopped by the user or the pressure of the computer, resumed later) - and the end of its output.", {{"id", id}}, {"id"}),
-        tool("job_wait", "Wait for a job to end (up to timeout seconds, 110 max) and get the same answer as job_status; when it is still waiting / running, wait again or end your turn "
+        tool("job_wait", "Wait for a job to end (110 s max) and get the same answer as job_status; when it is still waiting / running, wait again or end your turn, no shell sleep "
             "(a job added by jobs_add wakes you up).", {{"id", id}, {"timeout", num("seconds (default 100)")}}, {"id"}),
         tool("job_kill", "Kill a job: removed from the queue when it waits, its process group terminated when it runs. The owner is told who did it.", {{"id", id}, {"reason", str("why")}}, {"id"}),
         tool("job_stop", "Stop a running job (SIGSTOP of its process group: it keeps its memory, uses no CPU) until job_resume; its slot is free for the next one.", {{"id", id}}, {"id"}),

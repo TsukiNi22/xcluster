@@ -125,7 +125,7 @@ _cold cluster::Json cluster::mcp_tools(void)
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
                  "inside the project folder of the session or the home of the user only, no hidden folder; the number is limited by a setting"}}}},
             {"session", "text"}),
-        tool_("session_wait", "WHEN you need a short job's answer within this turn (else end your turn: the reply comes back). Waits (timeout seconds, 110 max), returns its last answer only; outcome: finished | cancelled "
+        tool_("session_wait", "WHEN you need a short job's answer this turn (else end your turn: the reply comes back; never sleep for it). Waits (110 s max), returns its last answer only; outcome: finished | cancelled "
             "| error | closed, only finished is done. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
             {"session"}),
         tool_("session_allow", "Answer a pending permission of a session; a question of its agent (AskUserQuestion, its options in "
@@ -1095,7 +1095,8 @@ _cold int cluster::mcp_serve(void)
                 {"protocolVersion", params.value("protocolVersion", std::string("2025-06-18"))},
                 {"capabilities", {{"tools", {{"listChanged", true}}}}},
                 {"serverInfo", {{"name", "xcluster"}, {"version", CLUSTER_VERSION}}},
-                {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session."},
+                {"instructions", "Tools of xcluster: manage the other Claude Code / agent sessions of the user (list, spawn, send, permissions, modes, tasks), its interface (session shown, layout, style, panels), its settings and the Remote Control of the global session. "
+                    "Never wait in a foreground shell (no sleep over 30 s, no until / while loop with sleep): run_in_background, a Monitor, or a job's callback."},
             };
             if (!global && !helper && !std::exchange(watching, true)) {
                 // a sub-session: its tools follow its place in the trees and the session policy (session_promote, the settings): asked every 5 s, the

@@ -160,7 +160,7 @@ Callbacks
   a deploy, a time): do not promise to look later, ask for the wake-up: `task_add` with `on_event` (`session_idle`, `git_push`,
   `command`, `file`) or `schedule_add` (`when`, `every`, `if`).
 - Work that follows other work: `task_add` with `after` / `after_sessions`, never send, wait, send. A long command of yours:
-  `run_in_background` or one Monitor, never a `sleep` / `until` poll.
+  `run_in_background` or one Monitor, never a foreground `sleep` over 30 s nor an `until` / `while` loop with `sleep`.
 - A sub-session has no claude.ai connector (Gmail, Canva...): give the ones its task needs, `connectors` of `session_spawn`
   (or `session_connectors` later).
 Tasks and schedules

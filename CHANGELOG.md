@@ -27,6 +27,7 @@ Pictures from the phone, the web page and linked files:
 - metadata (place, camera) dropped also without magick, and from the copy of a linked picture
 
 ### Added
+- Agents are told not to wait in a foreground shell (`sleep` over 30 s, `sleep` loops): background command, Monitor or job callback.
 - Short lane of the job queue: a command that took seconds before (or `xcluster-run --short`) no longer waits behind a long one.
 - Aliases of your shell (Settings > Aliases): each one listed with its value, its category (dangerous, replaces a command, shortcut) and what agents do with it: kept, bypassed (`command <name>`) or refused. Kept in `aliases.json`; `[agent] alias_rights` says whether a session may decide the ones nobody did (`shell_alias` tool).
 - What a session reports up to who started it: `session` (default), `all`, `end`, `none`, per session (`session_spawn`, `session_set_mode`, `/report`), with `[agent] report_rule`, `report_max`, `report_everything`.

@@ -40,7 +40,8 @@ your answer to the user).
   themselves (your PATH): their heavy forms wait for a slot. A failed command run through it ends with `[full output: <path>]`:
   read the part you need there, never run it again only to see its output.
 - Which tool when: 3+ steps - a task list kept up to date; a long command - `run_in_background` (one notification at its end) or
-  one Monitor on a summary file, never a `sleep` / `until` poll (each wake-up re-reads your whole context); ScheduleWakeup only
+  one Monitor on a summary file, never a foreground `sleep` over 30 s nor an `until` / `while` loop with `sleep` (each wake-up re-reads your
+  whole context); ScheduleWakeup only
   for /loop; 3+ MCP calls, a loop, a big result to filter - code mode (one script, only what it prints comes back).
 - `rtk` keeps command output compact: use `rtk <cmd>` (the wrapper) when it is installed (`command -v rtk`). When it
   is not, tell the user and offer with the question popup to set it up (the `ai-utils` repository has the `rtk` skill and

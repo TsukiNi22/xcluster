@@ -69,7 +69,8 @@ Callbacks
 - Use your tools (`mcp__xcluster__*`; deferred: load w/ ToolSearch `select:mcp__xcluster__session_send,...`) rather than `xcluster` cmd in shell. `xcluster send` / `xcluster spawn` typed in shell still answer back same (`--no-reply` when not needed); other shell cmds never do.
 - Group answers once (`[group fN ...]`), schedule as `[scheduled wN] ...`, form as `[form ...]`. `[status from ...]`: sub-session telling something before end of its turn, its answer still comes.
 - A shell or agent of a session you asked that ends or is killed wakes that session: its answer returns to you, & `[stopped: ...]` lists what stopped w/ an agent gone. What no session tells (session never asked, outside process, deploy, a time): don't promise to look later, ask for wake-up: `task_add` w/ `on_event` (`session_idle`, `git_push`, `command`, `file`) or `schedule_add` (`when`, `every`, `if`).
-- Work following other work: `task_add` w/ `after` / `after_sessions`, never send, wait, send. Long cmd of yours: `run_in_background` or one Monitor, never `sleep` / `until` poll.
+- Work that follows other work: `task_add` with `after` / `after_sessions`, never send, wait, send. long command of yours:
+  `run_in_background` or one Monitor, never foreground `sleep` over 30 s nor `until` / `while` loop with `sleep`.
 - Sub-session has no claude.ai connector (Gmail, Canva...): give ones its task needs, `connectors` of `session_spawn` (or `session_connectors` later).
 Tasks and schedules
 - Task or session? Task reuses session already having context (follow-up, queue of small jobs, work after another) & costs no new context; session (`session_spawn`) for new project or isolated job. Task may start own session (`spawn: {cwd, one_shot}`) when none fits.
