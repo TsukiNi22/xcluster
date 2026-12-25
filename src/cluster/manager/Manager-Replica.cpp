@@ -23,6 +23,7 @@ File Description:
 #include "cluster/app/Demo.hpp"
 #include "cluster/web/Web.hpp"
 #include "cluster/base/Field.hpp"
+#include "cluster/session/Embedded.hpp"
 #include <sys/socket.h>
 #include <unistd.h>
 #include <thread>
@@ -602,7 +603,11 @@ _cold void cluster::Manager::syncSessions_(cluster::Json& sessions, const cluste
             cluster::SyncSession& told = memo.sessions[id];
             std::vector<std::uint64_t> now;
             cluster::Delta delta;
-            cluster::Json snapshot = session->snapshotSince(told.entries, now, delta);
+            cluster::Snapshot copy = session->snapshotSince(told.entries, now, delta);
+            if (memo.whole) // it cannot read what was left in the log: not updated yet (until its restart)
+                for (cluster::Entry& entry: copy.entries)
+                    if (entry.kind == cluster::EntryKind::Display) entry.text = cluster::embedded_text(entry.text);
+            cluster::Json snapshot = copy;
             cluster::snapshot_omit(snapshot, told.fields);
             told.entries = std::move(now);
             item["snapshot"] = std::move(snapshot);
@@ -623,6 +628,7 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
     if (request.value("v", std::uint64_t{0}) != 0) // a session streaming: its answers grouped
         if (const std::int64_t early = memo->answered + SYNC_GAP - cluster::now_ms(); early > 0 && early <= SYNC_GAP)
             std::this_thread::sleep_for(std::chrono::milliseconds(early));
+    memo->whole = !request.contains("memo");
     if (request.value("memo", std::uint64_t{0}) != memo->serial) { // its last answer lost, a front-end just attached: all again
         memo->sessions.clear();
         memo->fields.clear();

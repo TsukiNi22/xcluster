@@ -49,6 +49,7 @@ struct SyncMemo {
     std::mutex mutex;
     std::uint64_t serial = 0;       // of that answer: given back by the front-end (another one: everything again)
     std::int64_t answered = 0;      // unix ms
+    bool whole = false;             // a front-end of before (it sends no memo): the display blocks with their bytes
     std::map<std::string, cluster::SyncSession> sessions;
     std::map<std::string, std::size_t> fields; // the fields of the state
 };
