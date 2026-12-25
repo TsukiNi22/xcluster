@@ -100,10 +100,12 @@ Each on by default; they lower the tokens a session re-reads without changing wh
 
 - **Poll hint** (`[agent] poll_hint`): a `sleep` over 20 s or a `while` / `until` loop waiting in a command answered by one line of advice (`run_in_background`, one Monitor), once in 10 minutes a session.
 - **rtk hook** (`[agent] rtk_hook`): rtk installed and not already hooked by you, the commands of a session go through `rtk hook claude` (compact outputs); not in the `auto` mode, whose classifier refuses a rewritten command.
-- **Lean sub-sessions** (`[agent] lean_profile`, `lean_deny`): a sub-session goes without `ListAgents`, `SendFeedback`, `Artifact`, and sees the skills of other kinds of projects (Roblox, media, C++, Python) by their name only.
+- **Lean sub-sessions** (`[agent] lean_profile`, `lean_deny`): a sub-session goes without `ListAgents`, `SendFeedback`, `Artifact`, `ScheduleWakeup`, and sees the skills of other kinds of projects (Roblox, media, C++, Python) by their name only.
 - **Connectors of the sub-sessions** (`[agent] sub_connectors`, off): a sub-session gets no claude.ai connector unless given some (`session_spawn connectors`, `session_connectors`).
 - **Task list and code mode nudges** (`[agent] list_reminder`, `code_nudge`): 15 tool calls with no task list, a list untouched for 10 calls, or the 3rd call of xcluster's tools one by one: one hidden line at the next step, once a turn. The lists show a list's `done/total`, in the warning colour when it is stale.
-- **Answers relayed** (`[agent] relay`, `relay_batch`): see [the global session](page:global-session#relay).
+- **Context of a sub-session** (`[agent] task_tools`, `sub_bash_max`, `sub_short_skills`): see [sub-sessions](page:sub-sessions#lean).
+- **Aliases** (*Settings > Aliases*): each alias of your shell with its value, its category (dangerous, replaces a command, shortcut) and what agents do with it: kept, bypassed (`command <name>`), refused or undecided. `[agent] alias_rights` says who decides an undecided one: the sessions (`undecided`), they propose and you decide (`ask`), you alone (`off`).
+- **Answers relayed** (`[agent] report_rule`, `relay_batch`, `replies_wait`): see [the global session](page:global-session#relay).
 - **Compact while waiting** (`[agent] compact_wait`, off): a session waiting on its background with its context over half full is compacted, so its wake-up re-reads less.
 - **Heavy commands queued** (`[orchestrator] heavy_shims`): see [the orchestrator](page:orchestrator#shims).
 

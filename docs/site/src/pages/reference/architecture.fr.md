@@ -55,7 +55,7 @@ Le **pilote claude** garde un processus par session avec permissions en direct e
 
 ## Le serveur MCP {#mcp}
 
-`xcluster mcp` est un petit serveur MCP sur stdio lancé par la session globale. Il transforme chaque appel d'outil en requête sur le socket de contrôle, avec `origin: "mcp"` (les limites que vous avez fixées pour la session globale), ou `origin: "sub"` plus l'identifiant de session pour le petit MCP propre d'une sous-session. Les résultats sont du JSON compact sans champs vides.
+`xcluster mcp` est un petit serveur MCP sur stdio lancé par la session globale, servi par un binaire à part, `xcluster-mcp`, installé à côté de `xcluster`. Il transforme chaque appel d'outil en requête sur le socket de contrôle, avec `origin: "mcp"` (les limites que vous avez fixées pour la session globale), ou `origin: "sub"` plus l'identifiant de session pour le petit MCP propre d'une sous-session. Les résultats sont du JSON compact sans champs vides.
 
 ## Organisation des sources {#sources}
 

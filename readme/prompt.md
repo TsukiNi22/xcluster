@@ -86,7 +86,8 @@ token) | **auth** (a login, a subscription) | **local**, its thinking (`think hi
 agent (nothing in its conversation, nothing spent): `/usage` (the 5 h / 7 d windows of the account with their reset, then a table by scope, the first
 four inside each other - this session (named), this run of xcluster (every session of this instance since its core started,
 since when), this instance (every run of it: its `●` line below), xcluster over every instance of the computer, then each
-window, today, 7 days, lifetime -
+window, today, 7 days, lifetime (closed or archived sessions, Claude Code outside xcluster and what was spent from
+another computer, as a % only, have their own rows: the rows add up to the total) -
 with its tokens (the cache read included), the ones the limits count (priced as input: cache read x0.1, cache written
 x1.25 / x2, output x5), its estimated cost and its share of each window (its counted tokens among every use of the window
 on this computer, Claude Code outside xcluster included); then a compact table **by instance** (the main one and the

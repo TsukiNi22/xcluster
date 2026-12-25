@@ -100,10 +100,12 @@ Chacune activée par défaut ; elles baissent les tokens qu'une session relit sa
 
 - **Conseil sur l'attente** (`[agent] poll_hint`) : un `sleep` de plus de 20 s ou une boucle `while` / `until` qui attend dans une commande reçoit une ligne de conseil (`run_in_background`, un Monitor), une fois par 10 minutes et par session.
 - **Hook rtk** (`[agent] rtk_hook`) : rtk installé et pas déjà branché par vous, les commandes d'une session passent par `rtk hook claude` (sorties compactes) ; pas en mode `auto`, dont le classifieur refuse une commande réécrite.
-- **Sous-sessions allégées** (`[agent] lean_profile`, `lean_deny`) : une sous-session n'a pas `ListAgents`, `SendFeedback`, `Artifact`, et voit les skills des autres sortes de projets (Roblox, média, C++, Python) par leur nom seulement.
+- **Sous-sessions allégées** (`[agent] lean_profile`, `lean_deny`) : une sous-session n'a pas `ListAgents`, `SendFeedback`, `Artifact`, `ScheduleWakeup`, et voit les skills des autres sortes de projets (Roblox, média, C++, Python) par leur nom seulement.
 - **Connecteurs des sous-sessions** (`[agent] sub_connectors`, désactivé) : une sous-session n'a aucun connecteur claude.ai sauf ceux donnés (`session_spawn connectors`, `session_connectors`).
 - **Rappels de liste et du code mode** (`[agent] list_reminder`, `code_nudge`) : 15 appels d'outils sans liste de tâches, une liste inchangée depuis 10 appels, ou le 3e appel des outils d'xcluster un par un : une ligne cachée à l'étape suivante, une fois par tour. Les listes montrent le `fait/total` d'une liste, en couleur d'alerte quand elle est en retard.
-- **Réponses relayées** (`[agent] relay`, `relay_batch`) : voir [la session globale](page:global-session#relay).
+- **Contexte d'une sous-session** (`[agent] task_tools`, `sub_bash_max`, `sub_short_skills`) : voir [les sous-sessions](page:sub-sessions#lean).
+- **Alias** (*Réglages > Aliases*) : chaque alias de votre shell avec sa valeur, sa catégorie (dangereux, remplace une commande, raccourci) et ce que les agents en font : gardé, contourné (`command <nom>`), refusé ou non décidé. `[agent] alias_rights` dit qui décide d'un non décidé : les sessions (`undecided`), elles proposent et vous décidez (`ask`), vous seul (`off`).
+- **Réponses relayées** (`[agent] report_rule`, `relay_batch`, `replies_wait`) : voir [la session globale](page:global-session#relay).
 - **Compacter pendant l'attente** (`[agent] compact_wait`, désactivé) : une session qui attend son arrière-plan avec un contexte plus qu'à moitié plein est compactée, son réveil relit moins.
 - **Commandes lourdes en file** (`[orchestrator] heavy_shims`) : voir [l'orchestrateur](page:orchestrator#shims).
 

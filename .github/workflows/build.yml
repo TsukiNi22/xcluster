@@ -5,7 +5,7 @@ on:
   workflow_dispatch: # By hand
 
 env:
-  NAME: "xcluster" # the executable, with its helper <name>-run
+  NAME: "xcluster" # the executable, with its helpers <name>-run and <name>-mcp
 
 jobs:
   build:
@@ -52,7 +52,7 @@ jobs:
       - name: Check outputs
         run: |
           set -euo pipefail
-          for exe in "$NAME" "$NAME-run"; do
+          for exe in "$NAME" "$NAME-run" "$NAME-mcp"; do
             if [ ! -x "./$exe" ]; then
               echo "::error title=Missing executable,file=$exe::Executable '$exe' not found at repo root (or not executable)"
               exit 1

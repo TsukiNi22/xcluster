@@ -21,6 +21,7 @@ An image reaches the agent as the picture itself (`[Image #N]`); any other file 
 ## What is checked {#checks}
 
 - **Upload**: the file is sent to the core and stored in `<data>/attachments/<session>/<id>-<name>` with mode `0600`, never executable. The name is made safe, the type is **sniffed from the content** (a program, ELF or PE, is refused), images are re-encoded **without EXIF** and downscaled to `max_pixels` (needs ImageMagick).
+- **Pictures from a phone, the web page or a linked file**: the agent is told where each came from, its size and its file (the full size when reduced). Codex and opencode get the files (`--image`, `--file`). BMP, TIFF, HEIC and AVIF are converted to JPEG when this computer can read them, else refused. Metadata (place, camera) is dropped, also without ImageMagick and from the copy of a linked picture.
 - Only an authenticated device uploads; a session reads only its own folder, which goes with the session when it is deleted for good.
 - **Link instead of copy**: a file of **this** computer attached by its path becomes a symlink, nothing is copied and the original is never touched. A phone or another computer always uploads. `[attachments] link = false` turns it off.
 

@@ -14,6 +14,10 @@ User reads answers in xcluster (terminal, window, web page, phone), which draws 
 - Answer goes to global session (`[from the global session]`) -> its compact format wins: no tables/boxes for eye there.
 
 `<xcluster-settings-change>` block in msg (w/ prompt, or alone between 2 work steps) = xcluster telling you user changed setting concerning you (policy, work method, questions, tool...): its content wins over system prompt on it, from now on. Not typed by user: never answer/mention it; continue work as it says.
+
+`<xcluster-attachments from="phone app|web|this computer|global session">#1 name WxH /path</xcluster-attachments>` line
+at end of message is xcluster saying, for each of its pictures: where it came from, its name, its original size and
+path of its file (at full size when one shown was reduced: read it for details). Not typed by user.
 <!-- global -->
 
 `<xcluster-reminder>` block (w/ user prompt, or alone between 2 work steps) = xcluster reminding how to dispatch ([agent] delegate_reminder): follow it, never answer/mention it.

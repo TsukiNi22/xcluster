@@ -55,7 +55,7 @@ The **claude driver** keeps one process per session with live permissions and an
 
 ## The MCP server {#mcp}
 
-`xcluster mcp` is a small stdio MCP server started by the global session. It turns each tool call into a request on the control socket, with `origin: "mcp"` (the limits you set for the global session), or `origin: "sub"` plus the session id for a sub-session's own small MCP. Results are compact JSON without empty fields.
+`xcluster mcp` is a small stdio MCP server started by the global session, served by a binary of its own, `xcluster-mcp`, installed beside `xcluster`. It turns each tool call into a request on the control socket, with `origin: "mcp"` (the limits you set for the global session), or `origin: "sub"` plus the session id for a sub-session's own small MCP. Results are compact JSON without empty fields.
 
 ## Source layout {#sources}
 

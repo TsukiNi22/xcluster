@@ -35,7 +35,9 @@ Le travail d'un projet (lire son code, modifier, compiler, tester, chercher) va 
 
 ## Réponses relayées {#relay}
 
-`[agent] relay` : `final` (par défaut) donne à la session globale la réponse d'une sous-session une fois son travail fini : un tour réveillé par son arrière-plan alors qu'une autre partie tourne encore est retenu (donné au bout de 10 minutes au plus) ; `all` donne chaque tour. `relay_batch` (3 s ; 0 : tout de suite) réunit les réponses arrivées ensemble en un prompt, un seul tour de la session globale.
+Les réponses, questions, permissions et erreurs d'une session arrivent toujours à celui qui l'a lancée. Le reste suit `[agent] report_rule`, par session avec `session_spawn` / `session_set_mode` / `/report` : `session` (défaut : la fin de son travail en arrière-plan et ce qu'elle remonte), `end`, `all` (chaque tour), `none`, plafonné par `report_max`. Un parent peut s'abonner aux étapes, erreurs ou fins d'un enfant, et prendre les résultats de ses jobs xcluster sans le réveiller (`job_report`). L'étape d'une attente reste dans sa session (`session_status` donne le dernier texte gardé et son heure) ; un travail d'arrière-plan mort sans réveiller sa session est signalé une fois.
+
+`relay_batch` (3 s ; 0 : aussitôt) réunit les réponses arrivées ensemble en un seul prompt. `[agent] replies_wait` (désactivé) : une réponse dont l'arrière-plan tourne encore, sans question, est lue avec le prompt suivant au lieu de lancer un tour.
 
 ## Ce qu'elle peut et ne peut pas faire {#rights}
 

@@ -22,7 +22,9 @@ With several sessions building and testing at once a computer saturates: load fa
 
 ## Heavy commands queued by themselves {#shims}
 
-`[orchestrator] heavy_shims` (on): the `PATH` of every session starts with `<runtime>/heavy`, where `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` and `gradle` lead to `xcluster-run`. A heavy form (`cmake --build`, `make -j8`, `cargo test`, `docker build`) waits in the queue as with `xcluster-run`; a light one (`--version`, `--help`, `-n`, `cmake -S . -B build`, `docker run`) and every command inside a job run at once. No core: the real command, silently. `CLUSTER_RUN_OFF=1` skips the queue for one command.
+`[orchestrator] heavy_shims` (on): the `PATH` of every session starts with `<runtime>/heavy`, where `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` and `gradle` lead to `xcluster-run`. A heavy form (`cmake --build`, `make -j8`, `cargo test`, `docker build`) waits in the queue as with `xcluster-run`; a light one (`--version`, `--help`, `-n`, `cmake -S . -B build`, `docker run`) and every command inside a job run at once. No core: the real command, silently. `CLUSTER_RUN_OFF=1` skips the queue for one command. Calls that only ask (`ffmpeg -encoders`, `magick -list format`, `ctest -N`) are never queued.
+
+**Short lane**: a command that took seconds before, or `xcluster-run --short`, starts although no slot is free (one at a time, 1 thread, memory allowing); past 60 s it is ended and queued again from its start. A heavy command still waiting when the time limit of the shell that called it ends is not lost: xcluster runs it at its turn and wakes its session.
 
 ## Full output of a failed command {#run-logs}
 

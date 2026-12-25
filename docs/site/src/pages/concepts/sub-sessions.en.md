@@ -39,7 +39,7 @@ A **subagent** is a feature *inside* one Claude Code session: the agent delegate
 
 ## Connectors and lean profile {#lean}
 
-A sub-session starts lean: no claude.ai connector (Gmail, Canva...) unless the global session gives it some (`session_spawn connectors: ["Gmail"]`, later `session_connectors`, `["*"]`: all), no `ListAgents` / `SendFeedback` / `Artifact`, and the skills of other kinds of projects by their name only. See [the settings](page:settings#savings).
+A sub-session starts lean: no claude.ai connector (Gmail, Canva...) unless the global session gives it some (`session_spawn connectors: ["Gmail"]`, later `session_connectors`, `["*"]`: all), no `ListAgents` / `SendFeedback` / `Artifact` / `ScheduleWakeup` (a `/loop` there needs an interval), and the skills of other kinds of projects by their name only. `[agent] task_tools = "global"` keeps the task list tools for the global and sub-global sessions, `sub_bash_max` (8000) keeps a longer command output in a file the session is told, `sub_short_skills` (off) halves the room of the skill list. Closing a session ends the commands its agent left running. See [the settings](page:settings#savings).
 
 ## Limits and good practice {#limits}
 

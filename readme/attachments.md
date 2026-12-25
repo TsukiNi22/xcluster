@@ -6,6 +6,10 @@ Files, images and photos go with a prompt, like in a chat: the **paperclip** nex
 - **What the agent gets**: an image as the picture itself (like the image paste of the terminal: `[Image #N]`), any other file
   as `@path` (text, code, PDF...). The prompt in the transcript keeps `[Image #N]` (the mouse on it: its preview, a click:
   opened) and a link per other file (open / download).
+- **Pictures from a phone, the web page or a linked file**: the agent is told where each came from, its size and its file
+  (the full size when it was reduced). Codex and opencode get the files (`--image`, `--file`). BMP, TIFF, HEIC and AVIF are
+  converted to JPEG when this computer can read them, else refused. Metadata (place, camera) is dropped, also without
+  `magick` and from the copy of a linked picture.
 - **A big one takes time: its popup tells it** (after 0.4 s, in the window and on the page like in the terminal): *Importing name*, what it does
   (reading, preparing the image with `magick`, storing it), how much, a bar when its total is known. On the page the bar follows the upload and
   **Cancel** stops it; a slow connection has its time (32 KB/s at least assumed). The window imports in the background, the window goes on; a picture

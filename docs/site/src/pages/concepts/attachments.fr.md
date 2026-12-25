@@ -21,6 +21,7 @@ Une image arrive à l'agent comme l'image elle-même (`[Image #N]`) ; tout autre
 ## Ce qui est vérifié {#checks}
 
 - **Téléversement** : le fichier est envoyé au cœur et stocké dans `<data>/attachments/<session>/<id>-<nom>` en mode `0600`, jamais exécutable. Le nom est assaini, le type est **deviné d'après le contenu** (un programme, ELF ou PE, est refusé), les images sont ré-encodées **sans EXIF** et réduites à `max_pixels` (demande ImageMagick).
+- **Images d'un téléphone, de la page web ou d'un fichier lié** : l'agent sait d'où vient chacune, sa taille et son fichier (la taille d'origine si elle a été réduite). Codex et opencode reçoivent les fichiers (`--image`, `--file`). BMP, TIFF, HEIC et AVIF sont convertis en JPEG quand cet ordinateur sait les lire, sinon refusés. Les métadonnées (lieu, appareil) sont retirées, aussi sans ImageMagick et sur la copie d'une image liée.
 - Seul un appareil authentifié téléverse ; une session ne lit que son propre dossier, qui part avec la session quand elle est supprimée pour de bon.
 - **Lien plutôt que copie** : un fichier de **cet** ordinateur joint par son chemin devient un lien symbolique, rien n'est copié et l'original n'est jamais touché. Un téléphone ou un autre ordinateur téléverse toujours. `[attachments] link = false` le désactive.
 

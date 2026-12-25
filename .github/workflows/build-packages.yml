@@ -135,6 +135,7 @@ jobs:
           done
           dnf install -y -q ./"$NAME"-op-*-Linux-bin.rpm ./"$NAME"-*-Linux.rpm
           /usr/bin/xcluster --version
+          test -x /usr/bin/xcluster-run -a -x /usr/bin/xcluster-mcp # the helpers ship with it
 
   build-deb:
     continue-on-error: true # not proven: this format is not published, the other ones are

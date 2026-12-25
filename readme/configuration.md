@@ -78,8 +78,19 @@ session in its own shell answer back like its tools (`[reply from ...]`, `--no-r
 **Automatic savings** (`[agent]`, each on unless said): `poll_hint` (a long `sleep` / wait loop answered by one line of advice, a
 PostToolUse hook `xcluster-run --hook post`), `rtk_hook` (a PreToolUse `rtk hook claude`, not in the auto mode), `lean_profile` /
 `lean_deny` (a sub-session without those tools, other projects' skills `name-only`), `sub_connectors` (off: a sub-session without the
-claude.ai connectors unless given), `list_reminder` / `code_nudge` (hidden lines once a turn), `relay` / `relay_batch` (final answers,
-batched), `compact_wait` (off). The hooks, connectors and skills go in `<runtime>/settings/<id>.json` (`claude --settings`).
+claude.ai connectors unless given), `list_reminder` / `code_nudge` (hidden lines once a turn), `report_rule` / `relay_batch` (what is told up, batched),
+`compact_wait` (off). The hooks, connectors and skills go in `<runtime>/settings/<id>.json` (`claude --settings`).
+
+**Context of a sub-session** (`[agent]`, taken at its next start): `task_tools` (`all`, `global`: the task list tools for
+the global and sub-global sessions only), `sub_bash_max` (8000 characters of a command output read inline, the rest in a
+file it is told; 0: as claude does), `sub_short_skills` (off: half the room for the skill list). A sub-session has no
+`ScheduleWakeup` (in `lean_deny`): a `/loop` there needs an interval. Closing a session ends the commands its agent left
+running; an update, a restart or an interrupt leaves them.
+
+**Aliases of your shell** (*Settings > Aliases*, `<config>/aliases.json`): each alias with its value, its category
+(dangerous, replaces a command, shortcut) and what agents do with it: `keep`, `bypass` (`command <name>`), `refuse`, or
+undecided (the default of its category). `[agent] alias_rights` says who decides an undecided one: `undecided` (the
+sessions too), `ask` (they propose, you decide), `off` (you alone). A decision of yours is never changed by a session.
 
 **Code mode page.** *Settings > Code mode* (apart with *Overview* and *Debug*): the stats of xcluster's code mode and of
 the code-mode skill (`codemode.py stats`, every Claude Code session of this computer) for a period (`[mcp]

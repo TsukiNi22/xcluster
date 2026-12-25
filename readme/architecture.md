@@ -42,6 +42,10 @@ xcluster core (one per user: control socket; serve --linger, or the service)
 └── interfaces: terminals (FTXUI) and windows (Qt6) of other processes (sync: their state; their actions run here), the web page
 ```
 
+- The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`: a package or
+  an install script ships both (and `xcluster-run`).
+- Memory: a bounded tail of each conversation is kept (the rest is read from disk when scrolled, searched or exported), a
+  front-end receives only what changed since its last sync, and restored sessions start their agent at their first prompt.
 - The agents run through `env -C <folder> VAR=...` (provider environment), every pipe end of the cluster is
   close-on-exec: a session never keeps the pipes of another one.
 - History: `~/.local/share/xcluster/logs/<id>.jsonl` (search, export, restore); `state.json` keeps the

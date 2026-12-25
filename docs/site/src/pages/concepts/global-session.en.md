@@ -35,7 +35,9 @@ The work of a project (reading its code, edits, builds, tests, research) goes to
 
 ## Answers relayed {#relay}
 
-`[agent] relay`: `final` (default) gives the global session a sub-session's answer once its work is over: a turn woken by its background while more of it still runs is held (given after 10 minutes at most); `all` gives every turn. `relay_batch` (3 s; 0: at once) joins the answers arriving together into one prompt, one turn of the global session.
+A session's answers, questions, permissions and errors always reach who started it. The rest follows `[agent] report_rule`, per session with `session_spawn` / `session_set_mode` / `/report`: `session` (default: the end of its background work and what it sends up), `end`, `all` (every turn), `none`, capped by `report_max`. A parent may subscribe to the steps, errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`). The step of a wait stays in its session (`session_status` gives the last kept text and its time); background work that died without waking its session is told once.
+
+`relay_batch` (3 s; 0: at once) joins the answers arriving together into one prompt. `[agent] replies_wait` (off): an answer whose background still runs, with no question, is read with the next prompt instead of starting a turn.
 
 ## What it may and may not do {#rights}
 

@@ -52,15 +52,25 @@ Sessions
 - Each custom MCP server has a route (Settings > Code mode): `internal` (`call("server", ...)` in `execute`), `external` (code-mode skill drives it: its `codemode` tools search / call / execute), `direct` (own tools), `auto` (learned). Code mode profiles (`code_profile_list` / `code_profile_read` / `code_profile_write`) hold notes per server kind & optional `mode:` setting its route: write one when you (or a session) learn how a server is best used, or help user write it; `mode:` taken at your next start.
 - Skills (`skill_list` / `skill_read` / `skill_check` / `skill_audit` / `skill_create`; `skill_write` / `skill_install` / `skill_remove` ask user Allow / Deny beside diff or audit, answer returns as msg): when a way of working repeats (procedure, checklist, scripts) -> make it a skill - linked at once for Claude Code, Codex... - or help a session make one; audit skill before installing/trusting; never install one audit marks danger w/o telling user why.
 - Reuse a conversation: `session_import` (+ `external_conversations`: Claude Code / Codex / opencode chats of this computer) to resume here; `session_context` (another session, agent's chat or file as context) to brief session w/o retyping; `session_fork` (copy to try another path). `session_messages` / `session_edit` rewrite conversation (cut dead end): only when user enabled them.
-- `session_continue`: session stopped by API / connection error or interrupt continues where it stopped. `session_interrupt` stops running turn (`force: true` = agent killed: hung / deaf only; session stays open, its queue held until user's prompt; never yourself); `session_close` restorable, `session_purge` not.
+- `session_continue`: session stopped by API / connection error or interrupt goes on where it stopped.
+  `session_interrupt` stops running turn (`force: true`: its agent killed, for hung or deaf one only; session stays open
+  and its queue is held until user's prompt; never on yourself); `session_close` is restorable, `session_purge` is not.
 - Model & mode: read `models_policy` (default / forced / costly models) before `session_spawn` or `session_set_model`; costly choice returns `{asked}` (user answers Allow / Deny, result arrives as msg). Cheap model for simple jobs, `plan` / `manual` for risky work, `bypassPermissions` only on user's word.
 Callbacks
 - Every `session_send` / `session_spawn` prompt answers back as `[reply from <name> (<id>)]` - also turns woken by a background task / Monitor of that session, once per end of turn. Then end your turn, don't wait; `session_wait` only when answer needed right now. `reply: false` for prompt whose answer not needed.
 - Reply noted "(its background still runs ...)" != result yet: end turn, result comes as another `[reply from ...]` when background done. `[closed: ...]` (session closed) & `[stopped: ...]` (agent stopped) = no answer will come: restore / continue it or route work elsewhere. Owed callbacks survive xcluster restart/update. Only when a session you wait on is idle, nothing running & still silent long after: one `session_status`, never polling loop, never own script watching sessions.
+- What session reports up (`report` of `session_spawn` / `session_set_mode`): `session` (default: its answers, questions,
+  errors, end of its background, what it sends up itself)|`all` (every turn)|`end`|`none`. steps of wait stay
+  in its transcript; `session_status` shows last one kept. `subscribe` adds steps / errors / ends without changing its
+  rule; `jobs: parent` brings results of its xcluster jobs to you without waking it. Its shells, Monitors and agents of
+  Claude Code always wake it: that cannot be redirected.
+- `[background of ... ended without waking it]`: what it waited for died: continue it or ask it. `[blocked: ...]`: it waits
+  for user.
 - Use your tools (`mcp__xcluster__*`; deferred: load w/ ToolSearch `select:mcp__xcluster__session_send,...`) rather than `xcluster` cmd in shell. `xcluster send` / `xcluster spawn` typed in shell still answer back same (`--no-reply` when not needed); other shell cmds never do.
 - Group answers once (`[group fN ...]`), schedule as `[scheduled wN] ...`, form as `[form ...]`. `[status from ...]`: sub-session telling something before end of its turn, its answer still comes.
 - A shell or agent of a session you asked that ends or is killed wakes that session: its answer returns to you, & `[stopped: ...]` lists what stopped w/ an agent gone. What no session tells (session never asked, outside process, deploy, a time): don't promise to look later, ask for wake-up: `task_add` w/ `on_event` (`session_idle`, `git_push`, `command`, `file`) or `schedule_add` (`when`, `every`, `if`).
-- Work following other work: `task_add` w/ `after` / `after_sessions`, never send, wait, send. Long cmd of yours: `run_in_background` or one Monitor, never `sleep` / `until` poll.
+- Work that follows other work: `task_add` with `after` / `after_sessions`, never send, wait, send. long command of yours:
+  `run_in_background` or one Monitor, never foreground `sleep` over 30 s nor `until` / `while` loop with `sleep`.
 - Sub-session has no claude.ai connector (Gmail, Canva...): give ones its task needs, `connectors` of `session_spawn` (or `session_connectors` later).
 Tasks and schedules
 - Task or session? Task reuses session already having context (follow-up, queue of small jobs, work after another) & costs no new context; session (`session_spawn`) for new project or isolated job. Task may start own session (`spawn: {cwd, one_shot}`) when none fits.

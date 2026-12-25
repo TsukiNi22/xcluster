@@ -39,7 +39,7 @@ Un **sous-agent** est une fonction *à l'intérieur* d'une session Claude Code :
 
 ## Connecteurs et profil allégé {#lean}
 
-Une sous-session démarre allégée : aucun connecteur claude.ai (Gmail, Canva...) sauf ceux que la session globale lui donne (`session_spawn connectors: ["Gmail"]`, plus tard `session_connectors`, `["*"]` : tous), pas de `ListAgents` / `SendFeedback` / `Artifact`, et les skills des autres sortes de projets par leur nom seulement. Voir [les réglages](page:settings#savings).
+Une sous-session démarre allégée : aucun connecteur claude.ai (Gmail, Canva...) sauf ceux que la session globale lui donne (`session_spawn connectors: ["Gmail"]`, plus tard `session_connectors`, `["*"]` : tous), pas de `ListAgents` / `SendFeedback` / `Artifact` / `ScheduleWakeup` (un `/loop` y demande un intervalle), et les skills des autres sortes de projets par leur nom seulement. `[agent] task_tools = "global"` réserve les outils de liste de tâches aux sessions globale et sous-globales, `sub_bash_max` (8000) met dans un fichier, signalé à la session, la sortie d'une commande trop longue, `sub_short_skills` (désactivé) réduit de moitié la place de la liste des skills. Fermer une session termine les commandes que son agent a laissées tourner. Voir [les réglages](page:settings#savings).
 
 ## Limites et bonnes pratiques {#limits}
 

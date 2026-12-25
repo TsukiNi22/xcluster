@@ -24,6 +24,8 @@ Quand plusieurs sessions compilent et testent en même temps, un ordinateur satu
 
 `[orchestrator] heavy_shims` (activé) : le `PATH` de chaque session commence par `<runtime>/heavy`, où `cmake`, `ctest`, `make`, `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman` et `gradle` mènent à `xcluster-run`. Une forme lourde (`cmake --build`, `make -j8`, `cargo test`, `docker build`) attend dans la file comme avec `xcluster-run` ; une forme légère (`--version`, `--help`, `-n`, `cmake -S . -B build`, `docker run`) et toute commande lancée dans un job partent tout de suite. Sans cœur : la vraie commande, sans message. `CLUSTER_RUN_OFF=1` saute la file pour une commande.
 
+**Voie courte** : une commande qui a pris quelques secondes auparavant, ou `xcluster-run --short`, démarre même sans place libre (une à la fois, 1 thread, si la mémoire le permet) ; au-delà de 60 s elle est arrêtée et remise en file depuis le début. Une commande lourde encore en attente quand la limite de temps du shell qui l'a appelée expire n'est pas perdue : xcluster la lance à son tour et réveille sa session. Les appels qui ne font qu'interroger (`ffmpeg -encoders`, `magick -list format`, `ctest -N`) ne passent jamais par la file.
+
 ## Sortie complète d'une commande en échec {#run-logs}
 
 Quand sa sortie n'est pas un terminal, `xcluster-run` l'écrit aussi dans `<data>/run-logs/<date>-<nom>-<pid>.log` (mode 600, 64 Mo au plus, les 50 plus récents gardés). Un succès le supprime ; un échec finit par `[full output: <chemin>]` sur stderr : une session lit la partie utile au lieu de relancer la commande.

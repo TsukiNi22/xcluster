@@ -192,6 +192,20 @@ the custom servers, `all` those and xcluster's own server scoped to the session 
 opencode by `OPENCODE_CONFIG_CONTENT`, qwen by its system settings file (`QWEN_CODE_SYSTEM_SETTINGS_PATH`). Test:
 `tests/agent/shared_connectors.py`.
 
+## What reaches who started a session
+
+Its answers, questions, permissions and errors always do. The rest follows `[agent] report_rule`, per session with
+`session_spawn` / `session_set_mode` / `/report`: `session` (default: the end of its background work and what it sends up),
+`end`, `all` (every turn), `none`; `report_max` caps what a session may choose. A parent may also subscribe to the steps,
+errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`: `self`, `parent`,
+`both`). A step of a wait stays in its session; `session_status` / `session_list` give the last kept text and its time.
+Background work that died without waking its session is told once.
+
+- `[agent] replies_wait` (off): an answer whose background still runs, with no question in it, is read with the next prompt
+  of its reader instead of starting a turn.
+- `[sessions] sleep_idle_minutes` (0: off, 60 at least): a session left alone that long stops its agent and resumes at its
+  next prompt.
+
 ## Sub-globals (a lead per category)
 
 `lead_spawn` (the global session; `category`, `reason`, optional `cwd` / `prompt` / `backend`) starts a **sub-global**: a

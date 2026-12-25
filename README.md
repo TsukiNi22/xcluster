@@ -36,6 +36,7 @@ A **global session** drives the others through its MCP server, by text or voice.
 - **Backends:** Claude Code by default; Ollama, Qwen Code, opencode and Codex too.
 - **Voice:** push-to-talk, always on or a wake phrase, spoken answers.
 - **Work queue:** tasks with dependencies, schedules, an orchestrator for the heavy jobs.
+- **Shell aliases:** each alias of your shell kept, bypassed or refused for the agents.
 - **Tool manager:** each MCP tool and skill on, off or hidden until named, live.
 - **Duplicate skills:** same skill listed twice found, one copy kept.
 - **Usage:** tokens weighed like the limits, burn rate, usage per account.
