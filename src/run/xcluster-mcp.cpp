@@ -16,14 +16,27 @@ File Description:
 #define _Exception
 #define _Attribute
 #include <utils/utils.hpp>
+#include "cluster/app/Supervisor.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/base/Memory.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/app/Name.hpp"
+#include "cluster/app/Core.hpp"
 #include <exception>
 #include <iostream>
 #include <csignal>
 #include <string>
+#include <vector>
+
+/* the front-ends the core names (its command line, its supervisor): not in this binary, none of its two forms reaches them */
+_cold int cluster::run_tty(cluster::App&)       {return 1;}
+_cold int cluster::supervisor_tty(std::string&) {return 1;}
+#ifdef CLUSTER_GUI
+    _cold int cluster::run_gui(cluster::App&)                                                              {return 1;}
+    _cold int cluster::supervisor_gui(std::string&)                                                        {return 1;}
+    _cold int cluster::gui_pdf(const std::string&, const std::string&)                                     {return 1;}
+    _cold int cluster::gui_choice(const std::string&, const std::string&, const std::vector<std::string>&) {return -1;}
+#endif
 
 _cold int main(int argc, char* argv[])
 {

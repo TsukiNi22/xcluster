@@ -365,7 +365,7 @@ set(SRC_MCP
 )
 
 # The core: the sources the tests link too, compiled once and shared with them; the front: what only xcluster links
-set(FRONT_REGEX "/(main|Tty|Gui|Docs)\\.cpp$|/ui/(tty/(app|input|prompt|view|popup|page)|gui)/")
+set(FRONT_REGEX "/(main|Tty|Gui)\\.cpp$|/ui/(tty/(app|input|prompt|view|popup|page)|gui)/")
 set(CORE_SRC ${SRC})
 list(FILTER CORE_SRC EXCLUDE REGEX "${FRONT_REGEX}")
 set(FRONT_SRC ${SRC})
