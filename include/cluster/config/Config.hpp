@@ -181,7 +181,7 @@ struct PolicyConf {                 // [policy]: what the global session may cho
 struct ImagesConf {                 // [images]: the image generation of the sessions (the MCP tool image_generate)
     bool enabled = false;           // off by default: the tool refused, not among the tools of a sub-session
     std::string provider = "openai";    // openai | google | xai | stability | replicate | fal | bfl | comfyui | ollama
-    std::string model;              // empty: the default of the provider (gpt-image-1, imagen-4.0-generate-001, the first checkpoint...)
+    std::string model;              // empty: the default of the provider (gpt-image-2.6-flare, gemini-3.1-flash-image, the first checkpoint...)
     std::string size = "1024x1024"; // WIDTHxHEIGHT (an aspect ratio for the providers that take one)
     bool ask = true;                // each image asked to the user first (Allow / Deny), its result told back to the session
     int maxPerDay = 20;             // images a day, every session together (0: no limit)

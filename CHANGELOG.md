@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Usage: the share of a window follows the rises of the account. Who spends nothing keeps its percentage; after a reset or a change of account every row starts at 0.
 - Usage: beside each percentage, tokens and cost of the same window. Closed or archived sessions, Claude Code outside xcluster and spending from elsewhere have their own rows; the rows add up to the total.
 - Usage: the account percentage is the account's own number, written one way everywhere. No estimate between two readings; `~` only before a history of readings exists.
+- Images: the default models of openai, google and xai are ones their providers still serve (`gpt-image-2.6-flare`, `gemini-3.1-flash-image`, `grok-imagine-image-2.0`).
 
 ## v3.24.0 - 2026-12-24
 

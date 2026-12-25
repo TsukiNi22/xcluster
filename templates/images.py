@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-DEFAULTS = {"openai": "gpt-image-1", "xai": "grok-2-image", "google": "imagen-4.0-generate-001", "stability": "core",
+DEFAULTS = {"openai": "gpt-image-2.6-flare", "xai": "grok-imagine-image-2.0", "google": "gemini-3.1-flash-image", "stability": "core",
             "replicate": "black-forest-labs/flux-schnell", "fal": "fal-ai/flux/schnell", "bfl": "flux-pro-1.1", "comfyui": "",
             "ollama": "x/z-image-turbo"}
 URLS = {"openai": "https://api.openai.com/v1", "xai": "https://api.x.ai/v1", "google": "https://generativelanguage.googleapis.com",

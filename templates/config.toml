@@ -239,9 +239,9 @@ shell = false              # !command / :r !command allowed from the page (a she
 
 [images]                   # the image generation of the sessions, MCP image_generate (F9 > Images); off by default
 enabled = false            # the sessions may make images (the sub-sessions too); off: the tool refused
-provider = "openai"        # openai | google (Imagen, Gemini) | xai | stability | replicate | fal | bfl (FLUX): an API key each
+provider = "openai"        # openai | google (Gemini, Imagen) | xai | stability | replicate | fal | bfl (FLUX): an API key each
                            # (xcluster auth login <provider>) | comfyui | ollama: local, no key; a session may ask another one
-model = ""                 # empty: the default of the provider (gpt-image-1, imagen-4.0-generate-001, grok-2-image, core,
+model = ""                 # empty: the default of the provider (gpt-image-2.6-flare, gemini-3.1-flash-image, grok-imagine-image-2.0, core,
                            # black-forest-labs/flux-schnell, fal-ai/flux/schnell, flux-pro-1.1, the first checkpoint, x/z-image-turbo)
 size = "1024x1024"         # WIDTHxHEIGHT; an aspect ratio for the providers that take one
 ask = true                 # each image asked to you first (Allow / Deny), its path told back to the session; false: made at once

@@ -817,10 +817,10 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                 "below, with its key (xcluster auth login <provider>); off: the tool refused", false,
                 [](const cluster::Config& cf) {return cf.images.enabled ? std::string("true") : std::string("false");}},
             {"images", "provider", "Provider", SettingKind::Choice, {"openai", "google", "xai", "stability", "replicate", "fal", "bfl", "comfyui", "ollama"},
-                "openai (gpt-image-1), google (Imagen / Gemini), xai (Grok), stability, replicate, fal, bfl (FLUX): an API key each; comfyui, ollama: "
+                "openai (gpt-image-2.6-flare), google (Gemini / Imagen), xai (Grok), stability, replicate, fal, bfl (FLUX): an API key each; comfyui, ollama: "
                 "local, no key; a session may ask another one", false,
                 [](const cluster::Config& cf) {return cf.images.provider;}},
-            {"images", "model", "Model", SettingKind::Text, {}, "empty: the default of the provider (gpt-image-1, imagen-4.0-generate-001, grok-2-image, core, "
+            {"images", "model", "Model", SettingKind::Text, {}, "empty: the default of the provider (gpt-image-2.6-flare, gemini-3.1-flash-image, grok-imagine-image-2.0, core, "
                 "flux-schnell, flux-pro-1.1; comfyui: its first checkpoint; ollama: x/z-image-turbo)", false,
                 [](const cluster::Config& cf) {return cf.images.model;}},
             {"images", "size", "Size", SettingKind::Text, {}, "WIDTHxHEIGHT (1024x1024, 1536x1024...): an aspect ratio for the providers that take one", false,

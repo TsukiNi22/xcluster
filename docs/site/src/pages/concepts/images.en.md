@@ -3,7 +3,7 @@ title = "Image generation"
 summary = "The sessions make images through image_generate: OpenAI, Google Imagen / Gemini, xAI, Stability, Replicate, fal, Black Forest Labs, a local ComfyUI or Ollama; off by default, asked to you each time."
 section = "concepts"
 order = 36
-keywords = "images image generation image_generate openai gpt-image-1 google imagen gemini xai grok stability replicate fal flux bfl comfyui ollama local workflow max_per_day ask mockup icon illustration"
+keywords = "images image generation image_generate openai gpt-image-2.6-flare google gemini imagen xai grok stability replicate fal flux bfl comfyui ollama local workflow max_per_day ask mockup icon illustration"
 +++
 
 ## The idea {#idea}
@@ -29,9 +29,9 @@ A session that needs a mockup, an icon or an illustration asks it with the MCP t
 
 | Provider | Default model | Key |
 |---|---|---|
-| `openai` | `gpt-image-1` (`dall-e-3` too) | the one of the `openai` provider; none with a `url` of your own (LocalAI, a proxy) |
-| `google` | `imagen-4.0-generate-001`; a `gemini-*-image` model answers through Gemini | `xcluster auth login google` (an AI Studio key) |
-| `xai` | `grok-2-image` | `xcluster auth login xai` |
+| `openai` | `gpt-image-2.6-flare` (`gpt-image-2.6-sunburst` too) | the one of the `openai` provider; none with a `url` of your own (LocalAI, a proxy) |
+| `google` | `gemini-3.1-flash-image`; an `imagen*` model answers through Imagen | `xcluster auth login google` (an AI Studio key) |
+| `xai` | `grok-imagine-image-2.0` | `xcluster auth login xai` |
 | `stability` | `core` (`ultra`, `sd3*` too) | `xcluster auth login stability` |
 | `replicate` | `black-forest-labs/flux-schnell`, any `owner/model` | `xcluster auth login replicate` |
 | `fal` | `fal-ai/flux/schnell`, any fal model | `xcluster auth login fal` |

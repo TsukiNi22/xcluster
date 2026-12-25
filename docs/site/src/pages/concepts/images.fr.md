@@ -3,7 +3,7 @@ title = "Génération d'images"
 summary = "Les sessions font des images avec image_generate : OpenAI, Google Imagen / Gemini, xAI, Stability, Replicate, fal, Black Forest Labs, un ComfyUI ou un Ollama local ; désactivé par défaut, demandé à chaque fois."
 section = "concepts"
 order = 36
-keywords = "images génération d'images image_generate openai gpt-image-1 google imagen gemini xai grok stability replicate fal flux bfl comfyui ollama local workflow max_per_day ask maquette icône illustration"
+keywords = "images génération d'images image_generate openai gpt-image-2.6-flare google gemini imagen xai grok stability replicate fal flux bfl comfyui ollama local workflow max_per_day ask maquette icône illustration"
 +++
 
 ## L'idée {#idea}
@@ -29,9 +29,9 @@ Une session qui a besoin d'une maquette, d'une icône ou d'une illustration la d
 
 | Fournisseur | Modèle par défaut | Clé |
 |---|---|---|
-| `openai` | `gpt-image-1` (`dall-e-3` aussi) | celle du fournisseur `openai` ; aucune avec une `url` à vous (LocalAI, un proxy) |
-| `google` | `imagen-4.0-generate-001` ; un modèle `gemini-*-image` répond par Gemini | `xcluster auth login google` (une clé AI Studio) |
-| `xai` | `grok-2-image` | `xcluster auth login xai` |
+| `openai` | `gpt-image-2.6-flare` (`gpt-image-2.6-sunburst` aussi) | celle du fournisseur `openai` ; aucune avec une `url` à vous (LocalAI, un proxy) |
+| `google` | `gemini-3.1-flash-image` ; un modèle `imagen*` répond par Imagen | `xcluster auth login google` (une clé AI Studio) |
+| `xai` | `grok-imagine-image-2.0` | `xcluster auth login xai` |
 | `stability` | `core` (`ultra`, `sd3*` aussi) | `xcluster auth login stability` |
 | `replicate` | `black-forest-labs/flux-schnell`, n'importe quel `owner/model` | `xcluster auth login replicate` |
 | `fal` | `fal-ai/flux/schnell`, n'importe quel modèle fal | `xcluster auth login fal` |

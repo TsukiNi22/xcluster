@@ -117,7 +117,7 @@ try:
     check("on: a tool of a sub-session", "image_generate" in data({"cmd": "sub_tools", "origin": "sub", "owner": worker}).get("tools", []))
     made = data({"cmd": "image_generate", "origin": "sub", "owner": worker, "tool": "image_generate", "prompt": "a red fox"})
     check("ask off: made now, in the folder of the images", png(made.get("path", "")) and made["path"].startswith(f"{c.T}/data/images/")
-          and "red-fox" in made["path"] and made.get("provider") == "openai" and made.get("model") == "gpt-image-1", str(made))
+          and "red-fox" in made["path"] and made.get("provider") == "openai" and made.get("model") == "gpt-image-2.6-flare", str(made))
     asked = next((s for s in reversed(SEEN) if s["path"] == "/v1/images/generations"), {})
     check("      an OpenAI-compatible url: no key sent, the prompt and the size", "authorization" not in {k.lower() for k in asked.get("headers", {})}
           and asked.get("body", {}).get("prompt") == "a red fox" and asked.get("body", {}).get("size") == "1024x1024", str(asked)[:300])
@@ -162,7 +162,7 @@ try:
     check("ask on: the user asked first", "asked" in asked and c.wait(lambda: bool(core_ask(worker)), 10), str(asked))
     check("      the prompt beside Allow", "a blue whale" in json.dumps(core_ask(worker)), json.dumps(core_ask(worker))[:400])
     answer("Allow", worker)
-    check("      Allow: made, its path told back", c.wait(lambda: any("[reply] the user allowed the image: made by openai/gpt-image-1" in p
+    check("      Allow: made, its path told back", c.wait(lambda: any("[reply] the user allowed the image: made by openai/gpt-image-2.6-flare" in p
           and "blue-whale" in p for p in said()), 20), str(said())[-300:])
     sub(worker, prompt="a green whale")
     c.wait(lambda: bool(core_ask(worker)), 10)

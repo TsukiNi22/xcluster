@@ -48,8 +48,8 @@ _cold static std::vector<cluster::Provider> builtin_providers_(void)
         {"elevenlabs", "voice", AuthKind::Key, "https://api.elevenlabs.io", "eleven_flash_v2_5", "text to speech, ElevenLabs (free: ~20k characters a month)", false},
         {"cartesia", "voice", AuthKind::Key, "https://api.cartesia.ai", "sonic-3.5", "text to speech, Cartesia, the fastest (free: 20k characters once)", false},
         // the image generation ([images] provider; openai is the key of the agent provider above): read by image_generate, not agent backends
-        {"google", "image", AuthKind::Key, "https://generativelanguage.googleapis.com", "imagen-4.0-generate-001", "images: Google Imagen / Gemini (aistudio.google.com key)", false},
-        {"xai", "image", AuthKind::Key, "https://api.x.ai/v1", "grok-2-image", "images: xAI Grok", false},
+        {"google", "image", AuthKind::Key, "https://generativelanguage.googleapis.com", "gemini-3.1-flash-image", "images: Google Gemini / Imagen (aistudio.google.com key)", false},
+        {"xai", "image", AuthKind::Key, "https://api.x.ai/v1", "grok-imagine-image-2.0", "images: xAI Grok", false},
         {"stability", "image", AuthKind::Key, "https://api.stability.ai", "core", "images: Stability AI (Stable Image Core / Ultra, SD3)", false},
         {"replicate", "image", AuthKind::Key, "https://api.replicate.com", "black-forest-labs/flux-schnell", "images: any model of Replicate (FLUX, SDXL...)", false},
         {"fal", "image", AuthKind::Key, "https://fal.run", "fal-ai/flux/schnell", "images: fal.ai (FLUX, Recraft, Ideogram...)", false},
