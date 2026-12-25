@@ -18,6 +18,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## v3.24.1 - 2026-12-25
+
+### Added
+- Setting `sessions.sleep_idle_minutes` (0 = off, never under 60): a session left alone that long stops its agent and resumes at its next prompt.
+
+### Changed
+- Much less memory per instance: a bounded tail of each conversation in memory (the rest read from disk when scrolled, searched or exported), few allocator arenas, memory given back after big work.
+- A front-end receives only what changed since its last sync, over one kept connection.
+- The pictures, sounds and file previews of a display stay in the log of the session: memory holds a reference, they are read back when shown.
+- Restored sessions that are not used start their agent at their first prompt.
+- The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
+
+### Fixed
+- A display updated in place is kept updated after a restart.
+
+---
+
 ## v3.24.0 - 2026-12-24
 
 ### Added
