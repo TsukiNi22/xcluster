@@ -21,12 +21,12 @@ File Description:
 #include <sys/wait.h>
 #include <algorithm>
 #include <unistd.h>
+#include <fcntl.h>
 #include <csignal>
 #include <cstring>
 #include <chrono>
 #include <array>
 #include <pty.h>
-#include <fcntl.h>
 
 #define OUT_KEPT 524288
 

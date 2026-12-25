@@ -33,8 +33,8 @@ File Description:
     #include <atomic>               // std::atomic
     #include <chrono>               // std::chrono
     #include <string>               // std::string
-    #include <set>                  // std::set
     #include <vector>               // std::vector
+    #include <set>                  // std::set
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//

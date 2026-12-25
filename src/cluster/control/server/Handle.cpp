@@ -1118,8 +1118,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 } else {
                     data = {{"done", action == "later" ? manager.askLater(manager.resolve(id), wanted) : manager.askOpen(manager.resolve(id), wanted)}};
                 }
-            }
-            else if (action == "next") {
+            } else if (action == "next") {
                 const std::string why = asking.next();
                 if (!why.empty()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, why);
             } else if (!action.empty()) {

@@ -365,7 +365,7 @@ class Session {
 
         // ---------- Function -------- //
         _cold _nodiscard inline std::string contextCap(void) const {return this->_launch.contextCap;}; // the one its agent runs with, never changed once it runs
-        _nodiscard inline int agentPid(void) const                {return this->_running.load();};
+        _nodiscard inline int agentPid(void) const                 {return this->_running.load();};
         _nodiscard inline std::uint64_t version(void) const        {return this->_version;};
         _nodiscard inline bool persistent(void) const              {return this->_launch.backend.provider.driver == "claude";};   // claude driver: one process for the whole session
         _nodiscard inline const std::string& id(void) const        {return this->_launch.spec.id;};
