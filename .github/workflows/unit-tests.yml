@@ -7,6 +7,10 @@ on:
 jobs:
   build-unit-tests:
     runs-on: ${{ vars.RUNNER }}
+    strategy:
+      fail-fast: false # every shard says what it found
+      matrix:
+        shard: [1, 2, 3, 4] # each on its own machine: one test at a time there, as before
     defaults:
       run:
         shell: bash
@@ -61,6 +65,6 @@ jobs:
       - name: Run unit-tests
         working-directory: build
         run: |
-          # One at a time: the checks of the binary start its core on fixed local ports
-          ctest --output-on-failure
+          # One at a time (timing, a few fixed ports), a quarter of the tests here: every 4th one, from the shard's number
+          ctest --output-on-failure -I ${{ matrix.shard }},,4
         timeout-minutes: 40

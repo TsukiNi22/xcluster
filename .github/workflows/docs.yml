@@ -33,6 +33,7 @@ jobs:
           ref: gh-pages
           path: gh-pages
           fetch-depth: 1
+          sparse-checkout: docs # not the packages of the branch (GB of them)
 
       - name: Sync docs/ into gh-pages
         run: |
