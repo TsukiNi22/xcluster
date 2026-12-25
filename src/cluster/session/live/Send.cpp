@@ -394,7 +394,9 @@ _cold void cluster::Session::nudge_(const std::string& name)
     ++this->_turnCalls;
     if (this->_data.warming || !this->_remind.empty()) return;
     const bool open = std::any_of(this->_data.todos.begin(), this->_data.todos.end(), [](const cluster::Todo& todo) {return todo.status != "completed";});
-    if (this->_listNudge && !this->_listNudged && ((this->_data.todos.empty() && this->_turnCalls >= 15) || (open && this->_data.todoCalls >= 10))) {
+    const std::vector<std::string>& args = this->_launch.extraArgs; // its task tools taken away: no list to ask for
+    const bool lists = std::find(args.begin(), args.end(), "TaskCreate") == args.end();
+    if (this->_listNudge && lists && !this->_listNudged && ((this->_data.todos.empty() && this->_turnCalls >= 15) || (open && this->_data.todoCalls >= 10))) {
         this->_listNudged = true;
         this->_remind = this->_data.todos.empty() ? REMIND_LIST_NONE : REMIND_LIST_STALE;
         this->emit_(cluster::Event::Kind::Nudge, "list"); // the Features page: a turn without a list

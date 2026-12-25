@@ -433,6 +433,9 @@ _cold std::vector<cluster::SettingsPage> cluster::settings_pages(const cluster::
                         out += (out.empty() ? "" : ", ") + tool;
                     return out;
                 }},
+            {"agent", "task_tools", "Task tools", SettingKind::Choice, {"all", "global"}, "who has the task list tools (their panel, their reminder): "
+                "all sessions, or the global and sub-global sessions only (a smaller context for the others, no list in their panel); at their next start", false,
+                [](const cluster::Config& cf) {return cf.taskTools;}},
             {"agent", "sub_read", "Sub-sessions: see their tasks", SettingKind::Bool, {}, "a sub-session lists its own tasks and schedules (MCP task_list, "
                 "schedule_list: the ones it made; never the others). Off: it has no such tool", false, [](const cluster::Config& cf) {return cf.subRead ? std::string("true") : std::string("false");}},
             {"agent", "sub_tasks", "Sub-sessions: queue tasks", SettingKind::Bool, {}, "a sub-session queues tasks for itself or another session (MCP "

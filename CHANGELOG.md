@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## v3.24.2 - 2026-12-25
+
+### Added
+
+- Setting `[agent] task_tools`: the task list tools for all sessions (default) or for the global and sub-global ones only.
+
+### Fixed
+
+- Closing a session also ends the commands its agent left running (updates, restarts and interrupts leave them).
+
 ## v3.24.1 - 2026-12-25
 
 Pictures from the phone, the web page and linked files:
@@ -45,7 +55,6 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
-- Closing a session also ends the commands its agent left running (updates, restarts and interrupts leave them).
 - A permission or a question of a session under a sub-global goes to that sub-global (it answers it with `session_allow`, one request at a
   time), and a session made a sub-global gets the tool at once.
 - The speech recognition no longer stays running, microphone open, when xcluster crashes.

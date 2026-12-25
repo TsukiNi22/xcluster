@@ -402,6 +402,7 @@ class Config {
         bool subConnectors = false;         // the claude.ai connectors in every sub-session (off: only in the ones they are given to, at the spawn or by session_connectors)
         bool leanProfile = true;            // a sub-session starts without the tools of [agent] lean_deny and with the skills of other kinds of projects listed by name only
         std::vector<std::string> leanDeny = {"ListAgents", "SendFeedback", "Artifact"}; // the tools a sub-session never gets (lean profile)
+        std::string taskTools = "all";      // who has the task list tools: all | global (the global and sub-global sessions only)
         std::string toolsMode = "manual";   // [tools] mode: manual (the states set by hand only) | auto (also hides what the period shows unused: manual only)
         int toolsPeriod = 30;               // [tools] period_days: the window of the calls counted (7, 30, 90)
         int toolsHideBelow = 1;             // [tools] hide_below: auto hides a tool / skill called fewer times over the period (never named either)

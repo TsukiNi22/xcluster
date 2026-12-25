@@ -77,6 +77,7 @@ try:
 
     c.ask({"cmd": "settings_set", "section": "agent", "key": "poll_hint", "value": "false"})
     c.ask({"cmd": "settings_set", "section": "agent", "key": "lean_profile", "value": "false"})
+    c.ask({"cmd": "settings_set", "section": "agent", "key": "task_tools", "value": "global"})
     time.sleep(1.5)
     spawned = c.ask({"cmd": "spawn", "cwd": f"{c.T}/work/plain", "name": "w3", "parent": "g", "connectors": ["*"]})
     w3 = (spawned.get("data") or {}).get("id", "")
@@ -84,6 +85,8 @@ try:
     s3 = settings_of(w3)
     check("all connectors, hook and lean off: xcluster's tools allowed only", s3 == {"permissions": {"allow": ["mcp__xcluster"], "ask": ["mcp__xcluster__heavy_run", "mcp__xcluster__jobs_add"], "deny": []}},
           json.dumps({"settings": s3, "spawn": spawned, "listed": c.listed(w3) if w3 else {}}))
+    argv3 = [json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGV ") and f"/settings/{w3}.json" in line][-1:]
+    check("task_tools global: a sub-session started without the task tools", bool(argv3) and "TaskCreate" in argv3[0] and "TodoWrite" in argv3[0], json.dumps(argv3))
     check("the core alive", c.core is not None and c.core.poll() is None)
 finally:
     c.clean()

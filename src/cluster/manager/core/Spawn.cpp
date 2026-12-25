@@ -311,6 +311,9 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         if (!config.workflow) taken.push_back("Workflow"); // [agent] workflow off: its multi-agent workflows
         if (!spec.lead.empty()) taken.push_back("Bash(git push:*)"); // a sub-global pushes through lead_push: the user asked each time
         if (config.leanProfile && !spec.global && spec.kind == "sub-session") taken.insert(taken.end(), config.leanDeny.begin(), config.leanDeny.end()); // lean profile
+        const cluster::SessionKind kind = cluster::kind_of(spec);
+        if (config.taskTools == "global" && kind != cluster::SessionKind::Global && kind != cluster::SessionKind::SubGlobal)
+            taken.insert(taken.end(), {"TaskCreate", "TaskGet", "TaskUpdate", "TaskList", "TodoWrite"}); // some models have them without being asked
         if (config.questions == "xcluster") {
             // its questions through the tool ask of xcluster (no limit of 4): AskUserQuestion taken away, the call of the tool waits for the
             // user as long as it takes (the timeout of an MCP tool of claude and its idle timeout - 30 min without a response or a progress,

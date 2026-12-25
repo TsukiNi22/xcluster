@@ -116,6 +116,7 @@ rtk_hook = true            # rtk installed and not hooked by you: the commands o
 sub_connectors = false     # a sub-session gets the claude.ai connectors (off: none unless given, session_spawn connectors / session_connectors)
 lean_profile = true        # a sub-session without the tools of lean_deny, the skills of other kinds of projects by their name only
 lean_deny = ["ListAgents", "SendFeedback", "Artifact"]
+task_tools = "all"         # the task list tools (and their reminder): all | global (the global and sub-global sessions only), at their next start
 
 [commands]                 # programs of the drivers
 sub_read = true            # a sub-session lists its own tasks / schedules (MCP task_list, schedule_list)

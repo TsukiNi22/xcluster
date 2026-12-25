@@ -335,6 +335,7 @@ _cold void cluster::Config::load(void)
     this->subConnectors = table["agent"]["sub_connectors"].value_or(this->subConnectors);
     this->leanProfile = table["agent"]["lean_profile"].value_or(this->leanProfile);
     this->leanDeny = strings_(table["agent"]["lean_deny"], this->leanDeny);
+    this->taskTools = table["agent"]["task_tools"].value_or(this->taskTools) == "global" ? "global" : "all";
     this->toolsMode = table["tools"]["mode"].value_or(this->toolsMode) == "auto" ? "auto" : "manual";
     this->toolsPeriod = std::clamp(static_cast<int>(table["tools"]["period_days"].value_or(this->toolsPeriod)), 1, 365);
     this->toolsHideBelow = std::clamp(static_cast<int>(table["tools"]["hide_below"].value_or(this->toolsHideBelow)), 0, 1000);
