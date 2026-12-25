@@ -158,11 +158,14 @@ const std::set<std::string>& cluster::tty_ui::TtyUi::slashKnown_(const std::stri
     if (text.find_first_of("/#$") == std::string::npos) return none;
     if (this->_known.size() > 4 && !this->_known.contains(session)) this->_known.clear(); // the sessions read before: gone
     const auto [kept, fresh] = this->_known.try_emplace(session);
-    if (fresh || kept->second.first != this->_manager.version()) {
-        kept->second.first = this->_manager.version();
-        kept->second.second = cluster::slash_known(this->_manager, session);
+    auto &[version, at, known] = kept->second;
+    // read again after a change only, at most every 2 s (a turn changes the sessions many times a second, this reads files)
+    if (fresh || (version != this->_manager.version() && now_ms_() - at >= 2000)) {
+        version = this->_manager.version();
+        at = now_ms_();
+        known = cluster::slash_known(this->_manager, session);
     }
-    return kept->second.second;
+    return known;
 }
 
 const cluster::PromptCommands& cluster::tty_ui::TtyUi::promptCommands_(const std::string& text)
@@ -204,7 +207,7 @@ ftxui::Element cluster::tty_ui::TtyUi::prompt_(const int width, const bool field
     std::string target = this->_active == GLOBAL_ID ? "to the global session " : this->_active == TASKS_ID ? "a new task · +30m <text>: a reminder "
         : "to " + this->_active + " ";
     if (mode.kind == cluster::PromptModeKind::Shell) {
-        const std::optional<cluster::Snapshot> here = this->_manager.snapshot(this->_active);
+        const std::optional<cluster::Snapshot> here = cluster::light_session(this->_manager, this->_active);
         target = mode.label + " in " + (here ? cluster::short_path(here->spec.cwd) : std::string("~")) + " ";
     } else if (mode.kind == cluster::PromptModeKind::Ex) {
         target = mode.label + " (:help) ";

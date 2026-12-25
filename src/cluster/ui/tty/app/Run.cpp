@@ -220,6 +220,7 @@ void cluster::tty_ui::TtyUi::theme_(void)
     auto it = config.styles.find(name);
     const cluster::Style& style = it != config.styles.end() ? it->second : config.currentStyle();
     this->_theme = make_theme_(style);
+    ++this->_themeGen;
     this->_code = {rgb_(style.text, 0xe6e7ea), rgb_(style.muted, 0x7f848e), rgb_(style.accent, 0x7aa2f7), rgb_(style.ok, 0x9ece6a),
         rgb_(style.warn, 0xe0af68), rgb_(style.warn, 0xe0af68), rgb_(style.accent, 0x7dcfff), rgb_(style.surface, 0x24283b), rgb_(style.border, 0x3b4261)};
 }
@@ -279,10 +280,12 @@ int cluster::tty_ui::TtyUi::run(void)
         int ticks = 0;
         int spins = 0;
         int polls = 0;
+        int held = 0; // turns since the last drawing asked
         while (alive) {
-            // a change, the typing (25 images / s), the spinners (8 images / s: they turn every 120 ms), else once a second
-            // (timers); a quit signal: out
-            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            // the typing effect (25 images / s), the spinners (8 images / s: they turn every 120 ms), a change told by the core (at most 8
+            // a second: a key draws by itself), else once a second (timers); not looked at: 2 a second at most; a quit signal: out
+            const bool away = this->_unfocused;
+            std::this_thread::sleep_for(std::chrono::milliseconds(away ? 500 : 40));
             if (cluster::quit_requested()) {
                 this->_screen.Exit();
                 break;
@@ -292,9 +295,11 @@ int cluster::tty_ui::TtyUi::run(void)
                 if (this->_manager.replica() && this->_manager.config().reload()) last = 0;
             }
             const std::uint64_t version = this->_manager.version() + this->_app.voice->version();
-            const bool spin = this->_spinning && ++spins >= 3;
-            if (version != last || this->_animating || this->_sendPending || spin || ++ticks >= 25) {
+            const bool spin = !away && this->_spinning && ++spins >= 3;
+            const bool changed = ++held >= (away ? 1 : 3) && version != last;
+            if (changed || (!away && this->_animating) || this->_sendPending || spin || ++ticks >= (away ? 4 : 25)) {
                 last = version;
+                held = 0;
                 ticks = 0;
                 spins = 0;
                 this->_screen.PostEvent(ftxui::Event::Custom);
@@ -331,7 +336,7 @@ int cluster::tty_ui::TtyUi::run(void)
                 for (const char* key: {"allowed", "denied", "answered", "global", "waiting", "retried"})
                     tiles.push_back(ftxui::vbox({ftxui::text(std::to_string(c.value(key, 0))) | ftxui::bold, ftxui::text(key) | ftxui::color(this->_theme.muted)}) | ftxui::border);
                 rows.push_back(ftxui::hbox(std::move(tiles)));
-                for (const cluster::Snapshot& s: this->_manager.shown())
+                for (const cluster::Snapshot& s: this->_manager.listLight(true))
                     if (s.state != cluster::State::Stopped)
                         rows.push_back(ftxui::hbox({ftxui::text(" " + s.spec.name + " ") | ftxui::bold, ftxui::text(std::string(cluster::state_label(s))
                             + (s.spec.summary.empty() ? "" : " · " + cluster::one_line(s.spec.summary, 60))) | ftxui::color(this->_theme.muted) | ftxui::flex,

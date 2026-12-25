@@ -55,6 +55,7 @@ cluster::gui_ui::SessionView::SessionView(Window* window, const std::string& ses
         }
     });
     this->log = new QTextBrowser(this);
+    this->log->setUndoRedoEnabled(false); // its tail replaced at each tick while something moves: nothing kept to undo
     this->log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     this->log->setOpenLinks(false);
     const std::function<void(const QUrl&)> anchorClicked = [window, this](const QUrl& url) {
@@ -274,6 +275,7 @@ cluster::gui_ui::SessionView::SessionView(Window* window, const std::string& ses
     });
     QObject::connect(this->log->verticalScrollBar(), &QScrollBar::valueChanged, [this](const int value) {
         if (value >= this->log->verticalScrollBar()->maximum() - 4) this->newCue->setVisible(false); // the end reached: followed again
+        if (this->log->verticalScrollBar()->maximum() > 0 && value <= this->log->verticalScrollBar()->minimum()) this->stale = true; // the top: older entries, idle too
     });
     inside->addWidget(this->newCue);
     inside->addWidget(this->pinBox);

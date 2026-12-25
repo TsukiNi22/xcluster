@@ -342,6 +342,7 @@ void cluster::gui_ui::Window::run(const cluster::Action& action, const std::stri
     const std::string arg = action.id.find(':') == std::string::npos ? "" : action.id.substr(action.id.find(':') + 1);
     if (base == "layout") {
         this->manager.setUi("layout", arg);
+        this->signature.clear();
     } else if (base == "style") {
         this->manager.setUi("style", arg);
         this->applyStyle();

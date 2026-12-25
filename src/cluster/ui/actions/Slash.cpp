@@ -106,12 +106,19 @@ _cold const std::vector<std::pair<std::string, std::string>>& cluster::slash_com
     return list;
 }
 
+_cold std::optional<cluster::Snapshot> cluster::light_session(const cluster::Manager& manager, const std::string& id)
+{
+    for (cluster::Snapshot& s: manager.listLight(true))
+        if (s.spec.id == id) return std::move(s);
+    return std::nullopt;
+}
+
 _cold std::vector<cluster::SlashEntry> cluster::slash_entries(cluster::Manager& manager, const std::string& session)
 {
     std::vector<cluster::SlashEntry> entries;
     for (const auto &[name, description]: cluster::slash_commands())
         entries.push_back({name, "local", description, true, "c", false, ""});
-    const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
+    const std::optional<cluster::Snapshot> snap = cluster::light_session(manager, session);
     if (!snap) return entries;
     const std::map<std::string, std::string> imported = cluster::plugin_skill_sources();
     const std::set<std::string> skills(snap->skillsAvailable.begin(), snap->skillsAvailable.end());
@@ -888,7 +895,7 @@ _cold std::string cluster::key_action(const cluster::Config& config, const std::
 /* model and effort */
 _cold cluster::ModelInfo cluster::model_info(cluster::Manager& manager, const std::string& session)
 {
-    const std::optional<cluster::Snapshot> snap = manager.snapshot(session);
+    const std::optional<cluster::Snapshot> snap = cluster::light_session(manager, session);
     if (!snap) throw utils::exception::ErrorException(utils::exception::InternalCode::UnknownId, "no session '" + session + "'");
     const cluster::Auth auth(manager.config());
     const cluster::Backend backend = auth.resolve(snap->spec.backend);

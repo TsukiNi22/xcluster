@@ -13,6 +13,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
+#include <QWindow>
 
 void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>& sessions)
 {
@@ -96,10 +97,22 @@ void cluster::gui_ui::Window::autonomeShow(const std::vector<cluster::Snapshot>&
 
 void cluster::gui_ui::Window::refresh(const bool force)
 {
-    this->rebuild();
+    // nothing copied nor built before knowing it is needed: a change drawn at most every 150 ms (a stream changes at each tick), a turn
+    // running twice a second (its times, its counts)
     const std::uint64_t version = this->manager.version() + this->app.voice->version();
-    if (!force && version == this->lastVersion && !this->animating) return;
+    const std::int64_t tick = cluster::now_ms();
+    const std::string look = this->active + "\n" + this->labelFilter + "\n" + std::to_string(this->expanded) + std::to_string(this->autonomeStep);
+    const bool whole = force || this->signature.empty() || look != this->drawnShown;
+    const bool due = whole || (version != this->lastVersion ? tick - this->drawnAt >= 150 : this->working && tick - this->drawnAt >= 500);
+    if (!due) {
+        this->animate();
+        return;
+    }
+    this->rebuild();
     this->lastVersion = version;
+    this->drawnAt = tick;
+    this->beatAt = tick;
+    this->drawnShown = this->active + "\n" + this->labelFilter + "\n" + std::to_string(this->expanded) + std::to_string(this->autonomeStep); // rebuild may change it
     const std::vector<cluster::Snapshot> sessions = this->manager.shown();
     const cluster::Style& st = this->theme();
     this->autonomeShow(sessions);
@@ -148,7 +161,31 @@ void cluster::gui_ui::Window::refresh(const bool force)
     if (this->list) {
         const QSignalBlocker block(this->list);
         const int scrolled = this->list->verticalScrollBar()->value();   // where it was scrolled to, kept over the refresh
-        this->list->clear();
+        int used = 0;       // the rows drawn: the ones of before kept and changed in place
+        int current = -1;
+        this->listWidth = this->list->viewport()->width();
+        const std::function<void(const QString&, const QString&, const bool)> put = [this, &used](const QString& text, const QString& tip, const bool wrap) {
+            QListWidgetItem* item = used < this->list->count() ? this->list->item(used) : new QListWidgetItem(this->list);
+            QLabel* row = qobject_cast<QLabel*>(this->list->itemWidget(item));
+            const bool made = row == nullptr;
+            if (made) {
+                row = new QLabel(this->list);
+                row->setTextFormat(Qt::RichText);
+                row->setAttribute(Qt::WA_TransparentForMouseEvents);
+                row->setContentsMargins(10, 7, 10, 7);
+            }
+            row->setWordWrap(wrap);
+            const bool changed = made || row->text() != text;
+            if (changed) row->setText(text);
+            if (item->toolTip() != tip) item->setToolTip(tip);
+            const int width = wrap ? this->listWidth : 0;
+            if (changed || item->data(Qt::UserRole).toInt() != width) { // measured again only then
+                item->setData(Qt::UserRole, width);
+                item->setSizeHint(QSize(0, (wrap ? row->heightForWidth(width) : row->sizeHint().height()) + 4));
+            }
+            if (made) this->list->setItemWidget(item, row);
+            ++used;
+        };
         {
             // the Tasks session: first, what runs / waits / is scheduled
             const std::vector<cluster::Task> tasks = this->manager.tasks();
@@ -156,22 +193,14 @@ void cluster::gui_ui::Window::refresh(const bool force)
             const auto running = std::count_if(tasks.begin(), tasks.end(), [](const cluster::Task& t) {return t.status == "running";});
             const auto queued = std::count_if(tasks.begin(), tasks.end(), [](const cluster::Task& t) {return t.status == "queued";});
             const auto waiting = std::count_if(planned.begin(), planned.end(), [](const cluster::Schedule& w) {return w.status == "waiting";});
-            QLabel* row = new QLabel(this->list);
-            row->setTextFormat(Qt::RichText);
-            row->setAttribute(Qt::WA_TransparentForMouseEvents);
-            row->setContentsMargins(10, 7, 10, 7);
-            row->setText(span_(st.accent, "☰") + "&nbsp; <b>Tasks</b>" + (running > 0 ? "&nbsp; " + span_(st.ok, QString::number(running) + " ▶") : QString()) + "<br>"
-                + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt\">" + QString::number(queued) + " waiting · " + QString::number(waiting) + " scheduled</span>"));
-            QListWidgetItem* item = new QListWidgetItem(this->list);
-            item->setToolTip("the todo lists of the sessions, the task queue, the schedules");
-            item->setSizeHint(QSize(0, row->sizeHint().height() + 4));
-            this->list->setItemWidget(item, row);
-            if (this->active == TASKS_ID) this->list->setCurrentRow(0);
+            put(span_(st.accent, "☰") + "&nbsp; <b>Tasks</b>" + (running > 0 ? "&nbsp; " + span_(st.ok, QString::number(running) + " ▶") : QString()) + "<br>"
+                + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt\">" + QString::number(queued) + " waiting · " + QString::number(waiting) + " scheduled</span>"),
+                "the todo lists of the sessions, the task queue, the schedules", false);
+            if (this->active == TASKS_ID) current = 0;
         }
         const bool grouped = this->manager.ui("group_by_category", this->manager.config().groupByCategory ? "true" : "false") == "true";
         const cluster::Taxonomy taxonomy = this->manager.taxonomy();
         const cluster::Snapshot* before = nullptr;
-        this->listWidth = this->list->viewport()->width();
         const int room = std::max(120, this->listWidth - 26);
         QFont small = QFontDatabase::systemFont(QFontDatabase::FixedFont);
         small.setPointSizeF(8.5);
@@ -217,11 +246,6 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 : s.state == cluster::State::Error ? st.error : cluster::background_busy(s) ? busy_color_(st) : st.muted;
             const char* face = s.asked() > 0 ? "•_•" : s.state == cluster::State::Working ? ">_<" : s.state == cluster::State::Error ? "o_o" : cluster::background_busy(s) ? "~_~" : "-_-";
             const cluster::TodoCount todo = cluster::todo_count(s); // its task list (stale: warn)
-            QLabel* row = new QLabel(this->list);
-            row->setTextFormat(Qt::RichText);
-            row->setAttribute(Qt::WA_TransparentForMouseEvents);
-            row->setContentsMargins(10, 7, 10, 7);
-            row->setWordWrap(true);
             // the name gives way to what follows it on its line (its face, task list, badge, tokens): a number never wrapped nor cut
             const QString counted = q_(this->manager.tokensLabel(s, false));
             const int beside = static_cast<int>(smallMetrics.horizontalAdvance(counted)) + (todo.total > 0 ? 48 : 0) + (s.asked() == 0 ? 0 : 20);
@@ -229,7 +253,7 @@ void cluster::gui_ui::Window::refresh(const bool force)
             const QString what = smallMetrics.elidedText(q_(s.spec.summary.empty() ? s.spec.backend.substr(0, s.spec.backend.find('/')) + " · " + cluster::short_path(s.spec.cwd)
                 : cluster::one_line(s.spec.summary, 400)), Qt::ElideRight, room);
             const cluster::Json kind = cluster::kind_style_json(s.spec); // its kind: an icon before its name
-            row->setText("<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td>" + span_(dot, "●") + "&nbsp;"
+            const QString text = header + "<table width=\"100%\" cellspacing=\"0\" cellpadding=\"0\"><tr><td>" + span_(dot, "●") + "&nbsp;"
                 + span_(kind.value("color", st.muted), q_(kind.value("icon", std::string()))) + "&nbsp;<b>" + name.toHtmlEscaped() + "</b>&nbsp; "
                 + pill_(face, dot, mix_(st.surface, dot, 0.22))
                 + (cluster::keep_warm_on(this->manager.config(), s) ? "&nbsp;" + span_(st.warn, "♨") : QString()) // kept warm
@@ -237,16 +261,15 @@ void cluster::gui_ui::Window::refresh(const bool force)
                 + (s.asked() == 0 ? QString() : "&nbsp;&nbsp;" + span_(st.warn, "<b>" + QString::number(s.asked()) + "</b>"))
                 + "</td><td align=\"right\">" + span_(st.muted, "<span style=\"font-family:monospace;font-size:9pt\">&nbsp;&nbsp;" + counted.toHtmlEscaped().replace(" ", "&nbsp;")
                 + "</span>") + "</td></tr></table>" + span_(st.muted, "<span style=\"font-family:monospace;font-size:8.5pt;white-space:pre\">" + what.toHtmlEscaped()
-                + "</span>") + chips);
-            if (!header.isEmpty()) row->setText(header + row->text());
-            QListWidgetItem* item = new QListWidgetItem(this->list);
-            item->setToolTip(q_((s.spec.summary.empty() ? std::string() : s.spec.summary + "\n") + cluster::short_path(s.spec.cwd)
+                + "</span>") + chips;
+            if (s.spec.id == this->active) current = used;
+            put(text, q_((s.spec.summary.empty() ? std::string() : s.spec.summary + "\n") + cluster::short_path(s.spec.cwd)
                 + (s.spec.category.empty() && s.spec.tags.empty() ? std::string() : "\n" + cluster::label_text(s.spec))
-                + "\n" + this->manager.tokensTooltip(s)));
-            item->setSizeHint(QSize(0, row->heightForWidth(this->listWidth) + 4));
-            this->list->setItemWidget(item, row);
-            if (s.spec.id == this->active) this->list->setCurrentRow(this->list->count() - 1);
+                + "\n" + this->manager.tokensTooltip(s)), true);
         }
+        while (this->list->count() > used)
+            delete this->list->takeItem(this->list->count() - 1);
+        this->list->setCurrentRow(current);
         // back where it was; the session shown brought in view when it changes, or the height of the list does
         this->list->doItemsLayout();
         this->list->verticalScrollBar()->setValue(scrolled);
@@ -269,21 +292,23 @@ void cluster::gui_ui::Window::refresh(const bool force)
         }
     }
     this->reveal.frameStart();
-    bool working = false;
+    this->working = false;
     for (const cluster::Snapshot& s: sessions) {
-        working |= s.state == cluster::State::Working;
+        this->working |= s.state == cluster::State::Working;
         auto it = this->views.find(s.spec.id);
         if (it != this->views.end()) {
-            it->second->setProperty("active", s.spec.id == this->active);
-            it->second->style()->unpolish(it->second);
-            it->second->style()->polish(it->second);
+            const bool on = s.spec.id == this->active;
+            if (!it->second->property("active").isValid() || it->second->property("active").toBool() != on) { // styled again: only then
+                it->second->setProperty("active", on);
+                it->second->style()->unpolish(it->second);
+                it->second->style()->polish(it->second);
+            }
             it->second->update(s, st, this->manager, true, this->reveal, this->expanded);
         } else if (s.spec.id == this->active && this->views.contains("")) {
             this->views[""]->id = s.spec.id;
             this->views[""]->update(s, st, this->manager, false, this->reveal, this->expanded);
         }
     }
-    this->animating = working || this->reveal.active();
     this->showProgress();
     this->showFailure();
     // the Tasks session shown: its view in place of the session
@@ -358,6 +383,36 @@ void cluster::gui_ui::Window::refresh(const bool force)
     const std::vector<cluster::Notice> notices = this->manager.notices(1);
     if (!notices.empty() && notices.back().time > this->statusTime)
         this->status->setText(span_(notices.back().error ? st.error : st.muted, esc_(cluster::one_line(notices.back().text, 200))));
+}
+
+void cluster::gui_ui::Window::animate(void)
+{
+    // between two drawings: the text being typed, the live block of a turn (spinner, times) and the box of a long operation; never a
+    // transcript built again, its session copied only while something is typed or its steps are shown in full
+    for (const auto &[key, view]: this->views)
+        if (view->stale) { // its top reached: more entries, at once
+            view->stale = false;
+            this->refresh(true);
+            return;
+        }
+    if (this->progressing) this->showProgress();
+    const std::int64_t now = cluster::now_ms();
+    const bool beat = now - this->beatAt >= 150;
+    if (beat) this->beatAt = now;
+    std::optional<std::vector<cluster::Snapshot>> light;
+    this->reveal.frameStart();
+    for (const auto &[key, view]: this->views) {
+        if (!view->isVisible() || (!view->typing && !(beat && view->working))) continue;
+        const bool compact = !key.empty();
+        if (view->typing || this->expanded) {
+            if (const std::optional<cluster::Snapshot> s = this->manager.snapshot(view->id))
+                view->transcript(*s, this->theme(), this->manager, compact, this->reveal, this->expanded);
+            continue;
+        }
+        if (!light) light = this->manager.listLight(true);
+        for (const cluster::Snapshot& s: *light)
+            if (s.spec.id == view->id) view->beat(s, this->theme(), this->manager, compact, this->expanded);
+    }
 }
 
 void cluster::gui_ui::Window::scanProgress(void)
@@ -442,6 +497,11 @@ void cluster::gui_ui::Window::tick(void)
         QCoreApplication::quit();
         return;
     }
+    // a window not seen (minimized, hidden, covered): once a second, for its notifications and questions
+    if (this->isMinimized() || !this->isVisible() || (this->windowHandle() != nullptr && !this->windowHandle()->isExposed())) {
+        if (cluster::now_ms() - this->unseenAt < 1000) return;
+        this->unseenAt = cluster::now_ms();
+    }
     this->scanProgress();
     this->showLink();
     this->showUpgrade();
@@ -459,12 +519,17 @@ void cluster::gui_ui::Window::tick(void)
     }
     if (focus.first != this->focusSeen) {
         this->focusSeen = focus.first;
-        if (this->manager.snapshot(focus.second)) {
+        if (cluster::light_session(this->manager, focus.second)) {
             this->active = focus.second;
             this->signature.clear();
         }
     }
-    this->manager.noteActive(this->active);
+    if (!this->manager.replica()) {
+        this->manager.noteActive(this->active);
+    } else if (this->active != this->notedActive) { // told to the core out of the window thread
+        this->notedActive = this->active;
+        this->worker.push([this, id = this->active]() {this->manager.noteActive(id);});
+    }
     this->askCheck();
     const std::string style = this->manager.ui("style", this->manager.config().style);
     if (style != this->styleSeen) {

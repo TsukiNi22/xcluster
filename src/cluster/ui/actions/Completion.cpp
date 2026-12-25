@@ -82,14 +82,16 @@ _cold cluster::CompletionProvider cluster::completion_provider(cluster::Manager&
             ranked();
             return items;
         }
-        if (manager.replica()) { // a replica: completed by its core
+        // a replica: what only its core knows (the models, the prompts sent) asked to it, the rest completed here from what the interface holds (same
+        // computer): a key never waits for an answer of the core
+        if (manager.replica() && (kind == cluster::CompletionKind::Model || kind == cluster::CompletionKind::Effort || kind == cluster::CompletionKind::Attachment)) {
             try {
                 for (const cluster::Json& c: manager.call({{"cmd", "complete"}, {"session", session()}, {"kind", static_cast<int>(kind)}, {"query", query}}))
                     items.push_back({c.value("value", std::string()), c.value("label", std::string()), c.value("description", std::string()), c.value("directory", false), c.value("source", std::string()), c.value("cost", std::string())});
             } catch (const utils::exception::IException&) {}
             return items;
         }
-        const std::optional<cluster::Snapshot> snap = manager.snapshot(session());
+        const std::optional<cluster::Snapshot> snap = cluster::light_session(manager, session());
         const std::string cwd = snap ? snap->spec.cwd : cluster::expand_home("~").string();
         const std::string wanted = cluster::lower(query);
         const std::function<void(const std::string&, const std::string&)> add = [&](const std::string& value, const std::string& description) {

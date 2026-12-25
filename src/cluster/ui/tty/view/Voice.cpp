@@ -62,7 +62,7 @@ ftxui::Element cluster::tty_ui::TtyUi::voice_(void)
         }
         ++waiting;
         last = p.text;
-        const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(p.target);
+        const std::optional<cluster::Snapshot> snap = cluster::light_session(this->_manager, p.target);
         const std::string target = p.target == GLOBAL_ID ? std::string("global") : snap && !snap->spec.name.empty() ? snap->spec.name : p.target;
         const std::string when = p.paused ? " (paused while you speak)" : left >= 0 ? " (sent in " + std::to_string(left) + "s)" : " (F5 to end)";
         row.push_back(ftxui::text(" → " + target + ": ") | ftxui::color(this->_theme.accent));

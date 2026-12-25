@@ -129,6 +129,7 @@ void cluster::gui_ui::Window::shortcut(const std::string& action)
     else if (action == "layout") {
         const std::string layout = this->manager.ui("layout", this->manager.config().layout);
         this->manager.setUi("layout", layout == "list" ? "grid" : layout == "grid" ? "graph" : layout == "graph" ? "hub" : layout == "hub" ? "tree" : "list");
+        this->signature.clear();
     } else if (action == "settings") this->settings();
     else if (action == "restore") this->openRestore();
     else if (action == "interrupt") {
@@ -346,23 +347,29 @@ void cluster::gui_ui::Window::modeTarget(void)
     const cluster::Style& st = this->theme();
     const std::string ink = mode.ink == cluster::PromptInk::Warn ? st.warn : mode.ink == cluster::PromptInk::Ok ? st.ok : st.accent;
     const std::string shown = mode.sign + " " + mode.label;
+    // called at each keystroke: the style applied only when it changes (Qt polishes it again each time)
+    const std::function<void(const QString&)> style = [this](const QString& sheet) {
+        if (this->target->styleSheet() != sheet) this->target->setStyleSheet(sheet);
+    };
     if (mode.kind == cluster::PromptModeKind::Shell) {
-        const std::optional<cluster::Snapshot> here = this->manager.snapshot(this->active);
-        this->target->setText(q_(shown + " · " + (here ? cluster::short_path(here->spec.cwd) : std::string("~"))));
-        this->target->setStyleSheet("color:" + q_(ink) + ";font-weight:600;");
+        std::string here = "~"; // without its transcript copied
+        for (const cluster::Snapshot& s: this->manager.listLight(true))
+            if (s.spec.id == this->active) here = cluster::short_path(s.spec.cwd);
+        this->target->setText(q_(shown + " · " + here));
+        style("color:" + q_(ink) + ";font-weight:600;");
     } else if (mode.kind == cluster::PromptModeKind::Ex) {
         this->target->setText(q_(shown + " (:help)"));
-        this->target->setStyleSheet("color:" + q_(ink) + ";font-weight:600;");
+        style("color:" + q_(ink) + ";font-weight:600;");
     } else if (mode.kind == cluster::PromptModeKind::Command && this->active != TASKS_ID) {
         this->target->setText("<span style=\"color:" + q_(ink) + ";font-weight:600\">" + q_(shown) + "</span>&nbsp;&nbsp;"
             + q_(this->active == GLOBAL_ID ? "→ global" : "→ " + this->active));
-        this->target->setStyleSheet("");
+        style("");
     } else if (this->active == TASKS_ID) {
         this->target->setText("☰ Tasks: no prompt");
-        this->target->setStyleSheet("color:" + q_(st.muted) + ";");
+        style("color:" + q_(st.muted) + ";");
     } else {
         this->target->setText(q_(this->active == GLOBAL_ID ? "→ global" : "→ " + this->active));
-        this->target->setStyleSheet("");
+        style("");
     }
 }
 

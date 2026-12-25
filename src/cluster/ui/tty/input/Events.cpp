@@ -84,7 +84,7 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
     }
     // a key or a click: this front-end is the one the user is on (the target of the voice)
     if (event.input() != "\x1b[I" && event.input() != "\x1b[O" && (!event.is_mouse() || (event.mouse().motion == ftxui::Mouse::Pressed && event.mouse().button != ftxui::Mouse::None))) // xstyle: ignore LU-ANSI (focus in / out)
-        this->_manager.noteInput();
+        this->_worker.push([this]() {this->_manager.noteInput();}); // told to the core: never a key waiting for its answer
     // a failure shown: answered first (Enter / Esc / o: OK, r: Retry); the mouse: its buttons
     if (!event.is_mouse() && event.input() != "\x1b[I" && event.input() != "\x1b[O") // xstyle: ignore LU-ANSI (focus in / out)
         if (const std::vector<cluster::Failure> failed = this->_manager.failures();
@@ -103,7 +103,9 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
         }
     // focus reporting of the terminal (?1004): in / out
     if (event.input() == "\x1b[I" || event.input() == "\x1b[O") { // xstyle: ignore LU-ANSI (input of the terminal, no color)
-        this->_manager.setFocused(event.input() == "\x1b[I"); // xstyle: ignore LU-ANSI (focus in)
+        const bool in = event.input() == "\x1b[I"; // xstyle: ignore LU-ANSI (focus in)
+        this->_unfocused = !in;
+        this->_worker.push([this, in]() {this->_manager.setFocused(in);});
         return true;
     }
     if (event == ftxui::Event::Escape) // a long operation: its popup hidden (it goes on)

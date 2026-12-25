@@ -237,6 +237,8 @@ _cold _nodiscard std::pair<std::int64_t, int> model_reload(cluster::Manager& man
 _cold _nodiscard const std::vector<std::pair<std::string, std::string>>& slash_commands(void);  // local /commands <usage, description>
 // the /commands and the skills of a session as they are typed, with where each comes from (local: ours or the user's skills, built-in: the agent,
 // a plugin name, the slug of an imported link); an imported skill is "<slug>:<skill>" (the plain "/<skill>" works too)
+// a session without its entries (spec, state, agents, commands): what is read per key or per drawing, never a copy of its transcript
+_cold _nodiscard std::optional<cluster::Snapshot> light_session(const cluster::Manager& manager, const std::string& id);
 _cold _nodiscard std::vector<cluster::SlashEntry> slash_entries(cluster::Manager& manager, const std::string& session);
 // what picking a /command or a skill costs, from what it does: local (xcluster alone, 0 tokens, the session not woken), agent (the agent answers
 // without its model, 0 tokens), tokens (a turn of the model); a command not listed: tokens. The badge of each interface and its legend

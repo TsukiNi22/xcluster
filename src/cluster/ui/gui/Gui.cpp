@@ -475,13 +475,15 @@ _cold int cluster::supervisor_gui(std::string& open)
 class InputWatch: public QObject {
     private:
         cluster::Manager& _manager;
+        cluster::Worker _worker;
 
     public:
         InputWatch(cluster::Manager& manager, QObject* parent): QObject(parent), _manager(manager) {}
 
         bool eventFilter(QObject* watched, QEvent* event) override
         {
-            if (event->type() == QEvent::KeyPress || event->type() == QEvent::MouseButtonPress) this->_manager.noteInput();
+            if (event->type() == QEvent::KeyPress || event->type() == QEvent::MouseButtonPress)
+                this->_worker.push([this]() {this->_manager.noteInput();}); // never a key waiting for the answer of the core
             return QObject::eventFilter(watched, event);
         }
 };

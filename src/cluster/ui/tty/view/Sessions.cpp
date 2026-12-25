@@ -64,6 +64,10 @@ const cluster::SessionNames& cluster::tty_ui::TtyUi::sessionNames_(void)
         this->_namesAt = now;
         try {
             this->_names = cluster::session_names(this->_manager);
+            std::size_t stamp = this->_names.size();
+            for (const auto &[id, named]: this->_names)
+                stamp = stamp * 1099511628211ULL ^ std::hash<std::string>{}(id + '\n' + named.first + '\n' + named.second);
+            this->_namesStamp = stamp;
         } catch (const std::exception&) {} // the core gone: the last ones kept
     }
     return this->_names;

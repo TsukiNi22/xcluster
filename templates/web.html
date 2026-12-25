@@ -1400,11 +1400,15 @@ async function api(path, body, signal) {
 // the autonomous mode (the user away): a dashboard over everything, the keys / clicks behind it blocked; quit = two confirmations
 let autonomeStep = 0;
 let autonomeRecap = "";
+let autonomeDrawn = "";
 function autonomeOverlay(state) {
     const box = $("autonome");
     const a = state.autonome || {};
-    if (!a.on && !autonomeRecap) { box.classList.add("hidden"); autonomeStep = 0; return; }
+    if (!a.on && !autonomeRecap) { box.classList.add("hidden"); autonomeStep = 0; autonomeDrawn = ""; return; }
     box.classList.remove("hidden");
+    const key = JSON.stringify([a, autonomeRecap, autonomeStep, Math.floor(Date.now() / 60000), (state.sessions || []).map((s) => [s.id, s.name, s.state, s.summary, s.step, s.tokens])]);
+    if (key === autonomeDrawn) return;
+    autonomeDrawn = key;
     box.textContent = "";
     const inner = el("div", "ao-box");
     box.append(inner);
@@ -1668,8 +1672,13 @@ $("logout").addEventListener("click", async () => {
 });
 
 async function run(id) {
-    // the state, waited for by the server until something changes (15 s at most)
+    // the state, waited for by the server until something changes (15 s at most); never more than 3 asked a second (1 while hidden): a session
+    // writing changes it all the time. refresh() starts a new loop: asked at once
+    let asked = 0;
     while (id === loop) {
+        const wait = asked + (document.hidden ? 1000 : 300) - Date.now();
+        if (wait > 0) { await new Promise((r) => setTimeout(r, wait)); continue; }
+        asked = Date.now();
         try {
             // 20 s at most (the server answers within 15 s): a request stuck by a sleeping phone never holds the page
             polling = new AbortController();
@@ -1719,9 +1728,13 @@ document.addEventListener("click", async (e) => {
 // you, in the background), its update - in place of the sessions; F2 / Details: the sessions of each one
 let supDetails = false;
 let lastSup = null;
+let supDrawn = "";
 function renderSupervisor(sup) {
     lastSup = sup;
     let box = $("supervisorView");
+    const key = JSON.stringify([sup, supDetails]);
+    if (box && key === supDrawn) return;
+    supDrawn = key;
     if (!box) { box = el("div", "supervisor-view"); box.id = "supervisorView"; document.body.append(box); }
     box.textContent = "";
     const head = el("div", "sup-head");
@@ -1879,19 +1892,50 @@ function chipsOf(s) {
     return box;
 }
 $("groupToggle").addEventListener("click", () => act({cmd: "settings_set", section: "ui", key: "group_by_category", value: lastState && lastState.group ? "false" : "true"}).then(() => refresh()).catch(() => {}));
+// f run at most once every ms, the last call never lost
+function spaced(f, ms) {
+    let at = 0, timer = 0;
+    return () => { if (!timer) timer = setTimeout(() => { timer = 0; at = Date.now(); f(); }, Math.max(0, at + ms - Date.now())); };
+}
+const tasksSoon = spaced(() => { if (current === "tasks") renderTasks(); }, 1000);
+const alertsSoon = spaced(() => { if (!document.hidden) loadAlerts(false); }, 3000);
+let listDrawn = "";      // what the list of the sessions shows: built again only when it changed (a state comes often while a session writes)
+let viewDrawn = "";      // the same for the grid / hub / tree (and every 15 s: their ages)
 function render(state) {
-    autonomeOverlay(state);
-    paintTty(state);
     lastState = state;
     if (state.remote && window.ClusterApp && ClusterApp.remote && render.remote !== state.remote) { render.remote = state.remote; ClusterApp.remote(state.remote); }
     if (window.ClusterApp) checkAppUpdate(state.version_app || ""); // inside the app: an older app blocked until it is updated
     if (state.version_app && render.core && render.core !== state.version_app) { location.reload(); return; } // the core updated: its page
     if (state.version_app) render.core = state.version_app;
+    watchAlerts(state);
+    if (document.hidden) { // not seen: only what is told or heard (notifications, the face of the tab, an answer read aloud); drawn when back
+        if (state.session) { renderFace(state.session.face); readAnswer(state.session); }
+        return;
+    }
+    autonomeOverlay(state);
+    paintTty(state);
     applyStyle(state.style);
     renderSimple(state);
-    watchAlerts(state);
     if (state.face) $("brandFace").textContent = state.face.text;
-    if (view !== "chat") renderView(state);
+    if (view !== "chat") {
+        const viewKey = JSON.stringify([view, current, labelFilter, state.sessions, state.taxonomy, state.group, Math.floor(Date.now() / 15000)]);
+        if (viewKey !== viewDrawn && renderView(state)) viewDrawn = viewKey;
+    } else viewDrawn = "";
+    renderSessions(state);
+    showCurrent();
+    $("composer").classList.toggle("hidden", current === "tasks"); // the Tasks session: no prompt
+    renderProgress(state.progress, state.now_ms);
+    renderFailure(state.failures);
+    if (current === "tasks") { tasksSoon(); return; }
+    renderSession(state);
+}
+
+function renderSessions(state) {
+    const listKey = JSON.stringify([current, labelFilter, !!state.group, state.tasks_open, state.schedules_waiting, state.taxonomy,
+        state.sessions.map((s) => [s.head, s.id, s.name, s.kind, s.state, s.background_busy, s.halted, s.summary, s.cwd, s.category, s.tags, s.role, s.backend, s.kind_style, s.keep_warm,
+            s.todo, waitingFor(s).length, pendingOf(s).length])]);
+    if (listKey === listDrawn) return;
+    listDrawn = listKey;
     const list = $("sessions");
     keepScroll($("side"));
     list.textContent = "";
@@ -1969,18 +2013,17 @@ function render(state) {
         const chips = chipsOf(s);
         if (chips) item.append(chips);
         item.addEventListener("click", () => select(s.id));
-        // its menu: a right click, a long press (a phone)
-        item.addEventListener("contextmenu", (e) => { e.preventDefault(); sessionMenu(s); });
+        // its menu: a right click, a long press (a phone); the session as it is at that moment
+        const menu = () => sessionMenu((lastState.sessions || []).find((x) => x.id === s.id) || s);
+        item.addEventListener("contextmenu", (e) => { e.preventDefault(); menu(); });
         let pressed = 0;
-        item.addEventListener("touchstart", () => { pressed = setTimeout(() => { pressed = 0; sessionMenu(s); }, 600); }, {passive: true});
+        item.addEventListener("touchstart", () => { pressed = setTimeout(() => { pressed = 0; menu(); }, 600); }, {passive: true});
         for (const end of ["touchend", "touchmove", "touchcancel"]) item.addEventListener(end, () => { if (pressed) clearTimeout(pressed); });
         list.append(item);
     }
-    showCurrent();
-    $("composer").classList.toggle("hidden", current === "tasks"); // the Tasks session: no prompt
-    renderProgress(state.progress, state.now_ms);
-    renderFailure(state.failures);
-    if (current === "tasks") { renderTasks(); return; }
+}
+
+function renderSession(state) {
     const s = state.session;
     if (!s) {
         if (current !== "g") select("g");
@@ -2073,7 +2116,7 @@ function renderProgress(list, now) {
         card.append(cancel);
     }
 }
-setInterval(() => { if (progressList.length || importing.length) { renderProgress(); renderFailure(); } }, 120); // its popup at 0.4 s, its end, then the failure
+setInterval(() => { if (!document.hidden && (progressList.length || importing.length)) { renderProgress(); renderFailure(); } }, 120); // its popup at 0.4 s, its end, then the failure
 
 // ---- what failed of what the user did (here or elsewhere): its card, OK (the default) / Retry ----
 let failureLocal = null;             // a request of this page failed: {action, source, error, retry, request}
@@ -2184,6 +2227,7 @@ async function renderTasks() {
     tasksDrawing = true;
     try {
         const [tasks, schedules, todos, jobs] = await Promise.all([cmd({cmd: "task_list"}), cmd({cmd: "schedule_list"}), cmd({cmd: "todos"}), cmd({cmd: "orch_state"}).catch(() => null)]);
+        if (current !== "tasks") return; // left meanwhile (the finally below): its session kept
         const sessions = (lastState && lastState.sessions) || [];
         const nameOf = (id) => id === "g" ? "global" : ((sessions.find((x) => x.id === id) || {}).name || id);
         const who = (by) => !by ? "you" : nameOf(by);
@@ -2452,6 +2496,7 @@ function select(id) {
     $("newOutput").classList.add("hidden");
     shownAsk = "";
     lastKey = -1;
+    turnShown = null;
     spoken.session = "";
     $("side").classList.remove("open");
     drawChips();
@@ -3049,7 +3094,7 @@ function renderDisplay(div, m) {
     div.textContent = "…";
     fetch(`/api/display?session=${encodeURIComponent(current)}&index=${m.index}`, {credentials: "same-origin"})
         .then((r) => r.json()).then((full) => { displays.set(key, full); drawDisplayKept(div, full); })
-        .catch(() => { div.textContent = "[" + d.type + " not loaded]"; });
+        .catch(() => { div.textContent = "[" + d.type + " not loaded]"; div.dataset.retry = "1"; });
 }
 
 let faceShown = "";
@@ -3277,6 +3322,45 @@ document.addEventListener("keydown", (e) => {
     else jumpToEnd();
 });
 
+// the entries of the transcript kept from one drawing to the next: what an entry shows -> {node, links, refs}
+let entryNodes = new Map();
+let entryContext = "";
+// what of the ::sessions and the paths an entry may link
+function linksOf(m) {
+    const text = (m.text || "") + " " + (m.translated || "");
+    const paths = m.kind === "assistant" || m.kind === "system" || m.kind === "error" ? Object.keys(pathRefs).filter((k) => text.includes(k)).map((k) => [k, pathRefs[k]]) : [];
+    return JSON.stringify([text.includes("::") ? sessionRefs : 0, paths]);
+}
+function entryElement(m) {
+    const div = document.createElement("div");
+    div.className = "msg " + m.kind;
+    if (m.index !== undefined) div.dataset.index = m.index;
+    if (m.kind === "user" && !m.resume) markOrigin(div, m);
+    if (m.resume) renderResume(div, m);
+    else if (m.kind === "display") renderDisplay(div, m);
+    else if (m.kind === "user") renderUser(div, m);
+    else if (m.kind === "tool_result" && ANSWERS.test(m.text || "")) renderAnswers(div, m);
+    else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
+    else if (m.kind === "assistant") {
+        const original = !m.translated || originalShown.has(m.index);
+        renderAnswer(div, original ? (m.text || "") : m.translated);
+        if (m.translated) {
+            const tag = el("div", "xlate-tag", original ? "original · show the translation" : m.tag + " · original");
+            tag.title = "a click: the original / the translation (display only: the models read the original)";
+            tag.addEventListener("click", () => {
+                if (originalShown.has(m.index)) originalShown.delete(m.index);
+                else originalShown.add(m.index);
+                if (transcriptArgs) renderTranscript(...transcriptArgs);
+            });
+            div.append(tag);
+        }
+    }
+    else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
+    if (m.kind === "user" || m.kind === "assistant" || div.classList.contains("answers")) linkSessionRefs(div);
+    if (m.kind === "assistant" || m.kind === "system" || m.kind === "error") linkPathRefs(div, pathRefs, m.index !== undefined ? `index=${m.index}` : "");
+    return div;
+}
+
 // the translated view ([language]): an answer shown in the reader's language, tagged; a click on its tag shows the original (and back)
 const originalShown = new Set();
 let transcriptArgs = null;
@@ -3292,56 +3376,50 @@ function renderTranscript(messages, error, s) {
     if (spot.index !== undefined && olderSeen[current] !== undefined && olderSeen[current] !== older) spot.index = String(+spot.index + olderSeen[current] - older);
     olderSeen[current] = older;
     const displays = messages.filter((m) => m.kind === "display").reduce((n, m) => n + m.text.length, 0); // a display ticked / updated: drawn again
-    const key = messages.length + ":" + (messages.length ? messages[messages.length - 1].text.length : 0) + ":" + displays + ":" + (error || "") + ":" + above
+    const last = messages.length ? messages[messages.length - 1] : null;
+    const key = messages.length + ":" + (last ? last.index + ":" + last.text.length : 0) + ":" + displays + ":" + (error || "") + ":" + above
         + ":" + messages.filter((m) => m.translated).length + ":" + [...originalShown].join(",");
     // too short to fill its view, older entries left: asked at once (never a view almost empty until it is scrolled)
     if (above > 0 && box.clientHeight > 0 && box.scrollHeight <= box.clientHeight + 4) moreAbove(false);
     if (key === lastKey) return;
     const first = lastKey === -1;
     lastKey = key;
-    box.textContent = "";   // the state of the turn too (drawn again after)
+    const wanted = [];
     if (above > 0) {
         const div = document.createElement("div");
         div.className = "older-mark";
         div.textContent = "↑ " + above + (above === 1 ? " older entry" : " older entries") + (Date.now() - olderAsked < 3000 ? " - loading…" : " - scroll up to see them");
         div.addEventListener("click", () => moreAbove(true));
-        box.append(div);
+        wanted.push(div);
     }
+    // what every entry is drawn with, changed: all made again
+    const context = [current, originOn, !!document.documentElement.style.getPropertyValue("--o-user"), attachInfo().root, known.session === current ? known.names.size : 0].join("|");
+    if (context !== entryContext) { entryContext = context; entryNodes.clear(); }
+    const refs = JSON.stringify([sessionRefs, pathRefs]);
+    const kept = new Map();
     for (const m of messages) {
-        const div = document.createElement("div");
-        div.className = "msg " + m.kind;
-        if (m.index !== undefined) div.dataset.index = m.index;
-        if (m.kind === "user" && !m.resume) markOrigin(div, m);
-        if (m.resume) renderResume(div, m);
-        else if (m.kind === "display") renderDisplay(div, m);
-        else if (m.kind === "user") renderUser(div, m);
-        else if (m.kind === "tool_result" && ANSWERS.test(m.text || "")) renderAnswers(div, m);
-        else if ((m.kind === "tool" || m.kind === "tool_result") && m.index !== undefined) renderTool(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") : "", m.text, m.index);
-        else if (m.kind === "assistant") {
-            const original = !m.translated || originalShown.has(m.index);
-            renderAnswer(div, original ? (m.text || "") : m.translated);
-            if (m.translated) {
-                const tag = el("div", "xlate-tag", original ? "original · show the translation" : m.tag + " · original");
-                tag.title = "a click: the original / the translation (display only: the models read the original)";
-                tag.addEventListener("click", () => {
-                    if (originalShown.has(m.index)) originalShown.delete(m.index);
-                    else originalShown.add(m.index);
-                    if (transcriptArgs) renderTranscript(...transcriptArgs);
-                });
-                div.append(tag);
-            }
-        }
-        else renderText(div, m.kind === "tool" ? "▸ " + (m.tool ? m.tool + " " : "") + m.text : m.text);
-        if (m.kind === "user" || m.kind === "assistant" || div.classList.contains("answers")) linkSessionRefs(div);
-        if (m.kind === "assistant" || m.kind === "system" || m.kind === "error") linkPathRefs(div, pathRefs, m.index !== undefined ? `index=${m.index}` : "");
-        box.append(div);
+        const sig = JSON.stringify(m) + (originalShown.has(m.index) ? "|original" : "");
+        let entry = entryNodes.get(sig);
+        // made again too: one of its links appeared or changed, its display not loaded
+        if (entry && (kept.has(sig) || entry.node.dataset.retry || (entry.refs !== refs && entry.links !== linksOf(m)))) entry = null;
+        if (!entry) entry = {node: entryElement(m), links: linksOf(m)};
+        entry.refs = refs;
+        kept.set(sig, entry);
+        wanted.push(entry.node);
     }
+    entryNodes = kept;   // the ones gone: freed
     if (error) {
         const div = document.createElement("div");
         div.className = "msg error";
         div.textContent = error;
-        box.append(div);
+        wanted.push(div);
     }
+    const turn = $("turnState");   // the state of the turn: kept below until renderTurn draws it again
+    if (turn && !first) wanted.push(turn);
+    // the box brought to these elements: the ones gone removed, the new ones put at their place, the others not touched
+    const set = new Set(wanted);
+    for (const child of [...box.children]) if (!set.has(child)) child.remove();
+    wanted.forEach((node, i) => { if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null); });
     if (first) {
         // a session opened: its own place again when it was left scrolled up, else the end
         const memo = scrollMemo[current];
@@ -5170,7 +5248,7 @@ function showCache() {
         : -left < 60 ? "expired just now" : "expired " + Math.floor(-left / 60) + " min ago");
     span.classList.toggle("cold", !cacheOf.running && left <= 0);
 }
-setInterval(showCache, 1000);
+setInterval(() => { if (!document.hidden) showCache(); }, 1000);
 
 $("interrupt").addEventListener("click", () => { stopReading(); act({cmd: "interrupt", session: current}); });
 $("resume").addEventListener("click", () => act({cmd: "resume", session: current}).then((d) => { if (d && d.done) toast(d.done); }));
@@ -6084,9 +6162,9 @@ function card(s, tools) {
 
 function renderView(state) {
     const pane = $("viewPane");
-    // a field being typed in, the hub moved by a finger: not drawn again under the fingers
-    if (pane.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
-    if ((view === "hub" || view === "graph") && hubBusy) return;
+    // a field being typed in, the hub moved by a finger: not drawn again under the fingers (false: still to draw)
+    if (pane.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return false;
+    if ((view === "hub" || view === "graph") && hubBusy) return false;
     keepScroll(pane);
     pane.textContent = "";
     const sessions = state.sessions || [];
@@ -6099,6 +6177,7 @@ function renderView(state) {
     } else if (view === "tree") {
         renderTree(pane, sessions);
     }
+    return true;
 }
 
 function boardState() {
@@ -6754,7 +6833,7 @@ function watchAlerts(state) {
         }
     }
     alertsPrev = now;
-    loadAlerts(false);
+    alertsSoon();
 }
 function browserNotify(title, body, id) {
     if (window.ClusterApp) { // the Android app: its own notifications (shown when it is not in front)
@@ -7021,7 +7100,7 @@ function paintServices(d) {
 }
 async function readServices() {
     // while its tab is shown: live (0.7 s), interval (every Delay), manual (Read again, after an action)
-    if (servicesReading || (settingsTab !== "Services" && settingsTab !== "Profiles") || $("drawer").classList.contains("hidden") || !document.querySelector("#drawerBody .services")) return;
+    if (document.hidden || servicesReading || (settingsTab !== "Services" && settingsTab !== "Profiles") || $("drawer").classList.contains("hidden") || !document.querySelector("#drawerBody .services")) return;
     const mode = servicesSetting("refresh");
     const delay = Math.max(1, parseInt(servicesSetting("delay"), 10) || 2) * 1000;
     const now = Date.now();
@@ -7465,19 +7544,26 @@ document.addEventListener("click", async (e) => {
     }
 });
 // each code block of the transcript gets its button (added as they come)
-new MutationObserver(() => {
-    for (const pre of document.querySelectorAll("#transcript pre:not([data-copy])")) {
-        pre.dataset.copy = "1";
-        const wrap = document.createElement("div");
-        wrap.className = "code-wrap";
-        pre.replaceWith(wrap);
-        const button = el("button", "copy-code", "⧉ copy");
-        button.type = "button";
-        button.title = "copy this code";
-        button.setAttribute("aria-label", "Copy this code block");
-        wrap.append(button, pre);
-    }
-}).observe(document.body, {childList: true, subtree: true});
+function copyButton(pre) {
+    if (pre.dataset.copy) return;
+    pre.dataset.copy = "1";
+    const wrap = document.createElement("div");
+    wrap.className = "code-wrap";
+    pre.replaceWith(wrap);
+    const button = el("button", "copy-code", "⧉ copy");
+    button.type = "button";
+    button.title = "copy this code";
+    button.setAttribute("aria-label", "Copy this code block");
+    wrap.append(button, pre);
+}
+new MutationObserver((changes) => {
+    for (const change of changes)
+        for (const node of change.addedNodes) {
+            if (node.nodeType !== 1) continue;
+            if (node.tagName === "PRE") copyButton(node);
+            else node.querySelectorAll("pre").forEach(copyButton);
+        }
+}).observe($("transcript"), {childList: true, subtree: true});
 setView(view);
 offerApp();
 if (location.hash.length > 1) { // opened by a notification: its session
@@ -8122,6 +8208,7 @@ function renderAgentsButton(s) {
 async function workRefresh() {
     // asked while the panel is shown only
     if ($("agents").classList.contains("hidden")) { clearInterval(workTimer); return; }
+    if (document.hidden) return;
     try { workData = await cmd({cmd: "work", session: agentsOf}); } catch (e) { clearInterval(workTimer); toast(e.message); return; }
     renderWork();
 }
@@ -8213,6 +8300,7 @@ $("agents").addEventListener("keydown", (e) => {
 });
 function agentTick() {
     // the time of the agents of a card, live
+    if (document.hidden) return;
     for (const s of document.querySelectorAll(".s-agents")) {
         const since = Number(s.dataset.since || 0);
         if (since) s.textContent = s.textContent.replace(/· .*$/, "· " + agentUptime({started: since}, Date.now()));
@@ -8253,7 +8341,7 @@ async function openAgent(session, task) {
     agentTimer = setInterval(() => agentWinRefresh(false), 2000);
 }
 async function agentWinRefresh(first) {
-    if (!agentOpen) return;
+    if (!agentOpen || document.hidden) return;
     let list = [];
     try { list = await cmd({cmd: "agents", session: agentOpen.session}); } catch (e) { $("agentWinMeta").textContent = e.message; return; }
     const a = (list || []).find((x) => x.taskId === agentOpen.task || x.toolUseId === agentOpen.task);

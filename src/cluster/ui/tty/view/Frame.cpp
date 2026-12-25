@@ -454,9 +454,14 @@ ftxui::Element cluster::tty_ui::TtyUi::render_(void)
     const std::pair<std::uint64_t, std::string> focus = this->_manager.focusRequest();
     if (focus.first != this->_focusSeen) {
         this->_focusSeen = focus.first;
-        if (this->_manager.snapshot(focus.second)) this->_active = focus.second;
+        if (cluster::light_session(this->_manager, focus.second)) this->_active = focus.second;
     }
-    this->_manager.noteActive(this->_active);
+    if (!this->_manager.replica()) {
+        this->_manager.noteActive(this->_active);
+    } else if (this->_active != this->_notedActive) { // told to the core out of the drawing: never a frame waiting for its answer
+        this->_notedActive = this->_active;
+        this->_worker.push([this, id = this->_active]() {this->_manager.noteActive(id);});
+    }
     if (this->_manager.ui("style", this->_manager.config().style) != this->_styleSeen) {
         this->_styleSeen = this->_manager.ui("style", this->_manager.config().style);
         this->theme_();

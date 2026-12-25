@@ -232,6 +232,11 @@ class PromptEdit: public QPlainTextEdit {
         bool textOnly = false;              // the chat about a question: its small model reads no file (nothing attached)
         std::set<std::string> known;
         std::pair<std::string, std::uint64_t> knownKey;
+        std::int64_t commandsAt = 0;        // when commands / known were read (ms): read again every 2 s at most, never at each keystroke
+        std::int64_t knownAtMs = 0;
+        QString syncedText;                 // the text and cursor the completion was last made for (both signals of Qt: once)
+        int syncedCursor = -1;
+        QString chipsShown;                 // what the chips show: made again only when it changes
 
         PromptEdit(Window* owner, QWidget* parent);
         void refreshCompletion(void);
@@ -319,7 +324,16 @@ class SessionView: public QFrame {
         bool plain = false;                     // the simple mode: no header line, no panels (its name above it)
         QWidget* permBar = nullptr;
         QLabel* permLabel = nullptr;
-        std::string lastKey;
+        std::string lastKey;                    // what the entries that stay show: the transcript built again when it changes
+        std::string tailKey;                    // what its tail shows (the text typed, the live block): drawn alone when only it moved
+        int tailAt = 0;                         // where that tail starts in the transcript
+        QString typedHtml;                      // the tail above the live block: the entry being typed, the text streamed
+        QString stableHtml;                     // the pictures still drawn are the ones these name
+        QString pinHtml;
+        std::int64_t liveSince = 0;             // the last prompt (the length of a turn not told)
+        bool typing = false;                    // a text being typed: its tail drawn at every tick
+        bool working = false;                   // a turn running: its live block drawn again for its spinner and times
+        bool stale = false;                     // more entries wanted (its top reached): drawn again at once
         std::size_t shownEntries = 400;         // the newest entries drawn (400 more each time its top is reached)
         std::size_t olderSeen = 0;              // its entries left in the log at the last drawing (the kept line follows a load / a trim)
         std::int64_t olderAsked = 0;            // when its older entries were last asked to the core (ms)
@@ -338,6 +352,11 @@ class SessionView: public QFrame {
         void displayForm(Window* window, const std::string& displayId);    // a form of a display filled, its values sent
         void entryMenu(Window* window, QTextBrowser* from, const QPoint& at);   // right click on a message / block: Pin / Unpin
         void update(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded);
+        void transcript(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, cluster::Reveal& reveal, const bool expanded);
+        void beat(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, const bool expanded); // light: no entries
+        _nodiscard QString liveBlock(const cluster::Snapshot& s, const cluster::Style& style, cluster::Manager& manager, const bool compact, const bool expanded);
+        void drawTail(const QString& html);     // what is after tailAt replaced
+        void pinLive(void);                     // a short transcript: its live block at the bottom
 };
 
 // The terminal interface inside the window: xcluster --tty in a pty, its screen drawn (the emulator), every key
@@ -524,7 +543,12 @@ class Window: public QMainWindow {
         std::int64_t statusTime = 0;
         std::vector<QShortcut*> shortcuts;
         cluster::Reveal reveal;                 // the answers typed as they come
-        bool animating = false;                 // typing / a turn running: drawn at every tick
+        bool working = false;                   // a turn running: drawn again twice a second (its times, its counts)
+        bool progressing = false;               // a long operation: its box redrawn at every tick
+        std::int64_t drawnAt = 0;               // the last full drawing (ms)
+        std::int64_t beatAt = 0;                // the last drawing of the live blocks (ms)
+        std::int64_t unseenAt = 0;              // the last tick of a window not seen (minimized, hidden)
+        std::string drawnShown;                 // what the window showed then (session, filter, folding): changed, drawn at once
         bool expanded = false;                  // Ctrl+O: thinking and tool results in full
         bool quitDecided = false;               // the sessions running asked about once (keep them in background / stop)
         int historyAt = -1;                     // Up / Down: -1 the prompt being written, else an index of the history
@@ -710,7 +734,10 @@ class Window: public QMainWindow {
 
         void refresh(const bool force);
 
+        void animate(void);                     // between two drawings: only what moves
+
         std::uint64_t focusSeen = 0;            // last ui_focus applied
+        std::string notedActive;                // the session shown last told to the core
         std::uint64_t raiseSeen = 0;            // last notification clicked
         cluster::Worker worker;                 // the sends / commands, in their order, out of the window thread
         QDialog* scanDialog = nullptr;          // the progress of the map of this computer

@@ -303,7 +303,7 @@ class TtyUi {
         const bool _webTty = std::getenv("XCLUSTER_WEB_TTY") != nullptr; // run for the terminal page: its rules (the shell, the settings, the services, the keys)
         cluster::Manager& _manager;
         ftxui::ScreenInteractive _screen = ftxui::ScreenInteractive::Fullscreen();
-        std::map<std::string, std::pair<std::uint64_t, std::set<std::string>>> _known; // the /words and #labels of a session (coloured in the prompt, a field of a
+        std::map<std::string, std::tuple<std::uint64_t, std::int64_t, std::set<std::string>>> _known; // (version, when) the /words and #labels of a session (coloured in the prompt, a field of a
                                                                         // question, the transcript), with the version of the sessions they were read at
         std::pair<std::string, std::uint64_t> _commandsKey;     // the session and version of _commands
         cluster::PromptCommands _commands;                      // its /commands read only at the start (the mode of the prompt)
@@ -417,6 +417,33 @@ class TtyUi {
             std::vector<std::size_t> entries;       // per line: its entry of the transcript (npos: none), for the right click (Pin)
         };
         std::map<std::string, View> _views;         // per session
+        struct TranscriptRow {
+            // a wrapped line of the transcript: its text, how it is drawn, its parts clicked
+            std::string text;
+            ftxui::Decorator style;
+            std::string join;   // before it when copied
+            std::vector<cluster::Cell> cells{};     // a line of a picture: its runs of colors (text: what is copied)
+            std::vector<Hit> hits{};                // its parts clicked
+            CodeRow code{};                         // a row of a code block: its text as written, its cells
+            std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
+            std::vector<std::pair<int, std::string>> links{};      // its hits that open something a text names (the cell they start at, what): the key of the links
+            std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
+            std::vector<std::tuple<int, std::string, std::string>> pastes{}; // its hits that are pastes of a prompt (the cell, the label, the text): the same
+            std::vector<std::pair<int, std::string>> cards{};      // its hits that are ::names of sessions (the cell, the name): their card read on hover
+        };
+        struct CachedEntry {
+            // the rows of one entry, kept while nothing they are made from changed (a frame builds the new and changed entries only)
+            std::uint64_t stamp = 0;        // what they were made from (content, width, settings); 0: made again
+            std::int64_t at = 0;            // when (ms): the last entries are made again now and then (a file they name may appear)
+            std::vector<int> blocks;        // its code blocks (their copy button says "copied" for a while)
+            std::vector<TranscriptRow> rows;
+        };
+        struct TranscriptCache {
+            std::int64_t used = 0;          // ms: the cache of a session not drawn for a while is dropped
+            std::vector<CachedEntry> entries;
+        };
+        std::map<std::string, TranscriptCache> _rowCache;   // per session drawn
+        std::uint64_t _themeGen = 0;                // another theme: every row made again
         std::size_t _transcriptLines = 0;           // the lines of the transcript made last (the height the pinned item needs)
         struct Selection {
             std::string session;
@@ -499,6 +526,8 @@ class TtyUi {
         cluster::InterruptMemory _interrupt;        // Ctrl+C / Esc: the voice prompt just dropped, "again to quit" asked
         std::uint64_t _machineSeen = 0;             // the map of this computer asked by the global session (its question shown)
         std::atomic<bool> _sendPending{false};      // Enter waits a few ms: a key right after it is a pasted line break
+        std::atomic<bool> _unfocused{false};        // the terminal not looked at (focus reporting): drawn less often
+        std::string _notedActive;                   // the session shown last told to the core
         std::string _draftSeen;                     // the prompt as last seen by the draft keeper, and when it changed
         std::int64_t _draftAt = 0;
         std::string _draftSaved;                    // the prompt as saved in drafts.json (a quit / crash gives it back)
@@ -598,6 +627,7 @@ class TtyUi {
         std::map<std::string, Anchor> _anchors;     // per session: the first line shown stays where it is when text is added or resized
         std::map<std::string, std::pair<std::int64_t, std::optional<cluster::SessionCard>>> _refCards;  // the cards of the ::names drawn (by name), read again after 2 s
         cluster::SessionNames _names;           // the ids and names of the sessions (s4 written: its current name shown), read again after 2 s
+        std::uint64_t _namesStamp = 0;          // of its content: the rows naming a session made again when it changes
         std::int64_t _namesAt = -10000;
         std::pair<std::string, std::int64_t> _refRestore;       // a closed session's ::name clicked once (its id, when): a second click restores it
         std::map<std::string, std::size_t> _window; // per session: the newest entries drawn (300 more each time its top is reached)

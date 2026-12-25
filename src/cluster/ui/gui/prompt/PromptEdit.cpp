@@ -20,9 +20,11 @@ cluster::PromptMode cluster::gui_ui::PromptEdit::modeOf(const std::string& text)
 {
     if (this->window->input != this) return {};
     if (text.starts_with("/")) {
+        // read again for another session at once, for a change every 2 s at most (a turn changes all the time: never at each keystroke)
         const std::pair<std::string, std::uint64_t> key{this->window->active, this->window->manager.version()};
-        if (key != this->commandsKey) {
+        if (key.first != this->commandsKey.first || (key.second != this->commandsKey.second && cluster::now_ms() - this->commandsAt >= 2000)) {
             this->commandsKey = key;
+            this->commandsAt = cluster::now_ms();
             this->commands = cluster::prompt_commands(this->window->manager, key.first);
         }
     }
@@ -107,7 +109,7 @@ cluster::gui_ui::PromptEdit::PromptEdit(Window* owner, QWidget* parent)
     this->setLineWrapMode(QPlainTextEdit::WidgetWidth);
     new AtomHighlighter(this);
     QObject::connect(this, &QPlainTextEdit::textChanged, [this]() {
-        this->refreshCompletion();
+        if (this->text() != this->syncedText || this->cursorPosition() != this->syncedCursor) this->refreshCompletion();
         this->fit();
         this->refreshChips();
     });
@@ -120,7 +122,7 @@ cluster::gui_ui::PromptEdit::PromptEdit(Window* owner, QWidget* parent)
             this->setTextCursor(cursor);
             return;
         }
-        this->refreshCompletion();
+        if (this->text() != this->syncedText || this->cursorPosition() != this->syncedCursor) this->refreshCompletion();
         // a line kept above / below the cursor when the prompt scrolls: after the scroll of Qt (which stops at the edge line)
         QTimer::singleShot(0, this, [this]() {
             QScrollBar* bar = this->verticalScrollBar();
@@ -144,6 +146,8 @@ void cluster::gui_ui::PromptEdit::refreshCompletion(void)
     // the completion of the shared editor on the text of Qt (UTF-8 bytes <-> UTF-16 positions)
     const std::string text = this->text().toStdString();
     const std::size_t cursor = this->text().left(this->cursorPosition()).toStdString().size();
+    this->syncedText = this->text();
+    this->syncedCursor = this->cursorPosition();
     this->completion.sync(text, cursor);
     if (!this->popup) return;
     if (!this->completion.completing()) {
@@ -386,13 +390,21 @@ void cluster::gui_ui::PromptEdit::refreshChips(void)
     // one button per atom of the prompt, dim when out of the text: click puts it back, right click opens the image,
     // hover shows the image / the pasted text
     if (!this->chipsBar) return;
+    const QString text = this->text();
+    const std::vector<std::size_t> atoms = this->completion.promptAtoms();
+    QString shown; // at each keystroke: the buttons made again only when they would differ
+    for (const std::size_t index: atoms) {
+        const cluster::Atom& atom = this->completion.atom(index);
+        shown += QString::number(index) + (text.contains(q_(atom.label)) ? "+" : "-") + q_(atom.label + "\x1f" + atom.image + "\x1f"
+            + std::to_string(std::hash<std::string>{}(atom.content))) + "\x1e";
+    }
+    if (shown == this->chipsShown) return;
+    this->chipsShown = shown;
     QLayoutItem* item = nullptr;
     while ((item = this->chipsBar->layout()->takeAt(0))) {
         if (item->widget()) item->widget()->deleteLater(); // a chip may be the one being clicked
         delete item;
     }
-    const QString text = this->text();
-    const std::vector<std::size_t> atoms = this->completion.promptAtoms();
     for (const std::size_t index: atoms) {
         const cluster::Atom& atom = this->completion.atom(index);
         const QString label = q_(atom.label);
@@ -467,8 +479,9 @@ void cluster::gui_ui::PromptEdit::reset(void)
 const std::set<std::string>& cluster::gui_ui::PromptEdit::knownSlash(void)
 {
     const std::pair<std::string, std::uint64_t> key{this->asker.empty() ? this->window->active : this->asker, this->window->manager.version()};
-    if (key != this->knownKey) {
+    if (key.first != this->knownKey.first || (key.second != this->knownKey.second && cluster::now_ms() - this->knownAtMs >= 2000)) { // as modeOf
         this->knownKey = key;
+        this->knownAtMs = cluster::now_ms();
         this->known = cluster::slash_known(this->window->manager, key.first);
     }
     return this->known;

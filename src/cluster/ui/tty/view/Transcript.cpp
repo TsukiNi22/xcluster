@@ -16,22 +16,16 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/tty/TtyUi.hpp"
 
+// one value more in the stamp of what rows are made from
+_hot static void mix_(std::uint64_t& stamp, const std::uint64_t value)
+{
+    stamp = (stamp ^ value) * 1099511628211ULL;
+}
+
 ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, const int width, const int height, const bool compact, const std::string& owner)
 {
     // Wrapped lines of the transcript, the last ones (minus the scroll); kept as text for the mouse selection
-    struct Row {
-        std::string text;
-        ftxui::Decorator style;
-        std::string join;   // before it when copied
-        std::vector<cluster::Cell> cells{};     // a line of a picture: its runs of colors (text: what is copied)
-        std::vector<Hit> hits{};                // its parts clicked
-        CodeRow code{};                         // a row of a code block: its text as written, its cells
-        std::vector<std::tuple<std::size_t, std::size_t, ftxui::Decorator>> spans{}; // bytes of its text drawn a little apart (a prompt: a skill, a paste)
-        std::vector<std::pair<int, std::string>> links{};      // its hits that open something a text names (the cell they start at, what): the key of the links
-        std::vector<std::pair<int, std::string>> pictures{};   // its hits that are pictures (the cell they start at, the path): previewed on hover
-        std::vector<std::tuple<int, std::string, std::string>> pastes{}; // its hits that are pastes of a prompt (the cell, the label, the text): the same
-        std::vector<std::tuple<int, std::string, std::string>> cards{};  // its hits that are ::names of sessions (the cell, the footer, the card): the same
-    };
+    using Row = TranscriptRow;
     std::vector<Row> lines;
     const bool searching = this->_mode == Mode::Search && s.spec.id == this->_active && !this->_matches.empty();
     const std::size_t hitEntry = searching ? this->_matches[static_cast<std::size_t>(this->_hit)] : std::string::npos;
@@ -169,9 +163,10 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                     return std::get<0>(span) < ref.end && ref.start < std::get<1>(span);
                 });
                 if (free) row.spans.emplace_back(ref.start, ref.end, ftxui::underlined);
-                row.cards.emplace_back(x0, "::" + ref.name + (card->closed ? " · closed: a click, then another, restores it " : " · a click: show it "),
-                    cluster::session_card_text(*card));
-                row.hits.emplace_back(x0, x1, [this, id = card->id, closed = card->closed, name = ref.name]() {this->openRef_(id, closed, name);});
+                row.cards.emplace_back(x0, ref.name);
+                row.hits.emplace_back(x0, x1, [this, name = ref.name]() {
+                    if (const std::optional<cluster::SessionCard> now = this->sessionCard_(name)) this->openRef_(now->id, now->closed, name);
+                });
                 row.links.emplace_back(x0, "::" + ref.name);
             }
             std::sort(row.spans.begin(), row.spans.end(), [](const std::tuple<std::size_t, std::size_t, ftxui::Decorator>& x,
@@ -857,41 +852,91 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
         if (const std::size_t hidden = hidden_lines_(source); hidden > 0) lines.push_back({"  … " + std::to_string(hidden) + " more lines", ftxui::color(this->_theme.muted) | ftxui::dim, "\n"});
     };
     std::vector<std::pair<std::size_t, std::size_t>> starts;   // the first line of each entry
+    std::vector<const Row*> all;    // the rows of the view: the kept ones of the entries, the ones of this frame (in own)
+    std::deque<Row> own;
+    const std::function<void(Row)> keep = [&](Row row) {
+        own.push_back(std::move(row));
+        all.push_back(&own.back());
+    };
+    const std::function<bool(void)> blank = [&]() {return all.empty() || all.back()->text.empty();};
+    const std::function<void(void)> gap = [&]() {keep({"", ftxui::nothing, "\n"});};
     if (start > 0 || s.older > 0) { // more above: drawn once the top is reached, else read again from the log of the core
         const std::size_t above = start + s.older;
         const bool asked = cluster::now_ms() - this->_olderAsked[s.spec.id] < 3000;
-        lines.push_back({"  ↑ " + std::to_string(above) + " older entr" + (above == 1 ? "y" : "ies") + (asked ? " - loading…" : " - scroll up to see them"),
+        keep({"  ↑ " + std::to_string(above) + " older entr" + (above == 1 ? "y" : "ies") + (asked ? " - loading…" : " - scroll up to see them"),
             ftxui::color(this->_theme.muted) | ftxui::italic, "\n"});
     }
+    // what every entry is drawn from, besides itself: another one, its rows made again
+    const std::hash<std::string> hashed;
+    std::uint64_t shared = 14695981039346656037ULL;
+    for (const std::uint64_t value: {static_cast<std::uint64_t>(room), static_cast<std::uint64_t>(compact), static_cast<std::uint64_t>(this->_expanded), this->_themeGen,
+            static_cast<std::uint64_t>(hashed(s.spec.cwd)), static_cast<std::uint64_t>(hashed(sid)), static_cast<std::uint64_t>(hashed(more)),
+            static_cast<std::uint64_t>(config.languageTerminal), static_cast<std::uint64_t>(hashed(config.languageTarget)), static_cast<std::uint64_t>(config.voice.enabled),
+            static_cast<std::uint64_t>(cluster::origin_colors().enabled), static_cast<std::uint64_t>(config.pasteLines), static_cast<std::uint64_t>(config.pasteChars),
+            static_cast<std::uint64_t>(this->_theme.dark)})
+        mix_(shared, value);
+    (void)this->sessionNames_();
+    mix_(shared, this->_namesStamp);
+    for (const std::string& word: this->slashKnown_("/", this->_active))
+        mix_(shared, hashed(word));
+    const std::int64_t clock = cluster::now_ms();
+    for (auto it = this->_rowCache.begin(); it != this->_rowCache.end();) {
+        if (it->first != s.spec.id && clock - it->second.used > 120000) it = this->_rowCache.erase(it); // not drawn for long: its memory back
+        else ++it;
+    }
+    TranscriptCache& cache = this->_rowCache[s.spec.id];
+    cache.used = clock;
+    cache.entries.resize(s.entries.size());
+    const bool copying = !this->_copiedBlock.empty() && now_ms_() - this->_copiedAt < 1700;
+    const int copiedBlock = copying ? static_cast<int>(std::stoll(this->_copiedBlock)) : -1;
     for (std::size_t i = start; i < frame.visible && i < s.entries.size(); ++i) {
         const cluster::Entry& e = s.entries[i];
         const bool matched = searching && std::find(this->_matches.begin(), this->_matches.end(), i) != this->_matches.end();
-        if (i == hitEntry) hitLine = static_cast<int>(lines.size());
+        const bool warm = e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT);
+        if (warm && e.kind != cluster::EntryKind::User) continue; // a keep-warm wake-up: one dim line, its answer not drawn
+        const std::string resume = !warm && e.kind == cluster::EntryKind::User ? cluster::resume_line(e.text) : std::string();
+        // the lines before it (on the view, not kept with it: they depend on the entry before)
+        if (warm || !resume.empty()) {
+            starts.emplace_back(all.size(), i);
+            if (!blank()) gap();
+        } else {
+            starts.emplace_back(all.size(), i);
+            const bool block = e.kind != cluster::EntryKind::ToolResult && e.kind != cluster::EntryKind::User && !(compact && e.kind == cluster::EntryKind::Thinking);
+            if (block && !blank()) gap();
+            if (e.kind == cluster::EntryKind::User && !all.empty()) gap();
+        }
+        if (i == hitEntry) hitLine = static_cast<int>(all.size());
+        const std::optional<std::string> translated = e.kind != cluster::EntryKind::Assistant || i == frame.typed || !config.languageTerminal ? std::nullopt
+            : this->_manager.translator().get(e.text, "answers");
+        std::uint64_t stamp = shared;
+        for (const std::uint64_t value: {static_cast<std::uint64_t>(hashed(e.text)), static_cast<std::uint64_t>(hashed(e.tool)), static_cast<std::uint64_t>(hashed(e.origin)),
+                static_cast<std::uint64_t>(e.kind), static_cast<std::uint64_t>(e.time), static_cast<std::uint64_t>(i),
+                static_cast<std::uint64_t>(i == hitEntry ? 2 : matched ? 1 : 0), static_cast<std::uint64_t>(translated ? hashed(*translated) : 0)})
+            mix_(stamp, value);
+        CachedEntry& kept = cache.entries[i];
+        const bool recent = i + 20 >= frame.visible && clock - kept.at > 3000; // a file it names may have appeared since
+        const bool copied = copying && std::find(kept.blocks.begin(), kept.blocks.end(), copiedBlock) != kept.blocks.end();
+        if (kept.stamp == stamp && !recent && !copied) {
+            for (const Row& row: kept.rows)
+                all.push_back(&row);
+            continue;
+        }
+        lines.clear();
+        const bool animating = this->_animating;
+        this->_animating = false;
         const ftxui::Decorator mark = i == hitEntry ? ftxui::inverted : matched ? ftxui::bgcolor(this->_theme.surface) : ftxui::nothing;
         std::string text = i == frame.typed ? e.text.substr(0, frame.typedBytes) : e.text;
         // its sessions by id (s4) or by an old name: "::current-name (s4)", linked below (a prompt with pastes: its marks are bytes of its text, kept)
         if (e.kind == cluster::EntryKind::Assistant || (e.kind == cluster::EntryKind::User && e.tool.empty())) text = cluster::session_names_text(text, this->sessionNames_());
-        if (e.origin == "warm" || (e.kind == cluster::EntryKind::User && e.text == KEEP_WARM_PROMPT)) { // a keep-warm wake-up: one dim line, its answer not drawn
-            if (e.kind != cluster::EntryKind::User) continue;
-            starts.emplace_back(lines.size(), i);
-            if (!lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
+        if (warm) {
             lines.push_back({"  ♨ kept warm", ftxui::color(this->_theme.muted) | ftxui::dim | mark, "\n"});
-            continue;
-        }
-        if (const std::string resume = e.kind == cluster::EntryKind::User ? cluster::resume_line(e.text) : std::string(); !resume.empty()) {
+        } else if (!resume.empty()) {
             // Retry / Continue: one line like a notice, its whole text in the details (Ctrl+O), never a prompt of the user
-            starts.emplace_back(lines.size(), i);
-            if (!lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
             add(resume, "", "  ", ftxui::color(this->_theme.muted) | mark);
             if (this->_expanded) add(e.text, "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
-            continue;
-        }
-        starts.emplace_back(lines.size(), i);
-        const bool block = e.kind != cluster::EntryKind::ToolResult && e.kind != cluster::EntryKind::User && !(compact && e.kind == cluster::EntryKind::Thinking);
-        if (block && !lines.empty() && !lines.back().text.empty()) lines.push_back({"", ftxui::nothing, "\n"});
+        } else {
         switch (e.kind) {
             case cluster::EntryKind::User:
-                if (!lines.empty()) lines.push_back({"", ftxui::nothing, "\n"});
                 {
                     // coloured by its origin (mcp / task), with its label; the user: the accent, as before
                     ftxui::Color ink = this->_theme.accent;
@@ -917,8 +962,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 break;
             case cluster::EntryKind::Assistant:
                 // the translated view ([language]): its translation once known (display only), tagged; Ctrl+K > Original: the originals
-                if (const std::optional<std::string> translated = i == frame.typed || !this->_manager.config().languageTerminal ? std::nullopt
-                    : this->_manager.translator().get(e.text, "answers")) {
+                if (translated) {
                     markdown(cluster::session_names_text(*translated, this->sessionNames_()), "⏺ ", mark, s.spec.id + ":tr" + std::to_string(i));
                     add(cluster::translated_tag(this->_manager.config().languageTarget, this->_manager.translator().engineOf(e.text)) + " · Ctrl+K > Original",
                         "  ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | mark);
@@ -983,17 +1027,32 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 break;
             }
         }
-        if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(starts.back().first); // its ::names
+        if (e.kind == cluster::EntryKind::User || e.kind == cluster::EntryKind::Assistant) linkSessions(0); // its ::names
         if (e.kind == cluster::EntryKind::Assistant || e.kind == cluster::EntryKind::System || e.kind == cluster::EntryKind::Error
-            || e.kind == cluster::EntryKind::Display) linkPaths(starts.back().first, e.text); // the files and folders it names
+            || e.kind == cluster::EntryKind::Display) linkPaths(0, e.text); // the files and folders it names
+        }
+        // kept, except while it moves (audio played, "copied") or a display whose state is not in its text
+        const bool moving = this->_animating || (e.kind == cluster::EntryKind::Display && (!this->_audioStart.empty() || config.languageTerminal));
+        this->_animating = this->_animating || animating;
+        kept.stamp = moving || i == frame.typed ? 0 : stamp;
+        kept.at = clock;
+        kept.blocks.clear();
+        for (const Row& row: lines)
+            if (row.code.block >= 0 && (kept.blocks.empty() || kept.blocks.back() != row.code.block)) kept.blocks.push_back(row.code.block);
+        kept.rows = std::move(lines);
+        lines.clear();
+        for (const Row& row: kept.rows)
+            all.push_back(&row);
     }
     // the text streamed (typed), the live thinking, the state of the turn (like Claude Code)
-    if (!lines.empty() && !lines.back().text.empty() && ((frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) || !s.thinking.empty()
+    if (!all.empty() && !all.back()->text.empty() && ((frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) || !s.thinking.empty()
         || s.state == cluster::State::Working))
-        lines.push_back({"", ftxui::nothing, "\n"});
-    const std::size_t entriesEnd = lines.size();
+        gap();
+    const std::size_t entriesEnd = all.size();
+    lines.clear();
     if (frame.typed == static_cast<std::size_t>(-1) && frame.partialBytes > 0) add(s.partial.substr(0, frame.partialBytes), "⏺ ", "  ", ftxui::color(this->_theme.text));
-    const std::size_t liveStart = lines.size(); // the live block (the thinking, the turn going on, the prompts queued): at the bottom of the view
+    const std::size_t partialRows = lines.size();
+    const std::size_t liveStart = all.size() + partialRows; // the live block (the thinking, the turn going on, the prompts queued): at the bottom of the view
     if (!s.thinking.empty() && !compact) {
         if (this->_expanded) {
             add(s.thinking, "∴ ", "  ", ftxui::color(this->_theme.muted) | ftxui::dim | ftxui::italic);
@@ -1062,13 +1121,18 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
         else if (!given) row.hits.emplace_back(0, std::max(10, width), [this, q]() {this->sendQueued_(static_cast<int>(q));});
         lines.push_back(row);
     }
+    for (Row& row: lines)
+        keep(std::move(row));
+    lines.clear();
     // a transcript shorter than its view: blank rows above the live block, pinned just above the prompt instead of under the last entry
-    if (lines.size() > liveStart && static_cast<int>(lines.size()) < height)
-        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(liveStart), static_cast<std::size_t>(height) - lines.size(), Row{"", ftxui::nothing, "\n"});
+    if (all.size() > liveStart && static_cast<int>(all.size()) < height) {
+        own.push_back({"", ftxui::nothing, "\n"});
+        all.insert(all.begin() + static_cast<std::ptrdiff_t>(liveStart), static_cast<std::size_t>(height) - all.size(), &own.back());
+    }
 
     int& scroll = this->_scroll[s.spec.id];
     Anchor& anchor = this->_anchors[s.spec.id];
-    const int total = static_cast<int>(lines.size());
+    const int total = static_cast<int>(all.size());
     {
         // entries put back in front (older loaded) or dropped from it (the memory budget): the anchor moves with its entry
         const auto seen = this->_olderSeen.find(s.spec.id);
@@ -1132,8 +1196,8 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             anchor.offset = static_cast<int>(top - std::prev(owned)->first);
         }
     }
-    const int end = static_cast<int>(lines.size()) - scroll;
-    this->_transcriptLines = lines.size();
+    const int end = total - scroll;
+    this->_transcriptLines = all.size();
     const int begin = std::max(0, end - height);
     View& view = this->_views[s.spec.id];
     view.lines.clear();
@@ -1154,7 +1218,7 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
     const bool flash = now_ms_() - this->_pressAt < 300;
     if (flash) this->_animating = true; // drawn again when the flash ends
     for (int k = begin; k < end; ++k) {
-        const Row& row = lines[static_cast<std::size_t>(k)];
+        const Row& row = *all[static_cast<std::size_t>(k)];
         const int y = k - begin;
         view.lines.push_back(row.text);
         view.joins.push_back(row.join);
@@ -1177,13 +1241,14 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                     hoverText = pasted;
                     hoverY = y;
                 }
-            for (const auto &[at, foot, card]: row.cards)
-                if (at == this->_hitFrom) {
-                    hoverLabel = foot;
-                    hoverText = card;
-                    hoverY = y;
-                    hoverCard = true;
-                }
+            for (const auto &[at, name]: row.cards)
+                if (at == this->_hitFrom)
+                    if (const std::optional<cluster::SessionCard> card = this->sessionCard_(name)) {
+                        hoverLabel = "::" + name + (card->closed ? " · closed: a click, then another, restores it " : " · a click: show it ");
+                        hoverText = cluster::session_card_text(*card);
+                        hoverY = y;
+                        hoverCard = true;
+                    }
         }
         const Hit* lit = nullptr;
         const auto owned = std::upper_bound(starts.begin(), starts.end(), std::make_pair(static_cast<std::size_t>(k), std::numeric_limits<std::size_t>::max()));

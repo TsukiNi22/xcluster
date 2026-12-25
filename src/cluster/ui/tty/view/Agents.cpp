@@ -29,7 +29,7 @@ std::string cluster::tty_ui::TtyUi::agent_time_(const cluster::SubAgent& a)
 std::vector<cluster::SubAgent> cluster::tty_ui::TtyUi::agentsOf_(void) const
 {
     // the agents of the listed session, the newest first
-    const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_agentsSession);
+    const std::optional<cluster::Snapshot> snap = cluster::light_session(this->_manager, this->_agentsSession);
     if (!snap) return {};
     return std::vector<cluster::SubAgent>(snap->agents.rbegin(), snap->agents.rend());
 }
@@ -99,7 +99,7 @@ void cluster::tty_ui::TtyUi::openAgents_(void)
 ftxui::Element cluster::tty_ui::TtyUi::agentsView_(void)
 {
     const std::vector<cluster::SubAgent> agents = this->agentsOf_();
-    const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_agentsSession);
+    const std::optional<cluster::Snapshot> snap = cluster::light_session(this->_manager, this->_agentsSession);
     const std::string owner = !snap ? this->_agentsSession : snap->spec.global ? std::string("the global session") : snap->spec.name;
     const std::string effort = snap ? cluster::effort_label(snap->spec.effort, this->_manager.config().effort, snap->spec.backend, snap->modelUsed) : std::string();
     const ftxui::Dimensions screen = ftxui::Terminal::Size();

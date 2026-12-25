@@ -54,7 +54,7 @@ void cluster::gui_ui::Window::showFailure(void)
 void cluster::gui_ui::Window::showProgress(void)
 {
     // its title, a spinner, what it does now, its last lines greyed; one running: redrawn (its box at 0.4 s)
-    if (this->manager.progressActive()) this->animating = true;
+    this->progressing = this->manager.progressActive();
     const std::optional<cluster::Progress> p = this->manager.progress();
     if (!p) {
         if (this->progressBox != nullptr) this->progressBox->hide();
@@ -89,7 +89,7 @@ void cluster::gui_ui::Window::showProgress(void)
     this->progressBox->move((this->width() - this->progressBox->width()) / 2, std::max(60, (this->height() - this->progressBox->height()) / 2)); // in the middle of the window
     this->progressBox->show();
     this->progressBox->raise();
-    this->animating = this->animating || !p->done;
+    this->progressing = this->progressing || !p->done;
 }
 
 void cluster::gui_ui::Window::info(const std::string& text, const std::function<void(const QUrl&, QDialog&)>& onLink)
