@@ -221,6 +221,7 @@ struct OrchConf {                   // [orchestrator]: the heavy jobs of the ses
     int classRam[5] = {2000, 1200, 1500, 2000, 1000};   // per class: memory of a job (MB)
     std::vector<std::string> patterns;  // "text" or "text = class": a command containing it is heavy
     bool heavyShims = true;         // cmake, make, cargo... of the sessions through xcluster-run by themselves (<runtime>/heavy first in their PATH)
+    bool shortLane = true;          // a command that took seconds before runs beside the slots, one at a time, with memory free
     std::vector<std::string> sessionPrio;   // "s3=5": priority of a session
     std::vector<std::string> sessionQuota;  // "s3=1": jobs of a session running at once
     int detectCpuSeconds = 60;      // a command outside the queue burning this many CPU seconds is told (0: off)

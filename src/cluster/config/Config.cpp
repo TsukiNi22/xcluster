@@ -547,6 +547,7 @@ _cold void cluster::Config::load(void)
     this->orch.killOnOom = oc["kill_on_oom"].value_or(this->orch.killOnOom);
     this->orch.memoryGuard = oc["memory_guard"].value_or(this->orch.memoryGuard);
     this->orch.heavyShims = oc["heavy_shims"].value_or(this->orch.heavyShims);
+    this->orch.shortLane = oc["short_lane"].value_or(this->orch.shortLane);
     this->orch.guardFreeMb = std::max(0, static_cast<int>(oc["guard_free_mb"].value_or(this->orch.guardFreeMb)));
     this->orch.guardMinMb = std::max(1, static_cast<int>(oc["guard_min_mb"].value_or(this->orch.guardMinMb)));
     this->orch.agingSeconds = std::clamp(static_cast<int>(oc["aging_seconds"].value_or(this->orch.agingSeconds)), 1, 86400);

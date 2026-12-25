@@ -37,6 +37,8 @@ namespace fs = std::filesystem;
 /* tools */
 namespace {
 
+constexpr std::int64_t SHORT_PAST_MS = 30000;  // every last run under it: a short command
+constexpr std::int64_t SHORT_LIMIT_MS = 60000; // in the short lane past it: back to the queue
 constexpr const char* CLASSES[5] = {"build", "tests", "container", "gpu", "custom"};
 
 _cold int class_index_(const std::string& cls)
@@ -84,7 +86,7 @@ _cold cluster::Json to_json_(const cluster::Job& j)
     return {{"id", j.id}, {"name", j.name}, {"class", j.cls}, {"session", j.session}, {"origin", j.origin}, {"command", j.command}, {"argv", j.argv}, {"cwd", j.cwd},
         {"prio", j.prio}, {"state", j.state}, {"reason", j.reason}, {"by", j.by}, {"stopped_by", j.stoppedBy}, {"created", j.created}, {"started", j.started},
         {"ended", j.ended}, {"stopped_at", j.stoppedAt}, {"stopped_ms", j.stoppedMs}, {"pid", j.pid}, {"pid_start", j.pidStart}, {"code", j.code}, {"threads", j.threads},
-        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"handed", j.handed}, {"report", j.report}, {"on", j.on}, {"tail", j.tail}, {"log", j.log}};
+        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"handed", j.handed}, {"lane", j.lane}, {"short", j.shortAsked}, {"no_lane", j.noLane}, {"report", j.report}, {"on", j.on}, {"tail", j.tail}, {"log", j.log}};
 }
 
 _cold cluster::Job from_json_(const cluster::Json& o)
@@ -116,6 +118,9 @@ _cold cluster::Job from_json_(const cluster::Json& o)
     j.timeoutSeconds = o.value("timeout", 0);
     j.callback = o.value("callback", false);
     j.handed = o.value("handed", false);
+    j.lane = o.value("lane", false);
+    j.shortAsked = o.value("short", false);
+    j.noLane = o.value("no_lane", false);
     j.report = o.value("report", std::string());
     j.on = o.value("on", std::string());
     j.tail = o.value("tail", std::string());
@@ -284,6 +289,14 @@ _cold void cluster::Orchestrator::second_(void)
             if ((job.state == "running" || job.state == "stopped") && job.timeoutSeconds > 0 && job.started > 0
                 && now - job.started - job.stoppedMs - (job.state == "stopped" && job.stoppedAt > 0 ? now - job.stoppedAt : 0) > static_cast<std::int64_t>(job.timeoutSeconds) * 1000)
                 this->kill_(job, "timeout", "ran past its timeout of " + std::to_string(job.timeoutSeconds) + " s");
+        for (cluster::Job& job: this->_jobs) // not short after all: out of the lane, back to the queue (a wrap job: its xcluster-run ends the command)
+            if (job.lane && job.state == "running" && !job.again && job.started > 0 && now - job.started - job.stoppedMs > SHORT_LIMIT_MS) {
+                job.again = true;
+                if (job.origin == "run" && job.pid > 1) {
+                    this->signal_(job, SIGTERM);
+                    job.termAt = now;
+                }
+            }
         if (scan) this->processes_(c);
         if (c.memoryGuard && host.memTotalMb > 0 && host.memAvailMb < floor) this->guard_(c);
         this->pressure_(c);
@@ -649,9 +662,10 @@ _cold std::string cluster::Orchestrator::blocked_(const cluster::OrchConf& c, co
     const std::int64_t now = cluster::now_ms();
     for (const cluster::Job& other: this->_jobs) {
         if (other.state != "running") continue;
+        if (now - other.started < 20000) young += this->ram_(c, other); // started a moment ago: its memory is not used yet
+        if (other.lane) continue; // the short lane: beside the slots
         if (!job.session.empty() && other.session == job.session) ++mine;
         if (other.cls == job.cls) ++sameClass;
-        if (now - other.started < 20000) young += this->ram_(c, other); // started a moment ago: its memory is not used yet
     }
     int quota = c.maxPerSession;
     if (const int own = pair_(c.sessionQuota, job.session); own > 0) quota = own;
@@ -667,6 +681,39 @@ _cold std::string cluster::Orchestrator::blocked_(const cluster::OrchConf& c, co
     return "";
 }
 
+/* the short lane: one command at a time that took seconds before, beside the slots, only with memory free */
+_cold bool cluster::Orchestrator::short_(const cluster::OrchConf& c, const cluster::Job& job) const
+{
+    if (!c.enabled || !c.shortLane || job.noLane || this->_level > 0) return false;
+    if (this->_host.memTotalMb > 0 && this->ram_(c, job) > this->_host.memAvailMb - c.reservedRamMb) return false;
+    if (std::any_of(this->_jobs.begin(), this->_jobs.end(), [](const cluster::Job& other) {return other.lane && (other.state == "running" || other.state == "stopped");})) return false;
+    if (job.shortAsked) return true;
+    int runs = 0;
+    for (auto it = this->_jobs.rbegin(); it != this->_jobs.rend() && runs < 3; ++it) { // its last runs, all of them short
+        if (it->state != "done" || it->command != job.command || it->cwd != job.cwd || it->started <= 0) continue;
+        if (it->ended - it->started - it->stoppedMs > SHORT_PAST_MS) return false;
+        ++runs;
+    }
+    return runs > 0;
+}
+
+_cold void cluster::Orchestrator::requeue_(cluster::Job& job)
+{
+    job.state = "queued";
+    job.lane = false;
+    job.noLane = true;
+    job.again = false;
+    job.granted = false;
+    job.started = 0;
+    job.stoppedMs = 0;
+    job.threads = 0;
+    job.pid = 0;
+    job.pidStart = 0;
+    job.lastQueued = 0;
+    job.reason = "longer than a short job";
+    this->touch_();
+}
+
 /* the schedule */
 _cold void cluster::Orchestrator::schedule_(void)
 {
@@ -675,7 +722,7 @@ _cold void cluster::Orchestrator::schedule_(void)
     std::vector<cluster::Job*> waiting;
     int active = 0;
     for (cluster::Job& job: this->_jobs) {
-        if (job.state == "running") ++active;
+        if (job.state == "running" && !job.lane) ++active;
         else if (job.state == "queued") waiting.push_back(&job);
     }
     std::stable_sort(waiting.begin(), waiting.end(), [&](const cluster::Job* a, const cluster::Job* b) {
@@ -687,14 +734,16 @@ _cold void cluster::Orchestrator::schedule_(void)
     for (cluster::Job* job: waiting) {
         ++position;
         const std::string why = c.enabled ? this->blocked_(c, *job, active) : std::string();
-        if (why.empty()) {
-            job->threads = c.enabled ? this->grantThreads_(c, job->cls, active) : 0;
+        const bool lane = !why.empty() && this->short_(c, *job); // no slot for it: the short lane when it is one
+        if (why.empty() || lane) {
+            job->lane = lane;
+            job->threads = lane ? 1 : c.enabled ? this->grantThreads_(c, job->cls, active) : 0;
             if (job->origin == "run" && !this->spawn_(*job, c)) continue; // failed to start: its state says why
             job->state = "running";
             job->started = now;
             job->reason.clear();
             job->granted = true;
-            ++active;
+            if (!lane) ++active;
             this->touch_();
             continue;
         }
@@ -850,7 +899,9 @@ _cold void cluster::Orchestrator::reap_(void)
         job.termAt = 0;
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         (void)::kill(-job.pid, SIGKILL); // what the command left behind (a daemon of its group)
-        if (!ended_(job))
+        if (job.again && code != 0 && !ended_(job))
+            this->requeue_(job);
+        else if (!ended_(job))
             this->finish_(job, code == 0 ? "done" : "failed", code, "", code == 0 ? "" : (WIFSIGNALED(status) ? "ended by the signal " + std::to_string(WTERMSIG(status)) : "exit " + std::to_string(code)));
     }
 }

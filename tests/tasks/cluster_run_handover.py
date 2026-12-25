@@ -116,6 +116,10 @@ try:
     for argv in (["ffmpeg", "-hide_banner", "-encoders"], ["magick", "-list", "format"], ["ctest", "--test-dir", "b", "-N"]):
         reply = ask({"cmd": "job_run", "shim": True, "argv": argv, "command": " ".join(argv), "session": "g"})
         check("never queued: " + " ".join(argv), bool(reply.get("unmanaged")), json.dumps(reply)[:200])
+    started = time.time()
+    subprocess.run([RUN, "--short", "--class", "custom", "--", "sh", "-c", f"date > {T}/lane.ran"], env=ENV, check=False, timeout=30,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    check("a short one does not wait for the slot", os.path.exists(f"{T}/lane.ran") and time.time() - started < 20, f"{time.time() - started:.1f} s")
     short_one.terminate()
     check("given up before 55 s", until(lambda: job("short").get("state") == "killed", 10), json.dumps(job("short"))[:300])
     time.sleep(52)

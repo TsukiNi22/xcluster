@@ -322,6 +322,8 @@ back_rare_days = 14        # auto: a tool hidden with a few calls comes back on 
 enabled = true             # off: nothing is queued, xcluster-run runs its command at once
 heavy_shims = true         # cmake, make, ctest, ninja, cargo, ffmpeg, magick, docker, podman, gradle of the sessions through xcluster-run (their
                            # heavy forms queued, the light ones at once; CLUSTER_RUN_OFF=1: never)
+short_lane = true          # a command whose last runs took under 30 s (or xcluster-run --short) starts although the slots are full: one at a time, only
+                           # with memory free; past 60 s it goes back to the queue
 profile = "low"            # low (1 thread, nice 19, ionice idle) | normal (2-4 threads, nice 10) | max (the share of cores, nice 5)
 max_jobs = 0               # heavy jobs running at once (0: from the hardware, the profile, the live load and memory)
 max_per_session = 2        # running at once for one session (0: no limit)

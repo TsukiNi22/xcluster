@@ -43,6 +43,10 @@ thresholds, the running ones reniced and the lowest priority stopped, resumed wi
 `xcluster-run` is installed next to `xcluster` and found in the `PATH` of every session (`CLUSTER_RUN_SESSION`,
 `CLUSTER_RUN_SOCKET` are set for them). Tests: `tests/tasks/orchestrator.sh`.
 
+**Short lane** (`[orchestrator] short_lane`, on): a command whose last (up to 3) done runs, same words and folder, all took under 30 s, or
+called with `xcluster-run --short`, starts although no slot is free: one at a time, with 1 thread, only when memory allows. Past 60 s it is ended and goes
+back to its place in the queue (run again there, never in the lane); `job_status` says `lane: short`. A command fed by a pipe never takes it.
+
 **Shims** (`[orchestrator] heavy_shims`, on): `<runtime>/heavy`, first in the `PATH` of the sessions, holds `cmake`, `ctest`, `make`,
 `ninja`, `cargo`, `ffmpeg`, `magick`, `docker`, `podman`, `gradle` -> `xcluster-run`. Called by such a name, the wrapper runs the real
 command found further in the `PATH`, asking the core with `"shim": true`: a heavy form is queued, a light one (`--version`, `-n`,
@@ -208,7 +212,7 @@ A session closed / archived: its queued jobs are removed, its running ones kille
 
 ## Settings
 
-`[orchestrator]` of `config.toml` (settings page tab **Orchestrator**, live): `enabled`, `heavy_shims`, `profile`, `max_jobs` (0 auto),
+`[orchestrator]` of `config.toml` (settings page tab **Orchestrator**, live): `enabled`, `heavy_shims`, `short_lane`, `profile`, `max_jobs` (0 auto),
 `max_per_session`, `reserved_cpu`, `reserved_ram_mb`, `threads`, `<class>_max`, `<class>_ram_mb`, `patterns` (`"text"` or
 `"text = class"`: a command containing it is heavy), `session_prio` / `session_quota` (`"s3=5"`), the thresholds, `kill_on_oom`,
 `aging_seconds`, `focus_boost`, `detect_cpu_seconds`, `detect_action`, `sub_add`, `sub_kill_own`, `sub_see_others`,

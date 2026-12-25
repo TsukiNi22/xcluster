@@ -27,6 +27,7 @@ Pictures from the phone, the web page and linked files:
 - metadata (place, camera) dropped also without magick, and from the copy of a linked picture
 
 ### Added
+- Short lane of the job queue: a command that took seconds before (or `xcluster-run --short`) no longer waits behind a long one.
 - Aliases of your shell (Settings > Aliases): each one listed with its value, its category (dangerous, replaces a command, shortcut) and what agents do with it: kept, bypassed (`command <name>`) or refused. Kept in `aliases.json`; `[agent] alias_rights` says whether a session may decide the ones nobody did (`shell_alias` tool).
 - What a session reports up to who started it: `session` (default), `all`, `end`, `none`, per session (`session_spawn`, `session_set_mode`, `/report`), with `[agent] report_rule`, `report_max`, `report_everything`.
 - A parent may subscribe to the steps, errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`; `report` / `on` of a job).

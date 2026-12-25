@@ -342,6 +342,7 @@ _cold cluster::Json cluster::Orchestrator::jobJson_(const cluster::Job& job, con
     const std::int64_t now = cluster::now_ms();
     cluster::Json out = {{"id", job.id}, {"class", job.cls}, {"session", job.session}, {"state", job.state}, {"prio", job.prio}, {"origin", job.origin}};
     if (!job.name.empty()) out["name"] = job.name;
+    if (job.lane) out["lane"] = "short";
     out["command"] = full ? job.command : cluster::one_line(job.command, 100);
     out["started"] = job.started;
     out["label"] = cluster::command_label(job.command); // safe | dangerous: an update stops a young safe job (run again after it), waits for the rest
@@ -377,7 +378,7 @@ _cold cluster::Json cluster::Orchestrator::jobJson_(const cluster::Job& job, con
         message = "killed" + (job.by.empty() ? std::string() : " by " + job.by) + (job.reason.empty() ? "" : ": " + job.reason) + " after " + duration_(job.ended - std::max(job.started, job.created));
     }
     out["status"] = status;
-    out["message"] = message;
+    out["message"] = job.lane ? message + " (short lane)" : message;
     if (job.threads > 0) out["threads"] = job.threads;
     if (job.started > 0) out["started"] = job.started / 1000;
     if (job.ended > 0) {
@@ -433,6 +434,8 @@ _cold cluster::Json cluster::Orchestrator::add_(const cluster::Json& request, co
     if (str_(request, "on") == "error") job.on = "error";
     job.timeoutSeconds = std::max(0, int_(request, "timeout_minutes", 0) * 60);
     job.created = cluster::now_ms();
+    job.shortAsked = bool_(request, "short", false);
+    job.noLane = bool_(request, "no_lane", false);
     if (job.origin == "wrap" && request.contains("env") && request["env"].is_array())
         for (const cluster::Json& line: request["env"])
             if (line.is_string()) job.env.push_back(line.get<std::string>());
@@ -731,6 +734,7 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
     bool sentKill = false;
     std::int64_t killedAt = 0;
     bool lost = false;
+    bool sentAgain = false;
     for (;;) {
         // the answer of the job: queued (when it changes), go, killed
         std::string event;
@@ -754,6 +758,9 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
                     line = {{"ok", true}, {"event", "queued"}, {"id", id}, {"position", position}, {"total", static_cast<int>(places.size())}, {"waiting_for", job->reason},
                         {"eta_s", static_cast<std::int64_t>(this->etaOf_(c, *job, std::max(1, position)))}};
                 }
+            } else if (job->state == "running" && sentGo && job->again && !sentAgain) {
+                event = "again";
+                line = {{"ok", true}, {"event", "again"}, {"id", id}};
             } else if ((job->state == "running" || job->state == "stopped") && !sentGo) {
                 event = "go";
                 line = {{"ok", true}, {"event", "go"}, {"id", id}, {"threads", job->threads}, {"profile", c.profile}, {"nice", c.profile == "low" ? 19 : c.profile == "normal" ? 10 : 5},
@@ -764,6 +771,7 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
             }
         }
         if (event == "go") sentGo = true;
+        if (event == "again") sentAgain = true;
         if (event == "killed") {
             sentKill = true;
             killedAt = cluster::now_ms();
@@ -802,6 +810,11 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
                 if (job->state == "killed") this->signal_(*job, SIGTERM);
                 else if (job->state == "stopped" || job->stopWanted) this->signal_(*job, SIGSTOP);
                 this->touch_();
+            } else if (kind == "again") { // its command is gone: queued again, on the same connection
+                if (!ended_(*job)) this->requeue_(*job);
+                sentGo = false;
+                sentAgain = false;
+                this->schedule_();
             } else if (kind == "exit") {
                 const int code = message.value("code", 0);
                 job->tail = cluster::tail_of(message.value("tail", std::string()), 8192);

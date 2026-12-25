@@ -75,6 +75,9 @@ struct Job {
     int timeoutSeconds = 0;         // killed past it (0: none)
     bool callback = false;          // the owner is woken up when it ends
     bool handed = false;            // a queued wrap job taken over by the core: its shell ended while it waited
+    bool lane = false;              // runs (ran) in the short lane, beside the slots
+    bool shortAsked = false;        // its caller says it takes seconds (xcluster-run --short)
+    bool noLane = false;            // never the short lane: it was longer once, or its input cannot be read twice
     std::string report;             // whom its end goes to: self | parent | both; "": the setting of its session
     std::string on;                 // error: its parent told only when it did not finish well; "": at every end
     std::string tail;               // the end of its output
@@ -84,6 +87,7 @@ struct Job {
     bool child = false;             // run: a child of the core still to wait for
     bool stopWanted = false;        // stopped before its pid was known
     bool givenUp = false;           // wrap: its session's turn was interrupted, its command goes with its xcluster-run
+    bool again = false;             // past the limit of the short lane: queued again once its command is gone
     std::vector<std::string> env;   // wrap: the environment of its xcluster-run, for a command taken over
     bool reniced = false;
     int outFd = -1;
@@ -168,6 +172,8 @@ class Orchestrator {
         _cold _nodiscard bool mine_(const cluster::Job& job, const cluster::OrchCaller& caller) const;
         _cold _nodiscard cluster::Json jobJson_(const cluster::Job& job, const cluster::OrchConf& c, const bool full) const;
         _cold _nodiscard cluster::Json waitFor_(const std::string& id, const int seconds, const cluster::OrchCaller& caller);
+        _cold _nodiscard bool short_(const cluster::OrchConf& c, const cluster::Job& job) const; // may take the short lane now
+        _cold void requeue_(cluster::Job& job);   // out of the short lane, back to its place in the queue
         _cold _nodiscard cluster::Json add_(const cluster::Json& request, const cluster::OrchCaller& caller);
         _cold _nodiscard cluster::Json list_(const cluster::Json& request, const cluster::OrchCaller& caller) const;
         _cold _nodiscard cluster::Json config_(const cluster::Json& request, const cluster::OrchCaller& caller);

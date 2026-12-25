@@ -49,6 +49,7 @@ namespace {
 
 volatile sig_atomic_t g_signal = 0;     // the last signal received (forwarded to the command)
 constexpr std::size_t LOG_MAX = 64ul << 20; // the log of a command: its first 64 MB
+constexpr int AGAIN = -1000;                // run_: the command ended to run again at its turn (the short lane)
 bool g_quiet = false;
 
 void on_signal_(const int signal)
@@ -232,7 +233,7 @@ int log_open_(const std::string& name, const std::string& command, std::string& 
 
 void usage_(void)
 {
-    warn_("usage: xcluster-run [--class build|tests|container|gpu|custom] [--prio N] [--name X] [--cwd DIR] [--session ID] [--timeout-minutes N] [--ram-mb N] [--quiet] [--explain [--threads N]] -- command [args...]");
+    warn_("usage: xcluster-run [--class build|tests|container|gpu|custom] [--prio N] [--name X] [--cwd DIR] [--session ID] [--timeout-minutes N] [--ram-mb N] [--short] [--quiet] [--explain [--threads N]] -- command [args...]");
 }
 
 struct Options {
@@ -245,6 +246,7 @@ struct Options {
     int ramMb = 0;
     int threads = 1;                // --explain only
     bool explain = false;           // shows the command as it would run, runs nothing
+    bool takesSeconds = false;      // the caller says so (--short): may take the short lane
     std::vector<std::string> command;
 };
 
@@ -323,6 +325,8 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
     std::string tail;
     std::string killedBy;
     std::string killedWhy;
+    std::chrono::steady_clock::time_point againAt{}; // past the short lane: its command ended to run again at its turn
+    bool again = false;
     bool coreWarned = false;
     int status = 0;
     bool exited = false;
@@ -384,7 +388,11 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
                     Json message;
                     int got = 0;
                     while ((got = read_line_(fds[2], buffer, message, 0)) > 0)
-                        if (message.value("event", std::string()) == "killed") {
+                        if (message.value("event", std::string()) == "again") {
+                            again = true;
+                            againAt = std::chrono::steady_clock::now();
+                            (void)tell(SIGTERM);
+                        } else if (message.value("event", std::string()) == "killed") {
                             killedBy = message.value("by", std::string("xcluster"));
                             killedWhy = message.value("reason", std::string());
                             (void)tell(SIGTERM);
@@ -397,6 +405,7 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
                     }
                 }
             }
+        if (again && !exited && std::chrono::steady_clock::now() - againAt > std::chrono::seconds(5)) (void)::kill(-pid, SIGKILL);
         if (!exited && ::waitpid(pid, &status, WNOHANG | WUNTRACED) == pid) {
             // stopped by the terminal: told to the shell; by SIGSTOP (the core, the pressure of the computer): the core continues it
             if (!WIFSTOPPED(status)) exited = true;
@@ -426,6 +435,14 @@ int run_(const Options& options, const cluster::Grant& grant, const bool limited
         }
     }
     const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    if (again && coreFd >= 0 && killedBy.empty() && code != 0 && g_signal == 0) { // the same connection: queued again
+        if (logFd >= 0) {
+            ::close(logFd);
+            (void)::unlink(logPath.c_str());
+        }
+        (void)send_(coreFd, {{"event", "again"}});
+        return AGAIN;
+    }
     if (coreFd >= 0) {
         (void)send_(coreFd, {{"event", "exit"}, {"code", code}, {"signal", WIFSIGNALED(status) ? WTERMSIG(status) : 0}, {"tail", tail}});
         Json message;
@@ -567,6 +584,7 @@ int main(int argc, char* argv[])
         else if (arg == "--ram-mb") options.ramMb = std::atoi(value().c_str());
         else if (arg == "--quiet") g_quiet = true;
         else if (arg == "--explain") options.explain = true;
+        else if (arg == "--short") options.takesSeconds = true;
         else if (arg == "--threads") options.threads = std::max(1, std::atoi(value().c_str()));
         else if (arg == "-h" || arg == "--help") {
             usage_();
@@ -635,7 +653,9 @@ int main(int argc, char* argv[])
         first = false;
         Json request = {{"cmd", "job_run"}, {"session", options.session}, {"class", options.cls}, {"prio", options.prio}, {"name", options.name}, {"cwd", options.cwd},
             {"argv", options.command}, {"command", join_(options.command)}, {"timeout_minutes", options.timeoutMinutes}, {"ram_mb", options.ramMb}, {"wrapper_pid", ::getpid()},
-            {"shim", shim}};
+            {"shim", shim}, {"short", options.takesSeconds}};
+        struct stat input{};
+        if (::fstat(STDIN_FILENO, &input) == 0 && S_ISFIFO(input.st_mode)) request["no_lane"] = true; // fed by a pipe: never ended to run again
         if (!options.session.empty()) { // the core runs the command itself if this shell ends while it waits: with the same environment
             Json env = Json::array();
             for (char** e = environ; e != nullptr && *e != nullptr; ++e)
@@ -701,7 +721,11 @@ int main(int argc, char* argv[])
                 grant.nice = message.value("nice", 19);
                 grant.ioClass = message.value("io_class", 3);
                 grant.ioLevel = message.value("io_level", 0);
-                return run_(options, grant, true, fd);
+                const int code = run_(options, grant, true, fd);
+                if (code != AGAIN) return code;
+                say_("longer than a short job: back in the queue, the command runs again at its turn");
+                lastLine.clear();
+                continue;
             }
         }
         if (too_long()) return direct();
