@@ -52,6 +52,31 @@ File Description:
 #include <regex>
 #include <cmath>
 
+static constexpr int CLOSE_GRACE_MS = 1500; // between SIGTERM and SIGKILL of what a closed session left
+
+_cold void cluster::Manager::endClosed_(cluster::Session& session)
+{
+    // a session closed for good: what its agent started goes with it (each command of the agent has a group of its own: found
+    // under it, read before it ends), never at an update, a restart or an interrupt; what detached itself is left
+    std::set<int> keep;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const auto &[other, held]: this->_sessions)
+            if (held.get() != &session && held->agentPid() > 0) keep.insert(held->agentPid());
+    }
+    const int agent = session.agentPid();
+    std::vector<cluster::ProcessInfo> started;
+    std::set<int> spared;
+    if (agent > 0) {
+        const std::vector<cluster::ProcessInfo> table = cluster::process_table();
+        spared = cluster::process_ancestors(table, static_cast<int>(::getpid()));
+        started = cluster::process_tree(table, agent, keep, spared);
+    }
+    session.stop();
+    std::erase_if(started, [](const cluster::ProcessInfo& process) {return !cluster::process_alive(process);});
+    if (!started.empty()) cluster::process_end(started, keep, spared, CLOSE_GRACE_MS);
+}
+
 _cold void cluster::Manager::close(const std::string& id)
 {
     if (id == GLOBAL_ID) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the global session can't be closed (quit xcluster)");
@@ -94,7 +119,7 @@ _cold void cluster::Manager::close(const std::string& id)
         if (by != id) this->tell_(by, closed);
     ++this->_version;
     session->retire(true); // a prompt being sent: refused (no such session), never an agent started again on the object going away
-    session->stop();
+    this->endClosed_(*session);
     this->dropFor_(id, false, spec.name); // its tasks and schedules: cancelled (closed)
     if (this->_orch) this->_orch->sessionGone(id, false); // its heavy jobs: removed (queued) or killed (running)
     this->notice_(id, spec.name + " closed (restorable " + std::to_string(this->config().trashDays) + " days)");

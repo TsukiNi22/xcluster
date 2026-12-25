@@ -774,6 +774,7 @@ class Manager {
         _cold _nodiscard std::string scheduleAct(const std::string& id, const std::string& action, const std::string& reason = "",
             const std::string& caller = "");
         _cold void dropFor_(const std::string& session, const bool gone, const std::string& name = ""); // its tasks / schedules: cancelled (closed) or removed
+        _cold void endClosed_(cluster::Session& session);                  // its agent stopped, what it started with it
         _cold void tell_(const std::string& by, const std::string& text);    // a session told (a prompt), else a notice
         // "cancelled by <the user|the global session|the session x>, reason: \"r\"" (or ", no reason given")
         _cold _nodiscard std::string endedBy_(const std::string& what, const std::string& caller, const std::string& reason) const;

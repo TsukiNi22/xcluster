@@ -45,6 +45,7 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- Closing a session also ends the commands its agent left running (updates, restarts and interrupts leave them).
 - A permission or a question of a session under a sub-global goes to that sub-global (it answers it with `session_allow`, one request at a
   time), and a session made a sub-global gets the tool at once.
 - The speech recognition no longer stays running, microphone open, when xcluster crashes.
