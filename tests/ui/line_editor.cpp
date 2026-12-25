@@ -44,6 +44,7 @@ static void check(const bool ok, const std::string& what, const int line)
 
 int vision_checks(void); // the vision view: vision_view.cpp
 int burn_checks(void); // the burn rate and run-out: usage/burn.cpp
+int shares_checks(void); // who spent what of a window: usage/shares.cpp
 int background_checks(void); // the background work of a session: background_view.cpp
 int change_cost_checks(void); // what a pending change costs: session/change_cost.cpp
 int table_checks(void); // the markdown tables, every front-end: markdown_tables.cpp
@@ -791,6 +792,7 @@ int main(void)
     }
     failures += vision_checks();
     failures += burn_checks();
+    failures += shares_checks();
     failures += background_checks();
     failures += change_cost_checks();
     failures += table_checks();

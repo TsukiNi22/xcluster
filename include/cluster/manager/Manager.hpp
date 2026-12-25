@@ -36,6 +36,7 @@ File Description:
     #include "../agent/Helper.hpp"                // cluster::Helper
     #include "../session/Tree.hpp"                // cluster::Forest
     #include "../usage/Usage.hpp"                 // cluster::Transcripts
+    #include "../usage/Shares.hpp"                // cluster::ShareWindow
     #include "../ask/Asking.hpp"                  // cluster::Asking
     #include "../base/Types.hpp"                  // cluster::Snapshot, cluster::Task
     #include "../agent/Auth.hpp"                  // cluster::Auth
@@ -395,9 +396,12 @@ class Manager {
             std::map<std::string, std::map<std::string, double>> spent; // session -> window -> the counted tokens of its turns inside it
         };
         Percent _percent;
-        mutable std::map<std::string, std::array<double, 3>> _shareBase; // window -> used, reset, tokens spent when the account told it (_percentMutex)
         std::map<std::string, double> _scaleKept;       // the last scale measured of each window (limits.json): one too fresh to tell
         cluster::Readings _readings;                    // the account's values of each window over its period (limits.json): the burn rate (_mutex)
+        std::map<std::string, cluster::ShareWindow> _shares; // the rises of each window of the account logged in (usage-steps.json, _mutex)
+        std::string _login;                             // the login seen last, account_key (_mutex)
+        std::int64_t _loginSince = 0;                   // when it changed: nothing spent before counts in a window (_mutex)
+        std::map<std::string, std::string> _conversations; // conversation of an agent xcluster ran -> its session (conversations.txt, _mutex)
         std::map<std::string, double> _costExcess;      // session -> what its ledger read as too high before 3.21.4 (its total repaired)
         cluster::Json _autonome = cluster::Json::object();  // the autonomous mode: on, options, counts, log... (<data>/autonome.json; _mutex)
         std::set<std::string> _autoSeen;                // the requests it decided (session/request id)
@@ -529,6 +533,12 @@ class Manager {
         _cold void loadUsage_(void);                        // Manager-Usage.cpp
         _cold void scanTranscripts_(void);                  // in a thread: what grew
         _cold void refreshAccount_(void);                   // in a thread: the windows of the account
+        _cold void loginWatch_(void);                       // a change of login: every window counted from then
+        _cold void shareRead_(const std::string& name, const double used, const double code, const std::int64_t reset, const std::int64_t at); // _mutex held
+        _cold _nodiscard std::int64_t windowFrom_(const std::string& name, const std::int64_t reset) const; // _mutex held
+        _cold void conversationSeen_(const std::string& conversation, const std::string& session);
+        // the usage table from the transcripts: every part from one source, each window % shared by its rises
+        _cold _nodiscard cluster::Json usageShared_(const std::string& vendor, const std::string& session, const cluster::UsageReport& report) const;
         _cold void limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions);
         _cold void notesTick_(void);                        // Manager-Notes.cpp: the settings changed told, the sessions behind started again, the Overview
         _cold void viewsApply_(void);                       // each session given the view of its kind (a kind without one: its own kept)
@@ -890,8 +900,6 @@ class Manager {
         _cold _nodiscard std::string costLabel(const cluster::Usage& usage) const;   // a call of its own (helper, description)
         // one window of a vendor, as the account or its last turn told it (over: 0 used, no reset; nullopt: not told)
         _cold _nodiscard std::optional<cluster::UsageWindow> limitWindow(const std::string& vendor, const std::string& name) const;
-        // used share of a window now (0..1): the report plus tokens spent since, an estimate; nullopt: nothing to add
-        _cold _nodiscard std::optional<double> usedNow(const std::string& vendor, const std::string& window) const;
         _cold _nodiscard cluster::Json burn(void) const;   // the burn rate (Usage.hpp burn_compute), null: not measured yet
         // the autonomous mode (the user away): its state, started (the options of the popup over the settings [autonome]), quit (the user's
         // second confirmation only: its recap back)

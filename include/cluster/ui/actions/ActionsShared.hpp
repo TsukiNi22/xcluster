@@ -52,7 +52,7 @@ _cold cluster::Json autonome_options_(const std::string& arg); // /autonome key=
 _cold std::string autonome_run_(cluster::Manager& manager, const std::string& session, const std::string& arg); // /autonome [...]
 
 // the share of a window as of now, ~ when tokens were spent since the account told it
-_cold std::string account_share_(const cluster::Manager& manager, const std::string& vendor, const cluster::UsageWindow& w);
+_cold std::string account_share_(const cluster::UsageWindow& w);
 
 // the cost of a session as of now, ~ while a turn runs (its part guessed until the agent tells it)
 _cold std::string cost_now_(const cluster::Config& config, const cluster::Snapshot& snap);

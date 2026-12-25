@@ -8128,14 +8128,13 @@ async function simpleStats() {
     for (const v of vendors) {
         for (const [field, word] of [["seven_day", "st_week"], ["five_hour", "st_5h"]]) {
             if (!v[field]) continue;
-            const guessed = v[field].estimated_percent; // tokens spent since the account told it
-            const left = Math.max(0, 100 - (guessed ?? v[field].used_percent ?? 0));
+            const left = Math.max(0, 100 - (v[field].used_percent ?? 0));
             const k = el("div", "s-kpi");
             const meter = el("div", "s-meter");
             const i = el("i");
             i.style.width = left + "%";
             meter.append(i);
-            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", (guessed === undefined ? "" : "~") + left + "%"), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
+            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", left + "%"), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
                 {weekday: "short", hour: "2-digit", minute: "2-digit"})}) : ""));
             kpis.append(k);
         }

@@ -181,7 +181,7 @@ _cold std::string session_info_(cluster::Manager& manager, const std::string& id
     if (!limits.empty()) put("limits", limits + " (" + config.limits.scope + ")");
     const cluster::UsageReport usage = manager.usage(provider == "claude" ? "anthropic" : provider);
     for (const cluster::UsageWindow& w: usage.windows)
-        if (w.used >= 0) put("account", w.name + " window " + account_share_(manager, usage.vendor, w) + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
+        if (w.used >= 0) put("account", w.name + " window " + account_share_(w) + (w.reset > 0 ? " (reset in " + cluster::took((w.reset - cluster::now()) * 1000) + ")" : ""));
     if (snap->queued > 0) put("queued", std::to_string(snap->queued) + " prompt(s)");
     if (snap->asked() > 0) put("waiting", std::to_string(snap->asked()) + " permission(s)");
     if (!snap->remoteUrl.empty()) put("remote", snap->remoteUrl);
@@ -245,7 +245,7 @@ _cold std::string gauge_(const double used, const int cells)
     std::string bar;
     for (int k = 0; k < cells; ++k)
         bar += k < full ? "█" : "░";
-    return bar + " " + std::to_string(static_cast<int>(used * 100 + 0.5)) + "%";
+    return bar + " " + cluster::percent_label(used * 100.0);
 }
 
 _cold std::string share_(const std::int64_t part, const std::int64_t whole)

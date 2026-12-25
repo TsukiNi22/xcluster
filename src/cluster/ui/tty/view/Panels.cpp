@@ -286,8 +286,7 @@ ftxui::Element cluster::tty_ui::TtyUi::panels_(const cluster::Snapshot& s, const
         // the limits of its vendor (one value a window, the account's or a turn's: not this session's own old one)
         const std::function<void(const char*, const char*)> window = [&](const char* label, const char* name) {
             const std::optional<cluster::UsageWindow> w = this->_manager.limitWindow(this->_manager.vendorOf(s.spec.backend), name);
-            const std::optional<double> now = w ? this->_manager.usedNow(this->_manager.vendorOf(s.spec.backend), name) : std::nullopt; // ~: since its report
-            if (w) put(body, limit(label, w->reset), (now ? "~" : "") + cluster::percent_label(now.value_or(w->used) * 100.0)
+            if (w) put(body, limit(label, w->reset), cluster::percent_label(w->used * 100.0)
                 + (w->at > 0 && cluster::now() - w->at >= 900 ? " (" + cluster::human_age(w->at) + " old)" : std::string()));
         };
         window("5h limit", "5h");

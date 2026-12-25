@@ -46,11 +46,10 @@ File Description:
 
 namespace cluster::actions_detail { // namespace start
 
-// the share of a window as of now, ~ when tokens were spent since the account told it
-_cold std::string account_share_(const cluster::Manager& manager, const std::string& vendor, const cluster::UsageWindow& w)
+// the used part of a window as the account told it: one number, the same on every surface
+_cold std::string account_share_(const cluster::UsageWindow& w)
 {
-    const std::optional<double> now = manager.usedNow(vendor, w.name);
-    return (now ? "~" : "") + std::to_string(static_cast<int>(now.value_or(w.used) * 100 + 0.5)) + "%";
+    return cluster::percent_label(w.used * 100.0);
 }
 
 // the cost of a session as of now, ~ while a turn runs (its part guessed until the agent tells it)

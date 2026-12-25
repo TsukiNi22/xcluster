@@ -16,8 +16,10 @@ File Description:
     /* INCLUDE */
 
     /* used */
-    #include <algorithm>    // std::min
-    #include <string>       // std::string
+    #define _Attribute
+    #include <utils/utils.hpp> // _nodiscard
+    #include <algorithm>       // std::min
+    #include <string>          // std::string
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//

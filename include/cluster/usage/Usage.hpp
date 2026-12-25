@@ -24,6 +24,7 @@ File Description:
     #include <filesystem>                // std::filesystem::path
     #include <optional>                  // std::optional
     #include <utility>                   // std::pair
+    #include <functional>                // std::function
     #include <atomic>                    // std::atomic
     #include <string>                    // std::string
     #include <vector>                    // std::vector
@@ -111,7 +112,7 @@ _cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, 
 _cold _nodiscard double saved_percent(const std::int64_t saved, const std::int64_t used);  // saved of what it would have been: 0..100
 // A window the % of the token counts are of: its used part (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %,
 // <= 0 unknown); fill: the scale of what is spent since its last reading (0: scale)
-struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0; double fill = 0.0;};
+struct BurnWindow {std::string name; double used = -1.0; std::int64_t reset = 0; double scale = 0.0; double fill = 0.0; std::int64_t from = 0;};
 
 // The windows of a vendor, one value each, whoever read it (the account, a turn of a session): the newest read wins
 _cold void window_seen(std::vector<cluster::UsageWindow>& windows, const cluster::UsageWindow& seen);
@@ -134,6 +135,8 @@ _cold _nodiscard std::string day_clock(const std::int64_t at, const std::int64_t
 _cold _nodiscard std::optional<cluster::Json> account_usage(void);
 // the Claude account logged in here (~/.claude.json): its id and its name (both empty: not logged in, not told)
 _cold _nodiscard std::pair<std::string, std::string> account_active(void);
+// its id and its organization: what a change of login changes (two accounts may have one name); "": not logged in
+_cold _nodiscard std::string account_key(void);
 // h: how Claude Code is logged in here: {logged_in, auth: "subscription" | "api key" | "none", account, name}
 _cold _nodiscard cluster::Json account_login(void);
 // the same shared by every core of this user (~/.cache/xcluster/account-usage.json): read from that copy while younger than
@@ -152,7 +155,7 @@ class Transcripts {
             std::uintmax_t size = 0;
             std::uintmax_t offset = 0;      // read up to here
             std::map<std::string, std::map<std::string, cluster::UsageSum>> days;   // day -> model -> its sums
-            std::map<std::int64_t, std::map<std::string, cluster::UsageSum>> hours; // the last 8 days: hour (unix s) -> model -> its sums (the 5 h window)
+            std::map<std::int64_t, std::map<std::string, cluster::UsageSum>> hours; // the last 8 days: each minute (unix s) -> model -> its sums (the windows)
         };
         std::vector<std::filesystem::path> _roots;
         std::filesystem::path _cache;
@@ -168,13 +171,25 @@ class Transcripts {
         _cold static void read_(const std::filesystem::path& path, File& file, std::map<std::string, std::string>& recent);
 
     public:
+        // the usage of the files of one class: today, over 7 days, ever, and since each start asked (model -> sums)
+        struct Part {
+            std::map<std::string, cluster::UsageSum> today;
+            std::map<std::string, cluster::UsageSum> week;
+            std::map<std::string, cluster::UsageSum> total;
+            std::vector<std::map<std::string, cluster::UsageSum>> since;
+            std::map<std::int64_t, std::map<std::string, double>> minutes; // minute -> model -> counted tokens (from `from` on)
+        };
+
         // ---------- Constructor -------- //
         _cold Transcripts(const std::vector<std::string>& roots, const std::filesystem::path& cache);
 
         // ---------- Pre-Function -------- //
         _cold void scan(const std::atomic<bool>& stop); // what grew since the last time (seconds the first time, then nothing); stop: ended early
         _cold _nodiscard std::map<std::string, std::map<std::string, cluster::UsageSum>> days(void) const;  // day -> model -> sums
-        _cold _nodiscard std::map<std::string, cluster::UsageSum> since(const std::int64_t from) const;     // model -> sums from that hour on (8 days at most)
+        _cold _nodiscard std::map<std::string, cluster::UsageSum> since(const std::int64_t from) const;     // model -> sums from then on (to the minute, 8 days at most)
+        // the same apart by a class of each file (classOf: its path -> 0..classes - 1); today, week: the first day of each
+        _cold _nodiscard std::vector<Part> apart(const std::function<std::size_t(const std::string&)>& classOf, const std::size_t classes,
+            const std::string& today, const std::string& week, const std::vector<std::int64_t>& starts) const;
         _cold _nodiscard bool any(void) const;
 
         // ---------- Function -------- //

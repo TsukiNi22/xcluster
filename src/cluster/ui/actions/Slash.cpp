@@ -535,7 +535,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 const std::function<std::string(const double)> gauge = [](const double used) {return cluster::actions_detail::gauge_(used, 20);};
                 result.message = "# Usage (" + u.vendor + ")" + (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 ? "" : "\n");
                 for (const cluster::UsageWindow& w: u.windows)
-                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(manager.usedNow(u.vendor, w.name).value_or(w.used)) + (manager.usedNow(u.vendor, w.name) ? " ~" : ""))
+                    result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(w.used))
                         + (cluster::left_time(w.reset).empty() ? "" : " · reset in " + cluster::left_time(w.reset)) + (w.locked.empty() ? "" : " · " + w.locked);
                 if (u.windows.empty() && u.limit5h >= 0) result.message += "\n5h: " + gauge(u.limit5h) + (cluster::left_time(u.reset5h).empty() ? "" : " · reset in " + cluster::left_time(u.reset5h));
                 if (u.windows.empty() && u.limit7d >= 0) result.message += "\n7d: " + gauge(u.limit7d) + (cluster::left_time(u.reset7d).empty() ? "" : " · reset in " + cluster::left_time(u.reset7d));
@@ -575,62 +575,72 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         for (const cluster::Json& w: windows) {
                             const std::string window = w.get<std::string>();
                             const bool own = row.value("scope", std::string()) == window + " window";
-                            std::array<char, 16> number{};
-                            if (percent.contains(window) && percent[window].is_number()) std::snprintf(number.data(), number.size(), "%.1f%%", percent[window].get<double>());
-                            cells.push_back(!percent.contains(window) ? "" : percent[window].is_number() ? (own ? "" : "~") + std::string(number.data()) : "?");
+                            const bool estimated = percent.value(window + " estimated", false);
+                            cells.push_back(!percent.contains(window) ? "" : percent[window].is_number() ? (own || !estimated ? "" : "~")
+                                + cluster::percent_label(percent[window].get<double>()) : "?");
                         }
                         result.message += "\n" + cluster::actions_detail::row_(cells);
                     }
-                    // every xcluster of this computer, one line each (this one marked ●): what each spent, its share of each window
+                    // every spender, one line each (this instance marked ●): the parts add up to the total, in tokens, cost and %
                     const cluster::Json instances = cluster::json_field(scopes, "instances", cluster::Json::array());
                     if (!instances.empty()) {
                         std::vector<std::string> by = {"instance", "today", "7 days", "lifetime", "cost"};
                         for (const cluster::Json& w: windows)
-                            by.push_back(w.get<std::string>());
+                            by.push_back(w.get<std::string>() + " since reset");
                         std::string under = "|";
                         for (std::size_t c = 0; c < by.size(); ++c)
                             under += "---|";
                         result.message += "\n\n## By instance\n\n" + cluster::actions_detail::row_(by) + "\n" + under;
-                        for (const cluster::Json& it: instances) {
-                            const cluster::Json cost = cluster::json_field(it, "cost_usd", cluster::Json());
-                            const bool special = it.value("special", false); // the share of the windows outside the ledgers: no tokens of its own
-                            std::vector<std::string> cells = {(it.value("this", false) ? "● " : "") + it.value("instance", std::string()),
-                                special ? "-" : cluster::human_tokens(it.value("today", std::int64_t{0})), special ? "-" : cluster::human_tokens(it.value("week", std::int64_t{0})),
-                                special ? "-" : cluster::human_tokens(it.value("tokens", std::int64_t{0})), special ? "-" : cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
-                            const cluster::Json percent = cluster::json_field(it, "window_percent", cluster::Json::object());
-                            for (const cluster::Json& w: windows) {
-                                const std::string window = w.get<std::string>();
-                                std::array<char, 16> number{};
-                                if (percent.contains(window) && percent[window].is_number()) std::snprintf(number.data(), number.size(), "~%.1f%%", percent[window].get<double>());
-                                cells.push_back(percent.contains(window) && percent[window].is_number() ? std::string(number.data()) : "");
-                            }
-                            result.message += "\n" + cluster::actions_detail::row_(cells);
-                        }
-                        // the total of the columns, under a rule (kept in sight when the instances scroll): their shares the one of xcluster over every instance
+                        // a window cell: its share, then the tokens and the cost of the same window
+                        const std::function<std::string(const double, const bool, const std::int64_t, const double, const bool, const bool)> cell =
+                            [](const double percent, const bool estimated, const std::int64_t tokens, const double cost, const bool priced, const bool percentOnly) {
+                                std::string text = (estimated ? "~" : "") + cluster::percent_label(percent);
+                                if (percentOnly || tokens <= 0) return text;
+                                return text + " · " + cluster::human_tokens(tokens) + (priced ? " · " + cluster::human_cost(cost) : std::string());
+                            };
                         std::int64_t today = 0;
                         std::int64_t week = 0;
                         std::int64_t lifetime = 0;
                         double spent = 0.0;
                         bool priced = false;
+                        std::map<std::string, std::pair<std::int64_t, double>> inWindow; // window -> tokens, cost of every line
+                        std::size_t counted = 0;
                         for (const cluster::Json& it: instances) {
+                            const cluster::Json cost = cluster::json_field(it, "cost_usd", cluster::Json());
+                            const bool special = it.value("special", false);
+                            const bool percentOnly = it.value("percent_only", false); // nothing of this computer: no tokens
+                            std::vector<std::string> cells = {(it.value("this", false) ? "● " : "") + it.value("instance", std::string()),
+                                percentOnly ? "-" : cluster::human_tokens(it.value("today", std::int64_t{0})), percentOnly ? "-" : cluster::human_tokens(it.value("week", std::int64_t{0})),
+                                percentOnly ? "-" : cluster::human_tokens(it.value("tokens", std::int64_t{0})), percentOnly ? "-" : cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
+                            const cluster::Json percent = cluster::json_field(it, "window_percent", cluster::Json::object());
+                            const cluster::Json use = cluster::json_field(it, "window_use", cluster::Json::object());
+                            const cluster::Json estimated = cluster::json_field(it, "estimated", cluster::Json::object());
+                            for (const cluster::Json& w: windows) {
+                                const std::string window = w.get<std::string>();
+                                const cluster::Json in = cluster::json_field(use, window.c_str(), cluster::Json::object());
+                                const cluster::Json paid = cluster::json_field(in, "cost_usd", cluster::Json());
+                                const std::int64_t tokens = in.value("tokens", std::int64_t{0});
+                                inWindow[window].first += tokens;
+                                if (paid.is_number()) inWindow[window].second += paid.get<double>();
+                                cells.push_back(percent.contains(window) && percent[window].is_number() ? cell(percent[window].get<double>(), estimated.value(window, false),
+                                    tokens, paid.is_number() ? paid.get<double>() : 0.0, paid.is_number(), percentOnly) : "");
+                            }
+                            result.message += "\n" + cluster::actions_detail::row_(cells);
                             today += it.value("today", std::int64_t{0});
                             week += it.value("week", std::int64_t{0});
                             lifetime += it.value("tokens", std::int64_t{0});
-                            const cluster::Json cost = cluster::json_field(it, "cost_usd", cluster::Json());
                             if (cost.is_number()) spent += cost.get<double>();
                             priced = priced || cost.is_number();
+                            if (!special) ++counted;
                         }
-                        cluster::Json every = cluster::Json::object();
-                        for (const cluster::Json& row: rows)
-                            if (row.value("scope", std::string()).starts_with("xcluster, every instance")) every = cluster::json_field(row, "window_percent", cluster::Json::object());
-                        const std::size_t counted = static_cast<std::size_t>(std::count_if(instances.begin(), instances.end(), [](const cluster::Json& it) {return !it.value("special", false);}));
+                        // the total of the columns, under a rule (kept in sight when the instances scroll): the shares add up to the account's
+                        const cluster::Json account = cluster::json_field(scopes, "account_percent", cluster::Json::object());
                         std::vector<std::string> total = {"total (" + std::to_string(counted) + ")", cluster::human_tokens(today), cluster::human_tokens(week),
                             cluster::human_tokens(lifetime), priced ? cluster::human_cost(spent) : "?"};
                         for (const cluster::Json& w: windows) {
                             const std::string window = w.get<std::string>();
-                            std::array<char, 16> number{};
-                            if (every.contains(window) && every[window].is_number()) std::snprintf(number.data(), number.size(), "~%.1f%%", every[window].get<double>());
-                            total.push_back(every.contains(window) && every[window].is_number() ? std::string(number.data()) : "");
+                            total.push_back(account.contains(window) && account[window].is_number() ? cell(account[window].get<double>(), false,
+                                inWindow[window].first, inWindow[window].second, priced, false) : "");
                         }
                         result.message += "\n" + under + "\n" + cluster::actions_detail::row_(total);
                     }

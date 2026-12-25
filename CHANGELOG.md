@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The step of a wait is kept in its session: no longer sent up after 10 minutes. `relay = "all"` of an older config becomes `report_rule = "all"`.
 
+### Fixed
+- Usage: the share of a window follows the rises of the account. Who spends nothing keeps its percentage; after a reset or a change of account every row starts at 0.
+- Usage: beside each percentage, tokens and cost of the same window. Closed or archived sessions, Claude Code outside xcluster and spending from elsewhere have their own rows; the rows add up to the total.
+- Usage: the account percentage is the account's own number, written one way everywhere. No estimate between two readings; `~` only before a history of readings exists.
+
 ## v3.24.0 - 2026-12-24
 
 ### Added

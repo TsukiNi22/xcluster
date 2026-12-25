@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Every number of a session moves while its turn runs, at each request: totals, turns, session cost (its sub-agents in it), the row of
-# the terminal, the panels, /cost, the share of the account window (~: since its report); at the end the exact values, never a step back;
+# the terminal, the panels, /cost, the account window as the account told it; at the end the exact values, never a step back;
 # two sessions at once, restored sessions, a turn that tells no usage before its end (no fake 0).
 # Usage: tests/usage/live_numbers.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The numbers of a turn under way."""
@@ -59,9 +59,7 @@ try:
     check("     two sessions at once", tokens(other) == 2000000, str(tokens(other)))
     told = slash("/cost")
     check("     /cost: ~ and the turn counted", "cost ~$" in told and "in 2 turn(s)" in told, told[:400])
-    c.wait(lambda: window().get("estimated_percent", 0) > 10, 20)
-    early = window().get("estimated_percent", 0)
-    check("     the window: the report kept, the estimate since", window().get("used_percent") == 10 and early > 10, json.dumps(window()))
+    check("     the window: the account's number, no guess of its own", window().get("used_percent") == 10 and "estimated_percent" not in window(), json.dumps(window()))
 
     pid, fd = pty.fork()
     if pid == 0:

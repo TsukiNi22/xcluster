@@ -606,12 +606,32 @@ _cold std::optional<cluster::Json> cluster::account_usage(void)
     return json;
 }
 
+_cold static cluster::Json oauth_account_(void)
+{
+    // the login of Claude Code, read at each call: CLAUDE_CONFIG_DIR moves its file with it
+    const char* folder = std::getenv("CLAUDE_CONFIG_DIR");
+    std::optional<cluster::Json> state;
+    if (folder != nullptr && *folder != '\0') state = cluster::read_json(cluster::expand_home(folder) / ".claude.json");
+    if (!state) state = cluster::read_json(cluster::expand_home("~/.claude.json"));
+    if (!state || !state->is_object() || !state->contains("oauthAccount") || !(*state)["oauthAccount"].is_object()) return cluster::Json::object();
+    return (*state)["oauthAccount"];
+}
+
+_cold std::string cluster::account_key(void)
+{
+    const cluster::Json account = oauth_account_();
+    const std::function<std::string(const char*)> text = [&account](const char* key) -> std::string {
+        return account.contains(key) && account[key].is_string() ? account[key].get<std::string>() : std::string();
+    };
+    const std::string id = text("accountUuid");
+    return id.empty() ? std::string() : id + "/" + text("organizationUuid");
+}
+
 _cold std::pair<std::string, std::string> cluster::account_active(void)
 {
     // the account Claude Code is logged in with: a switch (claude /login with another one) changes its id
-    const std::optional<cluster::Json> state = cluster::read_json(cluster::expand_home("~/.claude.json"));
-    if (!state || !state->is_object() || !state->contains("oauthAccount") || !(*state)["oauthAccount"].is_object()) return {};
-    const cluster::Json& account = (*state)["oauthAccount"];
+    const cluster::Json account = oauth_account_();
+    if (account.empty()) return {};
     const std::function<std::string(const char*)> text = [&account](const char* key) -> std::string {
         return account.contains(key) && account[key].is_string() ? account[key].get<std::string>() : std::string();
     };
@@ -652,8 +672,11 @@ _cold std::optional<cluster::Json> cluster::account_usage_shared(const int maxAg
     };
     // the copy of another account than the one logged in now (a switch): never given, asked again at once
     const std::pair<std::string, std::string> active = cluster::account_active();
-    const std::function<bool(const std::optional<cluster::Json>&)> other = [&active](const std::optional<cluster::Json>& copy) {
-        return copy && !active.first.empty() && !text_of_(*copy, "account").empty() && text_of_(*copy, "account") != active.first;
+    const std::string login = cluster::account_key();
+    const std::function<bool(const std::optional<cluster::Json>&)> other = [&active, &login](const std::optional<cluster::Json>& copy) {
+        if (!copy || active.first.empty()) return false;
+        if (!text_of_(*copy, "key").empty() && text_of_(*copy, "key") != login) return true; // the same account in another organization
+        return !text_of_(*copy, "account").empty() && text_of_(*copy, "account") != active.first;
     };
     const std::function<std::optional<cluster::Json>(const std::optional<cluster::Json>&)> answer = [at, &other](const std::optional<cluster::Json>& copy) -> std::optional<cluster::Json> {
         if (!copy || other(copy) || !copy->contains("usage") || !(*copy)["usage"].is_object()) return std::nullopt;
@@ -689,6 +712,7 @@ _cold std::optional<cluster::Json> cluster::account_usage_shared(const int maxAg
         if (!active.first.empty()) {
             next["account"] = active.first;
             next["account_name"] = active.second;
+            next["key"] = login;
         }
         if (const std::optional<cluster::Json> json = cluster::account_usage()) {
             next["usage"] = *json;
@@ -809,7 +833,7 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
             one.cache = usage.cacheRead;
             one.turns = 1;
             cluster::add_usage(file.days[day][model], one);
-            if (time > 0 && time > cluster::now() - 8 * 86400) cluster::add_usage(file.hours[time / 3600 * 3600][model], one); // the windows of the account
+            if (time > 0 && time > cluster::now() - 8 * 86400) cluster::add_usage(file.hours[time / 60 * 60][model], one); // the windows of the account
         } catch (const cluster::Json::exception& e) {
             cluster::debug("usage", path.string() + ": a line skipped: " + e.what());
         }
@@ -906,12 +930,45 @@ _cold std::map<std::string, cluster::UsageSum> cluster::Transcripts::since(const
     std::map<std::string, cluster::UsageSum> all;
     std::lock_guard<std::mutex> lock(this->_mutex);
     for (const auto &[path, file]: this->_files)
-        for (auto it = file.hours.lower_bound(from / 3600 * 3600); it != file.hours.end(); ++it)
+        for (auto it = file.hours.lower_bound((from + 59) / 60 * 60); it != file.hours.end(); ++it) // nothing from before it
             for (const auto &[model, sum]: it->second) {
                 cluster::add_usage(all[model], sum);
                 all[model].counted += cluster::counted_tokens(sum, model); // the stored sums have the tokens only
             }
     return all;
+}
+
+_cold std::vector<cluster::Transcripts::Part> cluster::Transcripts::apart(const std::function<std::size_t(const std::string&)>& classOf,
+    const std::size_t classes, const std::string& today, const std::string& week, const std::vector<std::int64_t>& starts) const
+{
+    std::vector<cluster::Transcripts::Part> parts(classes);
+    for (cluster::Transcripts::Part& part: parts)
+        part.since.resize(starts.size());
+    const std::int64_t first = starts.empty() ? cluster::now() : *std::min_element(starts.begin(), starts.end());
+    const std::function<void(std::map<std::string, cluster::UsageSum>&, const std::string&, const cluster::UsageSum&)> add =
+        [](std::map<std::string, cluster::UsageSum>& to, const std::string& model, const cluster::UsageSum& sum) {
+            cluster::add_usage(to[model], sum);
+            to[model].counted += cluster::counted_tokens(sum, model); // the stored sums have the tokens only
+        };
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    for (const auto &[path, file]: this->_files) {
+        const std::size_t of = classOf(path);
+        if (of >= classes) continue;
+        cluster::Transcripts::Part& part = parts[of];
+        for (const auto &[day, models]: file.days)
+            for (const auto &[model, sum]: models) {
+                add(part.total, model, sum);
+                if (day >= week) add(part.week, model, sum);
+                if (day == today) add(part.today, model, sum);
+            }
+        for (auto it = file.hours.lower_bound((first + 59) / 60 * 60); it != file.hours.end(); ++it)
+            for (const auto &[model, sum]: it->second) {
+                part.minutes[it->first][model] += cluster::counted_tokens(sum, model);
+                for (std::size_t i = 0; i < starts.size(); ++i)
+                    if (it->first >= (starts[i] + 59) / 60 * 60) add(part.since[i], model, sum);
+            }
+    }
+    return parts;
 }
 
 _cold bool cluster::Transcripts::any(void) const

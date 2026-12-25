@@ -206,6 +206,7 @@ set(SRC
     src/cluster/usage/Stats.cpp
     src/cluster/usage/TokenStats.cpp
     src/cluster/usage/Burn.cpp
+    src/cluster/usage/Shares.cpp
     src/cluster/tools/ToolManager.cpp
     src/cluster/tools/ToolDuplicates.cpp
     src/cluster/tools/CodeMode.cpp
