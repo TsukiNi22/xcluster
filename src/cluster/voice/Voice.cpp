@@ -19,6 +19,7 @@ File Description:
 #include "cluster/base/Tools.hpp"
 #include "cluster/agent/Auth.hpp"
 #include <sys/epoll.h>
+#include <sys/prctl.h>
 #include <functional>
 #include <algorithm>
 #include <unistd.h>
@@ -258,8 +259,17 @@ _cold void cluster::Voice::listen_(void)
     utils::encapsulation::Process process;
     process.dup(out.getWrite(), STDOUT_FILENO);
     process.dup(err.getWrite(), STDERR_FILENO);
+    const std::string program = cluster::expand_home(conf.listenCommand).string(); // argv made before the fork
+    std::vector<char*> argv = {const_cast<char*>(program.c_str())};
+    for (const std::string& arg: args) argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
     try {
-        this->_listenPid = process.spawn(cluster::expand_home(conf.listenCommand).string(), args);
+        this->_listenPid = process.spawn();
+        if (this->_listenPid == 0) { // the child
+            (void)::prctl(PR_SET_PDEATHSIG, SIGTERM); // gone with this thread, whatever ends xcluster: no microphone left open
+            (void)::execvp(argv[0], argv.data()); // xstyle: ignore LU-SYSCALL (prctl between the fork and the exec)
+            ::_exit(127);
+        }
     } catch (const utils::exception::IException& e) {
         this->_listening = false;
         return;

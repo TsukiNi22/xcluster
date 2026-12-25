@@ -45,6 +45,7 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- The speech recognition no longer stays running, microphone open, when xcluster crashes.
 - A changed system prompt is no longer announced as taken at the next start: a resumed conversation keeps it until a compaction or /clear.
 - Web page: /update session and /update sessions, and the Restart button of Settings > Overview, work; the Aliases page shows its aliases.
 - Compaction sizes by model also match the model the agent runs, not only the one chosen for the session.
