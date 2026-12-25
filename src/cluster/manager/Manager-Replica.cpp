@@ -319,6 +319,8 @@ _cold static double spent_(const std::map<std::string, std::map<std::string, dou
     const cluster::Metrics& m, const std::string& model)
 {
     double tokens = cluster::weighted_tokens(m.current, model);
+    for (const auto &[name, used]: m.agents)
+        tokens += cluster::weighted_tokens(used, name);
     const auto found = spent.find(session);
     if (found == spent.end()) return tokens;
     const auto inside = found->second.find(window);

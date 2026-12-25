@@ -573,6 +573,7 @@ _cold void cluster::Session::claude_(const cluster::Json& event)
         if (this->persistent()) cluster::session_detail::add_(metrics.total, metrics.last);
         else this->_turn = metrics.last; // added to the total at the end of the process
         metrics.current = this->persistent() ? cluster::Usage{} : metrics.last; // still counted until then: no step back
+        metrics.agentsLast = metrics.agents;
         this->clearRunning_();
         this->_turn = this->persistent() ? cluster::Usage{} : this->_turn;
         this->_live = {};

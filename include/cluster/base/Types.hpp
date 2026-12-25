@@ -94,7 +94,8 @@ struct Metrics {
     std::int64_t limitAt = 0;       // unix seconds those limits were read (0: never)
     bool unsplit = false;           // total restored from a state without its kinds: all of it counted as input, the weighted count unknown
     std::vector<std::pair<std::string, cluster::Usage>> earlier{};     // running turn: the requests made before a change of model, their model
-    std::vector<std::pair<std::string, cluster::Usage>> agents = {}; // running turn: requests of its sub-agents by model (cost only)
+    std::vector<std::pair<std::string, cluster::Usage>> agents = {}; // running turn: requests of its sub-agents by model (cost, share)
+    std::vector<std::pair<std::string, cluster::Usage>> agentsLast = {}; // the ones of the turn that just ended
 };
 
 // A finished turn in the usage ledger (usage.jsonl): what a vendor was used for, over every session and run
@@ -121,6 +122,7 @@ struct UsageRecord {
     std::string account{};          // the account logged in when it ran (its id; empty: an API key, another vendor, a record of before)
     std::string accountName{};      // its name then
     std::string type{};             // the type of the session then (root, sub-session...: its compaction figures)
+    std::map<std::string, double> agents{}; // weighted tokens of its sub-agents by their model (the share of a window)
 };
 
 struct UsageSum {

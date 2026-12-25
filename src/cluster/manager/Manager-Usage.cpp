@@ -167,6 +167,9 @@ _cold static cluster::UsageRecord record_of_(const cluster::Json& json)
         const cluster::Usage used{record.input, record.output, record.cacheRead, record.cacheWrite, record.cacheWrite1h, record.thinking};
         if (const std::optional<double> estimate = cluster::cost_of(prices, record.model, used); estimate && record.cost > 5.0 * *estimate + 2.0) record.cost = *estimate;
     }
+    if (json.contains("agents") && json["agents"].is_object())
+        for (const auto &[model, weighted]: json["agents"].items())
+            if (weighted.is_number()) record.agents[model] = weighted.get<double>();
     return record;
 }
 
@@ -364,6 +367,9 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         if (this->_stale.contains(session)) this->_restartIdle.insert(session);
     }
     record.type = cluster::context_type(snap->spec);
+    // what its sub-agents used: not in the usage of its turn, part of what it spent of a window
+    for (const auto &[model, used]: m.agentsLast)
+        record.agents[model] += cluster::weighted_tokens(used, model);
     if (vendor == "anthropic") { // h: the account it ran on (a switch of login: the turns after it on the new one)
         const std::pair<std::string, std::string> account = cluster::account_active();
         record.account = account.first;
@@ -413,12 +419,15 @@ _cold void cluster::Manager::recordUsage_(const std::string& session)
         const std::lock_guard<std::mutex> shares(this->_percentMutex);
         for (const cluster::BurnWindow& w: this->_percent.windows)
             if (w.reset > record.time && cluster::window_counts(w.name, record.model)) this->_percent.spent[session][w.name] += cluster::weighted_tokens(m.last, record.model);
+        for (const cluster::BurnWindow& w: this->_percent.windows)
+            for (const auto &[model, weighted]: record.agents)
+                if (w.reset > record.time && cluster::window_counts(w.name, model)) this->_percent.spent[session][w.name] += weighted;
     }
     std::ofstream(usage_file_(), std::ios::app) << cluster::Json{{"time", record.time}, {"vendor", record.vendor}, {"model", record.model},
         {"session", record.session}, {"tokens", record.tokens}, {"cache", record.cache}, {"cost", record.cost}, {"cost_known", record.costKnown},
         {"input", record.input}, {"cache_write", record.cacheWrite}, {"cache_write_1h", record.cacheWrite1h}, {"cache_read", record.cacheRead},
         {"output", record.output}, {"thinking", record.thinking}, {"dur_ms", record.durMs}, {"origin", record.origin}, {"ctx", record.parts}, {"tools", record.tools},
-        {"compacted", record.compacted}, {"account", record.account}, {"account_name", record.accountName}, {"type", record.type}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        {"compacted", record.compacted}, {"account", record.account}, {"account_name", record.accountName}, {"type", record.type}, {"agents", record.agents}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
 }
 
 /* statistics */
@@ -1602,9 +1611,12 @@ _cold void cluster::Manager::scaleTick_(void)
     std::map<std::string, std::map<std::string, double>> spent; // the ledger: each turn of each session, when it ran
     for (const cluster::UsageRecord& r: ledger) {
         if (r.vendor != "anthropic") continue;
-        for (const cluster::BurnWindow& w: windows)
-            if (r.time >= w.from && cluster::window_counts(w.name, r.model))
-                spent[r.session][w.name] += sum_of_(r).counted;
+        for (const cluster::BurnWindow& w: windows) {
+            if (r.time < w.from) continue;
+            if (cluster::window_counts(w.name, r.model)) spent[r.session][w.name] += sum_of_(r).counted;
+            for (const auto &[model, weighted]: r.agents)
+                if (cluster::window_counts(w.name, model)) spent[r.session][w.name] += weighted;
+        }
     }
     {
         const std::lock_guard<std::mutex> lock(this->_percentMutex);

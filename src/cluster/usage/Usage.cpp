@@ -61,8 +61,12 @@ struct ListPrice {
     double read;
 };
 
+// Haiku 5.5: a request of more than 100k input tokens (cache included) costs 5 times more, such requests summed under this mark
+static constexpr const char* LONG_PROMPT = " >100k";
+
 _cold static const ListPrice* list_price_(const std::string& model)
 {
+    static const ListPrice long_haiku = {"claude-haiku-5-5", 0.5, 2.5, 0.05};
     static const std::vector<ListPrice> table = {
         {"claude-fable-5-2", 8.0, 40.0, 0.2}, {"claude-mythos-5-2", 8.0, 40.0, 0.2}, {"claude-fable-5-1", 10.0, 50.0, 0.25},
         {"claude-mythos-5-1", 10.0, 50.0, 0.25}, {"claude-fable-5", 10.0, 50.0, 1.0}, {"claude-mythos-5", 10.0, 50.0, 1.0},
@@ -73,6 +77,7 @@ _cold static const ListPrice* list_price_(const std::string& model)
         {"claude-haiku-5", 0.1, 0.5, 0.01}, {"claude-haiku-4", 1.0, 5.0, 0.1}, {"claude-3-7-sonnet", 3.0, 15.0, 0.3},
         {"claude-3-5-sonnet", 3.0, 15.0, 0.3}, {"claude-3-5-haiku", 0.8, 4.0, 0.08}, {"claude-3-opus", 15.0, 75.0, 1.5},
         {"claude-3-haiku", 0.25, 1.25, 0.03}};
+    if (model.starts_with(long_haiku.prefix) && model.ends_with(LONG_PROMPT)) return &long_haiku;
     for (const ListPrice& price: table)
         if (model.starts_with(price.prefix)) return &price;
     return nullptr;
@@ -822,6 +827,9 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
             if (key != "|" && recent.contains(key)) continue;
             recent[key] = day;
             const cluster::Usage usage = usage_of_(message["usage"]);
+            // that price goes by request: only here are the requests apart (a finished turn of the ledger keeps the price Claude Code told)
+            const bool wide = model.starts_with("claude-haiku-5-5") && usage.input + usage.cacheRead + usage.cacheCreation > 100000;
+            const std::string priced = wide ? model + LONG_PROMPT : model;
             cluster::UsageSum one;
             one.input = usage.input;
             one.cacheWrite = usage.cacheCreation;
@@ -832,8 +840,8 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
             one.tokens = usage.input + usage.cacheCreation + usage.output;
             one.cache = usage.cacheRead;
             one.turns = 1;
-            cluster::add_usage(file.days[day][model], one);
-            if (time > 0 && time > cluster::now() - 8 * 86400) cluster::add_usage(file.hours[time / 60 * 60][model], one); // the windows of the account
+            cluster::add_usage(file.days[day][priced], one);
+            if (time > 0 && time > cluster::now() - 8 * 86400) cluster::add_usage(file.hours[time / 60 * 60][priced], one); // the windows of the account
         } catch (const cluster::Json::exception& e) {
             cluster::debug("usage", path.string() + ": a line skipped: " + e.what());
         }

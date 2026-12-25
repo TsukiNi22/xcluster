@@ -45,6 +45,9 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- Remote Control is refused, with the reason, when the environment claude inherits holds an API key, another endpoint or a cloud.
+- The tokens of sub-agents count in the share of a window a session spent.
+- Haiku 5.5: a request over 100k input tokens is priced at its own tier in the numbers read from the transcripts.
 - Calls that only ask (`ffmpeg -encoders`, `magick -list format`, `ctest -N`, `--version`) are never queued.
 - A heavy command still waiting in the queue is no longer lost when the time limit of the shell that called it ends: xcluster runs it at its turn and wakes its session.
 - A sub-session of Claude Code queues its own heavy jobs (`heavy_run`, `jobs_add`) as its prompt says: on by default (`[orchestrator] sub_add`), each call asked like a shell command

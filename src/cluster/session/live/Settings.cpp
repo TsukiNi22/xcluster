@@ -156,12 +156,31 @@ _cold void cluster::Session::setClaudeId(const std::string& id)
     this->touch_();
 }
 
+// claude inherits this environment: a variable of it that takes claude off its claude.ai login (empty: none)
+_cold static std::string other_login_(void)
+{
+    const std::function<std::string(const char*)> value = [](const char* name) -> std::string {
+        const char* found = std::getenv(name);
+        return found != nullptr ? found : "";
+    };
+
+    for (const char* name: {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"})
+        if (!value(name).empty()) return name;
+    for (const char* name: {"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"})
+        if (const std::string set = value(name); !set.empty() && set != "0" && set != "false") return name;
+    const std::string url = value("ANTHROPIC_BASE_URL");
+    if (!url.empty() && url != "https://api.anthropic.com" && url != "https://api.anthropic.com/") return "ANTHROPIC_BASE_URL";
+    return "";
+}
+
 // why this backend has no Remote Control, empty: it has (claude on its own login only: not with a key, another endpoint or a cloud)
 _cold std::string cluster::remote_unavailable(const cluster::Backend& backend)
 {
     if (backend.provider.driver != "claude") return "only for the sessions of Claude Code";
     if (backend.provider.name != "anthropic")
         return "only with the claude.ai login of Claude Code, not with the provider " + backend.provider.name + " (API key or another endpoint)";
+    if (const std::string set = other_login_(); !set.empty())
+        return "only with the claude.ai login of Claude Code: " + set + " is set in the environment of xcluster (API key or another endpoint)";
     return "";
 }
 

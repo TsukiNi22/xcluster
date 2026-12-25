@@ -23,4 +23,14 @@ for provider in ("anthropic", "anthropic-api", "ollama", "openrouter"):
             check(f"{provider}: turning it off still accepted", c.ask({"cmd": "remote", "on": False}).get("ok") is True)
     finally:
         c.stop()
+# its own login, but claude inherits an environment that takes it elsewhere
+for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK"):
+    c = Core("remote", BASE + '[agent]\nprovider = "anthropic"\n', "fake_claude_ask.py", env={name: "1"})
+    c.start()
+    try:
+        c.wait(lambda: c.listed("g") != {} or c.ask({"cmd": "status", "session": "g"}).get("ok"), 10)
+        said = c.ask({"cmd": "remote", "on": True})
+        check(f"{name} set: Remote Control refused, the variable named", not said.get("ok") and name in str(said), str(said)[:300])
+    finally:
+        c.stop()
 finish()
