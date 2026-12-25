@@ -494,7 +494,7 @@ _cold cluster::Json skill_cmd_(cluster::Manager& manager, const cluster::Json& r
     throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "unknown command " + cmd);
 }
 
-_cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
+_cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead, const bool asks)
 {
     cluster::Json tools = cluster::Json::array({"report_status", "summarize", "shell_alias"}); // summarize: a file / a text read by a small model, its gist only in its context
     if (lead) { // a sub-global: the sessions under it (and of its category), their tasks and schedules, their places, a push asked to the user
@@ -536,7 +536,7 @@ _cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead)
         tools.push_back("schedule_cancel");
     }
     for (const std::string& tool: cluster::orchestrator_sub_tools(config.orch)) // heavy_run, jobs_list, job_status, job_wait, job_kill...
-        tools.push_back(tool);
+        if (asks || (tool != "heavy_run" && tool != "jobs_add")) tools.push_back(tool); // queued from outside the agent's own gate
     return {{"tools", tools}, {"spawn", config.subSpawn}, {"schedules", config.subSchedules}};
 }
 

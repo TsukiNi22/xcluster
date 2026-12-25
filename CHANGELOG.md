@@ -37,6 +37,7 @@ Pictures from the phone, the web page and linked files:
 - The step of a wait is kept in its session: no longer sent up after 10 minutes. `relay = "all"` of an older config becomes `report_rule = "all"`.
 
 ### Fixed
+- A sub-session of Claude Code queues its own heavy jobs (`heavy_run`, `jobs_add`) as its prompt says: on by default (`[orchestrator] sub_add`), each call asked like a shell command
 - Usage: the share of a window follows the rises of the account. Who spends nothing keeps its percentage; after a reset or a change of account every row starts at 0.
 - Usage: beside each percentage, tokens and cost of the same window. Closed or archived sessions, Claude Code outside xcluster and spending from elsewhere have their own rows; the rows add up to the total.
 - Usage: the account percentage is the account's own number, written one way everywhere. No estimate between two readings; `~` only before a history of readings exists.

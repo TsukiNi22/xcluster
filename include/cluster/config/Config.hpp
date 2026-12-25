@@ -244,7 +244,7 @@ struct OrchConf {                   // [orchestrator]: the heavy jobs of the ses
     int guardMinMb = 100;           // a command smaller than this is never the one killed
     int agingSeconds = 30;          // a waiting job gains one point of priority every so many seconds
     int focusBoost = 15;            // points of the session the user looks at
-    bool subAdd = false;            // a sub-session may queue heavy jobs (MCP heavy_run, jobs_add): off until the permissions of its mode gate them; its Bash xcluster-run is not concerned
+    bool subAdd = true;             // a sub-session may queue heavy jobs (MCP heavy_run, jobs_add), asked like a shell command; its Bash xcluster-run is not concerned
     bool subKillOwn = true;         // ... kill its own
     bool subSeeOthers = false;      // ... see the jobs of the others
     bool notifyKilled = true;       // a notification when a job is killed

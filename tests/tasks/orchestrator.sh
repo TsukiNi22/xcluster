@@ -32,7 +32,7 @@ write_config() { # <extra [orchestrator] lines>
         printf '%s\n' "$1"
     } > "${WORK}/cfg/config.toml"
 }
-write_config $'kill_on_oom = false\nsub_add = true'   # off by default (no permission asked on the MCP path): the checks of the sub-sessions below need it on
+write_config $'kill_on_oom = false\nsub_add = true'   # the checks of the sub-sessions below need it on
 
 start_core() {
     "${BIN}" serve > "${WORK}/serve.log" 2>&1 &

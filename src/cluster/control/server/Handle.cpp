@@ -850,7 +850,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             cluster::control_detail::ensure_schedule_(manager, cluster::control_detail::arg_(request, "id"), owner, from_sub);
             data = {{"done", manager.scheduleAct(cluster::control_detail::arg_(request, "id"), cluster::control_detail::arg_(request, "action"), cluster::control_detail::arg_(request, "action") == "snooze" && request.contains("minutes") ? cluster::control_detail::arg_(request, "minutes") : cluster::control_detail::arg_(request, "reason"), asker)}};
         } else if (cmd == "sub_tools") {
-            data = cluster::control_detail::sub_tools_(manager.config(), cluster::control_detail::drives_(manager, owner));
+            data = cluster::control_detail::sub_tools_(manager.config(), cluster::control_detail::drives_(manager, owner), cluster::control_detail::asks_jobs_(manager, owner));
             data["lead"] = cluster::control_detail::lead_of_(manager, owner);
         } else if (cmd == "todos") {
             // the todo list of each session (its TodoWrite now)

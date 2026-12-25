@@ -150,7 +150,10 @@ _cold bool peers_(const cluster::Config& config);
 
 _cold bool of_category_(cluster::Manager& manager, const std::string& session, const std::string& category);
 
-_cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead);
+// the agent of the session asks a permission before heavy_run / jobs_add (the ask rules of the Claude Code driver only)
+_cold bool asks_jobs_(cluster::Manager& manager, const std::string& id);
+
+_cold cluster::Json sub_tools_(const cluster::Config& config, const bool lead, const bool asks);
 
 // what a schedule of a sub-session wakes: itself, whatever it left out (no session: the global session; a task without a target: any idle session), a session of
 // its own for a task that starts one. On an edit: what it runs after this edit

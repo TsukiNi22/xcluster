@@ -287,6 +287,17 @@ _cold std::string lead_of_(cluster::Manager& manager, const std::string& id)
     return snap ? snap->spec.lead : std::string();
 }
 
+_cold bool asks_jobs_(cluster::Manager& manager, const std::string& id)
+{
+    const std::optional<cluster::Snapshot> snap = manager.snapshot(id);
+
+    try {
+        return snap && cluster::Auth(manager.config()).resolve(snap->spec.backend).provider.driver == "claude";
+    } catch (const utils::exception::IException&) {
+        return false; // a provider removed since: nothing known of its permissions
+    }
+}
+
 _cold bool drives_(cluster::Manager& manager, const std::string& id)
 {
     // a session with sessions under it: a sub-global (a lead of a category, or made one: session_promote)
@@ -323,10 +334,10 @@ _cold void subGate_(cluster::Manager& manager, const std::string& owner, const c
     if (cmd == "sub_tools") return;
     const std::string lead = lead_of_(manager, owner);
     const bool drives = drives_(manager, owner);
-    const cluster::Json allowed = sub_tools_(manager.config(), drives).at("tools");
+    const cluster::Json allowed = sub_tools_(manager.config(), drives, asks_jobs_(manager, owner)).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
         refuse("the tool " + tool + " is off for the sub-sessions ("
-            + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add: its permissions are not asked on this path; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
+            + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add off, or an agent which asks no permission for it; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
             + " in the settings): ask the user");
     const bool spawn = manager.config().subSpawn;
     const cluster::Json options = request.contains("options") && request["options"].is_object() ? request["options"] : cluster::Json::object();
