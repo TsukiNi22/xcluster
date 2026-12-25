@@ -43,6 +43,7 @@ Pictures from the phone, the web page and linked files:
 - The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
+- Calls that only ask (`ffmpeg -encoders`, `magick -list format`, `ctest -N`, `--version`) are never queued.
 - A heavy command still waiting in the queue is no longer lost when the time limit of the shell that called it ends: xcluster runs it at its turn and wakes its session.
 - A sub-session of Claude Code queues its own heavy jobs (`heavy_run`, `jobs_add`) as its prompt says: on by default (`[orchestrator] sub_add`), each call asked like a shell command
 - Usage: the share of a window follows the rises of the account. Who spends nothing keeps its percentage; after a reset or a change of account every row starts at 0.

@@ -113,6 +113,9 @@ try:
     wrappers.append(short_one)
     time.sleep(5)
     check("said once that it is kept", said("long").count("it stays queued and wakes you") == 1, said("long")[:400])
+    for argv in (["ffmpeg", "-hide_banner", "-encoders"], ["magick", "-list", "format"], ["ctest", "--test-dir", "b", "-N"]):
+        reply = ask({"cmd": "job_run", "shim": True, "argv": argv, "command": " ".join(argv), "session": "g"})
+        check("never queued: " + " ".join(argv), bool(reply.get("unmanaged")), json.dumps(reply)[:200])
     short_one.terminate()
     check("given up before 55 s", until(lambda: job("short").get("state") == "killed", 10), json.dumps(job("short"))[:300])
     time.sleep(52)

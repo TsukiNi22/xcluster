@@ -89,6 +89,22 @@ _cold std::string basename_(const std::string& path)
     return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
+// a call that only asks (a version, a help, the lists of a media tool, the tests listed): nothing heavy in it
+_cold bool only_asks_(const std::string& head, const std::vector<std::string>& rest)
+{
+    static const std::set<std::string> version = {"--version", "-version", "--help", "-help"};
+    static const std::set<std::string> media = {"-version", "-buildconf", "-h", "-help", "--help", "-?", "-L", "-encoders", "-decoders", "-codecs", "-formats", "-muxers", "-demuxers",
+        "-filters", "-hwaccels", "-devices", "-protocols", "-bsfs", "-pix_fmts", "-sample_fmts", "-layouts", "-colors"};
+    static const std::set<std::string> listed = {"-N", "--show-only", "--print-labels"};
+    const std::function<bool(const std::set<std::string>&)> any = [&](const std::set<std::string>& of) {
+        return std::any_of(rest.begin(), rest.end(), [&](const std::string& word) {return of.contains(word);});
+    };
+    if (head == "ffmpeg" || head == "ffprobe") return any(media) && !any({"-i"});
+    if (head == "magick") return !rest.empty() && (rest.front() == "-list" || version.contains(rest.front()));
+    if (head == "ctest" && any(listed)) return true;
+    return rest.size() == 1 && version.contains(rest.front());
+}
+
 } // namespace
 
 /* the class of a command */
@@ -145,6 +161,7 @@ _cold std::string cluster::job_class(const std::string& command, const std::vect
         const std::string head = basename_(words[at]);
         const std::function<bool(const char*)> has = [&](const char* word) {return std::find(words.begin() + static_cast<long>(at) + 1, words.end(), std::string(word)) != words.end();};
         const std::function<std::string(void)> next = [&]() {return at + 1 < words.size() ? words[at + 1] : std::string();};
+        if (only_asks_(head, {words.begin() + static_cast<long>(at) + 1, words.end()})) continue;
         if (build.contains(head)) {
             if ((head == "make" || head == "gmake" || head == "ninja") && (has("test") || has("check"))) return "tests";
             return "build";
@@ -163,7 +180,7 @@ _cold std::string cluster::job_class(const std::string& command, const std::vect
         if (head.starts_with("python") && std::find(words.begin(), words.end(), std::string("torch")) != words.end()) return "gpu";
         if (tests.contains(head) || head.ends_with("_tests") || head.ends_with("_test") || head == "tests.sh" || (head.starts_with("test") && head.ends_with(".sh"))) return "tests";
         if (containers.contains(head)) return "container";
-        if (head == "magick" && next() != "identify" && !next().starts_with("-version")) return "container";
+        if (head == "magick" && next() != "identify") return "container";
         if (engines.contains(head) && (next() == "build" || next() == "buildx" || has("--build") || (next() == "compose" && has("build")))) return "container";
         if (gpu.contains(head) || head.starts_with("whisper") || head.starts_with("voice-")) return "gpu";
         if (head == "build.sh" || head.starts_with("build_") || head == "build") return "build";
