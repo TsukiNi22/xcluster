@@ -84,7 +84,7 @@ _cold cluster::Json to_json_(const cluster::Job& j)
     return {{"id", j.id}, {"name", j.name}, {"class", j.cls}, {"session", j.session}, {"origin", j.origin}, {"command", j.command}, {"argv", j.argv}, {"cwd", j.cwd},
         {"prio", j.prio}, {"state", j.state}, {"reason", j.reason}, {"by", j.by}, {"stopped_by", j.stoppedBy}, {"created", j.created}, {"started", j.started},
         {"ended", j.ended}, {"stopped_at", j.stoppedAt}, {"stopped_ms", j.stoppedMs}, {"pid", j.pid}, {"pid_start", j.pidStart}, {"code", j.code}, {"threads", j.threads},
-        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"report", j.report}, {"on", j.on}, {"tail", j.tail}, {"log", j.log}};
+        {"ram_mb", j.ramMb}, {"timeout", j.timeoutSeconds}, {"callback", j.callback}, {"handed", j.handed}, {"report", j.report}, {"on", j.on}, {"tail", j.tail}, {"log", j.log}};
 }
 
 _cold cluster::Job from_json_(const cluster::Json& o)
@@ -115,6 +115,7 @@ _cold cluster::Job from_json_(const cluster::Json& o)
     j.ramMb = o.value("ram_mb", 0);
     j.timeoutSeconds = o.value("timeout", 0);
     j.callback = o.value("callback", false);
+    j.handed = o.value("handed", false);
     j.report = o.value("report", std::string());
     j.on = o.value("on", std::string());
     j.tail = o.value("tail", std::string());
@@ -750,14 +751,21 @@ _cold bool cluster::Orchestrator::spawn_(cluster::Job& job, const cluster::OrchC
         argv.insert(argv.end(), {"ionice", "-c", std::to_string(grant.ioClass)});
         if (grant.ioClass == 2) argv.insert(argv.end(), {"-n", std::to_string(grant.ioLevel)});
     }
-    argv.insert(argv.end(), {"sh", "-c", job.command});
+    if (job.handed && !job.argv.empty()) { // taken over from a xcluster-run: its words as they were given, never read again by a shell
+        const std::vector<std::string> words = job.threads > 0 ? cluster::grant_argv(job.argv, job.threads) : job.argv;
+        argv.insert(argv.end(), words.begin(), words.end());
+    } else {
+        argv.insert(argv.end(), {"sh", "-c", job.command});
+    }
     std::vector<char*> args;
     for (std::string& arg: argv)
         args.push_back(arg.data());
     args.push_back(nullptr);
-    std::vector<std::string> own;
-    for (char** e = environ; e != nullptr && *e != nullptr; ++e)
-        own.push_back(*e);
+    std::vector<std::string> own = job.env; // taken over: the environment its xcluster-run had (not kept across a restart of the core)
+    if (own.empty())
+        for (char** e = environ; e != nullptr && *e != nullptr; ++e)
+            own.push_back(*e);
+    std::erase_if(own, [](const std::string& line) {return line.starts_with("CLUSTER_RUN_JOB=");});
     std::vector<std::string> env;
     if (job.threads > 0) {
         const std::vector<std::pair<std::string, std::string>> given = cluster::grant_env(job.threads, own);
@@ -874,6 +882,7 @@ _cold void cluster::Orchestrator::finish_(cluster::Job& job, const std::string& 
         text += (reason.empty() ? std::string(", no reason given") : ", reason: \"" + reason + "\"") + ", after " + duration_(job.ended - std::max(job.started, job.created));
     const std::string tail = cluster::tail_of(job.tail, 1500);
     if (!tail.empty()) text += "\n" + tail;
+    if (job.handed) text += "\n(its shell ended while it waited: this was that command, do not run it again" + (job.log.empty() ? std::string() : "; full output: " + job.log) + ")";
     if (!session.empty() && by != "archived") {
         const cluster::Job done = job;
         if (this->_hooks.ended) this->post_([this, done, text]() {this->_hooks.ended(done, text);});

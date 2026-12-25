@@ -74,6 +74,7 @@ struct Job {
     int rssMb = 0;                  // seen
     int timeoutSeconds = 0;         // killed past it (0: none)
     bool callback = false;          // the owner is woken up when it ends
+    bool handed = false;            // a queued wrap job taken over by the core: its shell ended while it waited
     std::string report;             // whom its end goes to: self | parent | both; "": the setting of its session
     std::string on;                 // error: its parent told only when it did not finish well; "": at every end
     std::string tail;               // the end of its output
@@ -82,6 +83,8 @@ struct Job {
     bool granted = false;           // started (wrap: the go may be sent)
     bool child = false;             // run: a child of the core still to wait for
     bool stopWanted = false;        // stopped before its pid was known
+    bool givenUp = false;           // wrap: its session's turn was interrupted, its command goes with its xcluster-run
+    std::vector<std::string> env;   // wrap: the environment of its xcluster-run, for a command taken over
     bool reniced = false;
     int outFd = -1;
     std::int64_t termAt = 0;        // a TERM sent: KILL after 5 s
@@ -190,6 +193,7 @@ class Orchestrator {
         _cold _nodiscard cluster::Json handle(const std::string& cmd, const cluster::Json& request, const cluster::OrchCaller& caller);
         // a xcluster-run wrapper on its connection: returns when its command ended or the connection dropped
         _cold void serve(const int fd, const cluster::Json& request);
+        _cold void interrupted(const std::string& session);  // its turn stopped on purpose: its waiting commands are not taken over
         _cold void sessionGone(const std::string& session, const bool purge);  // closed / archived: its jobs removed or killed; purge: forgotten
         _cold _nodiscard cluster::Json state(void) const;                       // what the interfaces show: the gauges, the limits, the jobs
 

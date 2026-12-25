@@ -619,6 +619,7 @@ int main(int argc, char* argv[])
     };
     std::string lastLine;
     bool first = true;
+    bool told = false; // said once: the command stays queued past the time limit of the shell
     for (;;) {
         const int fd = connect_(socket);
         if (fd < 0) {
@@ -635,6 +636,12 @@ int main(int argc, char* argv[])
         Json request = {{"cmd", "job_run"}, {"session", options.session}, {"class", options.cls}, {"prio", options.prio}, {"name", options.name}, {"cwd", options.cwd},
             {"argv", options.command}, {"command", join_(options.command)}, {"timeout_minutes", options.timeoutMinutes}, {"ram_mb", options.ramMb}, {"wrapper_pid", ::getpid()},
             {"shim", shim}};
+        if (!options.session.empty()) { // the core runs the command itself if this shell ends while it waits: with the same environment
+            Json env = Json::array();
+            for (char** e = environ; e != nullptr && *e != nullptr; ++e)
+                env.push_back(std::string(*e));
+            request["env"] = std::move(env);
+        }
         if (request["cwd"] == "") {
             char here[4096];
             request["cwd"] = ::getcwd(here, sizeof(here)) != nullptr ? std::string(here) : std::string();
@@ -674,6 +681,11 @@ int main(int argc, char* argv[])
                     + ", ETA about " + std::to_string(message.value("eta_s", 0) / 60) + " min";
                 if (line != lastLine) say_(line);
                 lastLine = line;
+                const std::string id = message.value("id", std::string());
+                if (!told && !options.session.empty() && !id.empty()) {
+                    told = true;
+                    say_("job " + id + ": if this shell's time limit ends while it waits (past 1 min), it stays queued and wakes you: do not run it again (job_kill " + id + " cancels it)");
+                }
             } else if (event == "killed") {
                 warn_("killed by " + message.value("by", std::string("?")) + (message.value("reason", std::string()).empty() ? "" : ": " + message.value("reason", std::string())) + " (it never ran)");
                 ::close(fd);

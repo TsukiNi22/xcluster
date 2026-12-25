@@ -170,7 +170,10 @@ the `PATH` of the core's own `bin` folder in the environment of every session). 
 The wrapper prints `xcluster-run: queued: position N, waiting for X` on stderr, runs the command (own process group, stdout /
 stderr / exit code passed through; a tee keeps the tail when they are pipes), forwards its own SIGINT / SIGTERM to the group
 and exits with the code of the command (143 when killed). The core releases the slot at the `exit` event **or when the
-connection drops** (the wrapper died: the command's group is terminated). When the core is not running the wrapper runs the
+connection drops** (the wrapper died: the command's group is terminated). A command of a session **still queued after 55 s**
+whose wrapper ends (the time limit of the shell tool that called it) is not dropped: the core keeps its place, runs it itself
+(same words, folder and environment; the environment is not kept across a restart of the core) and wakes the session with
+its end. A turn interrupted on purpose gives its waiting commands up. When the core is not running the wrapper runs the
 command directly (low profile, a warning); when the connection drops while queued it retries for 30 s, then runs directly.
 
 ## MCP tools and scoping

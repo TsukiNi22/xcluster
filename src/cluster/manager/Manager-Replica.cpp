@@ -24,6 +24,7 @@ File Description:
 #include "cluster/web/Web.hpp"
 #include "cluster/base/Field.hpp"
 #include "cluster/session/Embedded.hpp"
+#include "cluster/orchestrator/Orchestrator.hpp"
 #include <sys/socket.h>
 #include <unistd.h>
 #include <thread>
@@ -836,6 +837,7 @@ _cold void cluster::Manager::interrupt(const std::string& id)
         (void)this->call({{"cmd", "interrupt"}, {"session", id}});
         return;
     }
+    if (this->_orch) this->_orch->interrupted(id); // before its shells die: what they waited for is given up
     if (this->get_(id)->interrupt()) (void)this->killSession(id); // a second interrupt of an agent that takes none
 }
 

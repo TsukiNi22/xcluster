@@ -36,6 +36,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr const char* CLASSES[5] = {"build", "tests", "container", "gpu", "custom"};
+constexpr std::int64_t HANDOVER_MS = 55000; // a xcluster-run that waited this long and ends: its shell's time limit, not a command given up
 
 _cold bool ended_(const cluster::Job& job)
 {
@@ -415,6 +416,9 @@ _cold cluster::Json cluster::Orchestrator::add_(const cluster::Json& request, co
     if (str_(request, "on") == "error") job.on = "error";
     job.timeoutSeconds = std::max(0, int_(request, "timeout_minutes", 0) * 60);
     job.created = cluster::now_ms();
+    if (job.origin == "wrap" && request.contains("env") && request["env"].is_array())
+        for (const cluster::Json& line: request["env"])
+            if (line.is_string()) job.env.push_back(line.get<std::string>());
     cluster::Json out;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -629,6 +633,14 @@ _cold cluster::Json cluster::Orchestrator::state(void) const
             {"min_mb", c.guardMinMb}, {"kills", this->_guardKills}}}};
 }
 
+/* a turn stopped on purpose */
+_cold void cluster::Orchestrator::interrupted(const std::string& session)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    for (cluster::Job& job: this->_jobs)
+        if (job.session == session && job.origin == "wrap" && !ended_(job) && job.pid == 0) job.givenUp = true;
+}
+
 /* a session gone */
 _cold void cluster::Orchestrator::sessionGone(const std::string& session, const bool purge)
 {
@@ -791,7 +803,20 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
         std::lock_guard<std::mutex> lock(this->_mutex);
         cluster::Job* job = this->find_(id);
         if (job != nullptr && !ended_(*job)) {
-            this->kill_(*job, "wrapper", job->state == "queued" ? "its xcluster-run ended while it waited" : "its xcluster-run ended: the command was terminated");
+            const bool waiting = job->state == "queued" || (job->state == "running" && !sentGo && job->pid == 0); // nothing of it started yet
+            if (waiting && !job->session.empty() && !job->givenUp && cluster::now_ms() - job->created >= HANDOVER_MS) {
+                // the time limit of the shell that called it: it keeps its place, the core runs it and wakes its session
+                job->origin = "run";
+                job->handed = true;
+                job->callback = true;
+                job->state = "queued";
+                job->granted = false;
+                job->started = 0;
+                job->threads = 0;
+                this->touch_();
+            } else {
+                this->kill_(*job, "wrapper", job->state == "queued" ? "its xcluster-run ended while it waited" : "its xcluster-run ended: the command was terminated");
+            }
             this->schedule_();
         }
     }
