@@ -397,6 +397,8 @@ _cold void cluster::Config::load(void)
     this->transcriptLimitMb = std::max(0, table["sessions"]["transcript_limit_mb"].value_or(this->transcriptLimitMb));
     this->memoryMb = std::clamp(static_cast<int>(table["sessions"]["memory_mb"].value_or(this->memoryMb)), 1, 1024);
     this->memoryTotalMb = std::clamp(static_cast<int>(table["sessions"]["memory_total_mb"].value_or(this->memoryTotalMb)), 1, 65536);
+    if (const int asleep = static_cast<int>(table["sessions"]["sleep_idle_minutes"].value_or(this->sleepIdleMinutes)); asleep >= 0)
+        this->sleepIdleMinutes = asleep == 0 ? 0 : std::clamp(asleep, 60, 10080); // under 60 the prompt cache of the hour would be lost
     this->memoryEntries = std::max(0, static_cast<int>(table["sessions"]["memory_entries"].value_or(this->memoryEntries)));
     if (const std::optional<cluster::SessionPolicy> asked = cluster::policy_parse(table["sessions"]["session_policy"].value_or(this->sessionPolicy)))
         this->sessionPolicy = cluster::policy_name(*asked);

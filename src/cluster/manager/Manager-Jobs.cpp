@@ -41,7 +41,7 @@ _cold void cluster::Manager::startOrchestrator_(void)
     };
     hooks.sessions = [this]() {
         std::vector<std::pair<std::string, int>> out;
-        for (const cluster::Snapshot& snap: this->list(true))
+        for (const cluster::Snapshot& snap: this->listLight(true))
             if (snap.pid > 1) out.push_back({snap.spec.id, snap.pid});
         return out;
     };

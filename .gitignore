@@ -1,6 +1,7 @@
 ## Compilation
 /xcluster
 /xcluster-run
+/xcluster-mcp
 *.o
 *.a
 *.so

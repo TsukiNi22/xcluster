@@ -842,19 +842,10 @@ _cold void cluster::Transcripts::read_(const std::filesystem::path& path, File& 
 
 _cold void cluster::Transcripts::scan(const std::atomic<bool>& stop)
 {
-    // a snapshot of what is known, the files read without the lock (seconds the first time: the panels never wait),
-    // merged under it at the end
-    std::map<std::string, File> files;
-    std::map<std::string, std::string> recent;
-    {
-        std::lock_guard<std::mutex> lock(this->_mutex);
-        if (!this->_loaded) this->load_();
-        files = this->_files;
-        recent = this->_recent;
-    }
-    bool changed = false;
+    // the files listed first: nothing grown, gone or too old, nothing copied (what is known is large). Else a snapshot of it, the
+    // files read without the lock (seconds the first time: the panels never wait), merged under it at the end
+    std::vector<std::pair<std::filesystem::path, std::uintmax_t>> found;
     bool whole = true; // every folder walked to its end
-    std::set<std::string> seen;
     for (const std::filesystem::path& root: this->_roots) {
         std::error_code walk; // of the walk itself: its error alone ends it, not the one of a file in it (a dangling link)
         if (!std::filesystem::is_directory(root, walk)) continue;
@@ -862,24 +853,47 @@ _cold void cluster::Transcripts::scan(const std::atomic<bool>& stop)
             const std::filesystem::directory_entry& entry = *it;
             std::error_code error;
             if (!entry.is_regular_file(error) || entry.path().extension() != ".jsonl") continue;
-            const std::string path = entry.path().string();
-            seen.insert(path);
             const std::uintmax_t size = entry.file_size(error);
-            if (error) continue; // gone meanwhile
-            File& file = files[path];
-            if (size < file.offset) file = File(); // written again from its start: read again
-            if (size == file.size && size == file.offset) continue;
-            file.size = size;
-            changed = true;
-            try { // what it could not read waits for the next scan: never the numbers of the others lost for it
-                cluster::Transcripts::read_(entry.path(), file, recent);
-            } catch (const std::exception& e) {
-                cluster::debug("usage", path + " not read: " + e.what());
-            }
+            if (!error) found.emplace_back(entry.path(), size); // else gone meanwhile
         }
         if (walk) whole = false;
     }
     if (stop) return;
+    const std::string old = cluster::day_of(cluster::now() - SEEN_DAYS * std::int64_t{24 * 3600});
+    std::map<std::string, File> files;
+    std::map<std::string, std::string> recent;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (!this->_loaded) this->load_();
+        const bool grown = std::any_of(found.begin(), found.end(), [this](const std::pair<std::filesystem::path, std::uintmax_t>& f) {
+            auto it = this->_files.find(f.first.string());
+            return it == this->_files.end() || f.second != it->second.size || f.second != it->second.offset;
+        });
+        const bool expired = std::any_of(this->_recent.begin(), this->_recent.end(), [&old](const std::pair<const std::string, std::string>& r) {return r.second < old;});
+        if (!grown && !expired && (!whole || found.size() == this->_files.size())) {
+            this->_scanned = cluster::now();
+            return;
+        }
+        files = this->_files;
+        recent = this->_recent;
+    }
+    bool changed = false;
+    std::set<std::string> seen;
+    for (const auto &[at, size]: found) {
+        if (stop) return;
+        const std::string path = at.string();
+        seen.insert(path);
+        File& file = files[path];
+        if (size < file.offset) file = File(); // written again from its start: read again
+        if (size == file.size && size == file.offset) continue;
+        file.size = size;
+        changed = true;
+        try { // what it could not read waits for the next scan: never the numbers of the others lost for it
+            cluster::Transcripts::read_(at, file, recent);
+        } catch (const std::exception& e) {
+            cluster::debug("usage", path + " not read: " + e.what());
+        }
+    }
     for (auto it = files.begin(); it != files.end() && whole;) { // a transcript gone: its numbers too (not seen after a walk cut short: not gone)
         if (seen.contains(it->first)) ++it;
         else {
@@ -887,7 +901,6 @@ _cold void cluster::Transcripts::scan(const std::atomic<bool>& stop)
             changed = true;
         }
     }
-    const std::string old = cluster::day_of(cluster::now() - SEEN_DAYS * std::int64_t{24 * 3600});
     for (auto it = recent.begin(); it != recent.end();) {
         if (it->second < old) {
             it = recent.erase(it);

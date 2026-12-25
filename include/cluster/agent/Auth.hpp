@@ -64,6 +64,7 @@ class Auth {
 
         // ---------- Pre-Function -------- //
         _cold _nodiscard std::optional<std::string> secret_(const std::string& name) const;
+        _cold _nodiscard cluster::Json probe_(const cluster::Provider& provider, const std::string& command) const; // status(), asked for real
 
     public:
         // ---------- Pre-Function -------- //
@@ -71,6 +72,7 @@ class Auth {
         _cold _nodiscard std::optional<cluster::Provider> find(const std::string& name) const;
         _cold _nodiscard cluster::Backend resolve(const std::string& backend) const;   // "<provider>[/<model>]", throws
         _cold _nodiscard std::pair<bool, std::string> status(const cluster::Provider& provider) const; // <ready, detail>
+        _cold _nodiscard std::string stamp(void) const; // moves once a status may be another one (credentials, settings, another instance)
         _cold _nodiscard cluster::Env env(const cluster::Backend& backend) const;
         _cold _nodiscard std::vector<std::string> loginCommand(const cluster::Provider& provider) const;  // Login kind
         _cold _nodiscard std::vector<std::string> logoutCommand(const cluster::Provider& provider) const;

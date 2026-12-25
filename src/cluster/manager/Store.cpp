@@ -44,7 +44,7 @@ _cold std::vector<cluster::Hit> cluster::Manager::search(const std::string& text
 {
     // Every log (sessions alive and in the trash), newest first
     std::map<std::string, std::string> names;
-    for (const cluster::Snapshot& snap: this->list())
+    for (const cluster::Snapshot& snap: this->listLight(false))
         names[snap.spec.id] = snap.spec.name;
     for (const cluster::SessionSpec& spec: this->trash())
         names[spec.id] = spec.name + " (trash)";
@@ -57,7 +57,7 @@ _cold std::vector<cluster::Hit> cluster::Manager::search(const std::string& text
             if (spec.category.empty() || !scope.contains(spec.category)) return;
             found.push_back({spec.id, names[spec.id], spec.deleted > 0 ? spec.deleted : spec.created, "[category] " + spec.category});
         };
-        for (const cluster::Snapshot& snap: this->list())
+        for (const cluster::Snapshot& snap: this->listLight(false))
             byCategory(snap.spec);
         for (const cluster::SessionSpec& spec: this->trash())
             byCategory(spec);
@@ -82,7 +82,7 @@ _cold std::vector<cluster::Hit> cluster::Manager::search(const std::string& text
         }
         if (found && !wanted.empty()) hits.push_back({spec.id, name, spec.deleted > 0 ? spec.deleted : spec.created, "[label] " + (spec.category.empty() ? std::string() : spec.category + " ") + tags});
     };
-    for (const cluster::Snapshot& snap: this->list())
+    for (const cluster::Snapshot& snap: this->listLight(false))
         byLabel(snap.spec, names[snap.spec.id]);
     for (const cluster::SessionSpec& spec: this->trash())
         byLabel(spec, names[spec.id]);
@@ -314,6 +314,7 @@ _cold cluster::Json cluster::Manager::toJson(const cluster::Snapshot& snap, cons
         {"id", snap.spec.id}, {"name", snap.spec.name}, {"cwd", snap.spec.cwd}, {"backend", snap.spec.backend},
         {"model", snap.modelUsed.empty() ? snap.spec.model : snap.modelUsed}, {"state", cluster::state_name(snap.state)}, {"background_busy", cluster::background_busy(snap)},
         {"warming", snap.warming}, // its turn is a keep-warm wake-up: the page / app tell nothing of it
+        {"asleep", snap.asleep},   // its agent ended after a long idle: started again by the next prompt
         {"kind_style", cluster::kind_style_json(snap.spec)}, // its kind: icon, label, colour (lists, header, tabs)
         {"mode", snap.spec.mode}, {"effort", snap.spec.effort.empty() ? std::string("default") : snap.spec.effort}, {"auth", this->authKind(snap.spec.backend)},
         {"model_label", cluster::model_label(snap.spec.backend, snap.modelUsed)}, {"effort_label", cluster::effort_label(snap.spec.effort, this->config().effort, snap.spec.backend, snap.modelUsed)},

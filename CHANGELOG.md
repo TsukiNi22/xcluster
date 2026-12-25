@@ -32,9 +32,15 @@ Pictures from the phone, the web page and linked files:
 - A parent may subscribe to the steps, errors or ends of a child, and take the results of its xcluster jobs without waking it (`job_report`; `report` / `on` of a job).
 - `session_status` and `session_list` give the last kept text and its time.
 - A blocked session (permission, question) is told to who started it; background work that died without waking its session is told once.
+- Setting `sessions.sleep_idle_minutes` (0 = off, never under 60): a session left alone that long stops its agent and resumes at its next prompt.
 
 ### Changed
 - The step of a wait is kept in its session: no longer sent up after 10 minutes. `relay = "all"` of an older config becomes `report_rule = "all"`.
+- Much less memory per instance: a bounded tail of each conversation in memory (the rest read from disk when scrolled, searched or exported), few allocator arenas, memory given back after big work.
+- A front-end receives only what changed since its last sync, over one kept connection.
+- The pictures, sounds and file previews of a display stay in the log of the session: memory holds a reference, they are read back when shown.
+- Restored sessions that are not used start their agent at their first prompt.
+- The MCP server of each session is a small binary of its own, `xcluster-mcp`, installed beside `xcluster`.
 
 ### Fixed
 - A sub-session of Claude Code queues its own heavy jobs (`heavy_run`, `jobs_add`) as its prompt says: on by default (`[orchestrator] sub_add`), each call asked like a shell command
@@ -42,6 +48,10 @@ Pictures from the phone, the web page and linked files:
 - Usage: beside each percentage, tokens and cost of the same window. Closed or archived sessions, Claude Code outside xcluster and spending from elsewhere have their own rows; the rows add up to the total.
 - Usage: the account percentage is the account's own number, written one way everywhere. No estimate between two readings; `~` only before a history of readings exists.
 - Images: the default models of openai, google and xai are ones their providers still serve (`gpt-image-2.6-flare`, `gemini-3.1-flash-image`, `grok-imagine-image-2.0`).
+- Login states of the agents (claude, codex, opencode, ollama, keyring): asked once for all instances and only after a change (login, logout, credential file, settings, a refused turn, the accounts page), at least every 30 min. Before: every ~10 s by each instance, with every front-end reloading after each check.
+- A display updated in place is kept updated after a restart.
+
+---
 
 ## v3.24.0 - 2026-12-24
 

@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/session/live/SessionShared.hpp"
+#include "cluster/session/Embedded.hpp"
 #include "cluster/tools/ToolManager.hpp"
 #include "cluster/session/Session.hpp"
 #include "cluster/session/Display.hpp"
@@ -39,6 +40,7 @@ File Description:
 #include <cstdio>
 #include <cctype>
 #include <random>
+#include <deque>
 #include <regex>
 #include <tuple>
 #include <array>
@@ -57,39 +59,55 @@ _cold static std::uintmax_t entry_bytes_(const cluster::Entry& entry)
     return entry.text.size() + entry.tool.size() + entry.origin.size() + sizeof(cluster::Entry);
 }
 
-_cold static std::vector<cluster::Entry> read_log_(const std::filesystem::path& path)
+_cold static void read_log_(const std::filesystem::path& path, const std::function<void(cluster::Entry&&)>& each)
 {
-    // every entry of a transcript log (logs/<id>.jsonl), a line not read skipped
+    // every entry of a transcript log (logs/<id>.jsonl) one at a time, never all of them held; a line not read skipped
     std::ifstream file(path);
-    std::vector<cluster::Entry> entries;
     std::string line;
+    std::uint64_t at = 0;
 
     while (std::getline(file, line)) {
         try {
             const cluster::Json json = cluster::json_parse(line);
-            entries.push_back({static_cast<cluster::EntryKind>(json.value("kind", 0)), json.value("text", std::string()), json.value("tool", std::string()), json.value("time", std::int64_t{0}), json.value("origin", std::string())});
+            cluster::Entry entry{static_cast<cluster::EntryKind>(json.value("kind", 0)), json.value("text", std::string()), json.value("tool", std::string()), json.value("time", std::int64_t{0}), json.value("origin", std::string())};
+            if (entry.kind == cluster::EntryKind::Display) cluster::embedded_slim(entry.text, path, at);
+            each(std::move(entry));
         } catch (const cluster::Json::exception&) {}
+        at += line.size() + 1;
     }
-    return entries;
 }
 
 _cold void cluster::Session::loadHistory(void)
 {
-    std::vector<cluster::Entry> entries = read_log_(this->_launch.log);
+    std::uintmax_t floor = MEMORY_FLOOR_BYTES;
+    std::size_t most = 0;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        floor = std::max({this->_memBytes, this->_keptBytes, MEMORY_FLOOR_BYTES});
+        most = this->_memEntries;
+    }
+    // the newest ones only: an entry with more than the floor (or the count) after it is never kept by trim_
+    std::deque<cluster::Entry> tail;
+    std::uintmax_t bytes = 0;
+    std::size_t total = 0;
+    std::int64_t usedAt = 0; // its last real prompt, its last answer: a state saved before they were kept (kept_warm_hours, the cache) knows them from here
+    std::int64_t cachedAt = 0;
+    read_log_(this->_launch.log, [&](cluster::Entry&& entry) {
+        if (entry.kind == cluster::EntryKind::User && entry.text != KEEP_WARM_PROMPT) usedAt = entry.time;
+        if (entry.kind == cluster::EntryKind::Assistant) cachedAt = entry.time;
+        bytes += entry_bytes_(entry);
+        tail.push_back(std::move(entry));
+        ++total;
+        while (tail.size() > 1 && (bytes - entry_bytes_(tail.front()) > floor || (most > 0 && tail.size() > most))) {
+            bytes -= entry_bytes_(tail.front());
+            tail.pop_front();
+        }
+    });
     std::lock_guard<std::mutex> lock(this->_mutex);
-    this->_data.entries = std::move(entries);
-    this->_data.older = 0;
-    // its last real prompt, its last answer: a state saved before they were kept (kept_warm_hours, the cache) knows them from here
-    for (auto it = this->_data.entries.rbegin(); it != this->_data.entries.rend(); ++it)
-        if (it->kind == cluster::EntryKind::User && it->text != KEEP_WARM_PROMPT) {
-            this->_data.spec.usedAt = std::max(this->_data.spec.usedAt, it->time);
-            break;
-        }
-    for (auto it = this->_data.entries.rbegin(); it != this->_data.entries.rend(); ++it)
-        if (it->kind == cluster::EntryKind::Assistant) {
-            this->_data.spec.cachedAt = std::max(this->_data.spec.cachedAt, it->time);
-            break;
-        }
+    this->_data.entries.assign(std::make_move_iterator(tail.begin()), std::make_move_iterator(tail.end()));
+    this->_data.older = total - this->_data.entries.size();
+    this->_data.spec.usedAt = std::max(this->_data.spec.usedAt, usedAt);
+    this->_data.spec.cachedAt = std::max(this->_data.spec.cachedAt, cachedAt);
     this->trim_(); // its newest ones within the budget, the others counted in older
     this->touch_();
 }
@@ -97,13 +115,27 @@ _cold void cluster::Session::loadHistory(void)
 _cold std::size_t cluster::Session::loadOlder(const std::size_t count)
 {
     // the log read outside the lock (it may be big), then its entries before the ones in memory put back in front of them; the
-    // memory is the end of the log: what lies before is the log minus the entries here
-    const std::vector<cluster::Entry> all = read_log_(this->_launch.log);
+    // memory is the end of the log: what lies before is the log minus the entries here. Only the end of the log that can be asked
+    // is held while it is read (with a margin for what a turn writes meanwhile)
+    std::size_t window = count + 64;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        window += this->_data.entries.size();
+    }
+    std::deque<cluster::Entry> tail;
+    std::size_t total = 0;
+    read_log_(this->_launch.log, [&](cluster::Entry&& entry) {
+        tail.push_back(std::move(entry));
+        ++total;
+        if (tail.size() > window) tail.pop_front();
+    });
     std::lock_guard<std::mutex> lock(this->_mutex);
-    const std::size_t before = all.size() > this->_data.entries.size() ? all.size() - this->_data.entries.size() : 0;
-    const std::size_t from = before > count ? before - count : 0;
+    const std::size_t base = total - tail.size(); // the place in the log of the first one held
+    const std::size_t before = total > this->_data.entries.size() ? total - this->_data.entries.size() : 0;
+    const std::size_t from = std::max(before > count ? before - count : 0, std::min(base, before));
     if (before > from)
-        this->_data.entries.insert(this->_data.entries.begin(), all.begin() + static_cast<std::ptrdiff_t>(from), all.begin() + static_cast<std::ptrdiff_t>(before));
+        this->_data.entries.insert(this->_data.entries.begin(), std::make_move_iterator(tail.begin() + static_cast<std::ptrdiff_t>(from - base)),
+            std::make_move_iterator(tail.begin() + static_cast<std::ptrdiff_t>(before - base)));
     this->_data.older = from;
     std::uintmax_t used = 0;
     for (const cluster::Entry& entry: this->_data.entries)

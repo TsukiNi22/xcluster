@@ -15,6 +15,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/control/Control.hpp"
 #include "cluster/agent/Models.hpp"
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/agent/Auth.hpp"
 #include "cluster/app/Core.hpp"
@@ -187,7 +188,7 @@ _cold void cluster::Core::complete_(const std::string& kind) const
                 for (const auto &[model, description]: cluster::model_choices(config, *anthropic))
                     out.emplace_back("claude/" + model, "Claude Code, " + description);
             if (cluster::has_command("ollama")) {
-                const std::vector<std::string> lines = cluster::split(cluster::capture({"ollama", "list"}, "", 3).out, '\n');
+                const std::vector<std::string> lines = cluster::split(cluster::shared_run("ollama-list", {"ollama", "list"}, "", 60, 3).value("out", std::string()), '\n');
                 for (std::size_t i = 1; i < lines.size(); ++i) {
                     const std::vector<std::string> fields = cluster::split(lines[i], ' ');
                     if (fields.empty()) continue;
@@ -196,7 +197,7 @@ _cold void cluster::Core::complete_(const std::string& kind) const
                 }
             }
             if (cluster::has_command(config.command("opencode"))) {
-                const std::vector<std::string> lines = cluster::split(cluster::capture({config.command("opencode"), "models"}, "", 5).out, '\n');
+                const std::vector<std::string> lines = cluster::split(cluster::shared_run("opencode-models", {config.command("opencode"), "models"}, "", 600, 5).value("out", std::string()), '\n');
                 for (std::size_t i = 0; i < lines.size() && i < 80; ++i)
                     if (lines[i].find('/') != std::string::npos && lines[i].find(' ') == std::string::npos)
                         out.emplace_back("opencode/" + lines[i], "opencode");

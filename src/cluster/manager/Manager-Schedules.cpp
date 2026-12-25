@@ -401,7 +401,7 @@ _cold bool cluster::Manager::conditionMet_(cluster::ScheduleIf& cond, std::strin
     if (!cond.sessionIdle.empty()) {
         std::optional<cluster::Snapshot> snap;
         try {
-            snap = this->snapshot(this->resolve(cond.sessionIdle));
+            snap = this->get_(this->resolve(cond.sessionIdle))->snapshotLight(); // looked at again and again: no transcript copied
         } catch (const utils::exception::IException&) {}
         if (!snap || snap->state != cluster::State::Idle || snap->queued > 0) {
             why = "session " + cond.sessionIdle + " is not idle";

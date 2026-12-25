@@ -536,8 +536,10 @@ _cold void cluster::Manager::autonomeTick_(void)
     const cluster::Json options = state.value("options", cluster::Json::object());
     const std::string permissions = options.value("permissions", std::string("global"));
     const std::string questionsRule = options.value("questions", std::string("later"));
-    const std::vector<cluster::Snapshot> all = this->list(true);
-    const bool global = std::any_of(all.begin(), all.end(), [](const cluster::Snapshot& s) {return s.spec.id == GLOBAL_ID && s.state != cluster::State::Stopped;});
+    const std::vector<cluster::Snapshot> all = this->listLight(true);
+    const bool absent = std::none_of(all.begin(), all.end(), [](const cluster::Snapshot& s) {return s.spec.id == GLOBAL_ID;});
+    const bool global = (absent && config.globalEnabled) // it is on its way
+        || std::any_of(all.begin(), all.end(), [](const cluster::Snapshot& s) {return s.spec.id == GLOBAL_ID && s.state != cluster::State::Stopped;});
     cluster::Json counts = state.value("counts", cluster::Json::object());
     cluster::Json hypotheses = state.value("hypotheses", cluster::Json::array());
     bool changed = false;

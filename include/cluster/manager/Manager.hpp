@@ -29,6 +29,7 @@ File Description:
     #include "../desktop/Machine.hpp"             // cluster::MachineProgress
     #include "../session/Session.hpp"             // cluster::Session, cluster::Event
     #include "../voice/Translate.hpp"             // cluster::Translator
+    #include "sync/Delta.hpp"                     // cluster::SyncMemo
     #include "../tools/CodeMode.hpp"              // cluster::CodeMode
     #include "../config/Config.hpp"               // cluster::Config
     #include "../agent/Improve.hpp"               // cluster::Improver
@@ -279,6 +280,8 @@ class Manager {
         int _jobN = 0;
         cluster::Json _accountsProviders;          // the state of the providers (a keyring read starts a process: read in a thread, kept)
         std::int64_t _accountsAt = 0;
+        std::string _accountsStamp;                // what the last reading depended on (Auth::stamp)
+        std::int64_t _accountsForced = 0;          // the last reading asked by hand
         std::atomic<bool> _accountsBusy{false};
         std::map<std::string, std::function<void(const std::string&)>> _coreAsks;   // the questions of the core waiting for their answer
         std::map<std::string, std::function<void(const cluster::Json&)>> _coreForms;   // askForm: by request id (_mutex)
@@ -429,6 +432,8 @@ class Manager {
         std::shared_ptr<cluster::ReplicaState> _replica; // this process: an interface of another core (null: it is the core)
         std::atomic<cluster::Voice*> _voice{nullptr};               // the voice of this core (its actions run here)
         std::map<std::string, std::int64_t> _clients;   // the interfaces of other processes: last seen (sync)
+        std::mutex _memoMutex;
+        std::map<std::string, std::shared_ptr<cluster::SyncMemo>> _memos;   // what each was told (under _memoMutex)
         std::map<std::string, bool> _clientFocus;       // their focus (one in front: no notification)
         std::map<std::string, cluster::Front> _fronts;  // by interface ("": the core's own): session shown, focus, last input (_activeMutex)
         std::atomic<std::int64_t> _inputTold{0};        // a replica: the last input told to the core, ms
@@ -466,6 +471,9 @@ class Manager {
         _cold void turnCounted_(const std::string& id, const bool failed);
         _cold void describeMissing_(void);
         _cold _nodiscard std::vector<cluster::Snapshot> replicaSessions_(void) const;
+        _cold _nodiscard std::shared_ptr<cluster::SyncMemo> memo_(const std::string& client);
+        _cold _nodiscard cluster::Snapshot placeholder_(void) const;           // the global session not there yet: what it does
+        _cold void syncSessions_(cluster::Json& sessions, const cluster::Json& known, cluster::SyncMemo& memo);
         _cold _nodiscard std::optional<cluster::Snapshot> replicaFind_(const std::string& idOrName) const; // one session, the others not copied
         _cold _nodiscard std::string replicaResolve_(const std::string& idOrName) const;
         _cold _nodiscard std::vector<cluster::Snapshot> replicaLight_(const bool withGlobal) const;          // its sessions, their entries not copied                  // its id (empty: none), nothing copied
@@ -540,6 +548,7 @@ class Manager {
         // the usage table from the transcripts: every part from one source, each window % shared by its rises
         _cold _nodiscard cluster::Json usageShared_(const std::string& vendor, const std::string& session, const cluster::UsageReport& report) const;
         _cold void limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions);
+        _cold void sleepIdle_(const std::vector<std::shared_ptr<cluster::Session>>& sessions); // long idle agents ended
         _cold void notesTick_(void);                        // Manager-Notes.cpp: the settings changed told, the sessions behind started again, the Overview
         _cold void viewsApply_(void);                       // each session given the view of its kind (a kind without one: its own kept)
         _cold void treeTick_(void);                         // Manager-Tree.cpp: the changes of place waiting applied once idle, the splits suggested
@@ -646,7 +655,8 @@ class Manager {
         _cold _nodiscard double spent(const std::int64_t since) const;      // what the sessions spent since then (the scope of [limits])
         _cold _nodiscard std::string limitReached(void) const;               // [limits]: the one reached (empty: none)
         _cold void limitsWarn(void);                                         // the share of a limit reached: told once
-        _cold _nodiscard cluster::Json accountsJson(void);                   // the providers (state) and the spending, cached a few seconds
+        _cold _nodiscard cluster::Json accountsJson(void);                   // the providers (state) and the spending, read again once they changed
+        _cold void refreshAccounts(void);                                     // the providers asked again (the accounts page opened), once a minute at most
         _cold _nodiscard std::string authKind(const std::string& backend) const;   // api (an API key: billed per token) | auth (a login: a subscription) | local
         _cold std::string reportStatus(const std::string& id, const std::string& text, const std::string& kind = "", bool next = false); // a sub-session tells whoever follows it now (MCP report_status); its message
         _cold std::string playSound(const std::string& name);               // the soundboard of the Debug page: a sound of the notifications (all: each one, one after the other) played on this computer, whatever the settings; its message
@@ -801,6 +811,7 @@ class Manager {
         /* state */
         _nodiscard std::vector<cluster::Snapshot> list(const bool withGlobal = true) const;
         _nodiscard std::vector<cluster::Snapshot> listLight(const bool withGlobal = true) const; // the same, their entries not copied
+        _cold _nodiscard std::vector<cluster::Snapshot> askers(void) const;    // the sessions holding a request, without their entries
         _nodiscard std::vector<cluster::Snapshot> shown(void) const;    // list(), in the order of the interfaces: by tree, the annexes last (Tree.hpp)
         // the header bar over each row of shown(): the name of its tree's global, "Annexes", "" (the group of the row before; one group only: none)
         _cold _nodiscard std::vector<std::string> shownHeads(const std::vector<cluster::Snapshot>& shown) const;

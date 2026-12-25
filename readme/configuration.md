@@ -148,7 +148,9 @@ leave the memory); the size counts, not a number of entries (`memory_entries`, o
 while under 8 MB. Scrolled to its top, a transcript draws more of its entries, then reads the older ones again from its log
 (`older`: the core keeps them while they are read, every interface sees them), up to its very first entry; a `↑ N older entries`
 mark tells how many are left. A transcript too short to fill its view (terminal, window, web page) reads them **at once**, without
-scrolling.
+scrolling. **Idle agents** (`[sessions] sleep_idle_minutes`, off by default, 60 at least, 65 advised): an agent idle that long, with
+nothing running, queued, scheduled or kept warm, has its process ended to give its memory back; the session stays open and the next
+prompt resumes the same conversation (its prompt cache has expired by then).
 
 **The core lost** by a terminal, a window or the page (killed, crashed, being restarted): a *Reconnecting* popup over
 everything - since when, the tries, the next one (1, 2, 4... 10 s apart; the core started again when it is gone, its

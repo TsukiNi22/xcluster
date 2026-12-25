@@ -32,6 +32,7 @@ void cluster::gui_ui::Window::settings(const std::string& focus, const bool sear
         const auto it = opened.find(setting.section + "." + setting.key);
         return it != opened.end() && it->second != value;
     };
+    this->manager.refreshAccounts();
     const std::vector<cluster::SettingsPage> pages = cluster::settings_pages(config);
     std::vector<std::vector<std::pair<QLabel*, QWidget*>>> placed(pages.size()); // per page, per setting: its label, its widget
     std::vector<QScrollArea*> scrolls;

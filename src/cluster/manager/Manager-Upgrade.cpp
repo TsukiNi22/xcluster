@@ -180,7 +180,7 @@ _cold bool cluster::Manager::hold_(const std::string& id, const std::string& tex
 
 _cold void cluster::Manager::holdAsks_(std::set<std::string>& asked)
 {
-    for (const cluster::Snapshot& s: this->list(true))
+    for (const cluster::Snapshot& s: this->listLight(true))
         if (s.state == cluster::State::Waiting && s.asked() > 0 && !asked.contains(s.spec.id) && !this->handable_(s.spec.id)) { // handed over: its request stays
             asked.insert(s.spec.id);
             this->holdAsk_(s);
@@ -252,7 +252,7 @@ _cold void cluster::Manager::restartYoung_(std::set<std::string>& restarted)
     // a background shell / agent / job started less than a minute ago and labelled safe: stopped now and run again after the update (its
     // session told by the new version) instead of held for; an older one or a dangerous one is waited for (never cut in the middle)
     const std::int64_t now = cluster::now_ms();
-    for (const cluster::Snapshot& s: this->list(true)) {
+    for (const cluster::Snapshot& s: this->listLight(true)) {
         if (this->handable_(s.spec.id)) continue; // its background goes on through the update
         for (const cluster::SubAgent& a: s.agents) {
             const std::string key = s.spec.id + ":" + a.taskId;
@@ -529,7 +529,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
                 // (the popup back) - and its turn stopped; it no longer holds the update back
                 this->holdAsks_(asked);
                 this->restartYoung_(restarted);
-                for (const cluster::Snapshot& s: this->list(true)) {
+                for (const cluster::Snapshot& s: this->listLight(true)) {
                     // a claude agent is handed over to the new version as it is (its turn, background shells, Monitors, sub-agents): never waited for
                     if (this->handable_(s.spec.id)) continue;
                     if (asked.contains(s.spec.id) && s.state != cluster::State::Working) continue; // its request held: stopped, not waited for

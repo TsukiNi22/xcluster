@@ -95,11 +95,13 @@ _cold cluster::Json light_display_(const cluster::Json& display)
 {
     // its pictures left out (asked once by the page: /api/display), the rest whole
     cluster::Json light = display;
-    for (const char* heavy: {"data", "svg", "png"})
+    for (const char* heavy: {"data", "svg", "png", "data_left", "svg_left", "png_left"}) // "_left": in the log of its session
         if (light.erase(heavy) > 0) light["heavy"] = true;
     if (light.contains("files") && light["files"].is_array())
         for (cluster::Json& f: light["files"])
-            if (f.is_object() && f.erase("preview") > 0) light["heavy"] = true;
+            if (f.is_object() && f.erase("preview") + f.erase("preview_left") > 0) light["heavy"] = true;
+    light.erase("left_in");
+    light.erase("left_at");
     return light;
 }
 

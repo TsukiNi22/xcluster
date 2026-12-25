@@ -15,6 +15,7 @@ File Description:
 #define _SManip
 #include <utils/utils.hpp>
 #include "cluster/session/live/SessionShared.hpp"
+#include "cluster/session/Embedded.hpp"
 #include "cluster/tools/ToolManager.hpp"
 #include "cluster/session/Session.hpp"
 #include "cluster/session/Display.hpp"
@@ -132,11 +133,30 @@ _cold void cluster::Session::append(const std::vector<cluster::Entry>& entries)
     std::lock_guard<std::mutex> lock(this->_mutex);
     for (const cluster::Entry& entry: entries) {
         this->_data.entries.push_back(entry);
-        if (this->_log) this->_log << cluster::Json{{"time", entry.time}, {"kind", static_cast<int>(entry.kind)}, {"text", entry.text}, {"tool", entry.tool}, {"origin", entry.origin}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+        if (entry.kind != cluster::EntryKind::Display) this->log_(entry, entry.text);
+        else this->logDisplay_(cluster::embedded_text(entry.text)); // whole in this log, not a reference to the other one
     }
     this->trim_();
     if (this->_log) this->_log.flush();
     this->touch_();
+}
+
+_cold void cluster::Session::log_(const cluster::Entry& entry, const std::string& text)
+{
+    if (this->_log) this->_log << cluster::Json{{"time", entry.time}, {"kind", static_cast<int>(entry.kind)}, {"text", text}, {"tool", entry.tool}, {"origin", entry.origin}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
+}
+
+_cold void cluster::Session::logDisplay_(const std::string& text)
+{
+    // the newest entry (a display) written whole, then its bytes left in the log (kept in memory when the write failed)
+    cluster::Entry& entry = this->_data.entries.back();
+    std::error_code error;
+    this->_log.flush();
+    const std::uintmax_t at = std::filesystem::file_size(this->_launch.log, error);
+    entry.text = text;
+    this->log_(entry, text);
+    this->_log.flush();
+    if (!error && this->_log) cluster::embedded_slim(entry.text, this->_launch.log, at);
 }
 
 static std::int64_t ms_(void)
@@ -219,9 +239,15 @@ _cold void cluster::Session::updateDisplay(const std::string& displayId, const s
     // the last display of this id replaced; the log written again with it (the next start shows it so)
     std::lock_guard<std::mutex> lock(this->_mutex);
     const std::string mark = "\"id\":\"" + displayId + "\"";
+    // the same as it is in a line of the log: inside a string of JSON
+    const std::string quoted = cluster::Json(mark).dump(-1, ' ', false, cluster::JSON_LENIENT);
+    const std::string escaped = quoted.substr(1, quoted.size() - 2);
+    const std::string full = cluster::embedded_text(text); // read before its line is replaced
+    cluster::Entry* held = nullptr;
     for (auto it = this->_data.entries.rbegin(); it != this->_data.entries.rend(); ++it)
         if (it->kind == cluster::EntryKind::Display && it->text.find(mark) != std::string::npos) {
-            it->text = text;
+            it->text = full;
+            held = &*it;
             break;
         }
     std::ifstream in(this->_launch.log);
@@ -230,20 +256,26 @@ _cold void cluster::Session::updateDisplay(const std::string& displayId, const s
     while (std::getline(in, line))
         lines.push_back(line);
     in.close();
-    for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
-        if (it->find(mark) == std::string::npos) continue;
-        cluster::Json json = cluster::json_parse(*it, nullptr, false);
+    std::size_t found = lines.size();
+    for (std::size_t i = lines.size(); i-- > 0;) {
+        if (lines[i].find(escaped) == std::string::npos) continue;
+        cluster::Json json = cluster::json_parse(lines[i], nullptr, false);
         if (!json.is_object() || json.value("kind", 0) != static_cast<int>(cluster::EntryKind::Display)) continue;
-        json["text"] = text;
-        *it = json.dump(-1, ' ', false, cluster::JSON_LENIENT);
+        json["text"] = full;
+        lines[i] = json.dump(-1, ' ', false, cluster::JSON_LENIENT);
+        found = i;
         break;
     }
     std::string whole;
-    for (const std::string& kept: lines)
-        whole += kept + "\n";
+    std::uint64_t at = 0;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (i == found) at = whole.size();
+        whole += lines[i] + "\n";
+    }
     this->_log.close();
     try {
         cluster::write_text(this->_launch.log, whole); // whole or not at all (a crash here never loses the transcript)
+        if (held && found < lines.size()) cluster::embedded_slim(held->text, this->_launch.log, at);
     } catch (const utils::exception::IException& e) {
         cluster::debug("session", this->_data.spec.name + ": its log not written again: " + e.info());
     }
@@ -288,11 +320,12 @@ _cold void cluster::Session::entry_(const cluster::EntryKind kind, const std::st
             } catch (const std::exception&) {}
         }
     }
-    this->trim_();
-    if (this->_log) {
-        this->_log << cluster::Json{{"time", entry.time}, {"kind", static_cast<int>(kind)}, {"text", text}, {"tool", tool}, {"origin", entry.origin}}.dump(-1, ' ', false, cluster::JSON_LENIENT) << "\n";
-        this->_log.flush();
+    if (kind == cluster::EntryKind::Display) this->logDisplay_(text);
+    else {
+        this->log_(entry, text);
+        if (this->_log) this->_log.flush();
     }
+    this->trim_();
 }
 
 _cold void cluster::Session::emit_(const cluster::Event::Kind kind, const std::string& text, const bool error, const bool interrupted, const bool spontaneous)

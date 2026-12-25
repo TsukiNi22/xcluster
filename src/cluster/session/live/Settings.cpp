@@ -119,6 +119,27 @@ _cold void cluster::Session::stop(void)
     this->touch_();
 }
 
+_cold bool cluster::Session::sleepIdle(const std::int64_t idleMs)
+{
+    // its conversation is on disk: the agent ends, send() finds it down and starts it again (--resume). Never one that would
+    // be lost with it (a background task, a wake-up of its own) or has to stay (global, kept warm, reached from afar)
+    const std::lock_guard<std::recursive_mutex> life(this->_life);
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->persistent() || this->_retired || this->_stopping || this->_in == -1 || this->_running <= 0 || this->_data.state != cluster::State::Idle) return false;
+    if (this->_data.spec.global || this->_data.spec.keepWarm || this->_data.spec.claudeId.empty()) return false;
+    if (!this->_launch.remoteName.empty() || !this->_data.remoteUrl.empty()) return false;
+    if (this->_timers || this->_hold || this->_takingBack || !this->_pending.empty() || !this->_data.permissions.empty()) return false;
+    if (cluster::now_ms() - this->_heard < idleMs) return false;
+    if (std::any_of(this->_data.agents.begin(), this->_data.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";})) return false;
+    this->_killing = true; // its end is no failure: idle
+    this->_data.asleep = true;
+    ::close(this->_in);
+    this->_in = -1;
+    (void)::kill(this->_running, SIGTERM);
+    this->touch_();
+    return true;
+}
+
 _cold void cluster::Session::mark(const std::string& text)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);

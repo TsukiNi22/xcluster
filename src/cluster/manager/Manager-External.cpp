@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #include <utils/utils.hpp>
 #include "cluster/session/Attachments.hpp"
+#include "cluster/session/Embedded.hpp"
 #include "cluster/session/External.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/manager/Manager.hpp"
@@ -130,7 +131,7 @@ _cold std::vector<std::string> cluster::Manager::conversationIds(void) const
 {
     // the conversations opened here (sessions, trash): not offered again
     std::vector<std::string> ids;
-    for (const cluster::Snapshot& snap: this->list(true))
+    for (const cluster::Snapshot& snap: this->listLight(true))
         if (!snap.spec.claudeId.empty()) ids.push_back(snap.spec.claudeId);
     for (const cluster::SessionSpec& spec: this->trash())
         if (!spec.claudeId.empty()) ids.push_back(spec.claudeId);
@@ -456,8 +457,10 @@ _cold std::optional<cluster::Json> cluster::Manager::displayOf(const std::string
     if (!snap) return std::nullopt;
     for (auto it = snap->entries.rbegin(); it != snap->entries.rend(); ++it) {
         if (it->kind != cluster::EntryKind::Display) continue;
-        const cluster::Json d = cluster::json_parse(it->text, nullptr, false);
-        if (d.is_object() && d.value("id", std::string()) == displayId) return d;
+        cluster::Json d = cluster::json_parse(it->text, nullptr, false);
+        if (!d.is_object() || d.value("id", std::string()) != displayId) continue;
+        (void)cluster::embedded_fill(d); // whoever asks for one reads its bytes (played, merged with an update, given to an agent)
+        return d;
     }
     return std::nullopt;
 }

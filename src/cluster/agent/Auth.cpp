@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #define _Encapsulation
 #include <utils/utils.hpp>
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/agent/Auth.hpp"
 #include "cluster/app/Demo.hpp"
@@ -24,6 +25,8 @@ File Description:
 #include <fcntl.h>
 #include <fstream>
 #include <regex>
+
+#define AUTH_LIFE 1800 // seconds: the safety refresh of a status nothing told the change of
 
 /* tools */
 _cold static std::vector<cluster::Provider> builtin_providers_(void)
@@ -128,6 +131,31 @@ _cold cluster::Backend cluster::Auth::resolve(const std::string& backend) const
 }
 
 /* status */
+_cold static std::filesystem::path env_path_(const char* variable, const std::filesystem::path& fallback)
+{
+    const char* value = std::getenv(variable);
+    return value != nullptr && value[0] == '/' ? std::filesystem::path(value) : fallback;
+}
+
+_cold static std::filesystem::path used_file_(const cluster::Provider& provider)
+{
+    // the file a login of this provider is written in (the keyring has none: a change made through xcluster drops the answers)
+    const std::filesystem::path home = cluster::expand_home("~");
+    if (provider.auth == cluster::AuthKind::Login && provider.driver == "claude") return env_path_("CLAUDE_CONFIG_DIR", home / ".claude") / ".credentials.json";
+    if (provider.auth == cluster::AuthKind::Login && provider.driver == "codex") return env_path_("CODEX_HOME", home / ".codex") / "auth.json";
+    if (provider.auth == cluster::AuthKind::Login && provider.driver == "opencode") return env_path_("XDG_DATA_HOME", home / ".local" / "share") / "opencode" / "auth.json";
+    return credentials_file_();
+}
+
+_cold std::string cluster::Auth::stamp(void) const
+{
+    std::vector<std::filesystem::path> files = {cluster::config_dir() / "config.toml"};
+    for (const char* driver: {"claude", "codex", "opencode"})
+        files.push_back(used_file_({driver, driver, cluster::AuthKind::Login, "", "", "", false}));
+    files.push_back(credentials_file_());
+    return cluster::file_stamps(files) + cluster::shared_stamp("auth-");
+}
+
 _cold std::pair<bool, std::string> cluster::Auth::status(const cluster::Provider& provider) const
 {
     // the demo: no key read, no local server asked - only the fake agent of the default provider
@@ -135,40 +163,55 @@ _cold std::pair<bool, std::string> cluster::Auth::status(const cluster::Provider
     const std::string command = this->_config.current().command(provider.driver);
 
     if (provider.driver != "voice" && provider.driver != "image" && !cluster::has_command(command)) return {false, "`" + command + "` is not installed"};
+    const bool ollama = provider.auth == cluster::AuthKind::None && provider.name.starts_with("ollama");
+    if (provider.auth == cluster::AuthKind::None && !ollama) return {true, provider.baseUrl};
+    // asked of the keyring, the agent or the server: one answer for every instance of the user (a refusal too), until its
+    // credentials change, a login or a logout, the accounts page opened; else once every AUTH_LIFE
+    const std::filesystem::path used = used_file_(provider);
+    const std::string setup = command + "\n" + provider.baseUrl + "\n" + used.string() + "\n" + (std::getenv("ANTHROPIC_API_KEY") != nullptr ? "key" : "");
+    const cluster::Json fact = cluster::shared_fact(cluster::shared_name("auth-" + provider.name, setup), cluster::file_stamps({used}), AUTH_LIFE,
+        [this, &provider, &command](void) {return this->probe_(provider, command);});
+    return {fact.value("ready", false), fact.value("detail", std::string())};
+}
+
+_cold cluster::Json cluster::Auth::probe_(const cluster::Provider& provider, const std::string& command) const
+{
+    // "failed": its helper stopped by its time (or not run), asked again later each time
+    const std::function<cluster::Json(bool, const std::string&, int)> answer = [](const bool ready, const std::string& detail, const int code) {
+        return cluster::Json{{"ready", ready}, {"detail", detail}, {"failed", code < 0}};
+    };
     if (provider.auth == cluster::AuthKind::Key) {
-        if (this->secret_(provider.name)) return {true, std::string("API key stored (") + (keyring_() ? "keyring" : "credentials.json") + ")"};
-        return {false, "no API key: xcluster auth login " + provider.name};
+        if (this->secret_(provider.name)) return answer(true, std::string("API key stored (") + (keyring_() ? "keyring" : "credentials.json") + ")", 0);
+        return answer(false, "no API key: xcluster auth login " + provider.name, 0);
     }
     if (provider.auth == cluster::AuthKind::None) {
-        if (provider.name.starts_with("ollama")) {
-            const cluster::Captured list = cluster::capture({"ollama", "list"}, "", 5);
-            if (list.code != 0) return {false, "Ollama server not reachable (ollama serve)"};
-            return {true, std::to_string(std::max<long>(0, std::count(list.out.begin(), list.out.end(), '\n') - 1)) + " local model(s)"};
-        }
-        return {true, provider.baseUrl};
+        const cluster::Json list = cluster::shared_run("ollama-list", {"ollama", "list"}, "", 60, 5);
+        const int code = list.value("code", 1);
+        if (code != 0) return answer(false, "Ollama server not reachable (ollama serve)", code);
+        return answer(true, std::to_string(std::max<long>(0, std::ranges::count(list.value("out", std::string()), '\n') - 1)) + " local model(s)", 0);
     }
     if (provider.driver == "claude") {
         const cluster::Captured out = cluster::capture({command, "auth", "status"}, "", 15);
         try {
             const cluster::Json json = cluster::json_parse(out.out);
             if (json.value("loggedIn", false))
-                return {true, json.value("authMethod", std::string("logged in")) + " " + json.value("subscriptionType", std::string())};
+                return answer(true, json.value("authMethod", std::string("logged in")) + " " + json.value("subscriptionType", std::string()), 0);
         } catch (const cluster::Json::exception&) {}
-        return {false, "not logged in: xcluster auth login anthropic"};
+        return answer(false, "not logged in: xcluster auth login anthropic", out.code);
     }
     if (provider.driver == "codex") {
         const cluster::Captured out = cluster::capture({command, "login", "status"}, "", 15);
-        if (out.code == 0) return {true, cluster::one_line(out.out, 60)};
-        return {false, "not logged in: xcluster auth login codex"};
+        if (out.code == 0) return answer(true, cluster::one_line(out.out, 60), 0);
+        return answer(false, "not logged in: xcluster auth login codex", out.code);
     }
     if (provider.driver == "opencode") {
         // "N credentials" in a decorated output: the number only
         const cluster::Captured out = cluster::capture({command, "auth", "list"}, "", 15);
         std::smatch match;
         const std::string count = std::regex_search(out.out, match, std::regex(R"((\d+) credentials?)")) ? match[1].str() : "?";
-        return {true, count + " credential(s) + its free models (opencode auth login)"};
+        return answer(true, count + " credential(s) + its free models (opencode auth login)", out.code);
     }
-    return {true, ""};
+    return answer(true, "", 0);
 }
 
 _cold cluster::Env cluster::Auth::env(const cluster::Backend& backend) const
@@ -238,6 +281,7 @@ _cold void cluster::Auth::login(const std::string& name) const
     utils::encapsulation::Process process;
     (void)process.spawn(args[0], std::vector<std::string>(args.begin() + 1, args.end()));
     (void)process.wait();
+    cluster::shared_fact_drop("auth-");
 }
 
 _cold void cluster::Auth::logout(const std::string& name) const
@@ -253,6 +297,7 @@ _cold void cluster::Auth::logout(const std::string& name) const
         utils::encapsulation::Process process;
         (void)process.spawn(args[0], std::vector<std::string>(args.begin() + 1, args.end()));
         (void)process.wait();
+        cluster::shared_fact_drop("auth-");
     } else {
         std::cout << provider->name << ": no credential to remove" << std::endl;
     }
@@ -286,12 +331,16 @@ _cold void cluster::Auth::storeKey(const std::string& provider, const std::strin
         (void)::write(in.getWrite(), key.data(), key.size());
         in.closeWrite();
         const utils::encapsulation::Status status = process.wait();
-        if (status.exited && status.code == 0) return;
+        if (status.exited && status.code == 0) {
+            cluster::shared_fact_drop("auth-");
+            return;
+        }
     }
     cluster::Json file = cluster::read_json(credentials_file_()).value_or(cluster::Json::object());
     file[provider] = key;
     cluster::write_json(credentials_file_(), file);
     ::chmod(credentials_file_().c_str(), S_IRUSR | S_IWUSR);
+    cluster::shared_fact_drop("auth-");
 }
 
 _cold void cluster::Auth::clearKey(const std::string& provider) const
@@ -302,4 +351,5 @@ _cold void cluster::Auth::clearKey(const std::string& provider) const
         file->erase(provider);
         cluster::write_json(credentials_file_(), *file);
     }
+    cluster::shared_fact_drop("auth-");
 }

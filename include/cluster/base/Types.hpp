@@ -504,6 +504,7 @@ struct Snapshot {
     bool stopped = false;               // its last turn ended without its answer (interrupted, an error): to continue
     std::string failure;                // why that turn failed (empty: it was interrupted): to retry
     bool warming = false;               // its turn (running, or the last one) was started by a keep-warm wake-up: nothing to tell of it
+    bool asleep = false;                // its agent ended after a long idle ([sessions] sleep_idle_minutes): the next prompt starts it again
     cluster::Metrics metrics;
     std::vector<cluster::Entry> entries;
     std::vector<cluster::Permission> permissions;
@@ -569,7 +570,7 @@ struct Snapshot {
 /* FUNCTION */
 
 _nodiscard const char* state_name(cluster::State state);
-_nodiscard inline const char* state_label(const cluster::Snapshot& snap) {return snap.spec.halted && snap.state == cluster::State::Idle ? "stopped by you" : cluster::state_name(snap.state);}; // shown in the lists
+_nodiscard inline const char* state_label(const cluster::Snapshot& snap) {return snap.state != cluster::State::Idle ? cluster::state_name(snap.state) : snap.spec.halted ? "stopped by you" : snap.asleep ? "sleeping" : cluster::state_name(snap.state);}; // shown in the lists
 
 // its turn over, but shells / tasks / agents of it still running in the background (shown purple, ~_~): idle only once all of them ended
 _nodiscard inline bool background_busy(const cluster::Snapshot& s) {return s.state == cluster::State::Idle && s.asked() == 0 && std::any_of(s.agents.begin(), s.agents.end(), [](const cluster::SubAgent& a) {return a.status == "running";});};

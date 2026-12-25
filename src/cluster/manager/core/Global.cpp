@@ -108,7 +108,7 @@ _cold void cluster::Manager::writeMcpConfig_(void) const
     cluster::Json env = {{"XCLUSTER_SOCKET", cluster::socket_path().string()}};
     if (!code.empty()) env["XCLUSTER_CODE_SERVERS"] = code.dump();
     cluster::Json config = {{"mcpServers", direct}};
-    config["mcpServers"]["xcluster"] = {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}}, {"env", env}};
+    config["mcpServers"]["xcluster"] = {{"type", "stdio"}, {"command", cluster::mcp_exe().string()}, {"args", {"mcp"}}, {"env", env}};
     cluster::write_json(cluster::mcp_config_path(), config);
 }
 

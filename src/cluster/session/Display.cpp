@@ -14,6 +14,7 @@ File Description:
 #define _Attribute
 #define _SManip
 #include <utils/utils.hpp>
+#include "cluster/session/Embedded.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/base/Tools.hpp"
 #include <filesystem>
@@ -118,6 +119,8 @@ _cold cluster::Json cluster::display_prepare(const cluster::Json& input)
 {
     if (!input.is_object()) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "display: an object {type, ...}");
     cluster::Json display = input;
+    display.erase("left_in"); // ours alone: a log is never named by who shows something
+    display.erase("left_at");
     const std::string type = display.value("type", std::string());
     static const std::set<std::string> types = {"markdown", "table", "chart", "image", "diagram", "svg", "callout", "progress", "code", "diff", "json",
         "tree", "terminal", "checklist", "steps", "timeline", "kanban", "actions", "form", "details", "compare", "metrics", "heatmap", "audio", "math", "file"};
@@ -781,6 +784,11 @@ _cold std::string cluster::display_help(void)
 
 _cold std::string cluster::display_bytes(const cluster::Json& d)
 {
+    if (d.contains("left_in")) { // its bytes in the log of its session
+        cluster::Json whole = d;
+        if (!cluster::embedded_fill(whole)) return "";
+        return cluster::display_bytes(whole);
+    }
     const std::string type = d.value("type", std::string());
     if (type == "image") return utils::smanip::codec::Base64Codec().decode(d.value("data", std::string()));
     if (type == "diagram") return utils::smanip::codec::Base64Codec().decode(d.value("png", std::string()));

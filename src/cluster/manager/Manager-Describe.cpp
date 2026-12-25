@@ -645,7 +645,7 @@ _cold void cluster::Manager::helperRun(const std::uint64_t turn, const std::vect
     const bool streamed = system != command.args.end();
     if (streamed) {
         const std::filesystem::path mcp = cluster::data_dir() / "helper-mcp.json";
-        cluster::write_json(mcp, {{"mcpServers", {{"xcluster", {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+        cluster::write_json(mcp, {{"mcpServers", {{"xcluster", {{"type", "stdio"}, {"command", cluster::mcp_exe().string()}, {"args", {"mcp"}},
             {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_HELPER", "1"}, {"XCLUSTER_SESSION", ""}}}}}}}});
         const auto tools = std::find(command.args.begin(), command.args.end(), "--tools");
         if (tools != command.args.end() && tools + 1 != command.args.end()) *(tools + 1) = "Read,Grep,Glob";

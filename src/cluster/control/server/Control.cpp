@@ -242,16 +242,52 @@ _cold void cluster::Control::client_(const int fd)
 }
 
 /* client */
-_cold cluster::Json cluster::Control::request(const cluster::Json& request, std::atomic<int>* current)
+_cold static cluster::Json signed_(const cluster::Json& request)
 {
     // run by the tools of a session (its shell: CLUSTER_RUN_SESSION, Manager::jobEnv_): the core knows who asks (its session policy), an MCP server tells its own origin
-    if (const char* caller = std::getenv("CLUSTER_RUN_SESSION"); caller != nullptr && *caller != '\0' && request.is_object() && !request.contains("origin")) {
-        cluster::Json told = request;
+    cluster::Json told = request;
+    if (const char* caller = std::getenv("CLUSTER_RUN_SESSION"); caller != nullptr && *caller != '\0' && told.is_object() && !told.contains("origin")) {
         told["origin"] = "cli";
         told["caller"] = caller;
-        return cluster::Control::requestAt(cluster::socket_path(), told, current);
     }
-    return cluster::Control::requestAt(cluster::socket_path(), request, current);
+    return told;
+}
+
+_cold cluster::Json cluster::Control::request(const cluster::Json& request, std::atomic<int>* current) // xstyle: ignore CPP-SINGLE-STATEMENT
+{
+    return cluster::Control::requestAt(cluster::socket_path(), signed_(request), current);
+}
+
+/* link */
+_cold cluster::Json cluster::ControlLink::request(const cluster::Json& request, std::atomic<int>* current)
+{
+    const std::string line = signed_(request).dump(-1, ' ', false, cluster::JSON_LENIENT);
+    while (true) {
+        const bool kept = this->_fd != -1;
+        if (!kept) this->_fd = connect_(cluster::socket_path());
+        if (this->_fd == -1) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "xcluster is not running (start it: xcluster)");
+        if (current) *current = this->_fd;
+        bool closed = false;
+        const bool sent = cluster::control_detail::send_line_(this->_fd, line);
+        const std::optional<std::string> answer = sent ? read_line_(this->_fd, this->_buffer, 120000, closed) : std::nullopt;
+        if (current) *current = -1;
+        if (answer) return cluster::json_parse(*answer);
+        this->close();
+        if (sent || !kept) break; // a connection kept that the core closed (started again): once more on a new one
+    }
+    throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no answer from xcluster");
+}
+
+_cold void cluster::ControlLink::close(void)
+{
+    if (this->_fd != -1) (void)::close(this->_fd);
+    this->_fd = -1;
+    this->_buffer.clear();
+}
+
+_cold cluster::ControlLink::~ControlLink()
+{
+    this->close();
 }
 
 _cold cluster::Json cluster::Control::requestAt(const std::filesystem::path& socket, const cluster::Json& request, std::atomic<int>* current)

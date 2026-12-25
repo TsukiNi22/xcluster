@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/ui/gui/GuiUi.hpp"
 #include "cluster/base/Field.hpp"
+#include "cluster/session/Embedded.hpp"
 
 QImage cluster::gui_ui::chart_(const cluster::Json& d, const cluster::Style& st)
 {
@@ -389,14 +390,19 @@ QString cluster::gui_ui::SessionView::displayHtml(const cluster::Json& d, const 
         const cluster::Json files = cluster::json_field(d, "files", cluster::Json::array());
         const QString display = q_(d.value("id", std::string()));
         html += "<table cellspacing=\"6\">";
+        std::optional<cluster::Json> whole; // the previews left in the log: read once, when one is to be drawn
         for (std::size_t i = 0; i < files.size(); ++i) {
             const cluster::Json& f = files[i];
             const std::uintmax_t size = f.value("size", static_cast<std::uintmax_t>(0));
             QString picture;
-            if (f.contains("preview")) {
+            if (f.contains("preview") || f.contains("preview_left")) {
                 const QString name = q_("file:" + key + ":" + std::to_string(i));
                 if (!this->pictures.contains(name)) {
-                    QImage image = QImage::fromData(QByteArray::fromBase64(QByteArray::fromStdString(f.value("preview", std::string()))));
+                    if (!whole) {
+                        whole = d;
+                        (void)cluster::embedded_fill(*whole);
+                    }
+                    QImage image = QImage::fromData(QByteArray::fromBase64(QByteArray::fromStdString((*whole)["files"][i].value("preview", std::string()))));
                     if (!image.isNull()) this->pictures[name] = image.scaled(120, 120, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 }
                 if (this->pictures.contains(name)) picture = "<img src=\"" + name + "\">";

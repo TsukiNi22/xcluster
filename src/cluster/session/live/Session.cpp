@@ -274,6 +274,8 @@ _cold void cluster::Session::start(void)
         // claude waits for the first message before its init: ready as soon as it runs
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_data.state == cluster::State::Starting) this->_data.state = cluster::State::Idle;
+        this->_heard = cluster::now_ms(); // idle from here
+        this->_data.asleep = this->_timers = false;
         // its initialize answered once it is loaded (its tools, MCP): "ready" (xcluster ready, its notification)
         if (this->_launch.backend.provider.driver == "claude" && this->_in != -1)
             this->write_({{"type", "control_request"}, {"request_id", "init-" + std::to_string(cluster::now())}, {"request", {{"subtype", "initialize"}}}});
@@ -282,6 +284,21 @@ _cold void cluster::Session::start(void)
                 {"request", {{"subtype", "remote_control"}, {"enabled", true}, {"name", this->_launch.remoteName}}}});
     }
     this->startReader_();
+}
+
+_cold void cluster::Session::startParked(void)
+{
+    // nothing to hand over, keep warm or reach from afar: idle without a process until send() finds it down and starts it
+    bool parked = false;
+    {
+        const std::lock_guard<std::recursive_mutex> life(this->_life);
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        parked = this->persistent() && !this->_worker.joinable() && this->_handed.is_null() && !this->_data.spec.keepWarm
+            && !this->_data.spec.global && this->_launch.remoteName.empty();
+        if (parked) this->_data.state = cluster::State::Idle;
+    }
+    if (parked) this->touch_();
+    else this->start();
 }
 
 _cold void cluster::Session::startReader_(void)
@@ -342,6 +359,31 @@ cluster::Snapshot cluster::Session::snapshotLight(void) const
     aside.swap(entries);
     cluster::Snapshot copy = this->_data;
     entries.swap(aside);
+    copy.version = this->_version;
+    return copy;
+}
+
+bool cluster::Session::holds(void) const
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return !this->_data.permissions.empty();
+}
+
+cluster::Snapshot cluster::Session::snapshotSince(const std::vector<std::uint64_t>& held, std::vector<std::uint64_t>& now, cluster::Delta& delta) const
+{
+    // as snapshotLight, then only the entries past the ones held: a long transcript never copied to send one line
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    std::vector<cluster::Entry>& entries = const_cast<std::vector<cluster::Entry>&>(this->_data.entries);
+    now.clear();
+    now.reserve(entries.size());
+    for (const cluster::Entry& entry: entries)
+        now.push_back(cluster::entry_hash(entry));
+    delta = cluster::entries_delta(held, now);
+    std::vector<cluster::Entry> aside;
+    aside.swap(entries);
+    cluster::Snapshot copy = this->_data;
+    entries.swap(aside);
+    copy.entries.assign(entries.begin() + static_cast<std::ptrdiff_t>(delta.keep), entries.end());
     copy.version = this->_version;
     return copy;
 }

@@ -57,7 +57,7 @@ _cold void cluster::Manager::connectorsShare_(const cluster::SessionSpec& spec, 
     const cluster::Config& config = this->config();
     const std::string& driver = launch.backend.provider.driver;
     cluster::Json servers = cluster::mcp_servers(config.mcpServers);
-    if (config.mcpShared == "all") servers["xcluster"] = {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+    if (config.mcpShared == "all") servers["xcluster"] = {{"type", "stdio"}, {"command", cluster::mcp_exe().string()}, {"args", {"mcp"}},
         {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_SESSION", spec.id}}}};
     if (servers.empty()) return;
     if (driver == "codex") {
@@ -71,7 +71,7 @@ _cold void cluster::Manager::connectorsShare_(const cluster::SessionSpec& spec, 
             }
             const bool own = name == "xcluster";
             const cluster::Json args = own ? cluster::Json::array({"mcp"}) : cluster::Json::array({"mcp-run", name});
-            launch.driverArgs.insert(launch.driverArgs.end(), {"-c", key + "command=" + cluster::Json(cluster::self_exe().string()).dump(), "-c", key + "args=" + args.dump()});
+            launch.driverArgs.insert(launch.driverArgs.end(), {"-c", key + "command=" + cluster::Json(cluster::mcp_exe().string()).dump(), "-c", key + "args=" + args.dump()});
             if (own) launch.driverArgs.insert(launch.driverArgs.end(), {"-c", key + "env=" + toml_table_(server["env"])});
         }
     } else if (driver == "opencode") {

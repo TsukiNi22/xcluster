@@ -34,6 +34,7 @@ File Description:
 #include "cluster/agent/Models.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/usage/Usage.hpp"
+#include "cluster/base/Memory.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Wire.hpp"
 #include <sys/prctl.h>
@@ -46,11 +47,13 @@ File Description:
 #include <csignal>
 #include <fstream>
 #include <sstream>
+#include <cstdlib>
 #include <cstdio>
 #include <thread>
 #include <chrono>
 #include <regex>
 #include <cmath>
+#include <set>
 
 _cold static std::filesystem::path state_file_(void)
 {
@@ -259,7 +262,7 @@ _cold void cluster::Manager::restorePrevious(const bool restore)
                 this->_order.push_back(spec.id);
             }
             this->hand_(session);
-            session->start();
+            session->startParked();
             if (shown != 0) this->progressLog(shown, "✓ " + spec.name + " · " + spec.backend);
         } catch (const std::exception& e) { // one session: never the others, never the start of the core
             const std::string why = cluster::manager_detail::why_(e);
@@ -380,7 +383,7 @@ _cold void cluster::Manager::tick(void)
     const bool stay = this->stayAwake();
     if (seconds % 5 == 2 && (config.keepAwake != "off" || stay)) { // the computer kept from sleeping by itself (the idle suspend only)
         bool working = false;
-        for (const cluster::Snapshot& s: this->list(true))
+        for (const cluster::Snapshot& s: this->listLight(true))
             working = working || s.state == cluster::State::Working || s.queued > 0;
         if (config.keepAwake != "off") cluster::keep_awake(config.keepAwake == "always" || working);
         // run while asleep (turned on by the user): the sleep menu and the lid blocked too while a session works; on battery under 20 %: let sleep
@@ -404,7 +407,11 @@ _cold void cluster::Manager::tick(void)
             session->nudges(config.listReminder, config.codeNudge);
             if (seconds % 60 == 17 && config.transcriptLimitMb > 0) session->limitLog(static_cast<std::uintmax_t>(config.transcriptLimitMb) * 1024 * 1024);
         }
-        if (seconds % 60 == 19) this->limitMemory_(sessions);
+        if (seconds % 60 == 37 && config.sleepIdleMinutes > 0) this->sleepIdle_(sessions);
+        if (seconds % 60 == 19) {
+            this->limitMemory_(sessions);
+            cluster::memory_trim();
+        }
         static std::int64_t warmAt = 0; // by time, not by the second of the tick: a slow tick would skip its second and a narrow window with it
         if (cluster::now() - warmAt >= 10) {
             warmAt = cluster::now();
@@ -436,25 +443,51 @@ std::vector<cluster::Snapshot> cluster::Manager::list(const bool withGlobal) con
         snapshots.push_back(session->snapshot());
     }
     if (withGlobal && this->config().globalEnabled && (snapshots.empty() || !snapshots.front().spec.global)) {
-        // the global session is always in the list: not there yet (loading, waiting for the answer to the previous-run question, started
-        // again after a crash), a placeholder says what it is doing - never an empty interface, never sessions without it
-        cluster::Snapshot placeholder;
-        placeholder.spec.id = GLOBAL_ID;
-        placeholder.spec.name = "global";
-        placeholder.spec.global = true;
-        placeholder.spec.backend = this->config().globalBackend;
-        placeholder.spec.cwd = this->globalDir_().string();
-        placeholder.spec.panels = {"tokens", "context", "cost", "usage"};
-        const bool crashed = this->_globalRetrying.load() || this->_globalEnsured.load() > 0;
-        const bool asking = this->_restoreAsk.load() || this->restorable();
-        placeholder.state = crashed ? cluster::State::Error : cluster::State::Starting;
-        const std::string what = asking ? "waiting for your answer (restore the previous sessions: r / n / q)" : crashed ? "not running: started again…" : "loading…";
-        placeholder.entries.push_back({cluster::EntryKind::System, "global session: " + what, "", cluster::now()});
-        placeholder.warning = "global session " + what;
-        placeholder.warningAt = cluster::now();
-        snapshots.insert(snapshots.begin(), std::move(placeholder));
+        // the global session is always in the list: never an empty interface, never sessions without it
+        snapshots.insert(snapshots.begin(), this->placeholder_());
     }
     return snapshots;
+}
+
+_cold void cluster::Manager::sleepIdle_(const std::vector<std::shared_ptr<cluster::Session>>& sessions)
+{
+    // [sessions] sleep_idle_minutes: never a session kept warm, nor one a schedule of xcluster is still waiting to prompt
+    const cluster::Config& config = this->config();
+    if (config.keepWarm == "all") return;
+    const char* test = std::getenv("XCLUSTER_TEST_SLEEP_MS");
+    const std::int64_t delay = test != nullptr ? std::atoll(test) : static_cast<std::int64_t>(config.sleepIdleMinutes) * 60000;
+    std::set<std::string> waited;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        for (const cluster::Schedule& s: this->_schedules)
+            if (!s.archived && (s.status == "waiting" || s.status == "queued" || s.status == "running")) waited.insert(s.session);
+    }
+    for (const std::shared_ptr<cluster::Session>& session: sessions) {
+        const cluster::Snapshot snap = session->snapshotLight();
+        if (waited.contains(snap.spec.id) || waited.contains(snap.spec.name)) continue;
+        if (session->sleepIdle(delay)) cluster::debug("session", snap.spec.name + ": idle long, its agent ended until the next prompt");
+    }
+}
+
+_cold cluster::Snapshot cluster::Manager::placeholder_(void) const
+{
+    // the global session not there yet (loading, waiting for the answer to the previous-run question, started again after a
+    // crash): what it is doing
+    cluster::Snapshot placeholder;
+    placeholder.spec.id = GLOBAL_ID;
+    placeholder.spec.name = "global";
+    placeholder.spec.global = true;
+    placeholder.spec.backend = this->config().globalBackend;
+    placeholder.spec.cwd = this->globalDir_().string();
+    placeholder.spec.panels = {"tokens", "context", "cost", "usage"};
+    const bool crashed = this->_globalRetrying.load() || this->_globalEnsured.load() > 0;
+    const bool asking = this->_restoreAsk.load() || this->restorable();
+    placeholder.state = crashed ? cluster::State::Error : cluster::State::Starting;
+    const std::string what = asking ? "waiting for your answer (restore the previous sessions: r / n / q)" : crashed ? "not running: started again…" : "loading…";
+    placeholder.entries.push_back({cluster::EntryKind::System, "global session: " + what, "", cluster::now()});
+    placeholder.warning = "global session " + what;
+    placeholder.warningAt = cluster::now();
+    return placeholder;
 }
 
 std::vector<cluster::Snapshot> cluster::Manager::listLight(const bool withGlobal) const
@@ -472,6 +505,27 @@ std::vector<cluster::Snapshot> cluster::Manager::listLight(const bool withGlobal
     }
     for (const std::shared_ptr<cluster::Session>& session: sessions)
         out.push_back(session->snapshotLight());
+    return out;
+}
+
+_cold std::vector<cluster::Snapshot> cluster::Manager::askers(void) const
+{
+    if (this->_replica) {
+        std::vector<cluster::Snapshot> all = this->replicaLight_(true);
+        std::erase_if(all, [](const cluster::Snapshot& s) {return s.permissions.empty();});
+        return all;
+    }
+    std::vector<std::shared_ptr<cluster::Session>> sessions;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const auto global = this->_sessions.find(GLOBAL_ID);
+        if (global != this->_sessions.end()) sessions.push_back(global->second);
+        for (const std::string& id: this->_order)
+            sessions.push_back(this->_sessions.at(id));
+    }
+    std::vector<cluster::Snapshot> out;
+    for (const std::shared_ptr<cluster::Session>& session: sessions)
+        if (session->holds()) out.push_back(session->snapshotLight());
     return out;
 }
 

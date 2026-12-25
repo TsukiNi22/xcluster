@@ -18,6 +18,7 @@ File Description:
 #include "cluster/app/Supervisor.hpp"
 #include "cluster/usage/Usage.hpp"
 #include "cluster/usage/Stats.hpp"
+#include "cluster/base/Shared.hpp"
 #include "cluster/base/Tools.hpp"
 #define _Exception
 #define _Attribute
@@ -1402,6 +1403,8 @@ _cold void cluster::Manager::usageRefresh(void)
 }
 
 /* limits and accounts */
+#define ACCOUNTS_SAFETY_MS 1800000 // the providers read again at least this often
+
 _cold static std::int64_t window_start_(const std::string& window)
 {
     // day: the local midnight; month: the 1st of the local month, midnight; week: the last 7 days
@@ -1474,17 +1477,20 @@ _cold void cluster::Manager::limitsWarn(void)
 _cold cluster::Json cluster::Manager::accountsJson(void)
 {
     if (this->_replica) return this->replicaState("accounts");
-    // the state of the providers is read in a thread of its own (the keyring of each one: seconds in all), the last reading kept
+    // the state of the providers is read in a thread of its own (the keyring of each one: seconds in all), the last reading kept: read
+    // again only once what it depends on changed (a login, a credential file, the settings, another instance), else now and then
     bool stale = false;
     cluster::Json providers;
+    const std::string stamp = this->_auth.stamp(); // before the reading: a change during it is seen
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
-        stale = cluster::now_ms() - this->_accountsAt >= 8000;
+        stale = this->_accountsAt == 0 || stamp != this->_accountsStamp || cluster::now_ms() - this->_accountsAt >= ACCOUNTS_SAFETY_MS;
         providers = this->_accountsProviders;
     }
     if (stale && !this->_accountsBusy.exchange(true)) {
-        cluster::guarded([this]() {
+        cluster::guarded([this, stamp]() {
             cluster::Json list = cluster::Json::array();
+            bool changed = false;
             for (const cluster::Provider& p: this->_auth.providers()) {
                 const auto [ready, detail] = this->_auth.status(p);
                 list.push_back({{"name", p.name}, {"driver", p.driver}, {"auth", p.auth == cluster::AuthKind::Key ? "key" : p.auth == cluster::AuthKind::Login ? "login" : "none"},
@@ -1492,15 +1498,32 @@ _cold cluster::Json cluster::Manager::accountsJson(void)
             }
             {
                 std::lock_guard<std::mutex> lock(this->_mutex);
-                this->_accountsProviders = list;
+                changed = this->_accountsProviders != list;
+                this->_accountsProviders = std::move(list);
                 this->_accountsAt = cluster::now_ms();
+                this->_accountsStamp = stamp;
             }
-            ++this->_version;
+            if (changed) ++this->_version; // never a sync of every interface for the same states
             this->_accountsBusy = false;
         }).detach();
     }
     return {{"providers", providers.is_array() ? providers : cluster::Json::array()}, {"spent", {{"day", this->spent(window_start_("day"))}, {"week", this->spent(window_start_("week"))},
         {"month", this->spent(window_start_("month"))}}}};
+}
+
+_cold void cluster::Manager::refreshAccounts(void)
+{
+    if (this->_replica) {
+        (void)this->call({{"cmd", "accounts_refresh"}});
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (cluster::now_ms() - this->_accountsForced < 60000) return;
+        this->_accountsForced = cluster::now_ms();
+    }
+    cluster::shared_fact_drop("auth-"); // the stamp of the accounts moves with it: read again
+    (void)this->accountsJson();
 }
 
 _cold std::string cluster::Manager::authKind(const std::string& backend) const

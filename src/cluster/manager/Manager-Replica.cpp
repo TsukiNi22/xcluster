@@ -16,6 +16,7 @@ File Description:
 #include "cluster/config/Settings.hpp"
 #include "cluster/control/Control.hpp"
 #include "cluster/manager/Manager.hpp"
+#include "cluster/base/Memory.hpp"
 #include "cluster/voice/Voice.hpp"
 #include "cluster/base/Tools.hpp"
 #include "cluster/base/Wire.hpp"
@@ -25,6 +26,9 @@ File Description:
 #include <sys/socket.h>
 #include <unistd.h>
 #include <thread>
+#include <set>
+
+#define SYNC_GAP 60     // ms at least between two answers to a front-end
 
 /* the replica: an interface of another process (several terminals / windows on one core) */
 struct cluster::ReplicaState {
@@ -48,12 +52,70 @@ struct cluster::ReplicaState {
     std::mutex frontMutex;                      // session
     std::string session;                        // the session shown, sent with each sync (a core started again knows it)
     std::atomic<int> focused{-1};               // and its focus (-1: not known)
+    std::uint64_t memo = 0;                     // the last answer applied: given back to the core (the sync thread only)
+    cluster::ControlLink link;                  // the connection of the sync, kept open
 };
+
+// a session as an answer of the sync gives it
+struct SyncItem {
+    std::string id;
+    std::optional<cluster::Snapshot> snapshot;  // none: unchanged
+    cluster::Delta delta;                       // the entries held that stay before the ones sent
+    cluster::Json kept;                         // the fields unchanged
+};
+
+_cold static std::vector<SyncItem> sync_items_(cluster::Json& sessions)
+{
+    // converted before the lock (big transcripts): the interface never waits on it meanwhile
+    std::vector<SyncItem> items;
+    for (cluster::Json& sent: sessions) {
+        SyncItem item;
+        item.id = sent.value("id", std::string());
+        if (sent.contains("snapshot")) {
+            item.kept = sent["snapshot"].value("kept", cluster::Json::array());
+            item.delta = {sent.value("from", std::size_t{0}), sent.value("keep", std::size_t{0})};
+            item.snapshot = sent["snapshot"].get<cluster::Snapshot>();
+            sent = nullptr; // its JSON freed as it goes, not after all of them
+        }
+        items.push_back(std::move(item));
+    }
+    return items;
+}
+
+_cold static bool sync_merge_(std::vector<cluster::Snapshot>& held, std::vector<SyncItem>& items)
+{
+    // the sessions of the answer: the unchanged ones moved from the old list (it is replaced), never copied with their entries;
+    // false: one does not fit what is held (asked whole again)
+    std::vector<cluster::Snapshot> sessions;
+    bool fits = true;
+    sessions.reserve(items.size());
+    for (SyncItem& item: items) {
+        auto old = std::find_if(held.begin(), held.end(), [&item](const cluster::Snapshot& s) {return s.spec.id == item.id;});
+        if (!item.snapshot) {
+            if (old != held.end()) sessions.push_back(std::move(*old));
+            continue;
+        }
+        cluster::Snapshot& sent = *item.snapshot;
+        std::vector<cluster::Entry> none;
+        std::vector<cluster::Entry>& entries = old != held.end() ? old->entries : none;
+        if (cluster::entries_apply(entries, std::move(sent.entries), item.delta)) {
+            sent.entries = std::move(entries);
+        } else {
+            fits = false;
+            sent.version = 0;
+        }
+        if (old != held.end()) cluster::snapshot_keep(sent, *old, item.kept);
+        sessions.push_back(std::move(sent));
+    }
+    held = std::move(sessions);
+    return fits;
+}
 
 _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& replica, const bool wait)
 {
     // the state of the core: what changed since the versions known (waited for up to 10 s), the sessions sent again only when
-    // they changed
+    // they changed, and then only what is new of them
+    cluster::memory_trim(); // what the previous answers took, given back
     cluster::Json known = cluster::Json::object();
     std::uint64_t seen = 0;
     {
@@ -67,31 +129,20 @@ _cold static void sync_once_(const std::shared_ptr<cluster::ReplicaState>& repli
         std::lock_guard<std::mutex> lock(replica->frontMutex);
         session = replica->session;
     }
-    const cluster::Json response = cluster::Control::request({{"cmd", "sync"}, {"client", replica->client}, {"v", seen}, {"known", known},
-        {"session", session}, {"focused", replica->focused.load()}, {"build", cluster::build_id()}}, &replica->fd);
+    cluster::Json response = replica->link.request({{"cmd", "sync"}, {"client", replica->client}, {"v", seen}, {"known", std::move(known)},
+        {"session", session}, {"focused", replica->focused.load()}, {"build", cluster::build_id()}, {"memo", replica->memo}}, &replica->fd);
     if (!response.value("ok", false)) {
         cluster::debug("interfaces", "sync failed: " + response.value("error", std::string("sync")));
         throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, response.value("error", std::string("sync")));
     }
-    cluster::Json data = cluster::json_field(response, "data", cluster::Json::object());
-    // the sessions sent again converted before the lock (big transcripts): the interface never waits on it meanwhile
-    std::vector<std::pair<std::string, std::optional<cluster::Snapshot>>> order;
-    for (const cluster::Json& item: cluster::json_field(data, "sessions", cluster::Json::array()))
-        order.emplace_back(item.value("id", std::string()), item.contains("snapshot") ? std::optional<cluster::Snapshot>(item["snapshot"].get<cluster::Snapshot>())
-            : std::nullopt);
-    std::lock_guard<std::mutex> lock(replica->mutex);
-    std::vector<cluster::Snapshot> sessions;
-    for (auto &[id, sent]: order) {
-        if (sent) {
-            sessions.push_back(std::move(*sent));
-            continue;
-        }
-        // unchanged: moved from the old list (it is replaced), never copied with all its entries
-        auto it = std::find_if(replica->sessions.begin(), replica->sessions.end(), [&id](const cluster::Snapshot& s) {return s.spec.id == id;});
-        if (it != replica->sessions.end()) sessions.push_back(std::move(*it));
-    }
-    replica->sessions = std::move(sessions);
+    cluster::Json data = std::move(response["data"]);
+    if (!data.is_object()) data = cluster::Json::object();
+    const std::uint64_t memo = data.value("memo", std::uint64_t{0});
+    std::vector<SyncItem> items = sync_items_(data["sessions"]);
     data.erase("sessions");
+    std::lock_guard<std::mutex> lock(replica->mutex);
+    replica->memo = sync_merge_(replica->sessions, items) ? memo : 0;
+    cluster::state_keep(data, replica->state);
     const bool changed = data.value("version", std::uint64_t{0}) != replica->seen || !replica->error.empty();
     replica->seen = data.value("version", std::uint64_t{0});
     replica->state = std::move(data);
@@ -441,6 +492,10 @@ _cold void cluster::Manager::clientGone(const std::string& client, const bool qu
     this->_clients.erase(client);
     this->_quitByUser = quit && this->_clients.empty(); // the last one: the core stops by the user's quit
     this->_clientFocus.erase(client);
+    {
+        const std::lock_guard<std::mutex> memos(this->_memoMutex);
+        this->_memos.erase(client);
+    }
     this->_focused = std::any_of(this->_clientFocus.begin(), this->_clientFocus.end(), [](const std::pair<const std::string, bool>& f) {return f.second;}) ? 1 : 0;
 }
 
@@ -455,7 +510,7 @@ _cold void cluster::Manager::clientFocus(const std::string& client, const bool f
 
 _cold bool cluster::Manager::busy(void) const
 {
-    for (const cluster::Snapshot& s: this->list(true))
+    for (const cluster::Snapshot& s: this->listLight(true))
         if (s.state == cluster::State::Working || s.queued > 0) return true;
     return false;
 }
@@ -513,17 +568,68 @@ _cold void cluster::Manager::noteSender(const std::string& id, const std::string
     } catch (const utils::exception::IException&) {}
 }
 
-_cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
+_cold std::shared_ptr<cluster::SyncMemo> cluster::Manager::memo_(const std::string& client)
 {
-    // everything an interface of another process shows: its sessions (sent again only when they changed), the notices, the
-    // trash, the tasks, the ui choices, the question being answered, the face, the requests of focus / raise, the map
-    const cluster::Json known = cluster::json_field(request, "known", cluster::Json::object());
-    cluster::Json sessions = cluster::Json::array();
-    for (const cluster::Snapshot& snap: this->list(true)) {
-        cluster::Json item = {{"id", snap.spec.id}};
-        if (!known.contains(snap.spec.id) || known[snap.spec.id] != snap.version) item["snapshot"] = snap;
+    std::lock_guard<std::mutex> lock(this->_memoMutex);
+    std::shared_ptr<cluster::SyncMemo>& memo = this->_memos[client];
+    if (memo == nullptr) {
+        memo = std::make_shared<cluster::SyncMemo>();
+        memo->serial = static_cast<std::uint64_t>(cluster::now_ms()) << 12; // never one of a core before: everything sent again
+    }
+    return memo;
+}
+
+_cold void cluster::Manager::syncSessions_(cluster::Json& sessions, const cluster::Json& known, cluster::SyncMemo& memo)
+{
+    // every session named; one that changed: what the front-end lacks of it (its new entries, its fields that moved)
+    std::vector<std::pair<std::string, std::shared_ptr<cluster::Session>>> present;
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        const auto global = this->_sessions.find(GLOBAL_ID);
+        if (global != this->_sessions.end()) present.emplace_back(global->first, global->second);
+        for (const std::string& id: this->_order)
+            present.emplace_back(id, this->_sessions.at(id));
+    }
+    std::set<std::string> ids;
+    if (this->config().globalEnabled && (present.empty() || present.front().first != GLOBAL_ID)) {
+        const cluster::Snapshot placeholder = this->placeholder_();
+        sessions.push_back({{"id", placeholder.spec.id}, {"snapshot", placeholder}, {"from", 0}, {"keep", 0}});
+    }
+    for (const auto &[id, session]: present) {
+        ids.insert(id);
+        cluster::Json item = {{"id", id}};
+        if (!known.contains(id) || known[id] != session->version()) {
+            cluster::SyncSession& told = memo.sessions[id];
+            std::vector<std::uint64_t> now;
+            cluster::Delta delta;
+            cluster::Json snapshot = session->snapshotSince(told.entries, now, delta);
+            cluster::snapshot_omit(snapshot, told.fields);
+            told.entries = std::move(now);
+            item["snapshot"] = std::move(snapshot);
+            item["from"] = delta.from;
+            item["keep"] = delta.keep;
+        }
         sessions.push_back(std::move(item));
     }
+    std::erase_if(memo.sessions, [&ids](const std::pair<const std::string, cluster::SyncSession>& s) {return !ids.contains(s.first);});
+}
+
+_cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
+{
+    // everything an interface of another process shows: its sessions (what changed of them), the notices, the trash, the tasks,
+    // the ui choices, the question being answered, the face, the requests of focus / raise, the map
+    const std::shared_ptr<cluster::SyncMemo> memo = this->memo_(request.value("client", std::string()));
+    const std::lock_guard<std::mutex> told(memo->mutex);
+    if (request.value("v", std::uint64_t{0}) != 0) // a session streaming: its answers grouped
+        if (const std::int64_t early = memo->answered + SYNC_GAP - cluster::now_ms(); early > 0 && early <= SYNC_GAP)
+            std::this_thread::sleep_for(std::chrono::milliseconds(early));
+    if (request.value("memo", std::uint64_t{0}) != memo->serial) { // its last answer lost, a front-end just attached: all again
+        memo->sessions.clear();
+        memo->fields.clear();
+    }
+    const std::uint64_t version = this->syncVersion(); // taken first: a change made while this is built answers the next one
+    cluster::Json sessions = cluster::Json::array();
+    this->syncSessions_(sessions, cluster::json_field(request, "known", cluster::Json::object()), *memo);
     std::map<std::string, std::string> ui;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
@@ -532,13 +638,18 @@ _cold cluster::Json cluster::Manager::syncState(const cluster::Json& request)
     const bool listening = this->_voice && this->_voice.load()->listening();
     cluster::Json machine = nullptr;
     if (const std::optional<std::pair<cluster::MachineProgress, std::int64_t>> progress = this->machineProgress()) machine = {{"progress", progress->first}, {"end", progress->second}};
-    return {{"version", this->syncVersion()}, {"sessions", sessions}, {"voice", this->_voice ? this->_voice.load()->json() : cluster::Json()}, {"notices", this->notices(50)},
+    cluster::Json state = {{"version", version}, {"voice", this->_voice ? this->_voice.load()->json() : cluster::Json()}, {"notices", this->notices(50)},
         {"trash", this->trash()}, {"previous", this->previous()}, {"tasks", this->tasks()}, {"schedules", this->schedules()}, {"taxonomy", this->taxonomyJson()}, {"ui", ui}, {"asking", this->asking().json()},
         {"face", this->appFace(listening)}, {"focus", {this->_focusVersion.load(), this->_focus}}, {"raise", this->_raiseVersion.load()}, {"raise_token", this->raiseToken()},
         {"machine_request", this->_machineRequest.load()}, {"machine_ask", this->machineAsk()}, {"machine", machine},
         {"restore_ask", this->_restoreAsk.load() && !this->_restoreAnswered.load() && this->restorable()}, {"listening", listening},
         {"progress", this->progressAll()}, {"jobs", this->jobsState()}, {"failures", this->failures()}, {"upgrade", upgrade_json_(this->upgradeOffer())}, {"accounts", this->accountsJson()}, {"overview", cluster::overview_status_get()}, {"autonome", this->autonome()},
         {"percent", this->percentState_()}, {"burn", this->burn()}, {"helper", this->helper().json()}, {"improve", this->improver().all()}};
+    cluster::state_omit(state, memo->fields);
+    state["sessions"] = std::move(sessions);
+    state["memo"] = ++memo->serial;
+    memo->answered = cluster::now_ms();
+    return state;
 }
 
 _cold bool cluster::start_core(const std::vector<std::string>& args)

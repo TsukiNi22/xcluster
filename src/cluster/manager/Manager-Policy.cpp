@@ -519,7 +519,7 @@ _cold void cluster::Manager::keepAsks_(const bool force)
         for (const cluster::Json& kept: this->_asksKept) // not open again yet: kept for the run after
             if (seen.insert(kept.value("id", std::string())).second) asks.push_back(kept);
     }
-    for (const cluster::Snapshot& snap: this->list(true)) // AskUserQuestion of the agents (questions = claude), what the user put on later
+    for (const cluster::Snapshot& snap: this->askers()) // AskUserQuestion of the agents (questions = claude), what the user put on later
         for (const cluster::Permission& p: snap.permissions) {
             const bool question = p.tool == "AskUserQuestion" && p.input.contains("questions") && p.input["questions"].is_array();
             if (question && !cluster::showcase_request(p.requestId) && seen.insert(p.requestId).second)

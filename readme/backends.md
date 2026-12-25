@@ -25,6 +25,10 @@ xcluster auth login openrouter     # API key asked without echo, stored in the k
 xcluster auth logout openrouter    # key removed (login providers: their own logout)
 ```
 
+The login state of each provider is asked once for every instance of the user (kept in the cache folder, no key in it) and again only
+after a change: `auth login` / `logout`, a credential file of the agent written, the settings, a refused turn, the accounts page opened
+or `xcluster auth list`, else every 30 minutes.
+
 **Settings > Accounts & limits** (terminal, window, web page): every provider with its state (key stored / login done /
 not ready and why) - Enter on a key provider asks its API key (without echo; the keyring, else `credentials.json`
 0600; never `config.toml`), the row under it removes it; a login provider runs its own login. The **limits** are what

@@ -25,10 +25,31 @@ File Description:
     #include <filesystem>                  // std::filesystem::path
     #include <atomic>                      // std::atomic
     #include <thread>                      // std::thread
+    #include <string>                      // std::string
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
 /* CLASS */
+
+// a connection kept open to the core, one request per line: the sync of a front-end, never a thread of the core per request
+class ControlLink {
+    private:
+        int _fd = -1;
+        std::string _buffer;
+
+    public:
+        // ---------- Pre-Function -------- //
+        _cold _nodiscard cluster::Json request(const cluster::Json& request, std::atomic<int>* current = nullptr); // throws when nothing runs
+        _cold void close(void);
+
+        // ---------- Constructor -------- //
+        ControlLink(void) = default;
+        ControlLink(const ControlLink&) = delete;
+        ControlLink& operator=(const ControlLink&) = delete;
+
+        // ----------- Destructor --------- //
+        _cold ~ControlLink();
+};
 
 class Control {
     private:

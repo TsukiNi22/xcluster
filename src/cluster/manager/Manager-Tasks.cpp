@@ -81,7 +81,7 @@ _cold std::vector<std::string> cluster::Manager::subArgs_(const std::string& id,
     const cluster::Config& c = this->config();
     const bool own = lead || c.subRead || c.subTasks || c.subSchedules || c.orch.enabled || c.questions == "xcluster" || c.mcpShared == "all";
     cluster::Json servers = c.mcpShared != "off" ? cluster::mcp_servers(c.mcpServers) : cluster::Json::object();
-    if (own) servers["xcluster"] = {{"type", "stdio"}, {"command", cluster::self_exe().string()}, {"args", {"mcp"}},
+    if (own) servers["xcluster"] = {{"type", "stdio"}, {"command", cluster::mcp_exe().string()}, {"args", {"mcp"}},
         {"env", {{"XCLUSTER_SOCKET", cluster::socket_path().string()}, {"XCLUSTER_SESSION", id}}}};
     if (servers.empty()) return {};
     const std::filesystem::path path = cluster::socket_path().parent_path() / ("mcp-" + id + ".json");
@@ -287,7 +287,7 @@ _cold void cluster::Manager::enforceTasks_(void)
             if (why.empty() && (t.maxCost > 0.0 || t.maxTokens > 0)) {
                 auto it = this->_sessions.find(t.session);
                 if (it == this->_sessions.end()) continue;
-                const cluster::Metrics metrics = it->second->snapshot().metrics;
+                const cluster::Metrics metrics = it->second->snapshotLight().metrics;
                 const double cost = metrics.cost - t.costBase;
                 const std::int64_t tokens = metrics.total.total() + metrics.current.total() - t.tokensBase;
                 if (t.maxCost > 0.0 && cost > t.maxCost) why = "budget exceeded: $" + std::to_string(cost).substr(0, 6) + " of $" + std::to_string(t.maxCost).substr(0, 6);

@@ -463,6 +463,7 @@ class Config {
         int transcriptLimitMb = 25;             // each session transcript (logs/<id>.jsonl): its newest entries within this size (0: no limit)
         int memoryMb = 1;                       // each transcript in memory (what the interfaces show): its newest entries within this size, the older ones loaded on demand
         int memoryTotalMb = 100;                // every transcript in memory together: past it, the oldest entries of each dropped (on demand again)
+        int sleepIdleMinutes = 0;               // idle this long, the agent of a session ends until its next prompt (0: never, else 60 at least)
         int memoryEntries = 0;                  // also at most this number of entries in memory per transcript (0: off, the size only)
         std::string sessionsContext = "auto";   // the context of the other sessions at most (the spawn of the global session may ask its own), like globalContext
         std::string keepWarm = "off";           // off | chosen (the sessions marked, /keepwarm) | all: an idle session woken up before its prompt cache expires

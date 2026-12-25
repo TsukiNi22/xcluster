@@ -56,16 +56,18 @@ _cold bool cluster::Asking::check(void)
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (this->_ask) {
         this->settle_();
-        const std::optional<cluster::Snapshot> snap = this->_manager.snapshot(this->_ask->session);
-        const bool pending = snap && std::any_of(snap->permissions.begin(), snap->permissions.end(),
-            [this](const cluster::Permission& p) {return p.requestId == this->_ask->requestId;});
+        const std::vector<cluster::Snapshot> held = this->_manager.askers();
+        const bool pending = std::any_of(held.begin(), held.end(), [this](const cluster::Snapshot& snap) {
+            return snap.spec.id == this->_ask->session && std::any_of(snap.permissions.begin(), snap.permissions.end(),
+                [this](const cluster::Permission& p) {return p.requestId == this->_ask->requestId;});
+        });
         if (!pending) {
             this->_ask.reset();
             ++this->_version;
         }
         return false;
     }
-    const std::vector<cluster::Snapshot> all = this->_manager.list(true);
+    const std::vector<cluster::Snapshot> all = this->_manager.askers(); // looked at many times a second: never a transcript copied
     if (!this->_wanted.empty() && std::none_of(all.begin(), all.end(), [this](const cluster::Snapshot& snap) {
         return std::any_of(snap.permissions.begin(), snap.permissions.end(), [this](const cluster::Permission& p) {return p.requestId == this->_wanted;});
     })) this->_wanted.clear(); // gone meanwhile
