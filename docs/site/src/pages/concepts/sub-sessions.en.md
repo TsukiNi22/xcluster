@@ -20,6 +20,8 @@ A sub-session is a full agent process of its own:
 
 The global session stays one level above: it dispatches your requests, reads the answers (they come back as `[reply from <name> (<id>)]`, no polling) and merges them.
 
+The reply of a sub-session also says what its task list still owes (3.24.3): the items left open, or removed before they were done, by name; nothing when all is done. The global session compares it with proofs before it tells you something is finished.
+
 ## Compared with a fork {#fork}
 
 A **fork** (`xcluster fork <s>`, palette *Fork the session*) is only a way to *start* a session: a copy of a Claude Code conversation so far, after which each copy goes its own way. The result is two ordinary sub-sessions. Use it to give a new session the context of another one. The global session may fork only when you allowed it (*Global session can fork*, off by default).

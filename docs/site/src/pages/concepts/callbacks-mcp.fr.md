@@ -52,6 +52,8 @@ Le **contrôle de sécurité de Claude Code** (une suppression qu'il ne sait pas
 
 ## Le serveur MCP {#mcp}
 
+**Outils inconnus ou refusés** (3.24.3) : l'appel d'un outil qui n'existe pas reçoit les noms proches avec leurs arguments (trouvés par le code, sans modèle ni token), un appel raté les arguments de l'outil ; une session sait quels outils le gestionnaire d'outils lui cache, un refus dit pourquoi et qui peut le changer, et les outils de xcluster restent listés pendant que le cœur est absent ou redémarre.
+
 La session globale dispose du serveur MCP `xcluster mcp`, dont les outils sont listés dans la [référence des outils MCP](page:mcp-tools) (générée depuis le code). Une sous-session du pilote claude en reçoit un plus petit (`task_*`, `schedule_*`, outils de travaux) limité à ce qu'elle a créé.
 
 **Réglages > MCP** (`F9 > MCP`) liste chaque outil avec ce qu'il fait et un interrupteur (`[mcp_tools] <outil> = false` : refusé aussitôt avec un message, absent de sa liste d'outils à son prochain démarrage), et les **serveurs MCP personnalisés** qu'elle reçoit aussi (`[mcp] servers` : `"nom: commande args"` pour un programme local ou `"nom: https://url"`), écrits dans sa config MCP à son prochain démarrage. Ajouter un serveur est un réglage protégé, confirmé à la sauvegarde.

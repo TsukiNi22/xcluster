@@ -24,6 +24,10 @@ La liste des sessions à gauche avec la conversation active et ses **panneaux** 
 
 **Lignes de la liste** (3.21.5) : le nom, la liste de tâches (`✓9/15`), les tokens et le badge d'attente `[1]` ne se touchent jamais. Trop étroit : le pourcentage est raccourci, puis les tâches passent à la seconde ligne, puis le nom finit par `…` ; un nombre n'est jamais coupé.
 
+**Terminal étroit** (3.24.3) : sous environ 108 colonnes, les panneaux de côté sont masqués pour que la réponse garde sa largeur.
+
+**Lignes d'usage** (3.24.3) : chaque ligne de `/usage` nomme sa période, cette instance vient en premier, une part partagée entre plusieurs est marquée `~`, une limite atteinte dit quand elle revient, et un job n'a pas d'ETA avant qu'un job de sa classe ait fini. Les pourcentages du compte gardent leurs décimales partout, même au-delà de 100 % ; son usage supplémentaire, compté en centimes, est montré en argent (`$23.31 / $50.00`).
+
 **Usage par compte** (3.10.0) : chaque tour est marqué du compte avec lequel Claude Code est connecté à ce moment (`~/.claude.json`) ; `/usage` et l'outil `usage` séparent chaque compte (aujourd'hui, 7 jours, total, l'actif en premier), disent comment cet ordinateur est connecté (abonnement, clé d'API, non connecté), et une fenêtre utilisée au-delà de sa limite comme `0% (over by 12%)` (`overage_percent` ; `used_percent` tenu à 100). Un changement de connexion est signalé une fois et ses fenêtres sont relues.
 
 ## Grille {#grid}

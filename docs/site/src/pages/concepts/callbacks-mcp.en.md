@@ -53,6 +53,8 @@ The **safety check of Claude Code** (a removal it cannot resolve) can only be ap
 
 ## The MCP server {#mcp}
 
+**Unknown or refused tools** (3.24.3): a call of a tool which does not exist gets the near names with their arguments (matched by code, no model, no token), a failed call the arguments of the tool; a session is told which tools the tool manager hides from it, a refusal says why and who can change it, and the tools of xcluster stay listed while the core is away or starting again.
+
 The global session has the MCP server `xcluster mcp`, whose tools are listed in the [MCP tools reference](page:mcp-tools) (generated from the code). A sub-session of the claude driver gets a smaller one (`task_*`, `schedule_*`, job tools) scoped to what it created.
 
 **Settings > MCP** (`F9 > MCP`) lists every tool with what it does and an on / off switch (`[mcp_tools] <tool> = false`: refused at once with a message, left out of its tool list at its next start), and the **custom MCP servers** it gets too (`[mcp] servers`: `"name: command args"` for a local program or `"name: https://url"`), written in its MCP config at its next start. Adding a server is a protected setting, confirmed at save.

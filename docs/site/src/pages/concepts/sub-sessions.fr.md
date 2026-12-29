@@ -20,6 +20,8 @@ Une sous-session est un vrai processus d'agent à part :
 
 La session globale reste un niveau au-dessus : elle répartit vos demandes, lit les réponses (elles lui reviennent en `[reply from <nom> (<id>)]`, sans interrogation) et les fusionne.
 
+La réponse d'une sous-session dit aussi ce que sa liste de tâches doit encore (3.24.3) : les éléments laissés ouverts, ou retirés avant d'être faits, par leur nom ; rien quand tout est fait. La session globale le compare à des preuves avant de vous annoncer qu'une chose est finie.
+
 ## Comparée à un fork {#fork}
 
 Un **fork** (`xcluster fork <s>`, palette *Fork the session*) n'est qu'une façon de *démarrer* une session : une copie d'une conversation Claude Code à ce jour, puis chaque copie suit son chemin. Le résultat, ce sont deux sous-sessions ordinaires. Utilisez-le pour donner à une nouvelle session le contexte d'une autre. La session globale ne peut forker que si vous l'avez autorisé (*Global session can fork*, désactivé par défaut).

@@ -27,7 +27,7 @@ Chaque touche ci-dessous est une valeur par défaut : changez-la dans `[keys]` d
 | <kbd>Alt+V</kbd> | vue vision : tous les projets d'un coup d'œil (3.5.0) ; dedans, les flèches choisissent une carte, <kbd>Entrée</kbd> son détail puis la session, <kbd>t</kbd> la frise, <kbd>Échap</kbd> revient ou ferme |
 | <kbd>Alt+C</kbd> | le [chat d'aide](page:prompt-editing#helper) ; dans une popup de question : un chat à propos de cette question |
 | <kbd>Alt+I</kbd> | [améliorer le prompt](page:prompt-editing#improve) en cours : réécrit, jamais envoyé |
-| <kbd>Alt+Q</kbd> | la question en attente : sa fenêtre mise de côté / y revenir (les touches ci-dessus marchent aussi dans la fenêtre : elle attend) |
+| <kbd>Alt+Q</kbd> | la question en attente : sa fenêtre mise de côté / y revenir (les touches ci-dessus marchent aussi dans la fenêtre : elle attend) ; ce que vous y avez écrit est gardé |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | appuyer pour parler / arrêter la lecture |
 
 ## Prompt {#prompt}

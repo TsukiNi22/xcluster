@@ -27,7 +27,7 @@ Every binding below is a default: change it in `[keys]` of `config.toml` or in t
 | <kbd>Alt+V</kbd> | vision view: every project at a glance (3.5.0); in it, the arrows choose a card, <kbd>Enter</kbd> its details then the session, <kbd>t</kbd> the timeline, <kbd>Esc</kbd> back or close |
 | <kbd>Alt+C</kbd> | the [helper chat](page:prompt-editing#helper); in a question popup: a chat about that question |
 | <kbd>Alt+I</kbd> | [improve the prompt](page:prompt-editing#improve) being written: rewritten, never sent |
-| <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits) |
+| <kbd>Alt+Q</kbd> | the question waiting: its popup put aside / back to it (the keys above also work in the popup: it waits); what you wrote in it is kept |
 | <kbd>F5</kbd> / <kbd>F6</kbd> | push-to-talk / stop speaking |
 
 ## Prompt {#prompt}

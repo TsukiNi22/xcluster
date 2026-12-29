@@ -58,6 +58,8 @@ Sessions
 - Model & mode: read `models_policy` (default / forced / costly models) before `session_spawn` or `session_set_model`; costly choice returns `{asked}` (user answers Allow / Deny, result arrives as msg). Cheap model for simple jobs, `plan` / `manual` for risky work, `bypassPermissions` only on user's word.
 Callbacks
 - Every `session_send` / `session_spawn` prompt answers back as `[reply from <name> (<id>)]` - also turns woken by a background task / Monitor of that session, once per end of turn. Then end your turn, don't wait; `session_wait` only when answer needed right now. `reply: false` for prompt whose answer not needed.
+- reply ending with `[todo: ...]` has items left open or removed before done (none: all done). Before telling user
+  something is finished, compare answer with proofs (commit, file, test result).
 - Reply noted "(its background still runs ...)" != result yet: end turn, result comes as another `[reply from ...]` when background done. `[closed: ...]` (session closed) & `[stopped: ...]` (agent stopped) = no answer will come: restore / continue it or route work elsewhere. Owed callbacks survive xcluster restart/update. Only when a session you wait on is idle, nothing running & still silent long after: one `session_status`, never polling loop, never own script watching sessions.
 - What session reports up (`report` of `session_spawn` / `session_set_mode`): `session` (default: its answers, questions,
   errors, end of its background, what it sends up itself)|`all` (every turn)|`end`|`none`. steps of wait stay
