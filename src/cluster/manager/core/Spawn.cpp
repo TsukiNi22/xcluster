@@ -14,6 +14,7 @@ File Description:
 #include <utils/utils.hpp>
 #include "cluster/orchestrator/Orchestrator.hpp"
 #include "cluster/session/Attachments.hpp"
+#include "cluster/tools/ToolManager.hpp"   // cluster::tools_view, cluster::tools_hidden_note
 #include "cluster/tools/CodeExternal.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/config/Settings.hpp"
@@ -347,6 +348,11 @@ _cold std::shared_ptr<cluster::Session> cluster::Manager::make_(cluster::Session
         launch.contextCap = cluster::context_cap(config, spec).size;
         if (launch.contextCap != "auto") launch.env.push_back({"CLAUDE_CODE_AUTO_COMPACT_WINDOW", launch.contextCap});
     }
+    // the tools hidden from it told after its instructions: a call of one fails as not found, with no reason of its own
+    if (const std::vector<std::string>::iterator at = std::find(launch.extraArgs.begin(), launch.extraArgs.end(), "--append-system-prompt");
+        at != launch.extraArgs.end() && std::next(at) != launch.extraArgs.end())
+        if (const std::string note = cluster::tools_hidden_note(cluster::tools_view(config)); !note.empty())
+            *std::next(at) += "\n" + note;
     launch.spec = spec;
     launch.log = cluster::manager_detail::log_file_(spec.id);
     launch.transcriptLimitMb = config.transcriptLimitMb;

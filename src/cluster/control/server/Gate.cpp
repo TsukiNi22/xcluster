@@ -322,6 +322,22 @@ _cold bool of_category_(cluster::Manager& manager, const std::string& session, c
     return snap && snap->spec.category == category;
 }
 
+// why a tool is not one of a sub-session, and who can change it: said to the session, for it to tell the user
+_cold static std::string sub_refusal_(const std::string& tool)
+{
+    static const std::set<std::string> queued = {"task_list", "task_add", "task_cancel", "task_act", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act"};
+    static const std::set<std::string> peers = {"session_list", "session_status", "session_read", "session_send"};
+
+    if (tool == "heavy_run" || tool == "jobs_add")
+        return "[orchestrator] sub_add is off in the settings, or its agent asks no permission for it (in a shell, xcluster-run works as usual): the user changes it";
+    if (queued.contains(tool)) return "[agent] sub_read / sub_tasks / sub_schedules in the settings: the user changes them";
+    if (peers.contains(tool)) return "the session policy of the settings lets it reach no other session: the user changes it, or ask your parent session";
+    if (tool == "ask") return "the settings give its questions to AskUserQuestion: use that one";
+    if (tool == "review_request") return "the cross review is off in the settings: the user turns it on";
+    if (tool == "image_generate") return "images are off in the settings ([images]): the user turns them on";
+    return "it is of the global session (or of a lead session), no setting opens it: say in your answer what you need done";
+}
+
 // a sub-session asks: allowed only what the settings open, never a local command, never a prompt into another session (gated on what will run: its options too, any case)
 _cold void subGate_(cluster::Manager& manager, const std::string& owner, const cluster::Json& request)
 {
@@ -336,9 +352,7 @@ _cold void subGate_(cluster::Manager& manager, const std::string& owner, const c
     const bool drives = drives_(manager, owner);
     const cluster::Json allowed = sub_tools_(manager.config(), drives, asks_jobs_(manager, owner)).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
-        refuse("the tool " + tool + " is off for the sub-sessions ("
-            + std::string(tool == "heavy_run" || tool == "jobs_add" ? "[orchestrator] sub_add off, or an agent which asks no permission for it; in a shell, xcluster-run works as usual" : "[agent] sub_read / sub_tasks / sub_schedules")
-            + " in the settings): ask the user");
+        refuse("the tool " + tool + " is off for the sub-sessions: " + sub_refusal_(tool));
     if (cmd == "allow") { // a sub-global decides the requests it was given, one at a time; the others are the user's
         const std::string request_id = arg_(request, "request_id");
         if (request_id.empty() || !manager.mayAnswer(owner, manager.resolve(arg_(request, "session")), request_id))

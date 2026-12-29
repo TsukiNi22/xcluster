@@ -38,6 +38,7 @@ File Description:
 #include <chrono>
 #include <memory>
 #include <thread>
+#include <set>
 #include <mutex>
 #include <map>
 
@@ -470,15 +471,49 @@ _cold cluster::Json cluster::mcp_tools(void)
     return tools;
 }
 
-_cold cluster::Json cluster::mcp_sub_tools(const std::string& session)
+_cold static void core_back_(void)
 {
-    // the tools of a sub-session: the ones the settings open to it, lighter (no local command, nothing it cannot use)
-    cluster::Json allowed = cluster::Json::object();
+    // xcluster being updated: its socket is back in a moment, the agent went on meanwhile
+    for (int i = 0; i < 50 && !cluster::Control::alive(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+_cold static cluster::Json sub_allowed_(const std::string& session)
+{
+    // what the core opens to a sub-session, empty when it did not say (not reached, or starting again: its sessions not back yet)
     try {
-        allowed = cluster::Control::request({{"cmd", "sub_tools"}, {"origin", "sub"}, {"owner", session}}).value("data", cluster::Json::object());
+        const cluster::Json answer = cluster::Control::request({{"cmd", "sub_tools"}, {"origin", "sub"}, {"owner", session}});
+        return answer.value("ok", false) ? answer.value("data", cluster::Json::object()) : cluster::Json::object();
     } catch (const utils::exception::IException&) {
-        return cluster::Json::array(); // xcluster not reached: nothing
+        return cluster::Json::object();
+    } catch (const std::exception&) { // an odd answer: never the end of the server
+        return cluster::Json::object();
     }
+}
+
+_cold cluster::Json cluster::mcp_sub_tools(const std::string& session, std::string* told)
+{
+    // the tools of a sub-session: the ones the settings open to it, lighter (no local command, nothing it cannot use). Never an
+    // empty list for a core not there for a moment (every tool of xcluster gone in the middle of a chat): the last list it gave,
+    // or the ones open to every sub-session - each call is checked by the core, and the list put right once it answers
+    static std::mutex mutex;
+    static cluster::Json last = cluster::Json::object();
+    core_back_();
+    cluster::Json allowed = sub_allowed_(session);
+    for (int i = 0; i < 10 && allowed.empty(); ++i) { // its session not back yet
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        allowed = sub_allowed_(session);
+    }
+    if (told != nullptr) *told = allowed.empty() ? std::string() : allowed.value("tools", cluster::Json::array()).dump();
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!allowed.empty()) last = allowed;
+        else allowed = last;
+    }
+    if (allowed.empty())
+        allowed = {{"tools", {"report_status", "summarize", "shell_alias", "ask", "session_request_split", "code_profile_list", "code_profile_read", "code_profile_write",
+            "skill_list", "skill_read", "skill_check", "skill_audit", "schedule_list", "schedule_add", "schedule_edit", "schedule_cancel", "schedule_act",
+            "task_list", "task_add", "task_cancel", "task_act"}}};
     const cluster::Json names = allowed.value("tools", cluster::Json::array());
     const bool spawn = allowed.value("spawn", false);
     cluster::Json out = cluster::Json::array();
@@ -507,13 +542,6 @@ _cold cluster::Json cluster::mcp_sub_tools(const std::string& session)
         out.push_back(tool);
     }
     return out;
-}
-
-_cold static void core_back_(void)
-{
-    // xcluster being updated: its socket is back in a moment, the agent went on meanwhile
-    for (int i = 0; i < 50 && !cluster::Control::alive(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
 _cold static cluster::Json ask_(const cluster::Json& arguments, const std::atomic<bool>* cancelled)
@@ -682,8 +710,18 @@ _cold static std::string fit_(cluster::Json data, const std::size_t budget, std:
     return text;
 }
 
-_cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Json& arguments, const std::atomic<bool>* cancelled)
+_cold static cluster::Json own_tools_(void)
 {
+    // the tools of the caller: what an unknown name can have meant
+    if (const char* sub = std::getenv("XCLUSTER_SESSION"); sub != nullptr && *sub != '\0') return cluster::mcp_sub_tools(sub);
+    cluster::Json tools = cluster::mcp_tools();
+    tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return sub_only_(tool.value("name", std::string()));}), tools.end());
+    return tools;
+}
+
+_cold cluster::Json cluster::mcp_call(const std::string& asked, const cluster::Json& arguments, const std::atomic<bool>* cancelled)
+{
+    const std::string name = asked.starts_with("mcp__xcluster__") ? asked.substr(15) : asked; // a script giving the full name
     if (name == "ask" && std::getenv("XCLUSTER_HELPER") == nullptr) return ask_(arguments.is_object() ? arguments : cluster::Json::object(), cancelled);
     static const std::map<std::string, std::string> commands = {
         {"session_list", "list"}, {"session_status", "status"}, {"session_read", "read"}, {"session_spawn", "spawn"}, {"session_send", "send"}, {"session_wait", "wait"},
@@ -701,14 +739,16 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     };
     auto it = commands.find(name);
     const std::string orchestrator = cluster::orchestrator_command(name); // heavy_run, jobs_*, job_*, hardware_scan, orchestrator_config
-    if (it == commands.end() && orchestrator.empty()) return {{"content", {{{"type", "text"}, {"text", "unknown tool " + name}}}}, {"isError", true}};
+    if (it == commands.end() && orchestrator.empty())
+        return {{"content", {{{"type", "text"}, {"text", cluster::mcp_unknown_help(name, own_tools_())}}}}, {"isError", true}};
 
     cluster::Json request = arguments.is_object() ? arguments : cluster::Json::object();
     request["cmd"] = orchestrator.empty() ? it->second : orchestrator;
     request["origin"] = "mcp"; // the global session: the limits the user set for it
     request["tool"] = name;    // off in the settings (MCP page): refused
     if (const char* helper = std::getenv("XCLUSTER_HELPER"); helper != nullptr && *helper != '\0') {
-        if (!cluster::helper_tool(name)) return {{"content", {{{"type", "text"}, {"text", "the helper only reads: " + name + " refused"}}}}, {"isError", true}};
+        if (!cluster::helper_tool(name))
+            return {{"content", {{{"type", "text"}, {"text", "the helper only reads: " + name + " refused (the ? chat never changes anything: tell the user to ask a session for it)"}}}}, {"isError", true}};
         request["origin"] = "helper"; // read only: the core checks it too
         request.erase("tool");
     }
@@ -735,6 +775,13 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
         return {{"content", {{{"type", "text"}, {"text", e.info()}}}}, {"isError", true}};
     }
     const bool ok = response.value("ok", false);
+    std::string help; // a call badly made: the arguments of the tool said with its error, a misspelled one even when it went through
+    for (const cluster::Json& tool: cluster::mcp_tools())
+        if (tool.value("name", std::string()) == name) {
+            const bool refused = !ok && response.value("error", std::string()).starts_with("not allowed"); // the arguments are not the matter
+            if (!refused) help = cluster::mcp_arguments_help(tool, arguments, !ok);
+            break;
+        }
     // read by a model, not a human: compact JSON, its empty fields left out (like rtk: every token says something)
     const std::function<void(cluster::Json&)> prune = [&prune](cluster::Json& value) {
         if (value.is_object()) {
@@ -750,7 +797,7 @@ _cold cluster::Json cluster::mcp_call(const std::string& name, const cluster::Js
     };
     cluster::Json data = response.value("data", cluster::Json());
     prune(data);
-    if (!ok) return {{"content", {{{"type", "text"}, {"text", response.value("error", std::string("error"))}}}}, {"isError", true}};
+    if (!ok) return {{"content", {{{"type", "text"}, {"text", response.value("error", std::string("error")) + (help.empty() ? "" : "\n" + help)}}}}, {"isError", true}};
     if (data.is_null() || (data.is_object() && data.empty())) return {{"content", {{{"type", "text"}, {"text", "done"}}}}, {"isError", false}};
     if (name == "image_generate" && request.value("view", false) == true && data.is_object() && data.contains("path") && data["path"].is_string()) {
         // the image made now, shown to the session beside its path (8 MB at most)
@@ -917,7 +964,7 @@ _cold static std::string code_notice_(const cluster::Json& state)
         for (const cluster::Json& tool: state.value("direct", cluster::Json::array()))
             direct += (direct.empty() ? "" : ", ") + tool.get<std::string>();
         return "[xcluster] code mode is on now (" + reason + "): your tool list of xcluster was refreshed - direct: " + direct + "; every other tool through execute "
-            "(xc(\"tool\", **args) in one Python script; search_tools finds them). A direct call of the others still answers.";
+            "(xc(\"tool\", **args) in one Python script; search_tools finds them). The ones you already called directly stay in your list.";
     }
     return "[xcluster] code mode is off now (" + reason + "): every tool of xcluster is direct again (your tool list was refreshed)"
         + (state.value("execute", false) == true ? std::string("; execute stays for batches of calls.") : std::string("."));
@@ -1005,6 +1052,11 @@ _cold int cluster::mcp_serve(void)
     cluster::Json latest = cluster::Json::object(); // the code mode last asked
     std::string listed;                             // the one of the last tools/list (or list_changed sent)
     std::string told;                               // the one the model knows
+    std::set<std::string> used;                     // the tools called directly: they stay listed when the code mode comes on
+    cluster::Json off = cluster::Json::array();     // the ones off in the settings, as last told by the core
+    std::mutex subMutex;
+    std::string subListed;                          // the tools the core opened to this sub-session at its last tools/list
+    bool subServed = false;
     bool watching = false;
     std::string line;
     while (std::getline(std::cin, line)) {
@@ -1025,6 +1077,7 @@ _cold int cluster::mcp_serve(void)
         }
         cluster::Json response = {{"jsonrpc", "2.0"}, {"id", message["id"]}};
         if (method == "tools/call") {
+            if (global) used.insert(params.value("name", std::string()));
             const std::string key = message["id"].dump();
             const std::shared_ptr<std::atomic<bool>> cancelled = std::make_shared<std::atomic<bool>>(false);
             const std::shared_ptr<std::atomic<bool>> ended = std::make_shared<std::atomic<bool>>(false);
@@ -1095,22 +1148,19 @@ _cold int cluster::mcp_serve(void)
             if (!global && !helper && !std::exchange(watching, true)) {
                 // a sub-session: its tools follow its place in the trees and the session policy (session_promote, the settings): asked every 5 s, the
                 // client told to list them again (list_changed) - no new agent
-                std::thread([&write, owner]() {
-                    const std::function<std::string(void)> names = [owner]() {
-                        try {
-                            return cluster::Control::request({{"cmd", "sub_tools"}, {"origin", "sub"}, {"owner", owner}}).value("data", cluster::Json::object())
-                                .value("tools", cluster::Json::array()).dump();
-                        } catch (const utils::exception::IException&) {
-                            return std::string(); // xcluster not reached: unknown
-                        }
-                    };
-                    std::string seen = names();
+                std::thread([&write, &subMutex, &subListed, &subServed, owner]() {
                     while (true) {
                         std::this_thread::sleep_for(std::chrono::seconds(5));
-                        const std::string now = names();
-                        if (now.empty()) continue;
-                        if (!seen.empty() && now != seen) write({{"jsonrpc", "2.0"}, {"method", "notifications/tools/list_changed"}});
-                        seen = now;
+                        const cluster::Json allowed = sub_allowed_(owner);
+                        if (allowed.empty()) continue; // not told: the list kept
+                        const std::string now = allowed.value("tools", cluster::Json::array()).dump();
+                        bool changed = false;
+                        {
+                            std::lock_guard<std::mutex> lock(subMutex);
+                            changed = subServed && now != subListed; // a list served without the core ("") included
+                            if (changed) subListed = now;
+                        }
+                        if (changed) write({{"jsonrpc", "2.0"}, {"method", "notifications/tools/list_changed"}});
                     }
                 }).detach();
             }
@@ -1137,20 +1187,29 @@ _cold int cluster::mcp_serve(void)
             tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return !cluster::helper_tool(tool.value("name", std::string()));}), tools.end());
             response["result"] = {{"tools", tools}};
         } else if (method == "tools/list" && std::getenv("XCLUSTER_SESSION") != nullptr && *std::getenv("XCLUSTER_SESSION") != '\0') {
-            response["result"] = {{"tools", ask_sized_(cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION")))}};
+            std::string names;
+            response["result"] = {{"tools", ask_sized_(cluster::mcp_sub_tools(std::getenv("XCLUSTER_SESSION"), &names))}};
+            std::lock_guard<std::mutex> lock(subMutex);
+            subListed = names;
+            subServed = true;
         } else if (method == "tools/list") {
             // the ones off in the settings (MCP page) left out; code mode: execute and search_tools, and on, only the tools kept direct
             cluster::Json tools = cluster::mcp_tools();
             tools.erase(std::remove_if(tools.begin(), tools.end(), [](const cluster::Json& tool) {return sub_only_(tool.value("name", std::string()));}), tools.end()); // a sub-session's
-            const cluster::Json state = code_state_();
+            core_back_();
+            cluster::Json state = code_state_();
+            if (state.empty()) { // not reached: the last state known, not another list
+                std::lock_guard<std::mutex> lock(codeMutex);
+                state = latest;
+            }
             if (state.value("execute", false) == true)
                 for (const cluster::Json& tool: cluster::code_tools(servers))
                     tools.push_back(tool);
             if (state.value("mode", std::string()) == "code") {
                 const cluster::Json direct = state.value("direct", cluster::Json::array());
-                tools.erase(std::remove_if(tools.begin(), tools.end(), [&direct](const cluster::Json& tool) {
+                tools.erase(std::remove_if(tools.begin(), tools.end(), [&direct, &used](const cluster::Json& tool) {
                     const std::string name = tool.value("name", std::string());
-                    return name != "execute" && name != "search_tools" && std::find(direct.begin(), direct.end(), name) == direct.end();
+                    return name != "execute" && name != "search_tools" && !used.contains(name) && std::find(direct.begin(), direct.end(), name) == direct.end();
                 }), tools.end());
             }
             {
@@ -1159,14 +1218,13 @@ _cold int cluster::mcp_serve(void)
                 listed = told = code_key_(state);
             }
             try {
-                const cluster::Json off = cluster::Control::request({{"cmd", "mcp_off"}}).value("data", cluster::Json::array());
-                cluster::Json kept = cluster::Json::array();
-                for (const cluster::Json& tool: tools)
-                    if (std::find(off.begin(), off.end(), tool.value("name", std::string())) == off.end()) kept.push_back(tool);
-                tools = kept;
+                off = cluster::Control::request({{"cmd", "mcp_off"}}).value("data", cluster::Json::array());
             } catch (const utils::exception::IException&) {
-                // xcluster not reached: every tool listed (each call says it)
+                // xcluster not reached: the ones last told left out (each call says it)
             }
+            tools.erase(std::remove_if(tools.begin(), tools.end(), [&off](const cluster::Json& tool) {
+                return std::find(off.begin(), off.end(), tool.value("name", std::string())) != off.end();
+            }), tools.end());
             response["result"] = {{"tools", ask_sized_(tools)}};
         } else if (method == "ping") {
             response["result"] = cluster::Json::object();

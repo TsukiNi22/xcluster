@@ -786,7 +786,7 @@ std::uint64_t cluster::Manager::machineRequest(void) const
     return request.is_number() ? request.get<std::uint64_t>() : 0;
 }
 
-_cold void cluster::Manager::answer(const std::string& id, const std::string& requestId, const std::string& behavior)
+_cold void cluster::Manager::answer(const std::string& id, const std::string& requestId, const std::string& behavior, const std::string& message)
 {
     if (this->_replica) {
         (void)this->call({{"cmd", "allow"}, {"session", id}, {"request_id", requestId}, {"behavior", behavior}});
@@ -795,7 +795,7 @@ _cold void cluster::Manager::answer(const std::string& id, const std::string& re
     const std::function<void(const std::string&)> callback = this->takeCoreAsk_(requestId); // a question of the core: its answer
     for (const cluster::Permission& asked: this->get_(id)->snapshot().permissions)
         if (asked.requestId == requestId) this->statsRecord("perm", {{"tool", asked.tool}, {"decision", behavior}, {"session", id}});
-    this->get_(id)->answer(requestId, behavior);
+    this->get_(id)->answer(requestId, behavior, message);
     if (const std::function<void(const cluster::Json&)> form = this->takeCoreForm_(requestId)) cluster::guarded([form]() {form(cluster::Json());}).detach(); // declined
     if (requestId.starts_with("core-ask-")) this->toolAnswered_(requestId, true, cluster::Json::object()); // the tool ask: declined
     if (callback) cluster::guarded([callback, behavior]() {callback(behavior == "deny" ? "deny" : behavior);}).detach();

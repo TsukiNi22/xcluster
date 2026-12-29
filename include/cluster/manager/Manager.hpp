@@ -882,7 +882,7 @@ class Manager {
         _cold void notifyAction_(const cluster::Notification& n, const std::string& chosen, const std::string& token);  // a button / the body clicked
         _cold void notifyMonitor_(void);                    // the signals of the notification daemon, for the life of the core
         _nodiscard std::uint64_t machineRequest(void) const;
-        _cold void answer(const std::string& id, const std::string& requestId, const std::string& behavior);
+        _cold void answer(const std::string& id, const std::string& requestId, const std::string& behavior, const std::string& message = "");
         _cold void answerQuestions(const std::string& id, const std::string& requestId, const cluster::Json& answers);
         _cold void showcasePermission(const std::string& id, const cluster::Permission& permission); // the showcase (Showcase.cpp)
         _cold void showcaseState(const std::string& id, const cluster::State state);

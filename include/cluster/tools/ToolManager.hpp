@@ -146,6 +146,10 @@ _cold _nodiscard std::set<std::string> tools_named(const cluster::ToolsView& vie
 // What the agents are refused: {"deny": [tool or mcp__<server>...], "skills": {name: off | user-invocable-only}}, the items of lifted given
 _cold _nodiscard cluster::Json tools_flags(const cluster::ToolsView& view, const std::set<std::string>& lifted);
 
+// What a session is told of the MCP tools hidden from it (a call of one answers "no such tool": not broken, the user turns it back
+// on), empty when none
+_cold _nodiscard std::string tools_hidden_note(const cluster::ToolsView& view);
+
 // The name of a call in the stats: Skill -> Skill:<its skill>, the others as they are
 _cold _nodiscard std::string tools_stat_name(const std::string& tool, const cluster::Json& input);
 

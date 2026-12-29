@@ -467,6 +467,33 @@ _cold cluster::Json cluster::tools_flags(const cluster::ToolsView& view, const s
     return {{"deny", deny}, {"skills", skills}, {"plugins", plugins}};
 }
 
+_cold std::string cluster::tools_hidden_note(const cluster::ToolsView& view)
+{
+    std::map<std::string, std::pair<std::vector<std::string>, long>> servers; // server -> its hidden tools, its tools
+
+    for (const cluster::ToolItem& item: view.items) {
+        if (item.kind != "mcp") continue;
+        std::pair<std::vector<std::string>, long>& server = servers[item.server];
+        ++server.second;
+        if (item.effective != "on") server.first.push_back(item.name.substr(item.name.rfind("__") + 2));
+    }
+    std::string out;
+    for (const auto &[name, server]: servers) {
+        const std::vector<std::string>& hidden = server.first;
+        if (hidden.empty()) continue;
+        std::string which = static_cast<long>(hidden.size()) == server.second ? "all" : std::to_string(hidden.size());
+        if (static_cast<long>(hidden.size()) != server.second && hidden.size() <= 6) {
+            which.clear();
+            for (const std::string& tool: hidden)
+                which += (which.empty() ? "" : ", ") + tool;
+        }
+        out += (out.empty() ? "" : "; ") + name + " (" + which + ")";
+    }
+    if (out.empty()) return {};
+    return "## Tools hidden here\nThe tool manager of xcluster hides these MCP tools (unused lately, or turned off): " + out
+        + ". A call of one answers \"no such tool\": it is not broken - tell the user, Settings > Tools turns it back on.";
+}
+
 _cold std::string cluster::tools_stat_name(const std::string& tool, const cluster::Json& input)
 {
     if (tool == "Skill" && input.is_object() && input.contains("skill") && input["skill"].is_string()) return "Skill:" + input["skill"].get<std::string>();

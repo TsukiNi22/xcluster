@@ -265,6 +265,7 @@ set(SRC
     src/cluster/control/server/Commands.cpp
     src/cluster/control/server/Handle.cpp
     src/cluster/control/Mcp.cpp
+    src/cluster/control/McpHelp.cpp
     src/cluster/ui/actions/Actions.cpp
     src/cluster/ui/actions/Refs.cpp
     src/cluster/ui/actions/Slash.cpp

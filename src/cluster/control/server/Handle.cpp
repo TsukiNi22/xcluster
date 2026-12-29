@@ -783,7 +783,15 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 request.value("notes", cluster::Json::object())) : std::string(); // the user gave them to it from the popup: filled there, they submit
             if (!filled.empty()) data = {{"filled", filled}, {"sent", false}, {"note", "filled in the user's popup on its review: the user checks and submits (nothing sent yet)"}};
             else if (request.contains("answers") && request["answers"].is_object()) manager.answerQuestions(session(), cluster::control_detail::arg_(request, "request_id"), request["answers"]);
-            else manager.answer(session(), cluster::control_detail::arg_(request, "request_id"), cluster::control_detail::arg_(request, "behavior", "allow"));
+            else {
+                // a refusal of a session, not of the user: the one refused told who, so that it reports it rightly
+                const std::string behavior = cluster::control_detail::arg_(request, "behavior", "allow");
+                const std::string reason = cluster::control_detail::arg_(request, "reason");
+                const std::string refusal = behavior != "deny" || (!from_global && !from_sub) ? std::string()
+                    : std::string(from_global ? "Refused by the global session" : "Refused by your lead session") + " (xcluster), not by the user"
+                        + (reason.empty() ? std::string() : ": " + reason) + ". Do not try it again as it is: say in your answer what was refused and why you needed it.";
+                manager.answer(session(), cluster::control_detail::arg_(request, "request_id"), behavior, refusal);
+            }
         } else if (cmd == "interrupt" || cmd == "kill_session") {
             const std::string target = session();
             if (cmd == "kill_session" || request.value("force", false)) {
