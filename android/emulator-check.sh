@@ -12,13 +12,19 @@ tools="$sdk/cmdline-tools/latest/bin"
 adb="$sdk/platform-tools/adb"
 app="com.xcluster.app"
 command mkdir -p "$shots"
+# one folder for avdmanager and for the emulator: their own defaults differ on some systems (XDG_CONFIG_HOME)
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+command mkdir -p "$ANDROID_AVD_HOME"
 
 yes | "$tools/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
 echo no | "$tools/avdmanager" create avd --force -n check -k "$image" -d pixel_5 > /dev/null
 "$sdk/emulator/emulator" -avd check -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot > "$shots/emulator.log" 2>&1 &
 emulator=$!
 trap '"$adb" emu kill > /dev/null 2>&1 || kill "$emulator" 2> /dev/null || true' EXIT
-timeout 300 "$adb" wait-for-device
+for _ in $(seq 60); do # an emulator which ended is told at once, not waited for
+    kill -0 "$emulator" 2> /dev/null || { tail -n 20 "$shots/emulator.log" >&2; exit 1; }
+    timeout 5 "$adb" wait-for-device && break
+done
 booted=""
 for _ in $(seq 150); do
     booted="$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r' || true)"

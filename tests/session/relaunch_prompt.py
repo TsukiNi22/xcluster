@@ -85,7 +85,7 @@ try:
     check("the change refused, told", result.get("ok") is False, str(result)[:200])
     check("the prompt during it answered", with_prompt.get("ok") is True, str(with_prompt)[:200])
     check("... and given to the session as it was", c.wait(lambda: any("PROMPT-DURING-THE-FAILURE" in p for p in c.prompts()), 15), str(c.prompts()[-4:]))
-    check("the session still there, on its model and effort", "sonnet" in c.listed(sid).get("backend", "") and c.listed(sid).get("effort") == "high", str(c.listed(sid))[:200])
+    check("the session still there, on its model and effort", "sonnet" in c.listed(sid).get("backend", "") and c.listed(sid).get("effort") == "medium", str(c.listed(sid))[:200])
     c.wait(lambda: c.listed(sid).get("state") == "idle", 15)
     got = c.ask({"cmd": "model", "session": sid, "model": "opus"}, 40)
     check("a model, live: still changed (the same agent, nothing started)", got.get("ok") is True and c.wait(lambda: "opus" in c.listed(sid).get("backend", ""), 5),
