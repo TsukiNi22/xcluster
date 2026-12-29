@@ -206,6 +206,7 @@ _cold void cluster::Editor::put_(const std::string& text)
     this->save_(text.size() == 1 && text != " ");
     const std::pair<std::size_t, std::size_t> sel = this->selection();
     if (sel.first != sel.second) this->erase_(sel.first, sel.second);
+    this->_anchor.reset(); // an empty selection left (a kill, Shift+arrow at an edge): what is typed never gets selected
     const std::string before = this->_text;
     this->_text.insert(this->_cursor, text);
     this->_cursor += text.size();

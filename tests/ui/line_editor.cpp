@@ -136,6 +136,23 @@ int main(void)
         editor.wordRight(true);
         CHECK(editor.cursor() == 13);           // after "three"
     }
+    // a kill or a selection that took nothing (Ctrl+U / Ctrl+K / Shift+arrow at an edge): what is typed after it is all kept
+    {
+        cluster::Editor editor;
+        editor.killLine(false);                 // Ctrl+U on an empty prompt
+        editor.insert("h");
+        editor.insert("i");
+        CHECK(editor.text() == "hi");
+        editor.killLine(true);                  // Ctrl+K at the end of the text
+        editor.insert("g");
+        editor.insert("h");
+        CHECK(editor.text() == "high");
+        editor.place(0, false);
+        editor.left(true);                      // Shift+Left at the start
+        editor.insert("a");
+        editor.insert("b");
+        CHECK(editor.text() == "abhigh");
+    }
     // the hidden id of a /entry and the marks of a paste: invisible, one cell with the letter before, told apart for the core
     {
         const std::string tagged = "/export" + cluster::slash_tag("s") + " now";
