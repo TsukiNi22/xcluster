@@ -56,6 +56,7 @@ struct CodexReport {
     double limit7d = -1.0;
     std::int64_t reset5h = 0;       // unix seconds
     std::int64_t reset7d = 0;
+    std::optional<cluster::Usage> total{};  // of the thread since its start, as Codex counts it (the cached tokens in the input)
 };
 
 // the rollout of a thread under the home of Codex (the newest one; "": none)

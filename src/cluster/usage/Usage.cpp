@@ -566,6 +566,13 @@ _cold std::optional<cluster::CodexReport> cluster::codex_report(const std::strin
             const cluster::Json last = info.value("last_token_usage", cluster::Json());
             if (last.is_object() && last.contains("total_tokens") && last["total_tokens"].is_number()) report.contextUsed = last["total_tokens"].get<std::int64_t>();
             if (info.contains("model_context_window") && info["model_context_window"].is_number()) report.window = info["model_context_window"].get<std::int64_t>();
+            if (const cluster::Json sum = info.value("total_token_usage", cluster::Json()); sum.is_object()) {
+                const std::function<std::int64_t(const char*)> count = [&sum](const char* name) {
+                    return sum.contains(name) && sum[name].is_number_integer() ? sum[name].get<std::int64_t>() : std::int64_t{0};
+                };
+                report.total = cluster::Usage{count("input_tokens"), count("output_tokens"), count("cached_input_tokens"), count("cache_write_input_tokens"),
+                    0, count("reasoning_output_tokens")};
+            }
             context = true;
         }
         const cluster::Json rates = payload.value("rate_limits", cluster::Json());

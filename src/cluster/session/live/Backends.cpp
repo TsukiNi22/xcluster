@@ -125,7 +125,14 @@ _cold void cluster::Session::codex_(const cluster::Json& event)
     const std::string type = event.value("type", std::string());
 
     if (type == "thread.started") {
-        this->_data.spec.claudeId = event.value("thread_id", this->_data.spec.claudeId);
+        const std::string thread = event.value("thread_id", this->_data.spec.claudeId);
+        // a thread resumed without its total kept (a state of before): read from its rollout, before this turn is in it
+        if (!thread.empty() && thread == this->_data.spec.claudeId && thread != this->_codexToldOf)
+            if (const std::optional<cluster::CodexReport> report = this->codexReport_(); report && report->total) {
+                this->_codexTold = *report->total;
+                this->_codexToldOf = thread;
+            }
+        this->_data.spec.claudeId = thread;
     } else if (type == "item.started" || type == "item.completed") {
         const cluster::Json item = event.value("item", cluster::Json::object());
         const std::string kind = item.value("type", std::string());
@@ -164,6 +171,18 @@ _cold void cluster::Session::codex_(const cluster::Json& event)
         turn.cacheCreation = usage.value("cache_write_input_tokens", std::int64_t{0});
         turn.output = usage.value("output_tokens", std::int64_t{0});
         turn.thinking = usage.value("reasoning_output_tokens", std::int64_t{0});
+        // told: the total of the thread, never the turn alone - this turn is what it gained (a total smaller than before: a count started again)
+        const std::string& thread = this->_data.spec.claudeId;
+        const cluster::Usage told = turn;
+        if (const cluster::Usage& before = this->_codexTold; thread == this->_codexToldOf && told.input >= before.input && told.output >= before.output) {
+            turn.input -= before.input;
+            turn.output -= before.output;
+            turn.cacheRead = std::max<std::int64_t>(0, turn.cacheRead - before.cacheRead);
+            turn.cacheCreation = std::max<std::int64_t>(0, turn.cacheCreation - before.cacheCreation);
+            turn.thinking = std::max<std::int64_t>(0, turn.thinking - before.thinking);
+        }
+        this->_codexTold = told;
+        this->_codexToldOf = thread;
         this->_turn = cluster::session_detail::sent_apart_(turn);
         this->codexRollout_();
     } else if (type == "turn.failed" || type == "error") {
@@ -172,12 +191,10 @@ _cold void cluster::Session::codex_(const cluster::Json& event)
     }
 }
 
-_cold void cluster::Session::codexRollout_(void)
+_cold std::optional<cluster::CodexReport> cluster::Session::codexReport_(void)
 {
-    // the usage of a turn is the sum of its requests: what fills the context now, its window and the limits of the ChatGPT plan are
-    // in the rollout file Codex writes for the thread
     const std::string& thread = this->_data.spec.claudeId;
-    if (thread.empty()) return;
+    if (thread.empty()) return std::nullopt;
     if (std::error_code error; this->_codexRollout.empty() || !std::filesystem::exists(this->_codexRollout, error)) {
         std::string home;
         for (const auto &[name, value]: this->_launch.env)
@@ -185,7 +202,14 @@ _cold void cluster::Session::codexRollout_(void)
         if (const char* set = std::getenv("CODEX_HOME"); home.empty() && set) home = set;
         this->_codexRollout = cluster::codex_rollout(home.empty() ? cluster::expand_home("~/.codex") : std::filesystem::path(home), thread);
     }
-    const std::optional<cluster::CodexReport> report = cluster::codex_report(cluster::read_end(this->_codexRollout.string(), 256 * 1024));
+    return cluster::codex_report(cluster::read_end(this->_codexRollout.string(), 256 * 1024));
+}
+
+_cold void cluster::Session::codexRollout_(void)
+{
+    // the usage of a turn is the sum of its requests: what fills the context now, its window and the limits of the ChatGPT plan are
+    // in the rollout file Codex writes for the thread
+    const std::optional<cluster::CodexReport> report = this->codexReport_();
     if (!report) return;
     cluster::Metrics& metrics = this->_data.metrics;
     if (report->window > 0) metrics.contextWindow = report->window;

@@ -63,6 +63,14 @@ _cold cluster::Session::Session(cluster::Launch launch)
         this->_told = last["told"].get<double>();
         this->_toldOf = last["told_of"].get<std::string>();
     }
+    if (const cluster::Json& last = this->_launch.spec.usage; last.is_object() && last.contains("codex_of") && last["codex_of"].is_string()) {
+        const std::function<std::int64_t(const char*)> count = [&last](const char* name) {
+            const auto found = last.find(name);
+            return found != last.end() && found->is_number_integer() ? found->get<std::int64_t>() : std::int64_t{0};
+        };
+        this->_codexTold = {count("codex_input"), count("codex_output"), count("codex_cache_read"), count("codex_cache_write"), 0, count("codex_thinking")};
+        this->_codexToldOf = last["codex_of"].get<std::string>();
+    }
     // the total restored by kind; a state of before (or a total zeroed: a new conversation) has no split that adds up: all as input
     const cluster::Json& split = this->_launch.spec.usage;
     const std::function<std::int64_t(const char*)> kept = [&split](const char* name) {
@@ -398,6 +406,9 @@ cluster::SessionSpec cluster::Session::spec(void) const
     spec.usage = {{"input", total.input}, {"output", total.output}, {"cache_read", total.cacheRead}, {"cache_write", total.cacheCreation},
         {"cache_write_1h", total.cacheCreation1h}, {"thinking", total.thinking}, {"turns", this->_data.metrics.turns}, {"unsplit", this->_data.metrics.unsplit ? 1 : 0}};
     if (this->_told > 0.0 && std::isfinite(this->_told)) spec.usage.update({{"told", this->_told}, {"told_of", this->_toldOf}});
+    if (!this->_codexToldOf.empty())
+        spec.usage.update({{"codex_of", this->_codexToldOf}, {"codex_input", this->_codexTold.input}, {"codex_output", this->_codexTold.output},
+            {"codex_cache_read", this->_codexTold.cacheRead}, {"codex_cache_write", this->_codexTold.cacheCreation}, {"codex_thinking", this->_codexTold.thinking}});
     return spec;
 }
 

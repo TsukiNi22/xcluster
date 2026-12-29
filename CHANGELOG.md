@@ -33,6 +33,9 @@ The 3.24 release: the entries of v3.24.0 to v3.24.2 below are part of it.
 - `Alt+Q` only puts aside a question you are working on.
 
 ### Fixed
+- Terminal: after `Ctrl+U` / `Ctrl+K` on nothing left to delete (or `Shift`+arrow at an edge), the first letter typed was replaced by the second one.
+- Codex: each turn counted the whole conversation again (Codex tells the total of the thread), after a restart too.
+- A request allowed after a restart was lost when its agent was not started yet.
 - The extra usage of the account was shown 100 times too high: the account counts it in cents (`$23.31 / $50.00`).
 - What is written in a question (chat, message to its session) is kept when the question is put aside.
 - A prompt sent from the web page or the phone app is kept until the server confirms it (given back with its files otherwise), sent and drawn whole: after a code fence, past 30000 bytes, with region flags, over the size limit (said).

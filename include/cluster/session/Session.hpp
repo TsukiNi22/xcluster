@@ -25,6 +25,7 @@ File Description:
     #include "../agent/Auth.hpp"      // cluster::Backend, cluster::Env
     #include "../manager/sync/Delta.hpp" // cluster::Delta
     #include "../base/Tools.hpp"      // cluster::ProcessInfo
+    #include "../usage/Usage.hpp"     // cluster::CodexReport
     #include <functional>             // std::function
     #include <filesystem>             // std::filesystem::path
     #include <optional>               // std::optional
@@ -211,6 +212,8 @@ class Session {
         double _baseline = 0.0;             // its part spent before the process (a resume may bring it back), < 0: not yet known
         double _told = 0.0;                 // last total_cost_usd told for the conversation _toldOf (kept with the session)
         std::string _toldOf;
+        cluster::Usage _codexTold;          // codex: the total of the thread _codexToldOf at its last turn, as it tells it (kept with the session)
+        std::string _codexToldOf;
         double _toldBefore = 0.0;           // the one of the conversation the current process resumes
         std::ofstream _log;
         std::string _outBuffer;             // what its reader has of a line not ended yet (stdout, stderr): handed over with its pipes
@@ -233,6 +236,7 @@ class Session {
         _cold void opencode_(const cluster::Json& event);
         _cold void codex_(const cluster::Json& event);
         _cold void codexRollout_(void);                 // the context, window and plan limits of a Codex thread
+        _cold _nodiscard std::optional<cluster::CodexReport> codexReport_(void);  // what its rollout tells now
         _cold void entry_(const cluster::EntryKind kind, const std::string& text, const std::string& tool = "", const std::string& origin = "");
         _cold void noteGiven_(void);    // the note handed to its agent: shown as [agent] change_notes says, then cleared (the lock held)
         _cold void placeGiven_(void);   // the note of its place handed to its agent (the lock held)

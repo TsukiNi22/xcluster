@@ -46,6 +46,16 @@ try:
     check("     no cost told: not $0", told.get("cost_usd") == "local / unknown", str(told.get("cost_usd")))
     check("     its window and context from its rollout", told.get("context", {}).get("window") == 475000 and told.get("context", {}).get("used") == 25080,
           json.dumps(told.get("context")))
+    def again(text: str, total: int) -> None:
+        c.ask({"cmd": "send", "session": codex, "text": text})
+        c.wait(lambda: status(codex).get("tokens", {}).get("total", 0) >= total and c.listed(codex).get("state") == "idle", 20)
+        told = status(codex).get("tokens", {})
+        check(f"     {text}: the turn counted, not the total of the thread", told.get("total") == total, json.dumps(told))
+
+    again("a second turn", 2100)
+    c.stop()
+    c.start()
+    again("a turn after a restart", 3150)
     usage = c.ask({"cmd": "usage", "vendor": "codex"}).get("data") or {}
     check("     the limits of its plan", '"used_percent": 19' in json.dumps(usage) and '"used_percent": 17' in json.dumps(usage), json.dumps(usage)[:600])
     check("the core alive", c.core is not None and c.core.poll() is None)
