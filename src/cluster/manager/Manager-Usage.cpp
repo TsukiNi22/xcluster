@@ -1197,13 +1197,13 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     for (const ScopeWindow& w: windows)
         names.push_back(w.name);
     return {{"rows", rows}, {"windows", names}, {"instances", byInstance}, {"source", report.source},
-        {"note", "the scopes are inside each other: this session (only the one asking) is part of this run of xcluster (every session of this instance since its "
-            "core started), part of this instance (every session, every run: its ● line below), part of every instance; the tokens of the windows, today, 7 days "
-            "and lifetime are read from " + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: input, cache written and output (what is "
-            "read again from the cache apart: cache_read, all_tokens with it); answers: those of the model, several in one turn; "
-            "counted: each kind at the API price of its model, as input tokens at $4 / M (an estimate: the real weights of the limits of a plan are not "
-            "published); cost: the API price (an estimate on a subscription); window %: the share of the counted tokens spent in it, times what the account used of it "
-            "(a window reset early or a change of login: counted from then). A closed session spends nothing any more: its recorded turns stay in its instance's row"}};
+        // short: /usage of 40 lines holds it with its table, only the rows of that table scrolling
+        {"note", "the scopes are inside each other: this session (the one asking), in this run of xcluster (this instance since its core started), in this "
+            "instance (every run: its ● line below), in every instance. Windows, today, 7 days, lifetime: from "
+            + (report.source.empty() ? std::string("the ledger of xcluster") : report.source) + ". tokens: input, cache written and output (cache read apart: "
+            "cache_read, all_tokens with it); answers: the model's, several in a turn; counted: each kind at its model's API price, as input tokens at $4 / M "
+            "(an estimate: a plan's real weights are not published); cost: API price (estimate on a subscription); window %: share of the counted tokens "
+            "spent in it, times what the account used of it (early reset or new login: from then). A closed session: its turns stay in its instance's row"}};
 }
 
 /* the sources read in the background */

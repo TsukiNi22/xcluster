@@ -193,6 +193,8 @@ class FrameOut: public std::streambuf {
 inline constexpr int GRID_MIN_WIDTH = 38;   // a cell of the grid: its smallest size, the rows that do not fit scroll
 inline constexpr int GRID_MIN_HEIGHT = 8;
 inline constexpr int LIST_WIDTH = 30;       // the list of the sessions at the left
+inline constexpr int PANELS_WIDTH = 37;     // the side panels of a session, their separator counted
+inline constexpr int TRANSCRIPT_WIDTH = 40; // under this room left to the transcript, the side panels are not drawn
 inline constexpr std::int64_t PASTE_GAP_MS = 30; // keys closer than this after an Enter: a paste, not typing
 inline constexpr std::size_t PASTE_MAX = 64 * 1024 * 1024;  // a pasted text past this: cut (far more than any model reads, and never the memory of the computer)
 inline constexpr std::size_t PASTE_TOLD = 64 * 1024;        // its popup told its size at each of these
@@ -477,6 +479,7 @@ class TtyUi {
         std::size_t _askNoteAt = 0;                 // on that question
         std::string _askLater;                      // the question put aside (the question key): its popup back on that key, or once its session is left and shown again
         std::string _askLaterOn;                    // the session shown when it was put aside
+        bool _askLaterWork = false;                 // put aside while a session was at it: its popup back once that work ends
         std::string _askEdit;                       // the editor of the prompt holds the answer on Other ("other") or the chat ("chat") of the question, drawn in its popup
         std::string _askEditKey;                    // that field (request:index, request:chat)
         std::string _askEditSession;                // the session asking: its files, skills and commands completed in that field

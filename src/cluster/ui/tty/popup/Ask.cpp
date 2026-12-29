@@ -94,8 +94,14 @@ void cluster::tty_ui::TtyUi::askToggle_(void)
         if (this->_mode == Mode::Question) { // later: it goes to the pending list, its session goes on
             this->_askLater = ask->requestId;
             this->_askLaterOn = this->_active;
+            this->_askLaterWork = !cluster::ask_work(*ask).empty();
             this->_askChat = false;
             this->_mode = Mode::Normal;
+            // a session at it (the global answering, its asker rewriting): put aside only, that work goes on, seen in the question bar
+            if (this->_askLaterWork) {
+                this->status_(ask->name + ": put aside, still being worked on (" + this->firstKey_("question") + " to see it)");
+                return;
+            }
             this->status_(ask->name + ": " + this->_manager.askLater(ask->session, ask->requestId) + " (" + this->firstKey_("question") + " or the chip in the bar)");
             return;
         }
@@ -356,6 +362,7 @@ void cluster::tty_ui::TtyUi::askCheck_(void)
     (void)asking.check();
     const std::optional<cluster::Ask> ask = asking.current();
     if (!this->_askLater.empty() && (!ask || ask->requestId != this->_askLater || this->_active != this->_askLaterOn)) this->_askLater.clear(); // left: back next time
+    if (this->_askLaterWork && ask && cluster::ask_work(*ask).empty()) this->_askLater.clear(); // its work over: back, to be checked or answered
     const bool show = ask && this->askShown_(*ask) && this->_askLater.empty();
     if (this->_mode == Mode::Question && !show) this->_mode = Mode::Normal;
     if (this->_mode != Mode::Normal) return;

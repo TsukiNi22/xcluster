@@ -141,8 +141,11 @@ ftxui::Element cluster::tty_ui::TtyUi::permission_(const cluster::Snapshot& s)
 
 ftxui::Element cluster::tty_ui::TtyUi::session_(const cluster::Snapshot& s, const int width, const int height, const bool compact)
 {
-    ftxui::Element panels = compact ? ftxui::emptyElement() : this->panels_(s, height - 2);
-    const int panelWidth = compact || s.spec.panels.empty() ? 0 : 37;
+    // a narrow terminal (80 columns, a phone): the answer before its side panels
+    const bool sided = !compact && !s.spec.panels.empty() && width - PANELS_WIDTH >= TRANSCRIPT_WIDTH;
+    ftxui::Element panels = sided ? this->panels_(s, height - 2) : ftxui::emptyElement();
+    const int panelWidth = sided ? PANELS_WIDTH : 0;
+    if (!sided && !compact) this->_panelBox = ftxui::Box{0, -1, 0, -1};  // none drawn: the wheel is of the transcript
     // the transcript gets the rows left by its header (a warning, the error, Remote Control under it) and the bar of its question (its
     // reason under it): its last ones (the turn going on) never under them
     ftxui::Element header = this->header_(s, compact, width);
