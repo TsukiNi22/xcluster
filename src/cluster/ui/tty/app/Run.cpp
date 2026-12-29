@@ -60,7 +60,7 @@ void cluster::tty_ui::TtyUi::post_(std::function<void(void)> task)
         try {
             task();
         } catch (const utils::exception::IException& e) {
-            cluster::debug("loop", "a posted task failed: " + e.info());
+            cluster::debug("loop", std::string("a posted task failed: ") + e.info());
             this->status_(cluster::one_line(e.info(), 160), true);
         } catch (const std::exception& e) {
             cluster::debug("loop", std::string("a posted task failed: ") + e.what());

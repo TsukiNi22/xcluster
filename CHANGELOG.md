@@ -18,7 +18,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## v3.24.2 - 2026-12-25
+## v3.24.3 - 2026-12-29
+
+The 3.24 release: the entries of v3.24.0 to v3.24.2 below are part of it.
+
+### Added
+- The reply of a sub-session says what its task list still owes (items left open or removed before done, by name; nothing when all is done); the global session compares it with proofs before telling you something is finished.
+- A call of an unknown MCP tool gets the near names with their arguments, a failed call the arguments of the tool; a session is told which tools the tool manager hides from it.
+
+### Changed
+- `/usage`: each row names its period, this instance comes first, a share split between several is marked `~`, a reached limit says when it is back, a job has no ETA until one of its class has finished.
+- The percentages of the account keep their decimals on every surface, above 100 % too.
+- A narrow terminal (under about 108 columns) hides the side panels so that the answer keeps its width.
+- `Alt+Q` only puts aside a question you are working on.
+
+### Fixed
+- A prompt sent from the web page or the phone app is kept until the server confirms it (given back with its files otherwise), sent and drawn whole: after a code fence, past 30000 bytes, with region flags, over the size limit (said).
+- Ctrl+K: typing `compact:` in a search ended the program; a search never fails and a task of the screen which fails no longer stops the interface.
+- MCP tools no longer vanish when the core is away or starting again; refusals say why and who can change them.
+- Helper window (Alt+C): the answer shows as it is written with its state and time, `Esc` / `Ctrl+C` or `Stop` stop it, errors are told, the view stays where you read.
+- Autonomous mode: one message per request to the session which decides.
+- A restart no longer reads a kept reply after it is gone; builds on Arch Linux.
+
+## v3.24.2 (unofficial) - 2026-12-25
 
 ### Added
 
@@ -35,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Closing a session also ends the commands its agent left running (updates, restarts and interrupts leave them).
 
-## v3.24.1 - 2026-12-25
+## v3.24.1 (unofficial) - 2026-12-25
 
 Pictures from the phone, the web page and linked files:
 - codex and opencode get the pictures as files (`--image`, `--file`), no longer a path in the text
@@ -83,7 +105,7 @@ Pictures from the phone, the web page and linked files:
 
 ---
 
-## v3.24.0 - 2026-12-24
+## v3.24.0 (unofficial) - 2026-12-24
 
 ### Added
 - Prompt: command mode for a `/command` read only at the start (sign, cost label, coloured name, argument hint) in the terminal, window, web page and app.

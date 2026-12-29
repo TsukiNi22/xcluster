@@ -76,7 +76,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
           cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
             -DXCLUSTER_PACKAGE_FORMATS=RPM
-          cmake --build build --target package_release --parallel $(nproc)
+          cmake --build build --target package_release --parallel $(nproc) -- -k
         timeout-minutes: 150 # Debug, Asan and Optimized, the compilations bounded by the memory (cmake/jobs-gate.sh)
 
       - name: Show ccache stats
@@ -192,7 +192,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
           cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
             -DXCLUSTER_PACKAGE_FORMATS=DEB
-          cmake --build build --target package_release --parallel $(nproc)
+          cmake --build build --target package_release --parallel $(nproc) -- -k
         timeout-minutes: 150
 
       - name: Check packages
@@ -313,7 +313,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE" # the commit shown by --version
           cmake -S . -B build -DXCLUSTER_STABLE_RELEASE=${{ inputs.stable }} -DPACKAGE_RELEASE=${{ github.run_number }} \
             -DXCLUSTER_PACKAGE_FORMATS=ARCH
-          cmake --build build --target package_release --parallel $(nproc)
+          cmake --build build --target package_release --parallel $(nproc) -- -k
         timeout-minutes: 150
 
       - name: Check packages

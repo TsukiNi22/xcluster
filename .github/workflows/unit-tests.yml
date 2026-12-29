@@ -58,7 +58,7 @@ jobs:
           set -e
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ inputs.type || 'Debug' }} -DBUILD_TESTS=ON
-          cmake --build build --parallel $(nproc)
+          cmake --build build --parallel $(nproc) -- -k
         timeout-minutes: 90
 
       - name: Show ccache stats
