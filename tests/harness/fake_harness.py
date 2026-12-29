@@ -67,10 +67,13 @@ class Core:
         self.core = subprocess.Popen([binary or BIN, "serve", *args], env=self.env, stdout=err, stderr=err, cwd=self.T)
         err.close()
         if wait:
-            for _ in range(200):
-                if self.answers():
+            for _ in range(600):  # a sanitized core restoring its sessions takes longer
+                if self.answers() or self.core.poll() is not None:
                     break
                 time.sleep(0.1)
+            if not self.answers():  # why, in the log of the check: the folder of the core goes away with it
+                with open(f"{self.T}/core.err", "rb") as said:
+                    print(f"core not answering (exit code {self.core.poll()}), end of its stderr:\n" + said.read()[-6000:].decode(errors="replace"), flush=True)
             time.sleep(0.3)
 
     def interface(self) -> None:
