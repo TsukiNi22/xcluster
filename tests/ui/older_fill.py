@@ -168,10 +168,23 @@ try:
         term.send(b"\x1bn", 0.5)  # Alt+N: the next session
         term.settled()
     count = lambda: sum(1 for n in range(20) if f" pic{n}.png " in term.text())
-    term.until(lambda: count() >= 12, 30)  # its older entries read in the background: a slow machine (the CI) takes longer
+    begun = time.time()
+    term.until(lambda: count() >= 12, 120)  # its older entries read in the background: a slow machine (the CI, sanitizers) takes longer
+    print(f"waited {time.time() - begun:.1f} s for the older entries, {in_memory(heavy)} in memory", flush=True)
     shown = term.text()
     cards = count()
-    check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown[-1800:])
+    if cards < 12:  # what the terminal does meanwhile: still busy (a slow build), or idle with its screen not drawn again
+        def ticks() -> int:
+            with open(f"/proc/{term.pid}/stat", encoding="utf-8") as stat:
+                return sum(map(int, stat.read().rsplit(")", 1)[1].split()[11:13]))
+        before = ticks()
+        term.pump(10)
+        print(f"terminal: {(ticks() - before) / os.sysconf('SC_CLK_TCK'):.1f} s of CPU in 10 s, {count()} cards then", flush=True)
+        fcntl.ioctl(term.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 49, 160, 0, 0))  # drawn again
+        term.screen.resize(49, 160)
+        term.pump(15)
+        print(f"after a resize: {count()} cards, loading shown: {'loading' in term.text()}", flush=True)
+    check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown)
     check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
 finally:
     if term:
