@@ -26,6 +26,9 @@ from fake_stop import stop_instance
 T = tempfile.mkdtemp(prefix="xc-olderfill-")
 BIN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "xcluster")
 FAKE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "harness", "fake_claude.py")
+# under a sanitizer (XC_SANITIZED) the terminal is several times slower: fewer and smaller heavy cards, still past the 8 MB kept
+# and still more than the view needs
+HEAVY, WEIGHT = (14, 1_100_000) if os.environ.get("XC_SANITIZED") else (20, 1_200_000)
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("XCLUSTER_")}
 ENV.update(XCLUSTER_CONFIG_DIR=f"{T}/cfg", XCLUSTER_DATA_DIR=f"{T}/data", XCLUSTER_SOCKET=f"{T}/sock", XDG_RUNTIME_DIR=f"{T}/run",
            XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", TERM="xterm-256color", FAKE_CLAUDE_LOG=f"{T}/fake.log")
@@ -150,9 +153,9 @@ try:
     heavy = (ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "heavy"}).get("data") or {}).get("id", "s2")
     until(lambda: state(mixed) == "idle" and state(heavy) == "idle")
     stop(core)
-    # 43 short answers, then two cards of pictures of ~600 KB (together past 1 MB); 20 cards of 1.2 MB (24 MB)
+    # 43 short answers, then two cards of pictures of ~600 KB (together past 1 MB); HEAVY cards of WEIGHT bytes (24 MB, 15 under a sanitizer)
     write_log(mixed, [(1, f"answer {i}") for i in range(43)] + [(7, card(100, 600_000)), (7, card(101, 600_000))])
-    write_log(heavy, [(7, card(i, 1_200_000)) for i in range(20)])
+    write_log(heavy, [(7, card(i, WEIGHT)) for i in range(HEAVY)])
     core = serve("--restore")
     until(lambda: in_memory(mixed) >= 45 and in_memory(heavy) >= 3)
     check("two heavy entries at the end: every entry before them still in memory", in_memory(mixed) == 45, str(in_memory(mixed)))
@@ -163,11 +166,11 @@ try:
     if "asked again at the next start" in term.text():  # the popup of the start (restore / map this computer): no
         term.send(b"n", 1.5)
     for _ in range(4):
-        if "pic19.png" in term.text():
+        if f"pic{HEAVY - 1}.png" in term.text():
             break
         term.send(b"\x1bn", 0.5)  # Alt+N: the next session
         term.settled()
-    count = lambda: sum(1 for n in range(20) if f" pic{n}.png " in term.text())
+    count = lambda: sum(1 for n in range(HEAVY) if f" pic{n}.png " in term.text())
     begun = time.time()
     term.until(lambda: count() >= 12, 120)  # its older entries read in the background: a slow machine (the CI, sanitizers) takes longer
     print(f"waited {time.time() - begun:.1f} s for the older entries, {in_memory(heavy)} in memory", flush=True)
@@ -185,7 +188,7 @@ try:
         term.pump(15)
         print(f"after a resize: {count()} cards, loading shown: {'loading' in term.text()}", flush=True)
     check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown)
-    check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
+    check("      every entry in memory now", in_memory(heavy) == HEAVY, str(in_memory(heavy)))
 finally:
     if term:
         term.kill()

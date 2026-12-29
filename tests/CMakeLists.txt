@@ -128,6 +128,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Asan")
     # display_shapes caps the memory of the terminal, where the shadow of a sanitizer does not fit: any ASAN_OPTIONS tells it
     set_property(TEST display_shapes APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1")
     set_property(TEST footprint APPEND PROPERTY ENVIRONMENT "XC_SANITIZED=1") # its limits are those of a plain build
+    set_property(TEST older_fill APPEND PROPERTY ENVIRONMENT "XC_SANITIZED=1") # its heavy entries lighter: a slower terminal
 endif()
 set_tests_properties(layout_audit PROPERTIES TIMEOUT 1200)
 # past its time: asked to end, so the runner removes what the check made (CMake 3.27+, ignored before)
