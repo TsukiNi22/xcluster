@@ -136,6 +136,14 @@ _cold static std::optional<std::string> rewind_point_(const std::string& claudeI
 
 _cold void cluster::Session::answer(const std::string& requestId, const std::string& behavior, const std::string& message)
 {
+    // allowed after a restart, its agent not started yet: started first, the mode switch below is written to it
+    if (behavior != "deny" && this->persistent()) {
+        std::unique_lock<std::mutex> peek(this->_mutex);
+        const bool stopped = std::any_of(this->_data.permissions.begin(), this->_data.permissions.end(),
+            [&](const cluster::Permission& p) {return p.safety && (requestId.empty() ? !p.hidden : p.requestId == requestId);});
+        peek.unlock();
+        if (stopped && !this->up_()) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "session " + this->_data.spec.id + " was replaced: allow it again");
+    }
     std::unique_lock<std::mutex> lock(this->_mutex);
     auto it = std::find_if(this->_data.permissions.begin(), this->_data.permissions.end(),
         [&](const cluster::Permission& p) {return requestId.empty() ? !p.hidden : p.requestId == requestId;});
@@ -163,7 +171,7 @@ _cold void cluster::Session::answer(const std::string& requestId, const std::str
             this->write_({{"type", "control_request"}, {"request_id", "mode-ask-" + std::to_string(cluster::now())},
                 {"request", {{"subtype", "set_permission_mode"}, {"mode", "default"}}}});
         }
-        this->_restoreAfter = this->_data.metrics.turns + (this->_data.state == cluster::State::Idle ? 1 : 2);
+        this->_restoreAfter = this->_data.metrics.turns + (this->_data.state == cluster::State::Idle || this->_data.state == cluster::State::Starting ? 1 : 2);
         const std::string after = stopped.later ? "allowed by the user (put on later): " : "allowed by the user after the safety check: ";
         this->entry_(cluster::EntryKind::System, after + cluster::one_line(stopped.description, 160));
         this->touch_();

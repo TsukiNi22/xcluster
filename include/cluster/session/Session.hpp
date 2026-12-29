@@ -252,6 +252,7 @@ class Session {
         _cold void turnDone_(const std::string& text, const bool error);
         _cold void dispatch_(const cluster::Queued& prompt);  // claude: written now, recorded once written (lock held)
         _cold void dispatchNext_(void);                         // the next queued one, out of the queue once written (lock held)
+        _cold _nodiscard bool up_(void);                        // its agent running, started when it is not; false: retired
         _cold bool give_(cluster::Queued prompt);               // written or queued; false: retired, nothing taken
         _cold _nodiscard bool down_(void) const;                // its agent not running: started again by what needs it
         _cold void queue_(void);                                // snapshot of the queue

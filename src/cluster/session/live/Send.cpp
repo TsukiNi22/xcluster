@@ -150,6 +150,23 @@ _cold bool cluster::Session::wake(void)
     return this->give_(prompt);
 }
 
+_cold bool cluster::Session::up_(void)
+{
+    if (!this->down_()) return true;
+    // its reader itself never joins itself (and never waits for what is joining it)
+    if (std::this_thread::get_id() == this->_workerId.load()) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "session " + this->_data.spec.id + " just stopped");
+    const std::lock_guard<std::recursive_mutex> life(this->_life);
+    {
+        std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_retired) return false; // a replacement ran meanwhile: never an agent started on the old object
+    }
+    if (this->down_()) { // again: a stop or a take-back was running, it has ended
+        if (this->_worker.joinable()) this->_worker.join();
+        this->start();
+    }
+    return true;
+}
+
 _cold bool cluster::Session::give_(cluster::Queued prompt)
 {
     // the !commands run since the last prompt: given with it (like Claude Code), never with a wake-up (taken back, they would be lost for the agent)
@@ -190,19 +207,7 @@ _cold bool cluster::Session::give_(cluster::Queued prompt)
         }
     }
     if (this->persistent()) {
-        if (this->down_()) {
-            // its reader itself never joins itself (and never waits for what is joining it)
-            if (std::this_thread::get_id() == this->_workerId.load()) throw utils::exception::ErrorException(utils::exception::InternalCode::NotRunning, "session " + this->_data.spec.id + " just stopped");
-            const std::lock_guard<std::recursive_mutex> life(this->_life);
-            {
-                std::lock_guard<std::mutex> lock(this->_mutex);
-                if (this->_retired) return false; // a replacement ran meanwhile: never an agent started on the old object
-            }
-            if (this->down_()) { // again: a stop or a take-back was running, it has ended
-                if (this->_worker.joinable()) this->_worker.join();
-                this->start();
-            }
-        }
+        if (!this->up_()) return false;
         std::lock_guard<std::mutex> lock(this->_mutex);
         if (this->_retired) return false;
         const bool running = this->_data.state == cluster::State::Working || this->_data.state == cluster::State::Waiting || this->_takingBack || this->_hold;
