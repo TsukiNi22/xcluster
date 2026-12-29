@@ -114,6 +114,7 @@ _cold void cluster::Session::stop(void)
         for (int i = 0; i < 30 && this->_running > 0; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         if (this->_running > 0) ::kill(this->_running, SIGKILL);
+        this->_goneAt = cluster::now_ms(); // a process it left may hold its pipes: never waited for
         this->_worker.join();
     }
     std::lock_guard<std::mutex> lock(this->_mutex);

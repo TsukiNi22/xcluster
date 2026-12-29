@@ -48,7 +48,7 @@ File Description:
 #include <set>
 #include <map>
 
-static constexpr std::int64_t FORCE_READ_MS = 2000; // a forced stop: its pipes read that long at most
+static constexpr std::int64_t FORCE_READ_MS = 2000; // a stop: its pipes read that long at most once its agent is gone
 
 namespace cluster::session_detail { // namespace start
 
@@ -119,8 +119,8 @@ _cold void cluster::Session::read_(void)
     std::set<int> closed;
     while (open > 0) {
         if (this->_detach) return; // handed over to the next version: its pipes left open, its process running
-        // a forced stop: its agent is dead, a process detached from it may hold these pipes for ever
-        if (const std::int64_t forced = this->_forcedAt; forced != 0 && cluster::now_ms() - forced > FORCE_READ_MS) {
+        // a stop, forced or not: its agent is dead, a process detached from it may hold these pipes for ever
+        if (const std::int64_t gone = this->_forcedAt != 0 ? this->_forcedAt.load() : this->_goneAt.load(); gone != 0 && cluster::now_ms() - gone > FORCE_READ_MS) {
             for (const int fd: {outFd, errFd})
                 if (!closed.contains(fd)) {
                     poll.unlink(fd);

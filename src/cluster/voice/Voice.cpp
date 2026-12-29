@@ -252,10 +252,8 @@ _cold void cluster::Voice::listen_(void)
     // voice-listen: one JSON object per sentence on stdout, the partial hypothesis on stderr
     utils::encapsulation::Pipe out;
     utils::encapsulation::Pipe err;
-    out.trigger();
-    err.trigger();
-    for (const int fd: {out.getRead(), out.getWrite(), err.getRead(), err.getWrite()})
-        ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+    cluster::open_pipe(out);
+    cluster::open_pipe(err);
     utils::encapsulation::Process process;
     process.dup(out.getWrite(), STDOUT_FILENO);
     process.dup(err.getWrite(), STDERR_FILENO);

@@ -401,12 +401,22 @@ _cold std::string cluster::Manager::permissionMode_(const cluster::Snapshot& sna
 
 _cold cluster::Json cluster::Manager::loadOlder(const std::string& id, const std::size_t count)
 {
-    // an interface scrolled to the top of a transcript: its older entries back in memory (the core keeps them; every interface sees them)
+    // an interface scrolled to the top of a transcript: its older entries back in memory (the core keeps them; every interface sees them).
+    // One read per session at a time: an interface waiting at the top asks again every few seconds, and reads of a big log piling up
+    // would starve everything else (the answer it waits for included)
+    {
+        const std::lock_guard<std::mutex> lock(this->_olderMutex);
+        if (!this->_olderBusy.insert(id).second) return {{"loaded", 0}, {"busy", true}};
+    }
+    const std::shared_ptr<void> done(nullptr, [this, &id](void*) {
+        const std::lock_guard<std::mutex> lock(this->_olderMutex);
+        this->_olderBusy.erase(id);
+    });
     if (this->_replica) return this->call({{"cmd", "older"}, {"session", id}, {"count", count}});
     const std::shared_ptr<cluster::Session> session = this->get_(this->resolve(id));
     const std::size_t loaded = session->loadOlder(std::clamp<std::size_t>(count, 1, 5000));
     ++this->_version;
-    return {{"loaded", loaded}, {"older", session->snapshot().older}};
+    return {{"loaded", loaded}, {"older", session->snapshotLight().older}};
 }
 
 _cold void cluster::Manager::limitMemory_(const std::vector<std::shared_ptr<cluster::Session>>& sessions)

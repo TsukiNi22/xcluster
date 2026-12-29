@@ -45,6 +45,24 @@ File Description:
 #include <set>
 #include <map>
 
+_cold void cluster::open_pipe(utils::encapsulation::Pipe& pipe)
+{
+    std::array<int, 2> ends{-1, -1};
+    if (::pipe2(ends.data(), O_CLOEXEC) != 0) throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no pipe for the program"); // xstyle: ignore LU-SYSCALL (close-on-exec from its making: Pipe::trigger has no flags)
+    pipe.setRead(ends[0]);
+    pipe.setWrite(ends[1]);
+    // past the ones a child is given (0 to 3): a dup2 onto itself would leave it close-on-exec
+    for (const int end: {0, 1}) {
+        const int fd = pipe.getFds()[static_cast<std::size_t>(end)];
+        if (fd > 3) continue;
+        const int moved = ::fcntl(fd, F_DUPFD_CLOEXEC, 4);
+        if (moved == -1) throw utils::exception::ErrorException(utils::exception::InternalCode::Communication, "no pipe for the program");
+        ::close(fd);
+        if (end == 0) pipe.setRead(moved);
+        else pipe.setWrite(moved);
+    }
+}
+
 // the commands running (their pid): stopped at the quit, waited for (no process, pipe or poll left at the end)
 static std::mutex captures_mutex_;
 
@@ -241,9 +259,7 @@ _cold static cluster::Captured capture_(const std::vector<std::string>& args, co
     utils::encapsulation::Process process;
 
     // stdout + stderr of the child into the pipe, stdin from /dev/null; env -C for the folder (only dup2 + exec in the child)
-    out.trigger();
-    for (const int fd: {out.getRead(), out.getWrite()})
-        ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+    cluster::open_pipe(out);
     const int null = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
     process.dup(out.getWrite(), STDOUT_FILENO);
     process.dup(out.getWrite(), STDERR_FILENO);

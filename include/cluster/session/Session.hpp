@@ -165,6 +165,7 @@ class Session {
         bool _deaf = false;                 // it answered nothing: interrupted again, it is stopped (started again by the next prompt)
         bool _killing = false;              // stopped on purpose for that: its end is no failure
         std::atomic<std::int64_t> _forcedAt{0};   // a forced stop under way since (ms): nothing its agent says is read any more
+        std::atomic<std::int64_t> _goneAt{0};     // stop(): its agent ended or killed since (ms), its pipes read a moment more at most
         std::string _marker;                // XCLUSTER_AGENT of its agent: what it started, even detached from it
         std::uint64_t _agentStart = 0;      // the start time of that process: never another one that took its pid
         std::int64_t _heard = 0;            // the last line read from its agent (ms), its start before the first one

@@ -322,9 +322,7 @@ _cold void cluster::Auth::storeKey(const std::string& provider, const std::strin
         // (close-on-exec ends: only the stdin copy of the child stays open, it sees the end of the key)
         utils::encapsulation::Pipe in;
         utils::encapsulation::Process process;
-        in.trigger();
-        for (const int fd: {in.getRead(), in.getWrite()})
-            ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+        cluster::open_pipe(in);
         process.dup(in.getRead(), STDIN_FILENO);
         (void)process.spawn("secret-tool", {"store", "--label=xcluster " + provider, "application", "xcluster", "provider", provider});
         in.closeRead();

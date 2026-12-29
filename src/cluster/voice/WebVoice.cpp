@@ -64,10 +64,8 @@ _cold void cluster::WebVoice::start_(void)
     if (!cluster::trim(conf.listenLanguage).empty()) args.insert(args.end(), {"--language", cluster::trim(conf.listenLanguage)});
     this->_in = std::make_unique<utils::encapsulation::Pipe>();
     this->_out = std::make_unique<utils::encapsulation::Pipe>();
-    this->_in->trigger();
-    this->_out->trigger();
-    for (const int fd: {this->_in->getRead(), this->_in->getWrite(), this->_out->getRead(), this->_out->getWrite()})
-        ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+    cluster::open_pipe(*this->_in);
+    cluster::open_pipe(*this->_out);
     this->_process = std::make_unique<utils::encapsulation::Process>();
     this->_process->dup(this->_in->getRead(), STDIN_FILENO);
     this->_process->dup(this->_out->getWrite(), STDOUT_FILENO);

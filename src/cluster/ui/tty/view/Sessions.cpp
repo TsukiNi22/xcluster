@@ -40,9 +40,9 @@ void cluster::tty_ui::TtyUi::shownRefresh_(void) const
     if (this->_shownDepth > 0) return;
     const std::string grouped = this->_manager.ui("group_by_category", "");
     if (this->_shownSet && this->_manager.version() == this->_shownVersion && grouped == this->_shownGrouped) return;
+    this->_shownVersion = this->_manager.version(); // read first: a change made while the list is copied draws it again
     this->_shown = this->_manager.shown();
     this->_shownHeads = this->_manager.shownHeads(this->_shown);
-    this->_shownVersion = this->_manager.version();
     this->_shownGrouped = grouped;
     this->_shownSet = true;
 }

@@ -36,6 +36,10 @@ File Description:
     #include <vector>               // std::vector
     #include <set>                  // std::set
 
+namespace utils::encapsulation { // namespace start
+class Pipe;
+} // namespace end
+
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
 /* STRUCT */
@@ -211,6 +215,8 @@ _cold _nodiscard std::int64_t next_clock(const std::string& hhmm); // the next t
 
 /* processes */
 _cold _nodiscard bool has_command(const std::string& name);
+// close-on-exec from its making: a program another thread starts meanwhile never holds an end (its reader would never see it closed)
+_cold void open_pipe(utils::encapsulation::Pipe& pipe);
 _cold _nodiscard cluster::Captured capture(const std::vector<std::string>& args, const std::string& cwd = "", const int timeout = 10, std::atomic<int>* pidOut = nullptr);
 // a big output read whole (a clipboard): its size told as it comes (10 times a second at most), stopped past limit bytes (its program killed, code -2)
 _cold _nodiscard cluster::Captured capture_big(const std::vector<std::string>& args, const int timeout, const std::size_t limit, const std::function<void(std::size_t)>& told);

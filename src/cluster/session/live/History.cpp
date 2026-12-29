@@ -120,6 +120,7 @@ _cold std::size_t cluster::Session::loadOlder(const std::size_t count)
     std::size_t window = count + 64;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
+        if (this->_data.older == 0 && !this->_data.entries.empty()) return 0; // all here already: the log not read again
         window += this->_data.entries.size();
     }
     std::deque<cluster::Entry> tail;

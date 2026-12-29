@@ -216,6 +216,8 @@ class Manager {
         std::atomic<bool> _startDecided{false};         // startGlobal called once: no question of the previous run, or answered. Before it the tick starts nothing
         std::int64_t _globalRestart = 0;                // last time the global session was started again (its process ended)
         std::atomic<bool> _closing{false};              // xcluster quits: the agents ending are not an error
+        std::mutex _olderMutex;                         // guards _olderBusy
+        std::set<std::string> _olderBusy;               // sessions whose older entries are being read
         std::map<std::string, int> _replies;            // sessions whose next turn ends are sent back to the global session
         std::set<std::string> _oneShot;                 // sessions to close once their answer is relayed (untouched by the user since)
         std::set<std::pair<std::string, std::string>> _written; // (from, to): a session wrote to another one, its answer not sent yet (session_policy)

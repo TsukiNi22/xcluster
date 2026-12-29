@@ -46,11 +46,6 @@ File Description:
 #include <set>
 #include <map>
 
-_cold static void cloexec_(const int fd)
-{
-    if (fd >= 0) ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
-}
-
 /* constructor */
 _cold cluster::Session::Session(cluster::Launch launch)
     : _launch(std::move(launch))
@@ -186,8 +181,7 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
         cluster::expand_home(this->_data.spec.cwd).string()};
     envArgs.insert(envArgs.end(), args.begin(), args.end());
     utils::encapsulation::Pipe environment;
-    environment.trigger();
-    cloexec_(environment.getWrite());
+    cluster::open_pipe(environment);
     for (std::size_t written = 0; written < variables.size();) {
         const ssize_t size = ::write(environment.getWrite(), variables.data() + written, variables.size() - written);
         if (size <= 0) throw utils::exception::ErrorException(utils::exception::InternalCode::Write, "the environment of the agent not written");
@@ -198,11 +192,9 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     utils::encapsulation::Pipe in;
     utils::encapsulation::Pipe out;
     utils::encapsulation::Pipe err;
-    in.trigger();
-    out.trigger();
-    err.trigger();
-    for (const int fd: {in.getRead(), in.getWrite(), out.getRead(), out.getWrite(), err.getRead(), err.getWrite()})
-        cloexec_(fd);
+    cluster::open_pipe(in);
+    cluster::open_pipe(out);
+    cluster::open_pipe(err);
     if (!input) in.closeWrite();
 
     std::unique_ptr<utils::encapsulation::Process> process = std::make_unique<utils::encapsulation::Process>();
@@ -245,7 +237,7 @@ _cold void cluster::Session::spawn_(const std::vector<std::string>& args, const 
     this->_running = pid;
     this->_marker = marker;
     this->_agentStart = cluster::process_start(pid);
-    this->_forcedAt = 0;
+    this->_forcedAt = this->_goneAt = 0;
     this->_data.lastError.clear();
     this->_stderr.clear();
     this->_costBase = this->_data.metrics.cost;

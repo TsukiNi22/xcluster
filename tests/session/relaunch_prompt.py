@@ -3,6 +3,8 @@
 # its order. Two changes at once: both applied, none lost. The change failing: the prompt goes to the session as it was.
 # Usage: tests/session/relaunch_prompt.py [path/to/xcluster]   (default: <repository>/xcluster)
 """A prompt during the replacement of a session."""
+import os
+import signal
 import threading
 import time
 
@@ -54,6 +56,16 @@ try:
     listed = c.listed(sid)
     check("... both applied", "sonnet" in listed.get("backend", "") and listed.get("effort") == "high", str(listed)[:300])
     check("... the prompt given", c.wait(lambda: any("PROMPT-DURING-BOTH" in p for p in c.prompts()), 15), str(c.prompts()[-4:]))
+
+    # a process the agent left holds its outputs after it: the change never waits for that one to end
+    c.wait(lambda: c.listed(sid).get("state") == "idle" and c.listed(sid).get("queued") == 0, 15)
+    c.ask({"cmd": "send", "session": sid, "text": "leave-a-process"})
+    c.wait(lambda: "LEFT " in c.log() and c.listed(sid).get("state") == "idle", 15)
+    left = [int(line[5:]) for line in c.log().splitlines() if line.startswith("LEFT ")]
+    during({"cmd": "model", "session": sid, "effort": "medium"}, "PROMPT-AFTER-THE-LEFT", "a process left behind")
+    check("... one was left", left != [], c.log()[-300:])
+    for pid in left:
+        os.kill(pid, signal.SIGKILL)
 
     # the change failing: its agent not installed any more (an effort: a new agent needed; the session idle, nothing deferred)
     c.wait(lambda: c.listed(sid).get("state") == "idle" and c.listed(sid).get("queued") == 0, 15)

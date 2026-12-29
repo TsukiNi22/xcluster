@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # a stand-in for `claude` (stream-json): logs each user message it receives, answers "ok" to it
-import json, os, select, signal, sys, time
+import json, os, select, signal, subprocess, sys, time
 log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 if os.environ.get("FAKE_CLAUDE_STUBBORN"):  # slow to stop (SIGTERM ignored, alive after its input closed): only SIGKILL ends it
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -80,6 +80,9 @@ while True:
         continue
     content = msg.get("message", {}).get("content", "")
     log.write("PROMPT " + json.dumps(content) + "\n"); log.flush()
+    if "leave-a-process" in json.dumps(content):  # a process of its own left running, holding its outputs after it ends
+        left = subprocess.Popen(["sleep", "120"], stdin=subprocess.DEVNULL, start_new_session=True)
+        log.write("LEFT " + str(left.pid) + "\n"); log.flush()
     if transcript:
         record("user", content)
     if "mute" in json.dumps(content):  # nothing answered for a while (sending): the session works, no message yet; an interrupt ends it

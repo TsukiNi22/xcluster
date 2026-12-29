@@ -237,9 +237,7 @@ class Detector {
             if (verbose) args.push_back("--verbose"); // xstyle: ignore LU-VERBOSE (a flag of wake.py, not a log level)
             if (debug) args.push_back("--debug");
             this->_out = std::make_unique<utils::encapsulation::Pipe>();
-            this->_out->trigger();
-            for (const int fd: {this->_out->getRead(), this->_out->getWrite()})
-                ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
+            cluster::open_pipe(*this->_out);
             this->_process = std::make_unique<utils::encapsulation::Process>();
             this->_process->dup(this->_out->getWrite(), STDOUT_FILENO);
             this->_pid = this->_process->spawn(python, args);
