@@ -210,8 +210,10 @@ void cluster::tty_ui::TtyUi::askFieldSync_(void)
     if (this->_askEdit.empty()) {
         this->_askEditSaved = this->_editor.draft();
         this->historyReset_();
+        // what is written is kept, of a question put aside too; past a long run of questions, only the ones of this popup
         const std::string prefix = ask->requestId + ":";
-        std::erase_if(this->_askFields, [&prefix](const std::pair<const std::string, std::pair<cluster::Draft, std::string>>& kept) {return !kept.first.starts_with(prefix);}); // the questions answered
+        if (this->_askFields.size() > 64)
+            std::erase_if(this->_askFields, [&prefix](const std::pair<const std::string, std::pair<cluster::Draft, std::string>>& kept) {return !kept.first.starts_with(prefix);});
     }
     this->_askEdit = want;
     this->_askEditKey = key;

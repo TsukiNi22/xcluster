@@ -285,6 +285,10 @@ _cold void cluster::Manager::loadUsage_(void)
                 window.at = w.value("at", std::int64_t{0});
                 window.usedDollars = w.value("used_dollars", -1.0);
                 window.limitDollars = w.value("limit_dollars", -1.0);
+                if (vendor == "anthropic" && window.name == "extra usage" && !item.contains("dollars")) { // a file of before kept its cents
+                    window.usedDollars /= 100.0;
+                    window.limitDollars /= 100.0;
+                }
                 window.locked = w.value("locked", std::string());
                 report.windows.push_back(window);
             }
@@ -333,7 +337,7 @@ _cold void cluster::Manager::saveLimits_(void) const
         for (const cluster::UsageWindow& w: report.windows)
             windows.push_back({{"name", w.name}, {"used", w.used}, {"code", w.code}, {"reset", w.reset}, {"at", w.at}, {"used_dollars", w.usedDollars},
                 {"limit_dollars", w.limitDollars}, {"locked", w.locked}});
-        saved[vendor] = {{"windows", windows}, {"account_id", report.accountId}};
+        saved[vendor] = {{"windows", windows}, {"account_id", report.accountId}, {"dollars", true}};
     }
     if (saved.contains("anthropic")) {
         cluster::Json readings = cluster::Json::object();
@@ -1383,8 +1387,9 @@ _cold void cluster::Manager::refreshAccount_(void)
             const cluster::Json& e = (*json)["extra_usage"];
             cluster::UsageWindow window;
             window.name = "extra usage";
-            if (e.contains("used_credits") && e["used_credits"].is_number()) window.usedDollars = e["used_credits"].get<double>();
-            if (e.contains("monthly_limit") && e["monthly_limit"].is_number()) window.limitDollars = e["monthly_limit"].get<double>();
+            // the account counts its credits in cents (5000: a limit of 50 $)
+            if (e.contains("used_credits") && e["used_credits"].is_number()) window.usedDollars = e["used_credits"].get<double>() / 100.0;
+            if (e.contains("monthly_limit") && e["monthly_limit"].is_number()) window.limitDollars = e["monthly_limit"].get<double>() / 100.0;
             if (e.contains("utilization") && e["utilization"].is_number()) window.used = std::max(0.0, e["utilization"].get<double>() / 100.0);
             windows.push_back(window);
         }

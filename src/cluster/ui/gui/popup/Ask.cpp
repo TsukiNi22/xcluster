@@ -506,10 +506,15 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     tellInput->setVisible(ask.can("tell"));
     tellInput->telling = true;
     chatLayout->addWidget(tellInput);
-    tellInput->onEnter = [this, tellInput]() {
+    const std::string tellKept = ask.requestId + ":tell";
+    tellInput->onEnter = [this, tellInput, tellKept]() {
         const std::string done = this->manager.asking().tell(tellInput->plain());
-        if (done.empty()) tellInput->reset();
-        else this->message(done, true);
+        if (done.empty()) {
+            tellInput->reset();
+            this->askTyped.erase(tellKept);
+        } else {
+            this->message(done, true);
+        }
     };
     QShortcut* tellKey = new QShortcut(QKeySequence("Alt+R"), &dialog);
     QObject::connect(tellKey, &QShortcut::activated, &dialog, [chatBox, tellInput]() {
@@ -520,11 +525,25 @@ void cluster::gui_ui::Window::askQuestions(const cluster::Ask& ask)
     });
     chatBox->hide();
     layout->insertWidget(layout->count() - 1, chatBox);
-    chatInput->onEnter = [this, chatInput]() {
+    const std::string chatKept = ask.requestId + ":chat";
+    chatInput->onEnter = [this, chatInput, chatKept]() {
         const std::string done = this->manager.asking().chat(chatInput->plain());
-        if (done.empty()) chatInput->reset();
-        else this->message(done, true);
+        if (done.empty()) {
+            chatInput->reset();
+            this->askTyped.erase(chatKept);
+        } else {
+            this->message(done, true);
+        }
     };
+    // written and not sent when the popup was put aside: back in its field, the chat open
+    for (const auto &[field, key]: {std::pair<FieldEdit*, std::string>(chatInput, chatKept), std::pair<FieldEdit*, std::string>(tellInput, tellKept)}) {
+        const auto found = this->askTyped.find(key);
+        if (found != this->askTyped.end() && !found->second.empty()) {
+            field->setPlain(q_(found->second));
+            chatBox->show();
+        }
+        field->onEdit = [this, field = field, key = key]() {this->askTyped[key] = field->plain();};
+    }
     QPushButton* help = buttons->addButton("Help", QDialogButtonBox::HelpRole);
     QObject::connect(help, &QPushButton::clicked, &dialog, [this]() {this->openDocs("question");});
     QPushButton* chatButton = buttons->addButton("Chat about this", QDialogButtonBox::ActionRole);

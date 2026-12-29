@@ -755,6 +755,7 @@ class Window: public QMainWindow {
         QDialog* askDialog = nullptr;       // that dialog (not modal: the window behind stays usable)
         std::string askLater;               // the question put aside (Later, the question key): shown again once its session is left and shown again
         std::string askLaterOn;             // the session shown when it was put aside
+        std::map<std::string, std::string> askTyped;   // written in its chat / to its session, not sent: back with its popup (by request and field)
 
         _nodiscard bool askShownHere(const cluster::Ask& ask) const;
 

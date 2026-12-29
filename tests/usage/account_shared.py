@@ -31,7 +31,8 @@ class Usage(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         body = json.dumps({"five_hour": {"utilization": answer["five"], "resets_at": "2030-01-01T00:00:00Z"},
-                           "seven_day": {"utilization": 7, "resets_at": "2030-01-05T00:00:00Z"}}).encode()
+                           "seven_day": {"utilization": 7, "resets_at": "2030-01-05T00:00:00Z"},
+                           "extra_usage": {"is_enabled": True, "used_credits": 2331, "monthly_limit": 5000, "utilization": 46.62}}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -85,6 +86,13 @@ def windows(name: str) -> dict:
         return {w.get("name"): w.get("used_percent") for w in item.get("windows", [])}
     return {}
 
+def money(name: str) -> tuple:
+    for item in ask(f"{T}/{name}/sock", {"cmd": "usage", "vendor": "anthropic"}).get("data") or []:
+        for window in item.get("windows", []):
+            if window.get("name") == "extra usage":
+                return (window.get("used_dollars"), window.get("limit_dollars"))
+    return ()
+
 def login(uuid: str, name: str) -> None:
     # the account Claude Code is logged in with (~/.claude.json, written by claude /login)
     with open(f"{T}/home/.claude.json", "w", encoding="utf-8") as state:
@@ -116,6 +124,7 @@ try:
     while time.time() < deadline and windows("b").get("5h") != 42:
         time.sleep(1)
     check("the second core shows the same windows", windows("b") == windows("a"), json.dumps(windows("b")))
+    check("the extra usage: cents told as dollars, 23.31 of 50", money("a") == (23.31, 50) and money("b") == (23.31, 50), f"{money('a')} {money('b')}")
     check("from the shared copy: no request of its own", len(hits) == asked, str(len(hits)))
     deadline = time.time() + 60
     while time.time() < deadline and len(hits) == asked:

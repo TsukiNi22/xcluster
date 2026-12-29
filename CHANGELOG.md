@@ -33,6 +33,8 @@ The 3.24 release: the entries of v3.24.0 to v3.24.2 below are part of it.
 - `Alt+Q` only puts aside a question you are working on.
 
 ### Fixed
+- The extra usage of the account was shown 100 times too high: the account counts it in cents (`$23.31 / $50.00`).
+- What is written in a question (chat, message to its session) is kept when the question is put aside.
 - A prompt sent from the web page or the phone app is kept until the server confirms it (given back with its files otherwise), sent and drawn whole: after a code fence, past 30000 bytes, with region flags, over the size limit (said).
 - Ctrl+K: typing `compact:` in a search ended the program; a search never fails and a task of the screen which fails no longer stops the interface.
 - MCP tools no longer vanish when the core is away or starting again; refusals say why and who can change them.
