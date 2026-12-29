@@ -149,7 +149,8 @@ _cold void cluster::Manager::load(void)
         (void)read("one_shot", [&]() {this->_oneShot = state->value("one_shot", std::set<std::string>());});
         (void)read("subscribed", [&]() {this->_subscribed = state->value("subscribed", std::map<std::string, std::map<std::string, unsigned>>());});
         (void)read("kept", [&]() {
-            for (const auto& [id, kept]: state->value("kept", cluster::Json::object()).items())
+            const cluster::Json all = state->value("kept", cluster::Json::object()); // held while walked: items() of a temporary would outlive it
+            for (const auto& [id, kept]: all.items())
                 this->_kept[id] = {kept.value("text", std::string()), kept.value("at", std::int64_t(0)), kept.value("awaiting", false), 0};
         });
         if (state->contains("queued") && (*state)["queued"].is_object() && !(*state)["queued"].empty()) // sent again once their session runs (handoff_)
