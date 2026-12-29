@@ -18,6 +18,7 @@ File Description:
 #include "cluster/config/Settings.hpp"
 #include "cluster/session/Display.hpp"
 #include "cluster/session/Context.hpp"      // cluster::context_cap, context_text
+#include "cluster/base/Tools.hpp"           // cluster::debug
 #include "cluster/desktop/Machine.hpp"
 #include "cluster/app/StartMenu.hpp"
 #include "cluster/tools/Plugins.hpp"
@@ -227,8 +228,9 @@ _cold static std::vector<cluster::Action> generated_(cluster::Manager& manager, 
         return out;
     }
     if (cluster::lower(wanted).starts_with("compact:")) {
-        // a costly /compact: Cancel first (a stray Enter keeps the context as it is)
+        // a costly /compact: Cancel first (a stray Enter keeps the context as it is); not a session: a search being typed
         const std::string id = cluster::trim(wanted.substr(8));
+        if (!manager.snapshot(id)) return out;
         const std::string cost = manager.compactAsk(id, "");
         out.push_back({"cancel", "Cancel: keep the context as it is", "", "", false});
         out.push_back({"compact_go:" + id, "Compact now" + (cost.empty() ? std::string() : ": " + cost.substr(cost.find(' ') + 1)), "", "", false});
@@ -464,7 +466,11 @@ _cold std::vector<cluster::Action> cluster::filter_actions(const std::vector<clu
     // (new:, menu:<id>, delete:<id>) and the settings found too (after the actions as close; setting: alone: only them),
     // Enter opens the settings page at it
     if (manager != nullptr)
-        if (std::vector<cluster::Action> made = generated_(*manager, cluster::trim(filter)); !made.empty()) return made;
+        try {
+            if (std::vector<cluster::Action> made = generated_(*manager, cluster::trim(filter)); !made.empty()) return made;
+        } catch (const std::exception& e) { // the core refuses or does not answer: a search never fails, the text matched as usual
+            cluster::debug("palette", "the list of '" + filter + "' could not be made: " + e.what());
+        }
     const cluster::Config* config = manager != nullptr ? &manager->config() : nullptr;
     std::vector<std::pair<float, cluster::Action>> found;
     std::string wanted = cluster::trim(filter);

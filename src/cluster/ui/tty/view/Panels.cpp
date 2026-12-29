@@ -41,7 +41,7 @@ void cluster::tty_ui::TtyUi::contextSwitch_(void)
         } catch (const utils::exception::IException& e) {
             error = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
         }
-        this->_screen.Post([this, result, error]() {
+        this->post_([this, result, error]() {
             if (this->_mode != Mode::Message) return; // closed meanwhile
             if (!error.empty()) this->status_(error, true);
             else if (result && !result->message.empty()) {

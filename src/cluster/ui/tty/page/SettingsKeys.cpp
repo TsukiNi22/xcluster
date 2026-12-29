@@ -118,10 +118,10 @@ void cluster::tty_ui::TtyUi::settingsAction_(const std::string& key)
         cluster::guarded([this, what = key.substr(9), platform]() {
             try {
                 const std::string done = cluster::showcase(this->_manager, what, platform);
-                this->_screen.Post([this, done]() {this->status_(done);});
+                this->post_([this, done]() {this->status_(done);});
             } catch (const utils::exception::IException& e) {
                 const std::string error = e.info();
-                this->_screen.Post([this, error]() {this->status_(error, true);});
+                this->post_([this, error]() {this->status_(error, true);});
             }
             this->_screen.PostEvent(ftxui::Event::Custom);
         }).detach();

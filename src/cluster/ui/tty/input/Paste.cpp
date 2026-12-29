@@ -63,7 +63,7 @@ void cluster::tty_ui::TtyUi::paste_(void)
             const bool done = !items.empty() || !text.empty();
             if (!done && note.empty()) note = "nothing to paste";
             busy.end(done, done ? std::string("imported") : note);
-            this->_screen.Post([this, items, text, note, key]() {
+            this->post_([this, items, text, note, key]() {
                 if (key != this->_askEditKey) { // the popup opened, moved or closed meanwhile: never pasted elsewhere
                     this->status_("the field changed while the clipboard was read: nothing pasted", true);
                     return;
@@ -79,7 +79,7 @@ void cluster::tty_ui::TtyUi::paste_(void)
             return done;
         };
         const bool ok = import();
-        this->_screen.Post([this, ok]() {this->attached_(ok);});
+        this->post_([this, ok]() {this->attached_(ok);});
     });
 }
 

@@ -48,7 +48,7 @@ void cluster::tty_ui::TtyUi::openImprove_(const std::string& text, const bool tr
         } catch (const utils::exception::IException& e) {
             why = e.info();
         }
-        this->_screen.Post([this, id, why, text]() {
+        this->post_([this, id, why, text]() {
             if (text != this->_improveSent) return; // another one asked since
             this->_improveId = id;
             this->_improveError = why;
@@ -217,7 +217,7 @@ void cluster::tty_ui::TtyUi::askHelper_(const std::string& text)
     this->_worker.push([this, text, session]() {
         const std::string why = this->_manager.helper().say(text, session);
         if (why.empty()) return;
-        this->_screen.Post([this, why, text]() {
+        this->post_([this, why, text]() {
             this->status_("helper: " + why, true);
             if (this->_helperText.empty()) this->_helperText = text;
         });

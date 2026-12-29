@@ -53,6 +53,22 @@ void cluster::tty_ui::TtyUi::terminalModes_(void) // xstyle: ignore CPP-SINGLE-S
     std::cout << "\x1b[?2004h\x1b[?1004h\x1b[>4;1m" << std::flush; // + Shift+Enter told apart from Enter (modifyOtherKeys level 1: only the keys that would be ambiguous) // xstyle: ignore LU-ANSI (modes of the terminal, no color)
 }
 
+void cluster::tty_ui::TtyUi::post_(std::function<void(void)> task)
+{
+    // a result of a thread brought back on the screen: what it does with it can ask the core, which can refuse
+    this->_screen.Post([this, task = std::move(task)]() {
+        try {
+            task();
+        } catch (const utils::exception::IException& e) {
+            cluster::debug("loop", "a posted task failed: " + e.info());
+            this->status_(cluster::one_line(e.info(), 160), true);
+        } catch (const std::exception& e) {
+            cluster::debug("loop", std::string("a posted task failed: ") + e.what());
+            this->status_(cluster::one_line(e.what(), 160), true);
+        }
+    });
+}
+
 void cluster::tty_ui::TtyUi::quit_(void)
 {
     // sessions running (a turn, prompts queued): asked what to do with them ([ui] quit_background), else the quit
@@ -167,7 +183,7 @@ void cluster::tty_ui::TtyUi::run_(const cluster::Action& action, const std::stri
         }
         this->_worker.push([this, action, input, session, running, settings]() {
             const cluster::ActionResult result = cluster::run_action(this->_manager, *this->_app.voice, action.id, session, input);
-            this->_screen.Post([this, result, running, settings]() {
+            this->post_([this, result, running, settings]() {
                 const bool over = settings && this->_mode == Mode::Settings; // still open: its answer told there, they read again (an account)
                 if (over && this->_note == running) this->_note.clear();
                 if (over && result.ui != "message") this->settingsBack_();
@@ -381,7 +397,24 @@ int cluster::tty_ui::TtyUi::run(void)
         return true;
     });
     cluster::debug("render", "terminal " + std::to_string(this->_screen.dimx()) + "x" + std::to_string(this->_screen.dimy()) + " (" + cluster::platform_summary() + ")");
-    this->_screen.Loop(root);
+    // what still gets out of the loop (the terminal library itself): told, the loop started again, the interface kept; 5 times
+    // in 10 s: out by the normal way below (draft kept, terminal given back)
+    for (int failed = 0, since = 0;;) {
+        try {
+            this->_screen.Loop(root);
+            break;
+        } catch (const std::exception& e) {
+            cluster::debug("loop", std::string("the loop failed: ") + e.what());
+            const int now = static_cast<int>(cluster::now());
+            if (now - since > 10) {
+                since = now;
+                failed = 0;
+            }
+            if (++failed >= 5) break;
+            this->status_(cluster::one_line(e.what(), 160), true);
+            this->terminalModes_();
+        }
+    }
     this->_worker.stop(); // the running job ends before the screen goes
     this->draftKeep_(true); // what is typed and not sent: kept for the next start (after it: its last word)
     // the terminal as it was: the frames buffer out first (it hides the cursor), then the modes off, the cursor

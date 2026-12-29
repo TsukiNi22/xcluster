@@ -149,7 +149,7 @@ void cluster::tty_ui::TtyUi::servicesRead_(const bool force)
         } catch (const utils::exception::IException& e) {
             got = {{"error", e.info()}};
         }
-        this->_screen.Post([this, got]() {
+        this->post_([this, got]() {
             this->_services = got.is_object() ? cluster::json_clean(got) : cluster::Json::object(); // nothing told: an empty one, drawn
             this->_servicesAt = cluster::now_ms();
             this->_servicesReading = false;
@@ -190,7 +190,7 @@ void cluster::tty_ui::TtyUi::svcRun_(const std::string& name, const std::string&
             message = std::string(e.info()).empty() ? std::string(e.what()) : std::string(e.info());
             failed = true;
         }
-        this->_screen.Post([this, name, message, failed]() {
+        this->post_([this, name, message, failed]() {
             this->_note = (failed ? "✗ " : "") + message;
             this->_servicesAt = 0; // read again
             if (name == "profiles" || name.starts_with("profile:")) { // a profile added, renamed, gone: its rows again

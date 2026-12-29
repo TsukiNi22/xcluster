@@ -222,7 +222,7 @@ void cluster::tty_ui::TtyUi::filter_(void)
             try {
                 made = cluster::actions(this->_manager, session);
             } catch (const std::exception&) {}
-            this->_screen.Post([this, session, version, made]() {
+            this->post_([this, session, version, made]() {
                 this->_actionFetching = false;
                 if (made.empty()) return;
                 this->_actionBase = made;

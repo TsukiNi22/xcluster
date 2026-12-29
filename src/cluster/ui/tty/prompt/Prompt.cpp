@@ -99,7 +99,7 @@ void cluster::tty_ui::TtyUi::submit_(void)
             (void)this->_manager.fail(text.starts_with("/") ? cluster::one_line(text, 70) : "Send the prompt \"" + cluster::one_line(text, 50) + "\"",
                 snap ? snap->spec.name + " (" + session + ")" : session, error, [this, session, text, images]() {this->_manager.send(session, text, false, images);});
         }
-        this->_screen.Post([this, local, error, draft]() {
+        this->post_([this, local, error, draft]() {
             if (!error.empty()) {
                 this->status_(error, true);
                 if (cluster::trim(this->_editor.text()).empty()) this->_editor.load(draft);

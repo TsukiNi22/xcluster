@@ -29,7 +29,7 @@ void cluster::tty_ui::TtyUi::rewind_(const int back)
         } catch (const utils::exception::IException& e) {
             error = e.info();
         }
-        this->_screen.Post([this, prompt, error, session]() {
+        this->post_([this, prompt, error, session]() {
             if (!prompt) {
                 this->status_(error, true);
                 return;
@@ -67,7 +67,7 @@ void cluster::tty_ui::TtyUi::takeBackRunning_(const bool sent)
             }
         }
         if (!prompt) this->_manager.interrupt(session);
-        this->_screen.Post([this, prompt, error, last, session]() {
+        this->post_([this, prompt, error, last, session]() {
             if (!prompt && last.empty()) {
                 this->status_(error, true);
                 return;

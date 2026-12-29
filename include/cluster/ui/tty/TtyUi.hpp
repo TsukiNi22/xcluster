@@ -726,6 +726,7 @@ class TtyUi {
         _nodiscard ftxui::Element progressBox_(const cluster::Progress& p) const;
 
         void terminalModes_(void);
+        void post_(std::function<void(void)> task); // run by the loop; what it throws is told, never out of the loop
 
         void settingsAction_(const std::string& key);
 

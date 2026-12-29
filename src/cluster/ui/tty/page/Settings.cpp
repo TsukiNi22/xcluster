@@ -169,7 +169,7 @@ void cluster::tty_ui::TtyUi::install_(const std::string& package)
     if ((std::getenv("WAYLAND_DISPLAY") != nullptr || std::getenv("DISPLAY") != nullptr) && cluster::has_command("pkexec")) {
         this->_worker.push([this, package]() {
             const std::string error = cluster::install_package(package, &this->_manager);
-            this->_screen.Post([this, package, error]() {this->_note = error.empty() ? package + " installed" : error;});
+            this->post_([this, package, error]() {this->_note = error.empty() ? package + " installed" : error;});
             this->_screen.PostEvent(ftxui::Event::Custom);
         });
         this->_note = "installing " + package + "…";
