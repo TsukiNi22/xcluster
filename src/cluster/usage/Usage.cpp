@@ -608,7 +608,7 @@ _cold std::optional<cluster::Json> cluster::account_usage(void)
     if (got.code != 0 || got.out.empty()) return std::nullopt;
     const cluster::Json json = cluster::json_parse(got.out, nullptr, false);
     if (!json.is_object() || !json.contains("five_hour")) return std::nullopt;
-    return json;
+    return std::optional<cluster::Json>(std::in_place, json); // a const Json converts two ways with libstdc++ 16
 }
 
 _cold static cluster::Json oauth_account_(void)

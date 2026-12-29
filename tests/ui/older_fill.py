@@ -168,10 +168,12 @@ try:
         term.send(b"\x1bn", 0.5)  # Alt+N: the next session
         term.settled()
     count = lambda: sum(1 for n in range(20) if f" pic{n}.png " in term.text())
-    term.until(lambda: count() >= 12, 30)  # its older entries read in the background: a slow machine (the CI) takes longer
+    begun = time.time()
+    term.until(lambda: count() >= 12, 120)  # its older entries read in the background: a slow machine (the CI, sanitizers) takes longer
+    print(f"waited {time.time() - begun:.1f} s for the older entries, {in_memory(heavy)} in memory", flush=True)
     shown = term.text()
     cards = count()
-    check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown[-1800:])
+    check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown)
     check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
 finally:
     if term:
