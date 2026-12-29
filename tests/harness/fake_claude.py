@@ -127,6 +127,17 @@ while True:
         import subprocess
         hog = subprocess.Popen([sys.executable, "-c", "x = bytearray(int(150e6)); x[::4096] = b'1' * len(x[::4096]); import time; time.sleep(600)"])
         log.write("HOG " + str(hog.pid) + "\n"); log.flush()
+    elif "todolist" in json.dumps(content) or "tododone" in json.dumps(content):  # its task list: an item open and one dropped, or all done
+        def listed(*items: tuple) -> None:
+            print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "tool_use", "id": f"td{len(items)}",
+                "name": "TodoWrite", "input": {"todos": [{"content": text, "status": status, "activeForm": text} for text, status in items]}}],
+                "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)
+            print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"td{len(items)}", "content": "ok"}]}}), flush=True)
+        if "tododone" in json.dumps(content):
+            listed(("write code", "completed"), ("write docs", "completed"))
+        else:
+            listed(("write code", "completed"), ("write docs", "in_progress"), ("run tests", "pending"))
+            listed(("write code", "completed"), ("write docs", "in_progress"))
     elif "toolout" in json.dumps(content):  # a thought and a tool whose result has 10 lines (folded in the transcript)
         print(json.dumps({"type": "assistant", "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": [{"type": "thinking", "thinking": "deep thought"},
             {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "seq 10"}}], "usage": {"input_tokens": 1, "output_tokens": 1}}}), flush=True)

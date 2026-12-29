@@ -83,8 +83,31 @@ def run_wait(rule: str, compact: bool) -> None:
     finally:
         c.clean()
 
+def run_todo() -> None:
+    """The reply of a sub-session says what its task list still owes, and nothing when all is done."""
+    c = Core("relaytodo", CONFIG.replace("{BATCH}", "0").replace("{SUB}", "false"), "fake_claude.py", AGENT, enabled=True)
+    try:
+        c.start()
+        c.wait(lambda: c.listed("g").get("state") == "idle", 20)
+        a = c.spawn("tw", parent="g")
+        c.wait(lambda: c.listed(a).get("state") == "idle", 20)
+        relayed = lambda: [p for p in c.prompts() if "[reply from tw" in p]
+        c.ask({"cmd": "send", "session": a, "text": "todolist", "reply": True, "from": "global", "origin": "mcp"})
+        check("todo state: its reply relayed", c.wait(lambda: len(relayed()) == 1, 30), str(c.prompts())[-600:])
+        first = relayed()[-1] if relayed() else ""
+        check("     with the items left open and the one removed before done, by name",
+              "[todo: 1/2 done; open:" in first and "write docs" in first and "removed before done:" in first and "run tests" in first, first[-400:])
+        waited = c.ask({"cmd": "wait", "session": a, "timeout": 5})
+        check("     session_wait tells it too", "write docs" in json.dumps(waited), json.dumps(waited)[-400:])
+        c.ask({"cmd": "send", "session": a, "text": "tododone", "reply": True, "from": "global", "origin": "mcp"})
+        check("     all done: its second reply", c.wait(lambda: len(relayed()) == 2, 30), str(c.prompts())[-600:])
+        check("     all done: nothing said of its list", "[todo:" not in (relayed()[-1] if len(relayed()) == 2 else "[todo:"), str(relayed())[-400:])
+    finally:
+        c.clean()
+
 run(3, True)
 run(0, False)
+run_todo()
 run_wait("session", True)
 run_wait("all", False)
 fake_harness.finish()

@@ -274,6 +274,7 @@ _cold void cluster::Session::dispatch_(const cluster::Queued& prompt)
     this->_worked = 0; // the work it does itself: counted again this turn
     this->_reminded = false;
     this->_turnCalls = 0;
+    if (!own_turn_(prompt)) this->_data.todoRemoved.clear(); // told with the reply of the turn before
     this->_mcpCalls = 0;
     this->_listNudged = false;
     this->_codeNudged = false;

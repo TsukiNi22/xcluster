@@ -138,6 +138,8 @@ Callbacks
 - Every `session_send` / `session_spawn` prompt answers back as `[reply from <name> (<id>)]` - also the turns woken up by a
   background task / Monitor of that session, once per end of turn. Then end your turn instead of waiting; `session_wait`
   only when you need the answer right now. `reply: false` for a prompt whose answer you do not need.
+- A reply ending with `[todo: ...]` has items left open or removed before done (none: all done). Before telling the user
+  something is finished, compare the answer with proofs (commit, file, test result).
 - A reply noted "(its background still runs ...)" is not the result yet: end your turn, the result comes as another
   `[reply from ...]` when its background is done. `[closed: ...]` (the session was closed) and `[stopped: ...]` (its agent
   stopped) mean no answer will come: restore / continue it or route the work elsewhere. The callbacks owed survive a

@@ -546,6 +546,7 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
                 : snap->state == cluster::State::Error || !snap->lastError.empty() ? std::string("error") : snap->stopped ? std::string("cancelled") : std::string("finished");
             data = {{"id", id}, {"state", cluster::state_name(snap->state)}, {"done", !busy()}, {"outcome", outcome}, {"finished", outcome == "finished"},
                 {"answer", cluster::head_utf8(answer, 6000)}};
+            if (!snap->spec.global && !cluster::todo_report(*snap).empty()) data["todo"] = cluster::todo_report(*snap);
             if (outcome == "cancelled") data["note"] = "its last turn was interrupted before it finished: not done (send it again or ask what is left)";
             else if (outcome == "error") data["note"] = "its last turn ended with an error: not done (" + cluster::one_line(snap->lastError, 200) + ")";
             if (busy()) data["note"] = "still working: wait again, or send with reply and go on (its answer will come back)";

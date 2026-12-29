@@ -89,10 +89,14 @@ _cold void cluster::Session::tool_(const std::string& id, const std::string& nam
     this->emit_(cluster::Event::Kind::Tool, cluster::tools_stat_name(name, input)); // the statistics (a skill by its name)
     this->nudge_(name);
     if (name == "TodoWrite") { // its list now (the Tasks session, its panel)
-        this->_data.todos.clear();
+        std::vector<cluster::Todo> before;
+        before.swap(this->_data.todos);
         for (const cluster::Json& todo: input.value("todos", cluster::Json::array()))
             if (todo.is_object())
                 this->_data.todos.push_back({"", todo.value("content", std::string()), todo.value("status", std::string("pending")), todo.value("activeForm", std::string())});
+        for (const cluster::Todo& old: before) // an open item the new list no longer has: told with its reply
+            if (old.status != "completed" && std::none_of(this->_data.todos.begin(), this->_data.todos.end(), [&old](const cluster::Todo& now) {return now.content == old.content;}))
+                this->_data.todoRemoved.push_back(old.content);
     }
     if (name == "TaskUpdate") { // Claude Code 2: its tasks one by one (TaskCreate: its number in the result)
         const std::string taskId = input.contains("taskId") ? (input["taskId"].is_string() ? input["taskId"].get<std::string>() : input["taskId"].dump(-1, ' ', false, cluster::JSON_LENIENT)) : "";
@@ -100,6 +104,7 @@ _cold void cluster::Session::tool_(const std::string& id, const std::string& nam
         for (auto it = this->_data.todos.begin(); it != this->_data.todos.end(); ++it) {
             if (it->id != taskId) continue;
             if (status == "deleted") {
+                if (it->status != "completed") this->_data.todoRemoved.push_back(it->content);
                 this->_data.todos.erase(it);
                 break;
             }

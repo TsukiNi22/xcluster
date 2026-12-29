@@ -21,6 +21,7 @@ File Description:
     #include <utils/utils.hpp>      // _nodiscard
     #include <nlohmann/json.hpp>    // nlohmann::json
     #include <algorithm>            // std::any_of, std::count_if
+    #include <functional>           // std::function
     #include <cstdint>              // std::int64_t
     #include <utility>              // std::pair
     #include <string>               // std::string
@@ -543,6 +544,7 @@ struct Snapshot {
     std::size_t older = 0;              // entries of its log before the first one here (memory kept by size: loaded again on demand, cmd older)
     std::vector<cluster::Todo> todos;   // its todo list now (its last TodoWrite)
     int todoCalls = 0;                  // tool calls since its list last changed (10 with an item still open: drawn stale)
+    std::vector<std::string> todoRemoved; // items taken off its list before they were done, this turn: told with its reply
     std::vector<cluster::SubAgent> agents;  // the agents it made (its Agent tool), the last 40
     cluster::ContextUsage context;      // its context by part (Claude Code), asked after each turn
     std::string turnOrigin;             // why its turn runs (the last one): user | mcp (another session, the global one) | task | schedule | wake (a callback of xcluster)
@@ -581,6 +583,27 @@ _nodiscard inline bool background_busy(const cluster::Snapshot& s) {return s.sta
 // its task list in the lists: done / total, stale when an item is open and the list untouched for 10 tool calls
 struct TodoCount {long done = 0; long total = 0; bool stale = false;};
 _nodiscard inline cluster::TodoCount todo_count(const cluster::Snapshot& s) {const long done = std::count_if(s.todos.begin(), s.todos.end(), [](const cluster::Todo& t) {return t.status == "completed";}); return {done, static_cast<long>(s.todos.size()), done < static_cast<long>(s.todos.size()) && s.todoCalls >= 10};};
+// what its list still owes, for who reads its reply (empty: all done, or no list)
+_nodiscard inline std::string todo_report(const cluster::Snapshot& s)
+{
+    std::string open, removed;
+    std::size_t done = 0, opened = 0;
+    const std::function<std::string(const std::string&)> name = [](const std::string& text) { // 80 bytes at most, never half a character
+        std::size_t end = text.size() < 80 ? text.size() : 80;
+        while (end > 0 && end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+        return "\"" + text.substr(0, end) + "\"";
+    };
+    for (const cluster::Todo& t: s.todos) {
+        if (t.status == "completed") ++done;
+        else if (++opened <= 12) open += (open.empty() ? "" : ", ") + name(t.content) + " (" + (t.status == "in_progress" ? "in progress" : "pending") + ")";
+    }
+    for (std::size_t i = 0; i < s.todoRemoved.size() && i < 12; ++i) removed += (removed.empty() ? "" : ", ") + name(s.todoRemoved[i]);
+    if (open.empty() && removed.empty()) return "";
+    if (opened > 12) open += ", +" + std::to_string(opened - 12) + " more";
+    if (s.todoRemoved.size() > 12) removed += ", +" + std::to_string(s.todoRemoved.size() - 12) + " more";
+    return "[todo: " + std::to_string(done) + "/" + std::to_string(s.todos.size()) + " done" + (open.empty() ? "" : "; open: " + open)
+        + (removed.empty() ? "" : "; removed before done: " + removed) + "]";
+}
 
 // The labels of a session: "a b c" (the tags, to edit) and "bugfix · #a #b" (its category and tags, to show)
 _nodiscard inline std::string join_labels(const std::vector<std::string>& tags) {std::string out; for (const std::string& tag: tags) out += (out.empty() ? "" : " ") + tag; return out;};
