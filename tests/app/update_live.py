@@ -35,6 +35,15 @@ def alive(pid: int) -> bool:
     except OSError:
         return False
 
+def descriptors(pid: int) -> dict:
+    found = {}
+    for number in os.listdir(f"/proc/{pid}/fd"):
+        try:
+            found[int(number)] = os.readlink(f"/proc/{pid}/fd/{number}")
+        except OSError:
+            pass  # closed meanwhile
+    return found
+
 def logged(c: Core, word: str) -> list:
     return [line.split(" ", 1)[1] for line in c.log().splitlines() if line.startswith(word + " ")]
 
@@ -71,7 +80,7 @@ def run(name: str, env: dict, fails: bool) -> None:
         started = sorted(logged(c, "PID"))
         children = [int(p) for p in logged(c, "CHILD")]
         time.sleep(1)
-        fds = len(os.listdir(f"/proc/{core}/fd"))
+        fds = descriptors(core)
 
         newer(c, copy)
         c.wait(lambda: hello(c).get("offered") == "99.0.0", 20)
@@ -92,8 +101,10 @@ def run(name: str, env: dict, fails: bool) -> None:
         check("the background shell alive" + said, bool(children) and all(alive(p) for p in children), str(children))
         check("the shell, the Monitor and the sub-agent still shown" + said, c.wait(lambda: agents(c, worker) == ["live-agent", "live-monitor", "live-shell"], 10), str(agents(c, worker)))
         check("the turn goes on" + said, c.listed(worker).get("state") == "working", json.dumps({k: c.listed(worker).get(k) for k in ("state", "queued", "step", "last_error", "warning")}))
-        after = len(os.listdir(f"/proc/{core}/fd"))
-        check("no descriptor lost on the way" + said, after <= fds + 3, f"{fds} -> {after}")
+        # one open for a request under way closes by itself, a lost one stays: the count given the time to come down
+        c.wait(lambda: len(descriptors(core)) <= len(fds) + 3, 30, 0.3)
+        after = descriptors(core)
+        check("no descriptor lost on the way" + said, len(after) <= len(fds) + 3, f"{len(fds)} -> {len(after)}\nbefore {sorted(fds.items())}\nafter {sorted(after.items())}")
 
         c.ask({"cmd": "allow", "session": guarded, "request_id": ((c.listed(guarded).get("permissions") or [{}])[0]).get("request_id", "perm-live")})
         check("the permission answered, its agent told" + said, c.wait(lambda: any("perm-live" in a for a in logged(c, "ANSWERED")), 15), c.log()[-500:])
