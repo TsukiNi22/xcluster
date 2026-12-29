@@ -915,7 +915,8 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
                 static_cast<std::uint64_t>(i == hitEntry ? 2 : matched ? 1 : 0), static_cast<std::uint64_t>(translated ? hashed(*translated) : 0)})
             mix_(stamp, value);
         CachedEntry& kept = cache.entries[i];
-        const bool recent = i + 20 >= frame.visible && clock - kept.at > 3000; // a file it names may have appeared since
+        // a file it names may have appeared since: read again, a big one (a card holding its pictures) more rarely, its size read
+        const bool recent = i + 20 >= frame.visible && clock - kept.at > 3000 + static_cast<std::int64_t>(e.text.size() / 8);
         const bool copied = copying && std::find(kept.blocks.begin(), kept.blocks.end(), copiedBlock) != kept.blocks.end();
         if (kept.stamp == stamp && !recent && !copied) {
             for (const Row& row: kept.rows)
@@ -1038,7 +1039,8 @@ ftxui::Element cluster::tty_ui::TtyUi::transcript_(const cluster::Snapshot& s, c
             add("(this entry could not be drawn: " + cluster::one_line(failure.what(), 120) + ")", "· ", "  ", ftxui::color(this->_theme.error));
         }
         // kept, except while it moves (audio played, "copied") or a display whose state is not in its text
-        const bool moving = this->_animating || (e.kind == cluster::EntryKind::Display && (!this->_audioStart.empty() || config.languageTerminal));
+        const bool moving = this->_animating || (e.kind == cluster::EntryKind::Display
+            && (!this->_audioStart.empty() || (config.languageTerminal && e.text.find(".md") != std::string::npos))); // .md: a report translated later
         this->_animating = this->_animating || animating;
         kept.stamp = moving || i == frame.typed ? 0 : stamp;
         kept.at = clock;
