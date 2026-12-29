@@ -248,6 +248,7 @@ public class MainActivity extends Activity {
         int width = Math.min(getResources().getDisplayMetrics().widthPixels, dp(560));
         middle.addView(box, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
         scroll.addView(middle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dimmed = true;
         setContentView(inset(scroll));
         searchNetwork(search, searching, found); // at once: the computer is often there
     }
@@ -311,6 +312,7 @@ public class MainActivity extends Activity {
 
     // ---- edge to edge: the page kept out of the status bar, the notch, the navigation bar and the keyboard, the bars of the page's theme ----
     private FrameLayout edge;
+    private boolean dimmed; // the connect screen: dark whatever the theme of the phone, so are its bars
 
     private boolean night() {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -319,7 +321,7 @@ public class MainActivity extends Activity {
     // the colour of the bars (the frame shows under them) and the icons on it: the dark / light theme of the page (its --bg)
     private void themeBars() {
         if (edge == null) return;
-        boolean dark = night();
+        boolean dark = dimmed || night();
         edge.setBackgroundColor(Color.parseColor(dark ? "#15171b" : "#f7f7f5"));
         if (Build.VERSION.SDK_INT >= 30) {
             // of the decor view, made when needed: Window.getInsetsController() throws on Android 11 before a view is set
@@ -479,6 +481,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        dimmed = false;
         setContentView(inset(web));
         web.loadUrl(url + "/");
         final Intent first = getIntent();

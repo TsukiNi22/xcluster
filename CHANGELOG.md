@@ -48,6 +48,7 @@ The 3.24 release: the entries of v3.24.0 to v3.24.2 below are part of it.
 - A session no longer stays stuck while its agent is started again (model, effort, context, folder, `/clear`, close) when a process left running, or another program started at the same moment, held the outputs of the old agent.
 - A long transcript of big entries no longer stays on “loading…” on a slow computer: its older entries are read once, not again every 3 seconds while the first read runs.
 - The session list of the terminal no longer stays out of date when a session changes while the list is being drawn.
+- Android app: the status and navigation bars are dark on the (dark) connect screen of a phone in its light theme.
 - Narrow terminal (80 columns and under): the session header drops whole fields instead of squeezing all of them, the settings keep their labels (help under the list when very narrow), “Map this computer?” keeps its buttons in sight.
 
 ## v3.24.2 (unofficial) - 2026-12-25
