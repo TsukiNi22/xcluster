@@ -380,7 +380,7 @@ ftxui::Element cluster::tty_ui::TtyUi::tasksView_(const int width, const int hei
                 const ftxui::Color tint = state == "running" ? t.ok : state == "queued" ? t.accent : state == "stopped" ? t.warn : state == "done" ? t.muted : state == "failed" ? t.error : t.warn;
                 const std::string mark = state == "running" ? "▶" : state == "queued" ? "◌" : state == "stopped" ? "⏸" : state == "done" ? "✓" : state == "failed" ? "✗" : "⊘";
                 const std::string session = job.value("session", std::string());
-                const std::string age = state == "queued" ? "#" + std::to_string(job.value("position", 0)) + " ETA " + span(job.value("eta_s", std::int64_t{0})) : state == "running" ? span(now - job.value("started", now))
+                const std::string age = state == "queued" ? "#" + std::to_string(job.value("position", 0)) + (job.contains("eta_s") ? " ETA " + span(job.value("eta_s", std::int64_t{0})) : std::string()) : state == "running" ? span(now - job.value("started", now))
                     : state == "stopped" ? "stopped" : span(now - job.value("ended", now)) + " ago";
                 const std::string id = job.value("id", std::string());
                 out.push_back(item(4, ftxui::hbox({ftxui::text("  " + mark + " ") | ftxui::color(tint) | ftxui::bold, ftxui::text(id + "  ") | ftxui::color(t.muted),

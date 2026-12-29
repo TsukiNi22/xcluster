@@ -166,6 +166,11 @@ _cold std::vector<std::pair<std::string, std::string>> cluster::burn_rows(const 
     for (const cluster::Json& w: burn["windows"]) {
         const std::string label = "burn " + w.value("name", std::string());
         const std::int64_t reset = w.value("reset", std::int64_t{0});
+        if (w.value("used", 0.0) >= 1.0) { // nothing left: no pace, no forecast
+            rows.emplace_back(label, "limit reached");
+            if (reset > 0) rows.emplace_back("  back", cluster::day_clock(reset, today));
+            continue;
+        }
         if (w.value("measuring", false)) {
             rows.emplace_back(label, "measuring…");
             continue;
@@ -196,7 +201,8 @@ _cold std::string cluster::burn_text(const cluster::Json& burn, const bool api, 
         const std::int64_t reset = w.value("reset", std::int64_t{0});
         const std::string told = reset > 0 ? " " + cluster::day_clock(reset, today) : std::string();
         std::string one = w.value("name", std::string()) + " ";
-        if (w.value("measuring", false)) one += "measuring…";
+        if (w.value("used", 0.0) >= 1.0) one += "limit reached" + (reset > 0 ? ", back" + told : std::string());
+        else if (w.value("measuring", false)) one += "measuring…";
         else {
             one += w.value("per_h", 0.0) <= 0.0 ? std::string("idle") : pace_(w);
             if (w.value("holds", false)) one += ", lasts until its reset" + told;

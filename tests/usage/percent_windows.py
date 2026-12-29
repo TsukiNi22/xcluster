@@ -63,7 +63,7 @@ try:
           and [w.get("used_percent") for w in data[0].get("windows", []) if w.get("name") == "7d"] == [6], json.dumps(data[0]))
     tell(c, {"five_hour": [0.2, 3 * 3600], "seven_day": [0.09, 3 * 86400]})
     c.ask({"cmd": "send", "session": sid, "text": "again"})
-    shows(c, sid, r"/ 20%\)$", "both: the window asked for, not named")
+    shows(c, sid, r"/ ~20%\)$", "both: the window asked for, not named")
     data = c.ask({"cmd": "usage", "vendor": "anthropic"}).get("data") or [{}]
     check("     the newest read of the week everywhere", data[0].get("seven_day", {}).get("used_percent") == 9
           and [w.get("used_percent") for w in data[0].get("windows", []) if w.get("name") == "7d"] == [9], json.dumps(data[0]))
@@ -73,7 +73,7 @@ try:
     check("an API key session: no %", label(c, api).startswith("1.2k") and "%" not in label(c, api), label(c, api))
 
     c, sid = started("five", {"five_hour": [0.3, 3 * 3600]})
-    shows(c, sid, r"/ 30%\)$", "5h only: its %")
+    shows(c, sid, r"/ ~30%\)$", "5h only: its %")
 
     c, sid = started("none", {})
     c.wait(lambda: label(c, sid).startswith("1.2k"), 20)
@@ -81,8 +81,8 @@ try:
     check("no window told: no %", label(c, sid) == "1.2k", label(c, sid))
 
     c, sid = started("expired", {"five_hour": [0.4, 25], "seven_day": [0.05, 3 * 86400]})
-    shows(c, sid, r"/ 40%\)$", "live 5h: its %", 15)
-    shows(c, sid, r"/ 5\.0% 7d\)$", "past its reset: the week, named (never the old 5h)", 40)
+    shows(c, sid, r"/ ~40%\)$", "live 5h: its %", 15)
+    shows(c, sid, r"/ ~5\.0% 7d\)$", "past its reset: the week, named (never the old 5h)", 40)
     data = c.ask({"cmd": "usage", "vendor": "anthropic"}).get("data") or [{}]
     check("     the window over: nothing used, no reset", data[0].get("five_hour", {}).get("used_percent", 0) == 0
           and data[0].get("five_hour", {}).get("resets_at", 0) == 0, json.dumps(data[0]))

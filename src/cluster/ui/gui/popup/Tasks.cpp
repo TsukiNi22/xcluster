@@ -230,7 +230,7 @@ void cluster::gui_ui::Window::fillTasks(QTextBrowser* browser)
             const std::string tint = state == "running" ? st.ok : state == "queued" ? st.accent : state == "failed" ? st.error : state == "done" ? st.muted : st.warn;
             const std::string mark = state == "running" ? "▶" : state == "queued" ? "◌" : state == "stopped" ? "⏸" : state == "done" ? "✓" : state == "failed" ? "✗" : "⊘";
             const std::string session = job.value("session", std::string());
-            const std::string age = state == "queued" ? "#" + std::to_string(job.value("position", 0)) + " ETA " + span(job.value("eta_s", std::int64_t{0})) : state == "running" ? span(now - job.value("started", now))
+            const std::string age = state == "queued" ? "#" + std::to_string(job.value("position", 0)) + (job.contains("eta_s") ? " ETA " + span(job.value("eta_s", std::int64_t{0})) : std::string()) : state == "running" ? span(now - job.value("started", now))
                 : state == "stopped" ? "stopped" : span(now - job.value("ended", now)) + " ago";
             const std::string id = job.value("id", std::string());
             html += "<tr><td width=18>" + span_(tint, q_(mark)) + "</td><td width=\"55%\">" + link("job:" + id) + span_(st.muted, q_(id)) + " " + span_(st.accent, q_(job.value("class", std::string()))) + " "

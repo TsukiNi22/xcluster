@@ -320,7 +320,7 @@ _cold std::map<std::string, int> cluster::Orchestrator::positions_(const cluster
 
 _cold double cluster::Orchestrator::etaOf_(const cluster::OrchConf& c, const cluster::Job& job, const int position) const
 {
-    // from the average duration of the finished jobs of its class (2 min when none): the ones ahead of it, per slot
+    // from the average duration of the finished jobs of its class: the ones ahead of it, per slot. < 0: none finished yet, no forecast
     double total = 0;
     int count = 0;
     for (const cluster::Job& other: this->_jobs)
@@ -328,7 +328,8 @@ _cold double cluster::Orchestrator::etaOf_(const cluster::OrchConf& c, const clu
             total += static_cast<double>(other.ended - other.started - other.stoppedMs) / 1000.0;
             ++count;
         }
-    const double average = count > 0 ? total / count : 120.0;
+    if (count == 0) return -1.0;
+    const double average = total / count;
     const int slots = std::max(1, this->slots_(c));
     double soonest = average; // the first slot frees when the oldest running one has run its average
     const std::int64_t now = cluster::now_ms();
@@ -356,9 +357,10 @@ _cold cluster::Json cluster::Orchestrator::jobJson_(const cluster::Job& job, con
         status = "waiting";
         out["position"] = position;
         out["waiting_for"] = job.reason;
-        out["eta_s"] = static_cast<std::int64_t>(this->etaOf_(c, job, std::max(1, position)));
+        const double eta = this->etaOf_(c, job, std::max(1, position));
+        if (eta >= 0.0) out["eta_s"] = static_cast<std::int64_t>(eta);
         message = "waiting: position " + std::to_string(position) + " of " + std::to_string(total) + (job.reason.empty() ? "" : ", waiting for " + job.reason)
-            + ", ETA about " + duration_(static_cast<std::int64_t>(this->etaOf_(c, job, std::max(1, position)) * 1000)) + ", queued " + duration_(now - job.created) + " ago";
+            + (eta < 0.0 ? std::string() : ", ETA about " + duration_(static_cast<std::int64_t>(eta * 1000))) + ", queued " + duration_(now - job.created) + " ago";
     } else if (job.state == "running") {
         status = "running";
         message = "running for " + duration_(now - job.started - job.stoppedMs) + " with " + std::to_string(job.threads) + " thread(s)";
@@ -755,8 +757,8 @@ _cold void cluster::Orchestrator::serve(const int fd, const cluster::Json& reque
                     mutableJob->lastWaiting = job->reason;
                     mutableJob->lastQueued = now;
                     event = "queued";
-                    line = {{"ok", true}, {"event", "queued"}, {"id", id}, {"position", position}, {"total", static_cast<int>(places.size())}, {"waiting_for", job->reason},
-                        {"eta_s", static_cast<std::int64_t>(this->etaOf_(c, *job, std::max(1, position)))}};
+                    line = {{"ok", true}, {"event", "queued"}, {"id", id}, {"position", position}, {"total", static_cast<int>(places.size())}, {"waiting_for", job->reason}};
+                    if (const double eta = this->etaOf_(c, *job, std::max(1, position)); eta >= 0.0) line["eta_s"] = static_cast<std::int64_t>(eta);
                 }
             } else if (job->state == "running" && sentGo && job->again && !sentAgain) {
                 event = "again";

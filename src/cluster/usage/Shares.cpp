@@ -56,7 +56,7 @@ _cold cluster::ShareRead cluster::share_read(cluster::ShareWindow& window, const
 
 _cold cluster::ShareParts cluster::share_split(const cluster::ShareWindow& window, const std::vector<cluster::ShareSpent>& rows)
 {
-    cluster::ShareParts parts{std::vector<double>(rows.size(), 0.0), std::vector<bool>(rows.size(), false), 0.0};
+    cluster::ShareParts parts{std::vector<double>(rows.size(), 0.0), std::vector<bool>(rows.size(), false), 0.0, {}};
     double used = 0.0;
     double base = 0.0; // the part of Claude Code (the whole when not told): what the rows share
     for (std::size_t i = 0; i < window.steps.size(); ++i) {
@@ -79,13 +79,26 @@ _cold cluster::ShareParts cluster::share_split(const cluster::ShareWindow& windo
             parts.outside += shared; // nothing spent here: another computer
             continue;
         }
+        std::vector<std::size_t> spenders;
         for (std::size_t r = 0; r < rows.size(); ++r) {
             if (spent[r] <= 0.0) continue;
             parts.rows[r] += shared * spent[r] / whole;
             if (step.estimated && shared > 0.0) parts.estimated[r] = true;
+            if (shared > 0.0) spenders.push_back(r);
         }
+        if (spenders.size() > 1) parts.mixed.insert(std::move(spenders));
     }
     return parts;
+}
+
+_cold bool cluster::share_estimated(const cluster::ShareParts& parts, const std::vector<std::size_t>& together)
+{
+    for (const std::size_t r: together)
+        if (parts.estimated[r]) return true;
+    return std::any_of(parts.mixed.begin(), parts.mixed.end(), [&together](const std::vector<std::size_t>& spenders) {
+        const std::ptrdiff_t in = std::count_if(spenders.begin(), spenders.end(), [&together](const std::size_t r) {return std::ranges::find(together, r) != together.end();});
+        return in > 0 && in < static_cast<std::ptrdiff_t>(spenders.size());
+    });
 }
 
 _cold std::vector<double> cluster::share_round(const std::vector<double>& parts, const double unit)

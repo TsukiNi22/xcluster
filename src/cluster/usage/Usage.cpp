@@ -20,6 +20,7 @@ File Description:
 #include <sys/stat.h>
 #include <sys/file.h>
 #include <algorithm>
+#include <cctype>
 #include <unistd.h>
 #include <fstream>
 #include <fcntl.h>
@@ -287,6 +288,13 @@ _cold std::string cluster::percent_note(void)
     return note_;
 }
 
+// a session's share of a window, by the tokens it counted against what the account used: an estimate, marked
+_cold static std::string estimate_(const double percent)
+{
+    const std::string label = cluster::percent_label(percent);
+    return percent > 0.0 && std::isdigit(static_cast<unsigned char>(label.front())) ? "~" + label : label;
+}
+
 _cold std::string cluster::tokens_label(const cluster::Usage& usage, const double scale, const bool narrow, const std::string& format, const double spent,
     const std::string& window, const bool split, const std::string& model)
 {
@@ -297,7 +305,7 @@ _cold std::string cluster::tokens_label(const cluster::Usage& usage, const doubl
     if (scale <= 0.0) return format == "both" ? cluster::human_tokens(usage.total()) : raw;
     // unsplit and nothing told of what the window saw: the share of a total counted all as input would be a guess
     if (!split && spent < 0.0) return raw;
-    const std::string percent = cluster::percent_label((spent >= 0.0 ? spent : priced) / scale) + (window.empty() ? "" : " " + window);
+    const std::string percent = estimate_((spent >= 0.0 ? spent : priced) / scale) + (window.empty() ? "" : " " + window);
     if (narrow || format != "both" || !split) return raw + " (" + percent + ")";
     return raw + " (" + weighted + " / " + percent + ")";
 }
@@ -314,9 +322,9 @@ _cold std::string cluster::tokens_tooltip(const cluster::Usage& usage, const dou
     const double priced = cluster::weighted_tokens(usage, model);
     std::string out = exact(usage.total()) + " tokens · weighted " + exact(static_cast<std::int64_t>(std::llround(priced)))
         + " (at API prices, as input tokens at $4 / M: the plan's real weights are not published)";
-    if (scale5h > 0.0) out += " · " + cluster::percent_label((spent5h >= 0.0 ? spent5h : priced) / scale5h)
+    if (scale5h > 0.0) out += " · " + estimate_((spent5h >= 0.0 ? spent5h : priced) / scale5h)
         + (spent5h >= 0.0 ? " of the 5 h window spent in it" : " of a 5 h window");
-    if (scale7d > 0.0) out += " · " + cluster::percent_label((spent7d >= 0.0 ? spent7d : priced) / scale7d)
+    if (scale7d > 0.0) out += " · " + estimate_((spent7d >= 0.0 ? spent7d : priced) / scale7d)
         + (spent7d >= 0.0 ? " of the weekly window spent in it" : " of the week");
     return out;
 }

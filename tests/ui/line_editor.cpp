@@ -611,22 +611,22 @@ int main(void)
         u.output = 2000;
         CHECK(cluster::weighted_tokens(u) == 2000.0 + 10000.0 + 10000.0);    // a model not listed: input x1, output x5, cache read x0.1
         CHECK(cluster::tokens_label(u, 0.0) == "104k");
-        CHECK(cluster::tokens_label(u, 11000.0) == "104k (22k / 2.0%)");      // 22k weighted, 11k for 1 %
-        CHECK(cluster::tokens_label(u, 11000.0, true) == "104k (2.0%)");
-        CHECK(cluster::tokens_label(u, 1000.0) == "104k (22k / 22%)");
+        CHECK(cluster::tokens_label(u, 11000.0) == "104k (22k / ~2.0%)");      // 22k weighted, 11k for 1 %
+        CHECK(cluster::tokens_label(u, 11000.0, true) == "104k (~2.0%)");
+        CHECK(cluster::tokens_label(u, 1000.0) == "104k (22k / ~22%)");
         CHECK(cluster::percent_label(0.01) == "<0.1%");
         CHECK(cluster::tokens_label(cluster::Usage{}, 1000.0) == "0");
         // e (task 10): [ui] tokens_format raw | weighted, the tooltip with the exact numbers and both windows
-        CHECK(cluster::tokens_label(u, 11000.0, false, "raw") == "104k (2.0%)");
-        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted") == "~22k (2.0%)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "raw") == "104k (~2.0%)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "weighted") == "~22k (~2.0%)");
         CHECK(cluster::tokens_label(u, 0.0, false, "weighted") == "~22k");
         CHECK(cluster::tokens_tooltip(u, 11000.0, 110000.0) == "104,000 tokens · weighted 22,000 (at API prices, as input tokens at $4 / M: the plan's real weights are not"
-            " published) · 2.0% of a 5 h window · 0.2% of the week");
+            " published) · ~2.0% of a 5 h window · ~0.2% of the week");
         CHECK(cluster::tokens_tooltip(u, 0.0, 0.0).find("window") == std::string::npos);
         // the % of what was spent inside the window, the window named when it stands in for the one asked; a total without its kinds
-        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "7d") == "104k (22k / 1.0% 7d)");
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "7d") == "104k (22k / ~1.0% 7d)");
         CHECK(cluster::tokens_label(u, 11000.0, false, "both", 0.0) == "104k (22k / 0%)");
-        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "", false) == "104k (1.0%)");   // unsplit: no weighted count
+        CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "", false) == "104k (~1.0%)");   // unsplit: no weighted count
         CHECK(cluster::tokens_label(u, 11000.0, false, "weighted", -1.0, "", false) == "104k");       // unsplit, nothing told: no guess
         // a limit of a plan: the decimals the account tells, up to 0.01; never 100% for less, never 0% for some
         CHECK(cluster::limit_label(70.1) == "70.1%" && cluster::limit_label(46.62) == "46.62%" && cluster::limit_label(70.0) == "70%");

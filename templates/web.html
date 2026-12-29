@@ -2320,7 +2320,7 @@ async function renderTasks() {
             for (const j of (jobs.jobs || []).slice(0, 14)) {
                 const mark = {running: "▶", queued: "◌", stopped: "⏸", done: "✓", failed: "✗", killed: "⊘"}[j.state] || "·";
                 const row = el("div", "task-row " + (j.state === "queued" ? "queued" : j.state === "running" ? "running" : j.state === "done" ? "done" : j.state === "stopped" ? "queued" : "cancelled"));
-                const age = j.state === "queued" ? "#" + j.position + " ETA " + ago(j.eta_s || 0) : j.state === "running" ? ago(now - j.started) : j.state === "stopped" ? "stopped" : ago(now - j.ended) + " ago";
+                const age = j.state === "queued" ? "#" + j.position + (j.eta_s === undefined ? "" : " ETA " + ago(j.eta_s)) : j.state === "running" ? ago(now - j.started) : j.state === "stopped" ? "stopped" : ago(now - j.ended) + " ago";
                 row.append(el("span", "mark", mark), el("span", "id", j.id), el("span", "muted", j.class), el("span", "text", j.name || j.command),
                     el("span", "muted", "→ " + (j.session ? nameOf(j.session) : "you") + " · " + age));
                 if (j.state === "queued" && j.waiting_for) row.append(el("div", "muted", "↳ waits for " + j.waiting_for));

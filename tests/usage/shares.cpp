@@ -63,6 +63,17 @@ int shares_checks(void)
     const cluster::ShareParts changed = cluster::share_split(other, {spent_({{1, 100.0}}), spent_({{25, 50.0}})});
     CHECK(NEAR(changed.rows[0], 0.0) && NEAR(changed.rows[1], 0.05) && !changed.estimated[0] && changed.estimated[1]);
 
+    // alone between two readings: exact; two at the same time: an estimate for each, not for both together
+    cluster::ShareWindow mixed;
+    (void)read_(mixed, 10, 0.10);
+    (void)read_(mixed, 20, 0.11);
+    (void)read_(mixed, 30, 0.13);
+    const cluster::ShareParts alone = cluster::share_split(mixed, {spent_({{15, 10.0}}), spent_({{25, 10.0}})});
+    CHECK(!cluster::share_estimated(alone, {0}) && !cluster::share_estimated(alone, {1}));
+    const cluster::ShareParts both = cluster::share_split(mixed, {spent_({{15, 10.0}, {25, 10.0}}), spent_({{25, 10.0}}), {}});
+    CHECK(cluster::share_estimated(both, {0}) && cluster::share_estimated(both, {1}));
+    CHECK(!cluster::share_estimated(both, {0, 1}) && !cluster::share_estimated(both, {2}));
+
     // A and B spend, A stops, B goes on for ten rises: A moves at most once, then never
     cluster::ShareWindow going;
     (void)read_(going, 10, 0.10);

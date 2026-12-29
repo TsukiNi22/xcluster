@@ -100,7 +100,7 @@ try:
     c.ask({"cmd": "send", "session": sid, "text": "hold quiet"})
     c.wait(lambda: status().get("state") == "working", 20)
     quiet = pump(4)
-    check("no usage told before the end: said so, never a 0", "not told yet" in quiet, quiet[-3000:])
+    check("no usage told before the end: said so, never a 0", "not known yet" in quiet, quiet[-3000:])
     check("     the finished ones stay", tokens() == 3000000 and abs(cost() - 1.0) < 1e-6, f"{tokens()} {cost()}")
     open(f"{c.T}/go-1", "w", encoding="utf-8").close()
     open(f"{c.T}/go-2", "w", encoding="utf-8").close()

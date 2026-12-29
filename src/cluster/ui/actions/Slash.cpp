@@ -548,13 +548,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                 const cluster::Json scopes = manager.usageScopes(u.vendor, session);
                 const cluster::Json rows = cluster::json_field(scopes, "rows", cluster::Json::array());
                 if (rows.empty()) {
-                    result.message += "\n\ntoday: " + sum(u.today) + "\n7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(cluster::live_total(m).total()) + " tokens, "
+                    result.message += "\n\ntoday: " + sum(u.today) + "\nlast 7 days: " + sum(u.week) + "\nthis session: " + cluster::human_tokens(cluster::live_total(m).total()) + " tokens, "
                         + std::to_string(cluster::live_turns(m)) + " turn(s)" + (m.costKnown ? ", " + cluster::actions_detail::cost_now_(manager.config(), *snap) : "");
                 } else {
                     const cluster::Json windows = cluster::json_field(scopes, "windows", cluster::Json::array());
                     std::vector<std::string> head = {"scope", "tokens (no cache read)", "counted", "cost"};
-                    for (const cluster::Json& w: windows)
-                        head.push_back(w.get<std::string>());
+                    for (const cluster::Json& w: windows) // of the window now, whatever the period of the row
+                        head.push_back(w.get<std::string>() + " since reset");
                     std::string rule = "|"; // under the header: |---|---|... (one per column)
                     for (std::size_t c = 0; c < head.size(); ++c)
                         rule += "---|";
@@ -564,11 +564,13 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         // what each scope is: the session asking (its name), this run (since when), this instance (its ● line below)
                         std::string scope = row.value("scope", std::string());
                         const std::int64_t since = row.value("since", std::int64_t{0});
-                        if (scope == "this session") scope += " (" + cluster::one_line(snap->spec.name, 24) + ")";
+                        if (scope == "this session") scope += " (" + cluster::one_line(snap->spec.name, 24) + "), all time";
                         else if (row.value("account_all_apps", false)) // the account counts the chats and Cowork too: its Claude Code part beside
                             scope += " (account, all apps" + (row.contains("claude_code_percent") ? " · Claude Code " + cluster::one_line(row["claude_code_percent"].dump(), 8) + "%" : std::string())
                                 + ")";
                         else if (since > 0) scope += cluster::now() - since < 86400 ? " (since " + cluster::clock_time(since) + ")" : " (up " + cluster::human_age(since) + ")";
+                        else if (scope == "7 days") scope = "last 7 days";
+                        else if (scope != "today" && scope != "lifetime") scope += ", all time";
                         std::vector<std::string> cells = {scope, cluster::human_tokens(row.value("tokens", std::int64_t{0})),
                             cluster::human_tokens(row.value("counted", std::int64_t{0})), cost.is_number() ? cluster::human_cost(cost.get<double>()) : "?"};
                         const cluster::Json percent = cluster::json_field(row, "window_percent", cluster::Json::object());
@@ -584,7 +586,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     // every spender, one line each (this instance marked ●): the parts add up to the total, in tokens, cost and %
                     const cluster::Json instances = cluster::json_field(scopes, "instances", cluster::Json::array());
                     if (!instances.empty()) {
-                        std::vector<std::string> by = {"instance", "today", "7 days", "lifetime", "cost"};
+                        std::vector<std::string> by = {"instance", "today", "last 7 days", "lifetime", "cost, lifetime"};
                         for (const cluster::Json& w: windows)
                             by.push_back(w.get<std::string>() + " since reset");
                         std::string under = "|";

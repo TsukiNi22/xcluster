@@ -92,6 +92,11 @@ int burn_checks(void)
     // no readings, or an API key: the money of the last minutes
     CHECK(cluster::burn_text(cluster::burn_compute(0.5, 30, {}, NOW), false, NOW) == "~$1.00/h, ~$24/day");
     CHECK(cluster::burn_text(cluster::Json(), false, NOW).empty());
+    // the limit reached: said with when it is back, never "idle, lasts until its reset"
+    const cluster::Json full = cluster::burn_compute(0.0, 30, readings_({{30, 100.0}, {0, 100.0}}), NOW);
+    CHECK(cluster::burn_text(full, false, NOW).starts_with("7d limit reached, back "));
+    const std::vector<std::pair<std::string, std::string>> none = cluster::burn_rows(full, false, NOW);
+    CHECK(none.size() == 2 && none[0].second == "limit reached" && none[1].first == "  back");
 
     // the rows of a narrow panel: short, the run-out and the reset apart
     const std::vector<std::pair<std::string, std::string>> rows = cluster::burn_rows(cluster::burn_compute(0.0, 30, readings_({{48, 57.0}, {0, 64.0}}), NOW), false, NOW);

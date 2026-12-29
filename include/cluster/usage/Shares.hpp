@@ -24,6 +24,7 @@ File Description:
     #include <cstdint>                   // std::int64_t
     #include <vector>                    // std::vector
     #include <map>                       // std::map
+    #include <set>                       // std::set
 
 namespace cluster { // namespace start
 //----------------------------------------------------------------//
@@ -35,7 +36,8 @@ struct ShareStep {std::int64_t from = 0; std::int64_t at = 0; double used = 0.0;
 // The rises of the window now counted: its reset, the last time it was read
 struct ShareWindow {std::int64_t reset = 0; std::int64_t seen = 0; std::vector<cluster::ShareStep> steps;};
 // The used part shared (0..1): one per row asked, and what no row spent (chats, other computers)
-struct ShareParts {std::vector<double> rows; std::vector<bool> estimated; double outside = 0.0;};
+// estimated: a rise from before any reading; mixed: the rows which spent within one same rise, its split by their tokens an estimate
+struct ShareParts {std::vector<double> rows; std::vector<bool> estimated; double outside = 0.0; std::set<std::vector<std::size_t>> mixed = {};};
 
 //----------------------------------------------------------------//
 /* TYPEDEF */
@@ -56,6 +58,8 @@ _cold _nodiscard inline std::int64_t share_start(const cluster::ShareWindow& win
 // each rise shared between the rows by what each spent in it: a row that spent nothing keeps its share, whatever the others do.
 // The rows are every spender known (their sum is the whole of each rise)
 _cold _nodiscard cluster::ShareParts share_split(const cluster::ShareWindow& window, const std::vector<cluster::ShareSpent>& rows);
+// the share of the rows `together` (their sum) is an estimate: nothing read before, or a rise split with a row out of them
+_cold _nodiscard bool share_estimated(const cluster::ShareParts& parts, const std::vector<std::size_t>& together);
 // the parts rounded to `unit` so that they add up to their sum rounded; a part too small for the unit: left as it is
 _cold _nodiscard std::vector<double> share_round(const std::vector<double>& parts, const double unit);
 

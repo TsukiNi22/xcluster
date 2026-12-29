@@ -125,7 +125,7 @@ void cluster::gui_ui::SessionView::update(const cluster::Snapshot& s, const clus
         p += title("Tokens") + "<table width=\"100%\">" + line("last turn", m.last.total() > 0 ? split(m.last) : "-")
             + (m.last.total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(m.last).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(m.last).second)) + "</td></tr>" : QString())
             // a provider telling its counts at the end of a turn only: said so, never a 0
-            + line("current", s.state == cluster::State::Working && m.current.total() == 0 ? "not told yet" : (m.estimated ? "~" : "") + split(m.current)) + line("total", (m.estimated && m.current.total() > 0 ? "~" : "") + split(cluster::live_total(m))) // ~: guessed while it streams
+            + line("current", s.state == cluster::State::Working && m.current.total() == 0 ? "not known yet" : (m.estimated ? "~" : "") + split(m.current)) + line("total", (m.estimated && m.current.total() > 0 ? "~" : "") + split(cluster::live_total(m))) // ~: guessed while it streams
             + (m.unsplit ? "<tr><td colspan=\"2\">" + span_(st.muted, "its kinds: not known (older state)") + "</td></tr>"
                 : cluster::live_total(m).total() > 0 ? "<tr><td colspan=\"2\">" + span_(st.muted, esc_(cluster::usage_detail2(cluster::live_total(m)).first)) + "<br>" + span_(st.muted, esc_(cluster::usage_detail2(cluster::live_total(m)).second)) + "</td></tr>" : QString())
             + line("turns", cluster::live_turns(m) > 0 || cluster::live_total(m).total() == 0 ? std::to_string(cluster::live_turns(m)) : "-") + "</table>";

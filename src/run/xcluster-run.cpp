@@ -698,7 +698,7 @@ int main(int argc, char* argv[])
             if (event == "queued") {
                 const std::string line = "queued: position " + std::to_string(message.value("position", 0)) + " of " + std::to_string(message.value("total", 0))
                     + (message.value("waiting_for", std::string()).empty() ? std::string() : ", waiting for " + message.value("waiting_for", std::string()))
-                    + ", ETA about " + std::to_string(message.value("eta_s", 0) / 60) + " min";
+                    + (message.contains("eta_s") ? ", ETA about " + std::to_string((message.value("eta_s", 0) + 59) / 60) + " min" : std::string());
                 if (line != lastLine) say_(line);
                 lastLine = line;
                 const std::string id = message.value("id", std::string());

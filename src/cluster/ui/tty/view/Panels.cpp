@@ -184,7 +184,7 @@ ftxui::Element cluster::tty_ui::TtyUi::panels_(const cluster::Snapshot& s, const
         };
         if (m.last.total() > 0) detail(m.last);
         // ~: guessed while it streams, the real ones once the API tells them; a provider telling them at its end only: said so, never a 0
-        put(tokens, "current", s.state == cluster::State::Working && m.current.total() == 0 ? "not told yet" : (m.estimated ? "~" : "") + split(m.current));
+        put(tokens, "current", s.state == cluster::State::Working && m.current.total() == 0 ? "not known yet" : (m.estimated ? "~" : "") + split(m.current));
         const cluster::Usage since = cluster::live_total(m); // the turn running in it
         put(tokens, "total", (m.estimated && m.current.total() > 0 ? "~" : "") + split(since));
         if (m.unsplit) tokens.push_back(ftxui::text(" its kinds: not known (older state)") | ftxui::color(this->_theme.muted) | ftxui::dim);
