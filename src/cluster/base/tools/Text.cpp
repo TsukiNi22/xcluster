@@ -306,6 +306,17 @@ std::string cluster::slash_untag(const std::string& text, std::string* first)
             continue;
         }
         if (c == ' ' || c == '\n') head = out.find_first_not_of(" \n") == std::string::npos;
+        if (c == 0xF0 && text.compare(i, 4, "\xF0\x9F\x8F\xB4") == 0) { // the flag of a region: its tag letters and end tag are the emoji
+            std::size_t end = i + 4;
+            while (end + 3 < text.size() && static_cast<unsigned char>(text[end]) == 0xF3 && static_cast<unsigned char>(text[end + 1]) == 0xA0
+                    && (static_cast<unsigned char>(text[end + 2]) & 0xFE) == 0x80) {
+                end += 4;
+                if (text.compare(end - 4, 4, "\xF3\xA0\x81\xBF") == 0) break;
+            }
+            out += text.substr(i, end - i);
+            i = end - 1;
+            continue;
+        }
         out += text[i];
     }
     if (first) *first = opening ? id : std::string();

@@ -110,7 +110,10 @@ _cold cluster::Json sent_json_(const cluster::Config& config, const cluster::Ent
     // a prompt sent as it was written: its pictures and long pastes as their labels ([Image #N], [Pasted text #N +L lines]), each a part the
     // page links (its bytes in the text, its picture or what was pasted), its pastes left inline as "paste:a-b" of that text
     const cluster::SentShown sent = cluster::sent_shown(e.text, e.tool, {}, config.pasteLines, config.pasteChars);
-    const std::size_t room = 30000;
+    std::size_t room = std::min<std::size_t>(sent.text.size(), 30000); // shown here, never cut inside a character
+    while (room < sent.text.size() && room > 0 && (static_cast<unsigned char>(sent.text[room]) & 0xC0U) == 0x80U)
+        --room;
+    const std::string more = "\n[... the rest is not shown here: the whole prompt was sent]";
     std::string pastes;
     for (std::size_t at = 0; at < sent.text.size() && at < room;) {
         std::size_t end = at;
@@ -123,11 +126,11 @@ _cold cluster::Json sent_json_(const cluster::Config& config, const cluster::Ent
     for (const cluster::SentPart& part: sent.parts) {
         if (part.end > room) break;
         cluster::Json item = {{"start", part.start}, {"end", part.end}, {"label", part.label}};
-        if (part.path.empty()) item["text"] = part.text.size() > room ? part.text.substr(0, room) + " [...]" : part.text;
+        if (part.path.empty()) item["text"] = cluster::head_utf8(part.text, 30000);
         else item["path"] = part.path;
         parts.push_back(std::move(item));
     }
-    return {{"kind", "user"}, {"text", sent.text.size() > room ? sent.text.substr(0, room) + " [...]" : sent.text}, {"tool", pastes}, {"parts", parts},
+    return {{"kind", "user"}, {"text", sent.text.size() > room ? sent.text.substr(0, room) + more : sent.text}, {"tool", pastes}, {"parts", parts},
         {"time", e.time}, {"index", index}, {"origin", cluster::prompt_origin(e.origin, e.text)}}; // user | mcp | task | schedule
 }
 

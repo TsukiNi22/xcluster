@@ -23,6 +23,7 @@ File Description:
 #include <unistd.h>
 #include <fcntl.h>
 #include <csignal>
+#include <cerrno>
 #include <cstring>
 #include <chrono>
 #include <array>
@@ -259,6 +260,7 @@ _cold void cluster::WebTty::write(const std::string& device, const std::string& 
     if (session->pty.fd < 0) return;                     // the terminal is not reading yet) would stop its reader too
     for (std::size_t written = 0; written < bytes.size();) {
         const ssize_t size = ::write(session->pty.fd, bytes.data() + written, bytes.size() - written);
+        if (size < 0 && errno == EINTR) continue; // a signal: the rest of the keys still written
         if (size <= 0) return;
         written += static_cast<std::size_t>(size);
     }

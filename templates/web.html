@@ -1469,8 +1469,8 @@ window.addEventListener("keydown", (e) => {
     e.stopImmediatePropagation();
 }, true);
 
-async function cmd(request) {
-    const data = await api("/api/cmd", request);
+async function cmd(request, signal) {
+    const data = await api("/api/cmd", request, signal);
     if (data.ok === false) throw new Error(data.error || "failed");
     return data.data;
 }
@@ -2581,8 +2581,8 @@ function renderAnswer(container, text) {
 }
 
 function renderText(container, text) {
-    // the code blocks apart (```), the rest as plain text
-    text.split(/```[^\n]*\n?/).forEach((part, i) => {
+    // the code blocks apart (a ``` line, its language only), the rest as plain text: no other character of the text is left out
+    text.split(/^```[\w+#.-]*[ \t]*(?:\n|$)/m).forEach((part, i) => {
         if (!part) return;
         if (i % 2) {
             const pre = document.createElement("pre");
@@ -4115,10 +4115,14 @@ function renderAsk(s) {
     pendingRows();
 }
 
-async function act(request) {
+// failed (given for a prompt): told when the computer did not confirm the request, instead of the failure card
+async function act(request, failed) {
     if (!request) return null;
+    let confirmed = false;
     try {
-        const data = await cmd(request);
+        const limit = failed && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(SEND_MS) : undefined;
+        const data = await cmd(request, limit);
+        confirmed = true;
         if (data && data.message && data.ui === "message") infoBox(data.message); // a popup (/info...): never in the conversation
         else if (data && data.message && data.ui === "vision") visionBox(data); // every project at a glance: the drawn timeline and the cards
         else if (data && data.ui === "plugins") pluginsWindow();
@@ -4130,6 +4134,7 @@ async function act(request) {
         refresh();
         return data;
     } catch (error) {
+        if (failed && !confirmed) { failed(error); return null; }
         if (error.message === "not connected") return null;
         failureLocal = {action: request.cmd.replace(/_/g, " ") + (request.session ? " (" + request.session + ")" : ""), source: "the computer",
             error: error.message, retry: true, request};
@@ -5023,7 +5028,44 @@ document.addEventListener("keydown", (e) => {
     else if (!improveTyped()) improveStart("");
 });
 
+// a prompt sent: what the computer has not confirmed is kept by this browser until it is (the page killed meanwhile: given back when it opens)
+const SEND_MS = 90000;
+const REQUEST_MAX = 1000 * 1000; // bytes: the computer drops a longer request, so never sent
+function unsentList() { try { return JSON.parse(store.get("xc-unsent", "[]")); } catch (e) { return []; } }
+function unsentKeep(text) { if (text) store.set("xc-unsent", JSON.stringify(unsentList().concat([text]))); }
+function unsentDrop(text) {
+    const list = unsentList(), at = list.indexOf(text);
+    if (at >= 0) list.splice(at, 1);
+    store.set("xc-unsent", JSON.stringify(list));
+}
+// back in the field, before anything typed since
+function giveBack(text) {
+    const p = $("prompt");
+    if (!text) return;
+    p.value = p.value.trim() ? text + "\n" + p.value : text;
+    store.set("xc-draft", p.value);
+    autosize();
+}
+// one prompt to a session: confirmed by the computer, or back in the field with its files, and said
+async function deliver(request, typed, files) {
+    let why = new TextEncoder().encode(JSON.stringify(request)).length > REQUEST_MAX ? "too long for a prompt (1 MB at most): attach it as a file" : "";
+    let data = null;
+    if (!why) {
+        unsentKeep(typed);
+        data = await act(request, (error) => {
+            why = error.name === "TimeoutError" ? "no answer from the computer (check the conversation before sending it again)" : error.message || String(error);
+        });
+        unsentDrop(typed);
+    }
+    if (!why) return data;
+    if (files.length) { attached[request.session] = files.concat(attached[request.session] || []); drawChips(); }
+    giveBack(typed);
+    toast("Not sent" + (request.session !== current ? " to " + request.session : "") + ": " + why + ". Your text is back in the field");
+    return null;
+}
+
 async function send(text, picked) {
+    const typed = text, session = current;
     text = text.trim();
     if (text.startsWith("?")) { helperOpen(text.slice(1).trim()); return; } // the helper chat, never the session
     if (text.startsWith("\\?")) text = text.slice(1); // \?...: a prompt of the session starting with ?
@@ -5038,9 +5080,13 @@ async function send(text, picked) {
     jumpToEnd(); // a prompt sent: the end, followed again (like a chat)
     const images = [];
     for (const f of files) text += (text && !text.endsWith(" ") && !text.endsWith("\n") ? " " : "") + (f.image ? "[Image #" + images.push(f.path) + "]" : "@" + f.path) + " ";
-    const data = await act({cmd: "send", session: current, text: text.trim(), images});
+    const data = await deliver({cmd: "send", session, text: text.trim(), images}, typed, files);
     if (data && data.ui === "plugins") pluginsWindow();
-    if (data && data.ui === "fill") { $("prompt").value = data.fill || ""; autosize(); } // a :s of the last prompt, a :r
+    if (data && data.ui === "fill") { // a :s of the last prompt, a :r: what was typed meanwhile stays after it
+        const p = $("prompt");
+        p.value = (data.fill || "") + (p.value ? "\n" + p.value : "");
+        autosize();
+    }
     if (data && data.ui === "pick:share:") shareShell();
     if (data && data.ui && data.ui.startsWith("pick:delete:")) { const s = (lastState.sessions || []).find((x) => x.id === data.ui.slice(12)); deleteSession(data.ui.slice(12), s ? s.name : data.ui.slice(12)); }
     promptMode();
@@ -5062,8 +5108,16 @@ $("composer").addEventListener("submit", async (e) => {
 // (a reload, a crash, the app closed)
 (function () {
     const p = $("prompt");
-    const saved = store.get("xc-draft", "");
-    if (saved && !p.value) { p.value = saved; autosize(); }
+    const saved = store.get("xc-draft", ""), lost = unsentList();
+    if ((saved || lost.length) && !p.value) {
+        p.value = lost.concat(saved ? [saved] : []).join("\n");
+        autosize();
+        if (lost.length) {
+            store.set("xc-draft", p.value);
+            store.set("xc-unsent", "[]");
+            toast("Not confirmed sent: check the conversation before sending it again");
+        }
+    }
     let timer = 0;
     p.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => store.set("xc-draft", p.value), 500); });
     window.addEventListener("pagehide", () => store.set("xc-draft", p.value));
@@ -5681,16 +5735,24 @@ async function startMic() {
     muted(track.muted);
 }
 
+const MIC_TAIL_MS = 300; // the capture buffer (4096 samples) and the delay of the device: the end of the last word
 function stopMic(keep) {
-    if (!mic.on) return;
-    mic.on = false;
-    if (keep && mic.chunks.length) utterance(mic.chunks);
-    mic.chunks = [];
-    if (mic.node) mic.node.disconnect();
-    if (mic.stream) mic.stream.getTracks().forEach((t) => t.stop());
-    if (mic.context) mic.context.close();
-    $("mic").classList.remove("on", "heard");
-    if (!keep) micState("");
+    if (!mic.on || mic.ending) return;
+    const close = () => {
+        mic.ending = false;
+        mic.on = false;
+        if (keep && mic.chunks.length) utterance(mic.chunks);
+        mic.chunks = [];
+        if (mic.node) mic.node.disconnect();
+        if (mic.stream) mic.stream.getTracks().forEach((t) => t.stop());
+        if (mic.context) mic.context.close();
+        $("mic").classList.remove("on", "heard");
+        if (!keep) micState("");
+    };
+    if (!keep) { close(); return; }
+    mic.ending = true;
+    $("mic").classList.remove("on");
+    setTimeout(close, MIC_TAIL_MS);
 }
 
 function onAudio(samples) {
@@ -5835,7 +5897,7 @@ function sendPending() {
     const text = pending.text;
     const target = pending.target || (current === "tasks" ? "g" : "");
     clearPending();
-    if (target && target !== current) act({cmd: "send", session: target, text: text.trim(), images: []}); // the prompt box and its files stay here
+    if (target && target !== current) deliver({cmd: "send", session: target, text: text.trim(), images: []}, text, []); // the prompt box and its files stay here
     else send(text);
 }
 
