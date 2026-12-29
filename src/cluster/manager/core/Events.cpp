@@ -115,7 +115,7 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                     (void)this->notify(n, "question");
                 }
                 const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);
-                const std::string receiver = this->config().globalAnswers && event.session != GLOBAL_ID && snap && !snap->permissions.empty()
+                const std::string receiver = this->config().globalAnswers && event.session != GLOBAL_ID && !this->autonomeDeciding_() && snap && !snap->permissions.empty()
                     ? this->answerer_(*snap) : std::string();
                 if (!receiver.empty()) {
                     // the session above may choose the answer (the user may answer it first: its popup)
@@ -172,7 +172,8 @@ _cold void cluster::Manager::event_(const cluster::Event& event)
                     this->blocked_(event.session, name, asked->permissions.back().requestId, event.text, decided ? this->answerer_(*asked) : std::string());
                 }
             }
-            if (event.session != GLOBAL_ID && this->config().bypassToGlobal) {
+            // the autonomous mode: told by its own tick (its rule, never a question to the user), never a second message from here
+            if (event.session != GLOBAL_ID && this->config().bypassToGlobal && !this->autonomeDeciding_()) {
                 // a sub-session in a mode that never asks the user (bypassPermissions, auto, dontAsk): what it still asks - the safety check of
                 // Claude Code too - decided by the session above it (the global session, or its sub-global; the user can still answer it)
                 const std::optional<cluster::Snapshot> snap = this->snapshot(event.session);

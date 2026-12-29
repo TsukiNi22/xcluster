@@ -322,6 +322,7 @@ class Manager {
         std::atomic<bool> _upgradeStarted{false};
         std::atomic<bool> _upgrading{false};
         std::atomic<bool> _holding{false};              // an update waiting for the turns: what would start a turn is held (held.json), sent by the new version
+        std::atomic<bool> _noHandover{false};           // the tests only (hold_cut): an update whose new version can not take the agents
         bool _heldReleased = false;                     // the prompts held by the version before: sent (once)
         bool _pluginsSeen = false;
         std::vector<std::string> _pluginRepos;     // the [plugins] last applied
@@ -520,6 +521,7 @@ class Manager {
         _cold void repairCost_(cluster::SessionSpec& spec) const;           // its total without the turns counted twice (_mutex held)
         _cold void tipsTick_(void);                         // a tip once for a feature never used ([ui] tips; Manager-Usage.cpp)
         _cold void autonomeTick_(void);                     // the autonomous mode: its decisions, retries, idle trigger, window end (Manager-Autonome.cpp)
+        _cold _nodiscard bool autonomeDeciding_(void);      // on, its window not over: what is asked is its decision
         _cold void stallTick_(void);                        // prompts waiting behind a turn without a sign of life: why, one recovery (Manager-Stall.cpp)
         _cold void autonomeBrief_(const std::int64_t until, const std::string& by);    // the global session told how to run it, once per change
         _cold void autonomeEnd_(const std::string& reason); // and told its end, with what still waits for the user

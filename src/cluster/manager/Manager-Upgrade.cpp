@@ -386,12 +386,14 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
 {
     // update (the default) | ignore (this version) | quit (everything stopped, to start again by hand)
     if (this->_replica) return this->call({{"cmd", "upgrade"}, {"action", action}}).value("done", std::string());
-    if ((action == "hold" || action == "release" || action == "keep") && std::getenv("XCLUSTER_TEST") != nullptr) { // the tests: an update without a new binary
+    // the tests: an update without a new binary. hold_cut: the agents can not be handed over (what waits for the user is then held and told to them)
+    if ((action == "hold" || action == "hold_cut" || action == "release" || action == "keep") && std::getenv("XCLUSTER_TEST") != nullptr) {
         if (action == "keep") {
             this->upgradeKeep_();
             return "kept";
         }
-        if (action == "hold") {
+        if (action == "hold" || action == "hold_cut") {
+            this->_noHandover = action == "hold_cut";
             this->_holding = true;
             this->holdQueues_();
             std::set<std::string> asked;
@@ -400,6 +402,7 @@ _cold std::string cluster::Manager::upgradeAct(const std::string& action)
             this->restartYoung_(restarted);
             return std::to_string(this->heldCount_()) + " held, " + std::to_string(restarted.size()) + " restarted";
         }
+        this->_noHandover = false;
         this->_holding = false;
         this->releaseHeld_();
         return "released";

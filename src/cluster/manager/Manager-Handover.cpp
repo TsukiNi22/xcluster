@@ -67,6 +67,7 @@ _cold static std::function<void(cluster::SessionSpec&)> changed_(const cluster::
 
 _cold bool cluster::Manager::handable_(const std::string& id) const
 {
+    if (this->_noHandover) return false;
     std::shared_ptr<cluster::Session> session;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);

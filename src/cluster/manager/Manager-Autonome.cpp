@@ -482,6 +482,12 @@ _cold std::string cluster::Manager::autonomeAside(const std::string& session, co
     return "set aside: it waits for the user";
 }
 
+_cold bool cluster::Manager::autonomeDeciding_(void)
+{
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    return this->_autonome.value("on", false) && !this->_autonome.value("over", false);
+}
+
 _cold void cluster::Manager::autonomeTick_(void)
 {
     static bool loaded = false;
