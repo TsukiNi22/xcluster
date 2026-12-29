@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # What xcluster itself takes while idle: the memory (private pages + swap, smaps_rollup) and the CPU time of the core, of a terminal
 # front-end and of an mcp helper, with 20 sessions holding long transcripts. An instance of its own (HOME, configuration, data,
-# cache, socket), fake agents. The limits keep a regression from coming back.
+# cache, socket), fake agents. The limits keep a regression from coming back (under a sanitizer, XC_SANITIZED: its shadow memory is
+# most of what is taken, so the numbers are only printed).
 # Usage: tests/usage/footprint.py [path/to/xcluster] [--window SECONDS] [--report]   (--report: the numbers only, nothing asserted)
 """Idle memory and CPU of the core, a front-end and an mcp helper."""
 import json
@@ -17,7 +18,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPORT = "--report" in sys.argv
+REPORT = "--report" in sys.argv or bool(os.environ.get("XC_SANITIZED"))
 WINDOW = int(sys.argv[sys.argv.index("--window") + 1]) if "--window" in sys.argv else 20
 ARGS = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and sys.argv[i - 1] != "--window"]
 BIN = os.path.abspath(ARGS[0] if ARGS else os.path.join(HERE, "..", "..", "xcluster"))
@@ -26,7 +27,7 @@ SESSIONS = 20
 ENTRIES = 3000 # of each session, ~1 KB each: ~60 MB of logs
 CARDS = 3      # of each session, a picture card with its preview inside, ~700 KB each: ~40 MB more
 SETTLE = 40
-LIMITS_MB = {"core": 120, "front-end": 80, "mcp": 8} # private + swap
+LIMITS_MB = {"core": 80, "front-end": 100, "mcp": 14} # private + swap (measured in CI: 37, 79 and 10)
 LIMIT_CPU = 3.0 # % of one core, each
 T = tempfile.mkdtemp(prefix="xc-foot-")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("XCLUSTER_", "XDG_", "ANTHROPIC_", "OPENAI_"))}

@@ -45,20 +45,6 @@ target_compile_options(report_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR}/
 target_compile_definitions(report_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(report_tests PRIVATE ${XCLUSTER_LIBS})
 
-# =========================
-# Modes
-# =========================
-foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests report_tests)
-    target_compile_options(${test} PRIVATE
-        $<$<CONFIG:Debug>:-g -ggdb3>
-        $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
-        $<$<CONFIG:Optimized>:-O2 -pipe -DNDEBUG>
-    )
-    target_link_options(${test} PRIVATE
-        $<$<CONFIG:Asan>:-fsanitize=address,undefined>
-    )
-endforeach()
-
 # shared_cache_tests: the outside facts shared by every instance (shared_cache.cpp), built like unit_tests
 add_executable(shared_cache_tests agent/shared_cache.cpp $<TARGET_OBJECTS:xcluster_core>)
 target_include_directories(shared_cache_tests PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_BINARY_DIR}/generated)
@@ -82,6 +68,20 @@ target_compile_options(embedded_tests PRIVATE "SHELL:-include ${CMAKE_SOURCE_DIR
 target_compile_definitions(embedded_tests PRIVATE ${XCLUSTER_DEFINITIONS})
 target_link_libraries(embedded_tests PRIVATE ${XCLUSTER_LIBS})
 target_link_options(embedded_tests PRIVATE -Wl,--unresolved-symbols=ignore-all)
+
+# =========================
+# Modes
+# =========================
+foreach(test unit_tests marks_tests voice_tests tree_tests layout_tests report_tests shared_cache_tests delta_sync_tests embedded_tests)
+    target_compile_options(${test} PRIVATE
+        $<$<CONFIG:Debug>:-g -ggdb3>
+        $<$<CONFIG:Asan>:-fsanitize=address,undefined -fno-omit-frame-pointer -g -ggdb3>
+        $<$<CONFIG:Optimized>:-O2 -pipe -DNDEBUG>
+    )
+    target_link_options(${test} PRIVATE
+        $<$<CONFIG:Asan>:-fsanitize=address,undefined>
+    )
+endforeach()
 
 # =========================
 # CTest
@@ -127,6 +127,7 @@ set_tests_properties(line_editor name docs close_fast command_shapes claude_sett
 if(CMAKE_BUILD_TYPE STREQUAL "Asan")
     # display_shapes caps the memory of the terminal, where the shadow of a sanitizer does not fit: any ASAN_OPTIONS tells it
     set_property(TEST display_shapes APPEND PROPERTY ENVIRONMENT "ASAN_OPTIONS=detect_leaks=1")
+    set_property(TEST footprint APPEND PROPERTY ENVIRONMENT "XC_SANITIZED=1") # its limits are those of a plain build
 endif()
 set_tests_properties(layout_audit PROPERTIES TIMEOUT 1200)
 # past its time: asked to end, so the runner removes what the check made (CMake 3.27+, ignored before)
