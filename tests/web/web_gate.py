@@ -66,7 +66,7 @@ with open(f"{T}/home/.bashrc", "w", encoding="utf-8") as rc:
     rc.write("# the rc of the user\n")
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

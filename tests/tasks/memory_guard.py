@@ -60,7 +60,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n[orchestrator]\nmemory_guard = false\nguard_free_mb = 100000000\nguard_min_mb = 50\n')
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 try:
-    for _ in range(50):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.2)

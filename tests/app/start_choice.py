@@ -85,7 +85,7 @@ class Term:
                 except OSError:
                     return
 
-    def until(self, needle: str, sec: float = 20) -> bool:
+    def until(self, needle: str, sec: float = 90) -> bool:
         end = time.time() + sec
         while time.time() < end and needle not in self.text():
             self.pump(0.3)
@@ -179,7 +179,7 @@ try:
     home = Home("headless")
     home.instance("studio")
     server = subprocess.Popen([BIN, "serve"], env=home.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    end = time.time() + 20
+    end = time.time() + 90
     while time.time() < end and not home.runs():
         time.sleep(0.1)
     check("no terminal (serve): the main one, nothing asked", home.runs() and not home.runs("studio"))

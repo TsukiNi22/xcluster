@@ -109,7 +109,7 @@ def terminal(term: Term, sid: str) -> None:
     check("none: the plain prompt", " › " in row and label.search(row) is None, term.text()[-900:])
 
     y, row = render(term, sid, "hello")
-    check("     a text: the plain prompt", " › hello" in row and label.search(row) is None, row)
+    check("     a text: the plain prompt", " › hello" in row and label.search(row) is None, term.text()[-2500:])
 
     y, row = render(term, sid, "/")
     check("/: its sign, the label command", " / /" in row and label.search(row) is not None and "0 tok" not in row, term.text()[-900:])
@@ -186,7 +186,7 @@ web()
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
 term = None
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

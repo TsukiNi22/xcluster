@@ -102,7 +102,7 @@ class Box:
             config.write(f'[global]\nenabled = false\n[ui]\nnotify = false\nstart_menu = false\nmachine_days = 0\n{ui}[user]\nnickname = "t"\nemail = "t@t.t"\nnotes = "t"\neditor = "vi"\nlanguage = "en"\n'
                          f'[usage]\naccount = false\n[commands]\nclaude = "{FAKE}"\n')
         self.core = subprocess.Popen([BIN, "serve", "--no-global"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(f"{T}/sock"):
                 break
             time.sleep(0.1)

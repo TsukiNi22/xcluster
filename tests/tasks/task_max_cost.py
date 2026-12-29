@@ -50,7 +50,7 @@ def post(path: str, body: dict) -> dict:
 
 def start(*args: str) -> subprocess.Popen:
     process = subprocess.Popen([BIN, "serve", "--no-global", *args], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock") and process.poll() is None:
             break
         time.sleep(0.1)

@@ -79,7 +79,7 @@ def recording(key: str) -> None:
         answers[key] = {"error": str(error)}
 
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

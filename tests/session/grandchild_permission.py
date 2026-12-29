@@ -34,8 +34,8 @@ def tools(owner: str) -> set:
 try:
     c.start()
     c.wait(lambda: c.listed("g").get("state") == "idle", 20)
-    lead = c.spawn("lead", kind="sub-global")
-    other = c.spawn("other", kind="sub-global")
+    lead = c.spawn("lead", kind="sub-global", origin="mcp")  # made by the global session: its child
+    other = c.spawn("other", kind="sub-global", origin="mcp")
     child = c.spawn("child", parent=lead, mode="auto")
     c.wait(lambda: all(c.listed(s).get("state") == "idle" for s in (lead, other, child)), 20)
     check("the tree", c.listed(child).get("parent") == lead and c.listed(lead).get("parent") == "g", str([c.listed(lead), c.listed(child)]))
@@ -53,7 +53,7 @@ try:
     check("its parent answers it", not refused(answered) and c.wait(lambda: not pending(child), 15), json.dumps(answered))
     check("      the agent got allow", c.wait(lambda: '"behavior": "allow"' in c.log() or '"behavior":"allow"' in c.log(), 15), c.log()[-400:])
 
-    plain = c.spawn("plain")
+    plain = c.spawn("plain", origin="mcp")
     c.wait(lambda: c.listed(plain).get("state") == "idle", 20)
     check("a plain sub-session has no session_allow", "session_allow" not in tools(plain), str(sorted(tools(plain))))
     c.ask({"cmd": "promote", "session": plain})

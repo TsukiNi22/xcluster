@@ -52,6 +52,8 @@ class Fake(BaseHTTPRequestHandler):
             self.json({"error": {"message": "content refused"}}, 400)
         elif self.path == "/v1/images/generations":
             self.json({"data": [{"b64_json": base64.b64encode(PNG).decode(), "revised_prompt": "a fox, revised"}]})
+        elif self.path.endswith(":generateContent"):
+            self.json({"candidates": [{"content": {"parts": [{"inlineData": {"data": base64.b64encode(PNG).decode(), "mimeType": "image/png"}}]}}]})
         elif self.path.endswith(":predict"):
             self.json({"predictions": [{"bytesBase64Encoded": base64.b64encode(PNG).decode(), "mimeType": "image/png"}]})
         elif self.path == "/prompt":
@@ -149,11 +151,17 @@ try:
     setting("url", URL)
     with open(f"{c.T}/cfg/credentials.json", "w", encoding="utf-8") as out:
         json.dump({"google": "test-google-key"}, out)
+    made = data({"cmd": "image_generate", "origin": "mcp", "prompt": "a hill", "size": "1024x1024"})
+    asked = next((s for s in reversed(SEEN) if s["path"].endswith(":generateContent")), {})
+    check("google: its default image model (Gemini), the key in a header", png(made.get("path", "")) and "/gemini-" in asked.get("path", "")
+          and {k.lower(): v for k, v in asked.get("headers", {}).items()}.get("x-goog-api-key") == "test-google-key", str(asked)[:300])
+    setting("model", "imagen-4.0-generate-001")
     made = data({"cmd": "image_generate", "origin": "mcp", "prompt": "a tree", "size": "1600x900"})
     asked = next((s for s in reversed(SEEN) if s["path"].endswith(":predict")), {})
     check("google: Imagen, its key in a header, an aspect ratio", png(made.get("path", "")) and {k.lower(): v for k, v in asked.get("headers", {}).items()}.get("x-goog-api-key") == "test-google-key"
           and asked.get("body", {}).get("parameters", {}).get("aspectRatio") == "16:9", str(asked)[:300])
     check("      the key never in the log", "test-google-key" not in json.dumps(log()))
+    setting("model", "")
 
     setting("provider", "openai")
     setting("url", URL + "/v1")

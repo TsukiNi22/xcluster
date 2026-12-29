@@ -34,6 +34,7 @@ note(f"PID {os.getpid()}")
 out({"type": "system", "subtype": "init", "session_id": SID, "model": "claude-sonnet-5-5", "tools": [], "cwd": os.getcwd()})
 rest = ""      # the second half of a line under way
 pending = b""  # what was read and not yet a whole line (select tells nothing of what a buffered readline holds)
+held = []       # the answers to control requests asked in the middle of that line: claude never writes a line inside another
 while True:
     if b"\n" not in pending:
         if not select.select([0], [], [], 0.1)[0]:
@@ -41,6 +42,9 @@ while True:
                 sys.stdout.write(rest + "\n")
                 sys.stdout.flush()
                 rest = ""
+                for event in held:
+                    out(event)
+                held = []
                 turn_end("done")
             continue
         chunk = os.read(0, 65536)
@@ -54,7 +58,11 @@ while True:
     except ValueError:
         continue
     if msg.get("type") == "control_request":
-        out({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"), "response": {}}})
+        answer = {"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"), "response": {}}}
+        if rest:
+            held.append(answer)
+        else:
+            out(answer)
         continue
     if msg.get("type") == "control_response":
         note("ANSWERED " + json.dumps(msg.get("response", {})))

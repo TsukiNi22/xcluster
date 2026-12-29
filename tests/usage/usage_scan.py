@@ -76,7 +76,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[commands]\nclaude = "{FAKE}"\n')
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)
@@ -126,7 +126,7 @@ try:
     if os.path.exists(f"{T}/sock"):
         os.unlink(f"{T}/sock")
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd="/")
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

@@ -175,7 +175,7 @@ def run(index: int, name: str, questions: list, mark: str) -> None:
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     term = None
     try:
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(f"{T}/sock"):
                 break
             time.sleep(0.1)

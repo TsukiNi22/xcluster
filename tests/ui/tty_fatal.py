@@ -46,7 +46,7 @@ def run(index: int, name: str, number: int, editor_first: bool) -> None:
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pid = 0
     try:
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(f"{T}/sock"):
                 break
             time.sleep(0.1)

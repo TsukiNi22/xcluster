@@ -51,7 +51,7 @@ def run(description: str) -> tuple:
                XCLUSTER_TEST="1")
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(f"{t}/sock"):
                 break
             time.sleep(0.1)

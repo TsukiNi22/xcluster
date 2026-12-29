@@ -7,7 +7,8 @@ import sys
 sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/harness")
 from fake_harness import Core, check, finish
 
-c = Core("stopg", '[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[agent]\nquestions = "xcluster"\n[commands]\nclaude = "{AGENT}"\n',
+# the global session never asks by default (bypassPermissions): here it does, its permission request is what is interrupted
+c = Core("stopg", '[global]\npermission_mode = "default"\n[ui]\nnotify = false\nmachine_days = 0\n[autonome]\nidle_minutes = 0\n[agent]\nquestions = "xcluster"\n[commands]\nclaude = "{AGENT}"\n',
          "fake_claude_block.py", enabled=True)
 
 def state() -> str:

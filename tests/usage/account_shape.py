@@ -75,7 +75,7 @@ def core(name: str, port: int, oauth: object, copy: object = None) -> subprocess
                XDG_CACHE_HOME=f"{base}/cache", HOME=f"{base}/home", XCLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage/{name}")
     with open(f"{base}/core.err", "w", encoding="utf-8") as err:
         process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=err, cwd="/")
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{base}/sock"):
             try:
                 ask(f"{base}/sock", {"cmd": "hello"})

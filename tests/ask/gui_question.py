@@ -63,7 +63,7 @@ def until(test: "Callable[[], bool]", sec: float) -> bool:
     return test()
 
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

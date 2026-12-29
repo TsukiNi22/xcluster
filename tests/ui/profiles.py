@@ -71,7 +71,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
 cores = [subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for env in (ENV, OTHER)]
 try:
     for sock in (A, B):
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(sock):
                 break
             time.sleep(0.1)

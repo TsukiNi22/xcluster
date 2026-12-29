@@ -15,7 +15,8 @@ sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/harness")
 import fake_harness
 from fake_harness import BIN, Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[commands]\nclaude = "{AGENT}"\n'
+# no description made by a one-shot agent: every agent of the log is the one of a session, kept by the update
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\ndescribe = "off"\n[commands]\nclaude = "{AGENT}"\n'
 
 def newer(c: Core, copy: str) -> None:
     # a newer version installed: a script answering 99.0.0, the same binary behind it
@@ -60,9 +61,9 @@ def run(name: str, env: dict, fails: bool) -> None:
         guarded = c.spawn("guarded", "live perm")
         asker = c.spawn("asker", "hello")
         check("work under way" + said, c.wait(lambda: "HALF" in c.log() and len(agents(c, worker)) == 3, 20), str(agents(c, worker)) + c.log()[-400:])
-        check("a permission asked" + said, c.wait(lambda: c.listed(guarded).get("state") == "waiting", 15), str(c.listed(guarded))[:300])
+        check("a permission asked" + said, c.wait(lambda: c.listed(guarded).get("state") == "permission", 15), str(c.listed(guarded))[:300])
         check("the third one idle" + said, c.wait(lambda: c.listed(asker).get("state") == "idle", 15), str(c.listed(asker))[:300])
-        opened = c.ask({"cmd": "question_ask", "origin": "sub", "owner": asker, "questions": [{"question": "Go on?", "header": "Q", "options": [{"label": "Yes"}, {"label": "No"}]}]})
+        opened = c.ask({"cmd": "question_ask", "origin": "sub", "tool": "ask", "owner": asker, "questions": [{"question": "Go on?", "header": "Q", "options": [{"label": "Yes"}, {"label": "No"}]}]})
         question = (opened.get("data") or {}).get("id", "")
         check("a question of a session open" + said, question != "", json.dumps(opened)[:300])
         c.ask({"cmd": "send", "session": worker, "text": "PROMPT-QUEUED"})
@@ -90,7 +91,7 @@ def run(name: str, env: dict, fails: bool) -> None:
         check("the same agents, none started again" + said, sorted(logged(c, "PID")) == started and all(alive(int(p)) for p in started), f"{started} {logged(c, 'PID')}")
         check("the background shell alive" + said, bool(children) and all(alive(p) for p in children), str(children))
         check("the shell, the Monitor and the sub-agent still shown" + said, c.wait(lambda: agents(c, worker) == ["live-agent", "live-monitor", "live-shell"], 10), str(agents(c, worker)))
-        check("the turn goes on" + said, c.listed(worker).get("state") == "working", str(c.listed(worker))[:300])
+        check("the turn goes on" + said, c.listed(worker).get("state") == "working", json.dumps({k: c.listed(worker).get(k) for k in ("state", "queued", "step", "last_error", "warning")}))
         after = len(os.listdir(f"/proc/{core}/fd"))
         check("no descriptor lost on the way" + said, after <= fds + 3, f"{fds} -> {after}")
 
@@ -99,7 +100,7 @@ def run(name: str, env: dict, fails: bool) -> None:
         c.ask({"cmd": "allow", "session": asker, "request_id": question, "answers": {"Go on?": "Yes"}})
 
         def answered() -> bool:
-            state = c.ask({"cmd": "question_wait", "origin": "sub", "owner": asker, "id": question, "seconds": 1}).get("data") or {}
+            state = c.ask({"cmd": "question_wait", "origin": "sub", "tool": "ask", "owner": asker, "id": question, "seconds": 1}).get("data") or {}
             return state.get("done") is True and "Yes" in json.dumps(state.get("answers", {}))
 
         check("the question answered, its call gets it" + said, c.wait(answered, 15))

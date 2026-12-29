@@ -10,9 +10,9 @@ sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/harness")
 import fake_harness
 from fake_harness import Core, check
 
-CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[commands]\ncodex = "{AGENT}"\nopencode = "{AGENT}"\nclaude = "{AGENT}"\n'
+CONFIG = '[ui]\nnotify = false\nmachine_days = 0\n[sessions]\ndescribe = "off"\n[commands]\ncodex = "{AGENT}"\nopencode = "{AGENT}"\nclaude = "{AGENT}"\n'
 
-def calls(c: Core) -> list:
+def calls(c: Core) -> list:  # (describe = "off": no one-shot of a small model between the turns looked at)
     return [json.loads(line[5:]) for line in c.log().splitlines() if line.startswith("ARGS ")]
 
 def picture(c: Core, sid: str, ident: str) -> str:

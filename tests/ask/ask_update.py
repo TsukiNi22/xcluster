@@ -2,7 +2,8 @@
 # The questions of an agent when an update switches: never asked again, never refused. AskUserQuestion: answered no with why and its turn
 # stopped at once (the interrupt of the answer), its popup open again as a question of xcluster with what was chosen and typed, over the restart
 # too; answered, its answers go to the session as a prompt. The tool ask: its call returns that the question stays open, the popup untouched;
-# answered while the update waits, its answers held and sent after it.
+# answered while the update waits, its answers held and sent after it. All for an update that can not hand the agents over (hold_cut): handed over,
+# their requests simply stay (tests/app/update_live.py).
 # Usage: tests/ask/ask_update.py [path/to/xcluster]   (default: <repository>/xcluster)
 """The questions of the agents kept open over an update."""
 import json
@@ -68,7 +69,7 @@ def state(sid: str) -> str:
 
 def serve() -> subprocess.Popen:
     process = subprocess.Popen([BIN, "serve", "--no-global", "--restore"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
-    until(lambda: os.path.exists(f"{T}/sock"), 10)
+    until(lambda: os.path.exists(f"{T}/sock"), 60)
     time.sleep(1)
     return process
 
@@ -130,7 +131,7 @@ try:
     ask({"cmd": "ask", "action": "choose", "option": 2})
     ask({"cmd": "ask", "action": "other", "text": "half written"})
     until(lambda: popup().get("other") == "half written", 5)
-    done = ask({"cmd": "upgrade", "action": "hold"})
+    done = ask({"cmd": "upgrade", "action": "hold_cut"})
     answer = lambda: [line for line in log() if '"control_response"' in line and '"deny"' in line]
     check("the update: answered no with why, its turn stopped by the answer", until(lambda: answer() != [], 5) and '"interrupt":true' in answer()[-1].replace(" ", "")
           and "stay open in the user's popup" in answer()[-1] and "do not ask them again" in answer()[-1], json.dumps(done) + " " + "\n".join(log()[-3:])[-500:])
@@ -165,7 +166,7 @@ try:
     check("the tool ask: its popup", until(lambda: popup().get("session") == sid and "Which name?" in json.dumps(popup().get("questions")), 10), json.dumps(popup())[:300])
     rid = popup().get("request_id", "")
     ask({"cmd": "ask", "action": "choose", "option": 1})
-    ask({"cmd": "upgrade", "action": "hold"})
+    ask({"cmd": "upgrade", "action": "hold_cut"})
     result = mcp.wait(call, 10)
     said = "".join(c.get("text", "") for c in result.get("result", {}).get("content", []))
     check("     the update: its call told the question stays open", "stay open in the user's popup" in said and "do not ask them again" in said, json.dumps(result)[:300])

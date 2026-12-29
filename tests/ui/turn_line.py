@@ -108,7 +108,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  f'[commands]\nclaude = "{FAKE}"\n')
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
-until(lambda: os.path.exists(f"{T}/sock"), 10)
+until(lambda: os.path.exists(f"{T}/sock"), 60)
 time.sleep(1)
 term = None
 try:

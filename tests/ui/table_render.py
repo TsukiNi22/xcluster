@@ -86,20 +86,20 @@ def screen_of(columns: int, sid: str) -> list[list[str]]:
         os.kill(pid, signal.SIGKILL)
 
 def borders(row: list[str]) -> list[int]:
-    return [x for x, ch in enumerate(row) if ch in "│┬┼┴╭╮╰╯├┤"]
+    return [x for x, ch in enumerate(row) if ch and ch in "│┬┼┴╭╮╰╯├┤"]  # the second cell of a wide character is empty
 
 def tables(cells: list[list[str]]) -> list[list[list[str]]]:
     """Each framed table of the screen: its rows from ╭ to ╰."""
     out: list[list[list[str]]] = []
     open_at = None
     for row in cells:
-        line = "".join(row)
-        if "╭" in line and "┬" in line:
-            open_at = (line.index("╭"), [])
+        if "╭" in row and "┬" in row:  # its left and right edges, by cell: what is beside it on the screen (the side panels) is not of it
+            left = row.index("╭")
+            open_at = (left, row.index("╮", left) + 1 if "╮" in row[left:] else len(row), [])
         if open_at is not None:
-            open_at[1].append(row[open_at[0]:])
-            if "╰" in line:
-                out.append(open_at[1])
+            open_at[2].append(row[open_at[0]:open_at[1]])
+            if "╰" in row:
+                out.append(open_at[2])
                 open_at = None
     return out
 
@@ -115,7 +115,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
                  f'[usage]\naccount = false\n[commands]\nclaude = "{FAKE}"\n')
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

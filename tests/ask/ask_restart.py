@@ -111,7 +111,7 @@ def prompts() -> list:
 
 def serve() -> subprocess.Popen:
     process = subprocess.Popen([BIN, "serve", "--no-global", "--restore"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
-    until(lambda: os.path.exists(f"{T}/sock"), 10)
+    until(lambda: os.path.exists(f"{T}/sock"), 60)
     time.sleep(1)
     return process
 

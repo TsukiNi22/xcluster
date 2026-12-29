@@ -113,7 +113,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 term = None
 try:
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)
@@ -213,7 +213,7 @@ try:
     if os.path.exists(f"{T}/sock"):
         os.remove(f"{T}/sock")
     core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

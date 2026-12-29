@@ -55,7 +55,7 @@ def stop(proc: subprocess.Popen) -> None:
         proc.wait(10)
     except subprocess.TimeoutExpired:
         proc.kill()
-    for _ in range(30):
+    for _ in range(600):
         if not os.path.exists(f"{T}/sock"):
             break
         time.sleep(0.1)

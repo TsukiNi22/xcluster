@@ -11,7 +11,7 @@ from fake_harness import Core, check, finish
 BASE = '[commands]\nclaude = "{AGENT}"\n[ui]\nnotify = false\nmachine_days = 0\n'
 
 for provider in ("anthropic", "anthropic-api", "ollama", "openrouter"):
-    c = Core("remote", BASE + f'[agent]\nprovider = "{provider}"\n', "fake_claude_ask.py")
+    c = Core("remote", BASE + f'[agent]\nprovider = "{provider}"\n', "fake_claude_ask.py", enabled=True)  # Remote Control is the global session's
     c.start()
     try:
         c.wait(lambda: c.listed("g") != {} or c.ask({"cmd": "status", "session": "g"}).get("ok"), 10)
@@ -25,7 +25,7 @@ for provider in ("anthropic", "anthropic-api", "ollama", "openrouter"):
         c.stop()
 # its own login, but claude inherits an environment that takes it elsewhere
 for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK"):
-    c = Core("remote", BASE + '[agent]\nprovider = "anthropic"\n', "fake_claude_ask.py", env={name: "1"})
+    c = Core("remote", BASE + '[agent]\nprovider = "anthropic"\n', "fake_claude_ask.py", env={name: "1"}, enabled=True)
     c.start()
     try:
         c.wait(lambda: c.listed("g") != {} or c.ask({"cmd": "status", "session": "g"}).get("ok"), 10)

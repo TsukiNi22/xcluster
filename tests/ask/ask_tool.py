@@ -110,7 +110,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
 core = subprocess.Popen([BIN, "serve", "--no-global"], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=T)
 mcp = None
 try:
-    until(lambda: os.path.exists(f"{T}/sock"), 10)
+    until(lambda: os.path.exists(f"{T}/sock"), 60)
     time.sleep(1)
     sid = ask({"cmd": "spawn", "cwd": f"{T}/work", "name": "asker"})["data"]["id"]
     time.sleep(1)

@@ -32,7 +32,7 @@ def question(text: str) -> dict:
 
 def tool(sid: str, cmd: str, **more: object) -> dict:
     """A command of the MCP of a session (the tool ask)."""
-    return c.ask({"cmd": cmd, "origin": "sub", "owner": sid, **more}).get("data") or {}
+    return c.ask({"cmd": cmd, "origin": "sub", "tool": "ask", "owner": sid, **more}).get("data") or {}
 
 try:
     c.start("--no-global")
@@ -48,7 +48,7 @@ try:
     check("later: the call returns at once", done.get("done") is True and done.get("later") is True and done.get("id") == qid, str(done)[:300])
     check("     no popup, still in the pending list", c.wait(lambda: not popup().get("request_id") and [p.get("later") for p in pending(sid)] == [True], 10),
           str(popup())[:200] + str(pending(sid))[:300])
-    check("     the session not waiting", state(sid) != "waiting", state(sid))
+    check("     the session not waiting", state(sid) != "permission", state(sid))
     tool(sid, "question_cancel", id=qid)
     check("     its call dropped: it stays", [p.get("request_id") for p in pending(sid)] == [qid], str(pending(sid))[:300])
     popup(action="open", session=sid, request_id=qid)
@@ -60,7 +60,7 @@ try:
 
     # --- AskUserQuestion of the agent: answered no with why, a question of xcluster from then on
     c.ask({"cmd": "send", "session": sid, "text": "ask me"})
-    check("AskUserQuestion: waiting", c.wait(lambda: state(sid) == "waiting", 15), state(sid))
+    check("AskUserQuestion: waiting", c.wait(lambda: state(sid) == "permission", 15), state(sid))
     popup(action="later", session=sid, request_id="ask-1")
     check("later: told to go on, the turn over", c.wait(lambda: "will be answered later" in c.log(), 10) and idle(sid), c.log()[-500:])
     kept = [p.get("request_id", "") for p in pending(sid)]
@@ -69,7 +69,7 @@ try:
 
     # --- a tool permission: refused for now, allowed later
     c.ask({"cmd": "send", "session": sid, "text": "perm me"})
-    check("a tool request: waiting", c.wait(lambda: any(p.get("request_id") == "perm-1" for p in pending(sid)) and state(sid) == "waiting", 15), str(pending(sid))[:300])
+    check("a tool request: waiting", c.wait(lambda: any(p.get("request_id") == "perm-1" for p in pending(sid)) and state(sid) == "permission", 15), str(pending(sid))[:300])
     popup(action="later", session=sid, request_id="perm-1")
     check("later: refused for now, the turn over", c.wait(lambda: "decide later" in c.log(), 10) and idle(sid), c.log()[-500:])
     check("     two pending", sorted(p.get("request_id", "") for p in pending(sid)) == sorted([asked, "perm-1"]), str(pending(sid))[:300])

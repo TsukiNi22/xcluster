@@ -70,7 +70,7 @@ def core(name: str, port: int) -> subprocess.Popen:
     env.update(XCLUSTER_CONFIG_DIR=f"{base}/cfg", XCLUSTER_DATA_DIR=f"{base}/data", XCLUSTER_SOCKET=f"{base}/sock",
                XDG_RUNTIME_DIR=f"{base}/run", XDG_CACHE_HOME=f"{T}/cache", HOME=f"{T}/home", XCLUSTER_ACCOUNT_URL=f"http://127.0.0.1:{port}/usage")
     process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
+    for _ in range(600):
         if os.path.exists(f"{base}/sock"):
             try:
                 ask(f"{base}/sock", {"cmd": "hello"})

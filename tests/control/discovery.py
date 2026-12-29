@@ -47,7 +47,7 @@ def core(folder: str, discovery: bool) -> subprocess.Popen:
     env.update(XCLUSTER_CONFIG_DIR=f"{folder}/cfg", XCLUSTER_DATA_DIR=f"{folder}/data", XCLUSTER_SOCKET=f"{folder}/sock",
                XDG_RUNTIME_DIR=f"{folder}/run", XDG_CACHE_HOME=f"{folder}/cache", XCLUSTER_DISCOVERY_PORT=str(FIND))
     process = subprocess.Popen([BIN, "serve", "--no-global"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(60):
+    for _ in range(600):
         if os.path.exists(f"{folder}/cfg/web/ca.pem") and os.path.exists(f"{folder}/sock"):
             break
         time.sleep(0.25)

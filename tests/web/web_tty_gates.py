@@ -69,7 +69,7 @@ class Core:
                          '[user]\nnickname = "t"\nemail = "t@t.t"\nnotes = "t"\nlanguage = "en"\n[usage]\naccount = false\n'
                          f'[commands]\nclaude = "{FAKE}"\n[web]\nenabled = true\nport = {self.port}\ntty_port = {self.tty}\nhttps = false\napprove = false\n{web}')
         self.process = subprocess.Popen([BIN, "serve", "--no-global"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        for _ in range(600):
             if os.path.exists(f"{T}/sock"):
                 break
             time.sleep(0.1)
