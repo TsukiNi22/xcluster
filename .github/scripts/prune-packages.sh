@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prunes the package repository (a gh-pages checkout). Kept: every major release (X.0.0), the 10 last other stable releases and
-# the 5 last pre-releases; everything else goes, for good.
+# Prunes the package repository (a gh-pages checkout). Kept: the 5 last stable majors (X.0.0), the 3 last stable minors (X.Y.0),
+# the last stable fix (X.Y.Z), the newest stable whatever its kind and the last pre-release; everything else goes, for good.
+# The sub-packages of a version require that same version, so a version is kept or removed whole.
 # Usage: prune-packages.sh <directory> [none|pre|all] [format folder...]
 #   the folders where files may be removed (default: fedora debian/pool arch); the versions kept are counted over all of them
 #   none (default): nothing removed, the versions that would go listed; pre: the pre-releases removed, the stable ones listed;
@@ -34,9 +35,14 @@ for channel in stable pre; do
     versions=$(packages "$channel" | awk '{print $1}' | sort -uV)
     [ -n "$versions" ] || continue
     if [ "$channel" = stable ]; then
-        kept=$({ awk '/\.0\.0$/' <<< "$versions"; awk '!/\.0\.0$/' <<< "$versions" | tail -n 10; } | sort -V)
+        kept=$({
+            awk '/\.0\.0$/' <<< "$versions" | tail -n 5
+            awk '/\.0$/ && !/\.0\.0$/' <<< "$versions" | tail -n 3
+            awk '!/\.0$/' <<< "$versions" | tail -n 1
+            tail -n 1 <<< "$versions"
+        } | sort -uV)
     else
-        kept=$(tail -n 5 <<< "$versions")
+        kept=$(tail -n 1 <<< "$versions")
     fi
     gone=$(awk 'NR == FNR {keep[$0] = 1; next} !($0 in keep)' <(echo "$kept") <(echo "$versions"))
     echo "$channel kept: $(tr '\n' ' ' <<< "$kept")"
