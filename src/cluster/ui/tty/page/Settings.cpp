@@ -308,6 +308,10 @@ ftxui::Element cluster::tty_ui::TtyUi::settings_(const ftxui::Dimensions& size)
     std::string choiceHelp; // a choice of engine: what it handles, its limits, its link
     bool restart = false;
     const int clip = this->clip_();
+    // a narrow terminal: the help narrower, then under the list; the dots before the values shorter - the names never cut
+    const bool helpUnder = size.dimx < 72;
+    const int helpColumns = helpUnder ? size.dimx : std::clamp(size.dimx - 56, 24, 38);
+    const std::size_t pad = static_cast<std::size_t>(std::clamp(size.dimx - (helpUnder ? 0 : helpColumns) - 18, 0, 34));
     for (std::size_t i = 0; i < page.settings.size(); ++i) {
         const cluster::Setting& setting = page.settings[i];
         const bool selected = static_cast<int>(i) == this->_item;
@@ -327,7 +331,7 @@ ftxui::Element cluster::tty_ui::TtyUi::settings_(const ftxui::Dimensions& size)
             ? cluster::setting_key_clashes(keysNow, setting.key) : std::vector<std::pair<std::string, std::vector<std::string>>>();
         const std::string label = setting.label + (risky ? " ⚠ " : " ");
         const std::size_t width = setting.label.size() + (risky ? 3 : 1);
-        const std::size_t dots = width < 34 ? 34 - width : 1;
+        const std::size_t dots = width < pad ? pad - width : 1;
         const int index = static_cast<int>(i);
         // clicked: selected; its value clicked: changed (a switch, a choice), edited (a text), run (an action)
         const std::function<void(bool)> pick = [this, index](const bool change) {
@@ -461,7 +465,14 @@ ftxui::Element cluster::tty_ui::TtyUi::settings_(const ftxui::Dimensions& size)
         ftxui::filler(),
         ftxui::text(std::to_string(this->_changes.size()) + " change(s) not saved") | ftxui::color(this->_changes.empty() ? t.muted : t.warn),
         ftxui::paragraph(cluster::short_path(this->_manager.config().path().string())) | ftxui::color(t.muted) | ftxui::dim,
-    }) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, choiceHelp.empty() ? 38 : 64);
+    });
+    // the help of an engine choice wider, where there is room for it
+    const int helpWidth = choiceHelp.empty() ? helpColumns : std::clamp(size.dimx - 56, helpColumns, std::max(helpColumns, 64));
+    const ftxui::Element body = helpUnder
+        ? ftxui::vbox({ftxui::vbox(std::move(rows)) | ftxui::yframe | this->clipBox_(clip) | ftxui::flex, ftxui::separatorLight() | ftxui::color(t.border),
+            helpBox | ftxui::yframe | ftxui::size(ftxui::HEIGHT, ftxui::LESS_THAN, std::max(4, size.dimy / 3))})
+        : ftxui::hbox({ftxui::vbox(std::move(rows)) | ftxui::yframe | this->clipBox_(clip) | ftxui::flex, ftxui::separatorLight() | ftxui::color(t.border),
+            helpBox | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, helpWidth)});
     // the save with dangerous values: one popup, each one with its warning
     ftxui::Element popup = ftxui::emptyElement();
     if (this->_note == "danger_save") {
@@ -563,7 +574,7 @@ ftxui::Element cluster::tty_ui::TtyUi::settings_(const ftxui::Dimensions& size)
             ftxui::text(" config.toml ") | ftxui::color(t.muted)}),
         tabBar,
         ftxui::separatorHeavy() | ftxui::color(t.accent),
-        ftxui::hbox({ftxui::vbox(std::move(rows)) | ftxui::yframe | this->clipBox_(clip) | ftxui::flex, ftxui::separatorLight() | ftxui::color(t.border), helpBox}) | ftxui::flex,
+        body | ftxui::flex,
         ftxui::separatorHeavy() | ftxui::color(t.accent),
         ftxui::text(" " + note) | ftxui::color(t.warn),
         ftxui::hbox({ftxui::hbox({ftxui::text(" ↑↓ select   ←→ / Enter change   Enter edit text   Tab / Shift+Tab section   "), keyed("/ search", ftxui::Event::Character('/')),

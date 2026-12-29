@@ -466,12 +466,26 @@ ftxui::Element cluster::tty_ui::TtyUi::modal_(void)
             : forced && cluster::machine_days_old() >= 0 ? " Sync the map of this computer? (last " + cluster::machine_age() + ")" : " Map this computer?";
         const std::string no = !this->_machineStartup || forced ? "" : old ? " (proposed again in " + std::to_string(this->_manager.config().machineDays) + " days)"
             : " (not asked again: settings > Global session)";
-        return box(ftxui::vbox({ftxui::text(title) | ftxui::bold, ftxui::text(""),
-            ftxui::hbox({ftxui::text(" "), ftxui::paragraph(cluster::machine_scope()) | ftxui::color(this->_theme.text) | ftxui::flex, ftxui::text(" ")}), ftxui::text(""),
-            buttons("machine", {{"[y] yes", ftxui::Event::Character('y'), this->_theme.accent}, {"[n] / Esc no" + no, ftxui::Event::Character('n'), this->_theme.muted}}),
-            ftxui::text(" ←/→ / Tab: choose · Enter: do it") | ftxui::color(this->_theme.muted) | ftxui::dim,
-            this->_machineStartup ? ftxui::text(" [q] / Ctrl+C / " + this->_manager.config().keys.at("quit") + "  quit (asked again at the next start)")
-                | ftxui::color(this->_theme.muted) : ftxui::emptyElement()}), 90);
+        // a short or narrow terminal: its text scrolls (↑↓, the wheel), its buttons and keys always in sight
+        const int width = std::max(20, std::min(90, this->_screen.dimx() - 2));
+        const std::vector<std::string> scope = wrap_(cluster::machine_scope(), static_cast<std::size_t>(width - 4));
+        const bool apart = static_cast<int>(width_("  [y] yes    [n] / Esc no" + no + " ")) > width - 2; // why "no" under the buttons
+        const std::string quit = " [q] / Ctrl+C / " + this->_manager.config().keys.at("quit") + "  quit (asked again at the next start)";
+        const int under = 7 + (static_cast<int>(width_(title)) > width - 2 ? 1 : 0) + (apart && !no.empty() ? 2 : 0) + (this->_machineStartup ? 2 : 0); // the rows around its text
+        const int total = static_cast<int>(scope.size());
+        const int room = std::clamp(this->_screen.dimy() - under, 1, std::max(1, total));
+        this->_machineScroll = std::clamp(this->_machineScroll, 0, std::max(0, total - room));
+        ftxui::Elements lines = {ftxui::paragraph(title) | ftxui::bold, ftxui::text("")};
+        for (int k = this->_machineScroll; k < total && k < this->_machineScroll + room; ++k)
+            lines.push_back(ftxui::text(" " + scope[static_cast<std::size_t>(k)]) | ftxui::color(this->_theme.text));
+        lines.push_back(total > room ? ftxui::text(" ↑↓: read on (" + std::to_string(this->_machineScroll + room) + " / " + std::to_string(total) + ")")
+            | ftxui::color(this->_theme.muted) : ftxui::text(""));
+        lines.push_back(buttons("machine", {{"[y] yes", ftxui::Event::Character('y'), this->_theme.accent},
+            {"[n] / Esc no" + (apart ? std::string() : no), ftxui::Event::Character('n'), this->_theme.muted}}));
+        if (apart && !no.empty()) lines.push_back(ftxui::paragraph(no) | ftxui::color(this->_theme.muted));
+        lines.push_back(ftxui::text(" ←/→ / Tab: choose · Enter: do it") | ftxui::color(this->_theme.muted) | ftxui::dim);
+        if (this->_machineStartup) lines.push_back(ftxui::paragraph(quit) | ftxui::color(this->_theme.muted));
+        return box(ftxui::vbox(std::move(lines)), 90);
     }
     if (this->_mode == Mode::Profile && this->_question < this->_questions.size()) {
         // one question about the user at a time, its suggestion ready (Enter keeps it)

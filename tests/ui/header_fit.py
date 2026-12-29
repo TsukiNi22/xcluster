@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # The header of a session fits its width: a narrow terminal drops the (default) marks, then shortens the mode and the folder, never a
-# field cut in the middle ("(defaul", "bypassPermission"); the folder never glued to what is before it.
+# field cut in the middle ("(defaul", "bypassPermission"); the folder never glued to what is before it; at 80 columns the name and
+# the state stay whole.
 # Usage: tests/session/queue_back.py [path/to/xcluster]   (default: <repository>/xcluster); needs python3-pyte
 """The session header fitted to the width."""
 import fcntl
@@ -87,7 +88,7 @@ with open(f"{T}/cfg/config.toml", "w", encoding="utf-8") as config:
     config.write('[global]\nenabled = false\n[ui]\nnotify = false\nmachine_days = 0\n[user]\nname = "t"\nemail = "t@t.t"\n[usage]\naccount = false\n'
                  f'[commands]\nclaude = "{FAKE}"\n')
 term = None
-for cols in (230, 150, 110, 90):
+for cols in (230, 150, 110, 90, 80):
     try:
         term = Term(cols)
         term.pump(4)
@@ -105,8 +106,11 @@ for cols in (230, 150, 110, 90):
         cut += ["(default" for _ in [0] if line.count("(default") != line.count("(default)")]
         check(f"{cols} columns: no field cut", line != "" and not cut, line)
         check(f"{cols} columns: the folder apart", "shell~" not in line and "s~/" not in line, line)
+        if cols == 80:  # the narrowest common terminal: the name and the state whole
+            head = term.text().split("\n")[1]
+            check("80 columns: name and state whole", "worker" in head and any(state in head for state in ("idle", "working", "starting")), head)
     finally:
         if term:
             term.kill()
-        stop_instance(T) if cols == 90 else None
+        stop_instance(T) if cols == 80 else None
 sys.exit(1 if failed else 0)

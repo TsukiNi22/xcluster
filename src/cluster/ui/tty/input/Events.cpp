@@ -175,6 +175,10 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
         }
         const bool wheel = mouse.button == ftxui::Mouse::WheelUp || mouse.button == ftxui::Mouse::WheelDown;
         const int step = mouse.button == ftxui::Mouse::WheelUp ? -1 : 1;
+        if (wheel && this->_mode == Mode::Machine) {
+            this->_machineScroll = std::max(0, this->_machineScroll + step);
+            return true;
+        }
         if (wheel && this->_mode == Mode::Message) { // a long message: scrolled; one that fits with a table too tall: the rows of that table
             if (this->_messageTableRows > 0 && this->_messageFits) this->_messageTableScroll = std::max(0, this->_messageTableScroll + step);
             else this->_messageScroll = std::max(0, this->_messageScroll + 3 * step);
@@ -314,6 +318,14 @@ bool cluster::tty_ui::TtyUi::event_(ftxui::Event event)
             return true;
         }
         case Mode::Machine:
+            if (event == ftxui::Event::ArrowDown || event == ftxui::Event::PageDown) { // its text, taller than the terminal
+                this->_machineScroll += event == ftxui::Event::ArrowDown ? 1 : 5; // clamped at the drawing
+                return true;
+            }
+            if (event == ftxui::Event::ArrowUp || event == ftxui::Event::PageUp) {
+                this->_machineScroll = std::max(0, this->_machineScroll - (event == ftxui::Event::ArrowUp ? 1 : 5));
+                return true;
+            }
             // y: scanned (in the background), n / Esc: not (at start: never asked again)
             if (event == ftxui::Event::Character('y') || event == ftxui::Event::Character('Y')) {
                 // the questions about the user still empty, then the scan

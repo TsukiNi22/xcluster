@@ -29,14 +29,19 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
             ftxui::filler(), ftxui::text("  " + s.spec.backend.substr(0, s.spec.backend.find('/')) + " ") | ftxui::color(this->_theme.muted) | ftxui::dim});
     }
     // every field whole: a line too narrow drops, in this order, the (default) marks, the long mode name, the path (its folder
-    // name only), the computer and the process, the provider, then the folder - never a word cut in the middle
-    const std::string auth = this->_manager.authKind(s.spec.backend) == "api" ? "api" : this->_manager.authKind(s.spec.backend) == "auth" ? "auth" : "local";
+    // name only), the computer and the process, the provider, then the folder, the branch, the thinking, the way it is billed, the
+    // name of its kind, the mode (kept when it asks for nothing: bypass) and the model; at last the name is shortened with "…" -
+    // never a word cut in the middle
+    std::string auth = this->_manager.authKind(s.spec.backend) == "api" ? "api" : this->_manager.authKind(s.spec.backend) == "auth" ? "auth" : "local";
     const std::string fullModel = cluster::model_label(s.spec.backend, s.modelUsed);
     const std::string fullEffort = cluster::effort_label(s.spec.effort, this->_manager.config().effort, s.spec.backend, s.modelUsed);
     const std::string badge = cluster::background_badge(s, this->jobsNow_(), true);
     const std::string agents = badge.empty() ? std::string() : "  " + badge;
-    std::string model, effort, mode, path, where;
-    for (int level = 0; level <= 5; ++level) {
+    const bool unasked = s.spec.mode == "bypassPermissions" || s.spec.mode == "dontAsk";
+    const std::string state = cluster::background_busy(s) ? "~_~ background" : cluster::state_label(s);
+    const std::string authKind = auth;
+    std::string name = s.spec.name, kindName = cluster::kind_style(s.spec).label, model, effort, mode, path, where;
+    for (int level = 0; level <= 10; ++level) {
         const std::function<std::string(std::string)> plain = [](std::string text) {return text.ends_with(" (default)") ? text.substr(0, text.size() - 10) : text;};
         model = level >= 1 ? plain(fullModel) : fullModel;
         if (level >= 4 && model.find('/') != std::string::npos) model = model.substr(model.find('/') + 1);
@@ -45,20 +50,32 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
         path = level >= 5 ? std::string() : level >= 3 ? std::filesystem::path(cluster::expand_home(s.spec.cwd)).filename().string() : cluster::short_path(s.spec.cwd);
         where = this->whereOf_(s);
         if (level >= 3 && where.find(" · " + this->_host) != std::string::npos) where = where.substr(0, where.find(" · " + this->_host)); // the branch only
-        const int rest = ftxui::string_width(" " + s.spec.name + " " + " " + cluster::kind_style(s.spec).icon + " " + cluster::kind_style(s.spec).label + " " + " " + std::string(cluster::background_busy(s) ? "~_~ background" : cluster::state_label(s)) + " " + model + "  " + auth + "  " + effort + "  "
-            + mode + agents + "  " + where + " ");
+        if (level >= 6) where.clear();
+        if (level >= 7) effort.clear();
+        auth = level >= 8 ? std::string() : authKind;
+        if (level >= 9) kindName.clear();
+        if (level >= 10 && !unasked) mode.clear();
+        const int rest = ftxui::string_width(" " + name + " " + " " + cluster::kind_style(s.spec).icon + (kindName.empty() ? "" : " " + kindName) + " " + " " + state + " " + model
+            + (auth.empty() ? "" : "  " + auth) + (effort.empty() ? "" : "  " + effort) + (mode.empty() ? "" : "  " + mode) + agents + "  " + where + " "
+            + (this->_manager.stayAwake() ? " ☾ awake " : ""));
         if (rest + ftxui::string_width(path) <= width) break;
         // the folder shortened first, from its start (its end is what tells it): the rest kept whole while it still says something
         if (level < 5 && width - rest >= 18) {
             path = this->fit_path_(path, width - rest);
             break;
         }
+        if (level == 10) { // all dropped and still too wide: the model, then the end of the name
+            int over = rest - width;
+            over -= ftxui::string_width(model);
+            model.clear();
+            if (over > 0) name = cluster::one_line(name, name.size() > static_cast<std::size_t>(over) + 6 ? name.size() - static_cast<std::size_t>(over) : 6);
+        }
     }
     const cluster::KindStyle kind = cluster::kind_style(s.spec); // its kind: a small badge in its colour after its name
     const ftxui::Color kindColor = ftxui::Color::RGB(static_cast<std::uint8_t>(kind.r), static_cast<std::uint8_t>(kind.g), static_cast<std::uint8_t>(kind.b));
     ftxui::Elements left = {
-        ftxui::text(" " + s.spec.name + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent),
-        ftxui::text(" " + kind.icon + " " + kind.label + " ") | ftxui::color(this->_theme.bg) | ftxui::bgcolor(kindColor),
+        ftxui::text(" " + name + " ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.accent),
+        ftxui::text(" " + kind.icon + (kindName.empty() ? "" : " " + kindName) + " ") | ftxui::color(this->_theme.bg) | ftxui::bgcolor(kindColor),
         // run while asleep (turned on by the user): always in sight while on
         this->_manager.stayAwake() ? this->tap_(ftxui::text(" ☾ awake ") | ftxui::bold | ftxui::color(this->_theme.bg) | ftxui::bgcolor(this->_theme.warn), 0,
             [this]() {this->run_({"awake", "", "", "", false}, "");}) : ftxui::emptyElement(),
@@ -66,9 +83,9 @@ ftxui::Element cluster::tty_ui::TtyUi::header_(const cluster::Snapshot& s, const
             : ftxui::text(" " + std::string(cluster::state_label(s)) + " ") | ftxui::color(s.state == cluster::State::Error ? this->_theme.error : this->_theme.text),
         this->tap_(ftxui::text(model) | ftxui::color(this->_theme.muted), 0, [this]() {this->pick_("model:");}),
         // how it is billed: api (an API key, per token) | auth (a login, a subscription) | local; its thinking and mode; each one a click away
-        this->tap_(ftxui::text("  " + auth) | ftxui::bold | ftxui::color(auth == "api" ? this->_theme.warn : this->_theme.ok), 0, [this]() {this->pick_("backend:");}),
-        this->tap_(ftxui::text("  " + effort) | ftxui::color(this->_theme.muted), 0, [this]() {this->pick_("effort:");}),
-        this->tap_(ftxui::text("  " + mode) | ftxui::color(s.spec.mode == "bypassPermissions" || s.spec.mode == "dontAsk" ? this->_theme.warn : this->_theme.muted), 0,
+        auth.empty() ? ftxui::emptyElement() : this->tap_(ftxui::text("  " + auth) | ftxui::bold | ftxui::color(auth == "api" ? this->_theme.warn : this->_theme.ok), 0, [this]() {this->pick_("backend:");}),
+        effort.empty() ? ftxui::emptyElement() : this->tap_(ftxui::text("  " + effort) | ftxui::color(this->_theme.muted), 0, [this]() {this->pick_("effort:");}),
+        mode.empty() ? ftxui::emptyElement() : this->tap_(ftxui::text("  " + mode) | ftxui::color(unasked ? this->_theme.warn : this->_theme.muted), 0,
             [this]() {this->pick_("mode:");}),
         agents.empty() ? ftxui::emptyElement() : this->tap_(ftxui::text(agents) | ftxui::color(this->_theme.accent), 0, [this]() {this->openAgents_();}),
         ftxui::filler(),

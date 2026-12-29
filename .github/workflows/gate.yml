@@ -54,3 +54,20 @@ jobs:
           XDG_CONFIG_HOME="$RUNNER_TEMP/config" android/build.sh "$version" "$RUNNER_TEMP/icon" "$RUNNER_TEMP/app"
           test -s "$RUNNER_TEMP/app/xcluster.apk"
         timeout-minutes: 15
+
+      - name: The app on a phone emulator (screenshots)
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          android/emulator-check.sh "$RUNNER_TEMP/app/xcluster.apk" "$RUNNER_TEMP/shots"
+        timeout-minutes: 30
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 14

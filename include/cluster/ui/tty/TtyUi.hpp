@@ -605,6 +605,7 @@ class TtyUi {
         std::int64_t _restartAsked = 0;             // Settings > Overview > Restart: asked (s), Enter again within 5 s starts them
         std::string _messageShown;                  // the message drawn last (another one: its scroll back to the top)
         int _messageScroll = 0;                     // its first row shown (a message taller than the screen)
+        int _machineScroll = 0;                     // the first row shown of what "Map this computer?" reads
         int _messageTableScroll = 0;                // its table with a total, taller than the room: the first row of its body shown
         int _messageTableRows = 0;                  // that body: its rows (0: no such table, or it fits)
         int _messageTableShown = 0;                 // and how many are shown
