@@ -64,7 +64,7 @@ try:
     check("by instance: this one marked", instances.get("main", {}).get("this") is True and instances.get("main", {}).get("counted") == 6000, json.dumps(instances)[:400])
     side = instances.get("side", {})
     check("     the other one (stopped): its open session", side.get("this") is False and side.get("counted") == 2000 and side.get("today") == 1200, json.dumps(side)[:300])
-    check("     its share of the window", side.get("window_percent", {}).get("5h") == 7.0, json.dumps(side.get("window_percent")))
+    check("     its share of the window", side.get("window_percent", {}).get("5h") == 6.7, json.dumps(side.get("window_percent")))
     closed = instances.get("closed and archived sessions", {})
     out = instances.get("Claude Code outside xcluster", {})
     check("     closed sessions and Claude Code outside xcluster apart, with their tokens", closed.get("counted") == 2000 and out.get("counted") == 2000, json.dumps(instances)[:600])

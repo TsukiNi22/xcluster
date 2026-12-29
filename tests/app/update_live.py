@@ -97,11 +97,15 @@ def run(name: str, env: dict, fails: bool) -> None:
 
         c.ask({"cmd": "allow", "session": guarded, "request_id": ((c.listed(guarded).get("permissions") or [{}])[0]).get("request_id", "perm-live")})
         check("the permission answered, its agent told" + said, c.wait(lambda: any("perm-live" in a for a in logged(c, "ANSWERED")), 15), c.log()[-500:])
-        c.ask({"cmd": "allow", "session": asker, "request_id": question, "answers": {"Go on?": "Yes"}})
+        def asked() -> dict:
+            return c.ask({"cmd": "question_wait", "origin": "sub", "tool": "ask", "owner": asker, "id": question, "seconds": 1}).get("data") or {}
 
         def answered() -> bool:
-            state = c.ask({"cmd": "question_wait", "origin": "sub", "tool": "ask", "owner": asker, "id": question, "seconds": 1}).get("data") or {}
+            state = asked()
             return state.get("done") is True and "Yes" in json.dumps(state.get("answers", {}))
+
+        check("the question still open for its call" + said, asked().get("done") is False)  # a call asks every 2 s: it goes on with the new version
+        c.ask({"cmd": "allow", "session": asker, "request_id": question, "answers": {"Go on?": "Yes"}})
 
         check("the question answered, its call gets it" + said, c.wait(answered, 15))
         open(f"{c.T}/go", "w", encoding="utf-8").close()

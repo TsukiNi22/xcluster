@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -91,7 +92,8 @@ try:
 
     open(f"{c.T}/go-2", "w", encoding="utf-8").close()
     c.wait(lambda: status().get("state") == "idle" and status(other).get("state") == "idle", 30)
-    check("at the end: the exact values", tokens() == 3000000 and abs(cost() - 1.0) < 1e-6 and "~" not in status()["tokens"]["label"], f"{tokens()} {cost()}")
+    check("at the end: the exact values", tokens() == 3000000 and abs(cost() - 1.0) < 1e-6 and re.search(r"~\d[\d.]*[kM]?(?![\d.kM%])", status()["tokens"]["label"]) is None,  # its % of the window: an estimate, ~
+          f"{tokens()} {cost()} {status()['tokens']['label']}")
     told = slash("/cost")
     check("     /cost: exact, no ~", "cost $1.0" in told and "in 2 turn(s)" in told, told[:400])
 

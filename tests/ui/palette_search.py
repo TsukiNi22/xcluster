@@ -74,6 +74,8 @@ term = None
 try:
     term = Term()
     term.pump(5)
+    if "asked again at the next start" in term.text():  # the popup of the start (map this computer): no
+        term.send(b"n", 1.5)
     term.send(b"\x0b", 1.5)  # Ctrl+K: the palette
     for char in "compact:":
         term.send(char.encode(), 0.15)

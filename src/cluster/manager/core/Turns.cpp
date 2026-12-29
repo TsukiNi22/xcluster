@@ -401,7 +401,7 @@ _cold void cluster::Manager::contextTick_(void)
         const bool changed = cap.size != session->contextCap();
         if (!changed) {
             std::lock_guard<std::mutex> lock(this->_mutex);
-            this->_contextForced.erase(spec.id); // what was asked there is applied
+            if (this->forced_(spec.id, cap.size)) this->_contextForced.erase(spec.id); // applied - never one asked meanwhile, this spec read before it
         }
         if (!changed && tokens <= 200000) continue; // nothing to apply, and under every window
         try {

@@ -59,7 +59,8 @@ try:
         c.ask({"cmd": "settings_set", "section": "ui", "key": "tokens_format", "value": "raw"})
         pump(4)
         raw = row()
-        check("     raw, changed live: the raw total, no ~", re.search(r"\d[\d.]*[kM]?", raw) is not None and "~" not in raw, raw or pump(0)[-2000:])
+        check("     raw, changed live: the raw total, no ~", re.search(r"\d[\d.]*[kM]?", raw) is not None and re.search(r"~\d[\d.]*[kM]?(?![\d.kM%])", raw) is None,  # its % of the window: an estimate, ~
+              raw or pump(0)[-2000:])
         check("     the interface still running (a dead one leaves its last screen)", os.waitpid(pid, os.WNOHANG) == (0, 0))
     finally:
         try:

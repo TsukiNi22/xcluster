@@ -8,6 +8,8 @@ import select
 import subprocess
 import sys
 
+if "--input-format" not in sys.argv:  # a one-shot call (auth status...): claude answers and ends, it is no agent of a session
+    sys.exit(0)
 T = os.environ["FAKE_T"]
 log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 SID = "00000000-0000-0000-0000-000000000007"
@@ -71,6 +73,8 @@ while True:
     content = msg.get("message", {}).get("content", "")
     note(f"PROMPT {os.getpid()} " + json.dumps(content))
     text = json.dumps(content)
+    if rest:  # given in the middle of the turn: claude takes it at its next step, that turn goes on
+        continue
     if "live work" in text:
         shell = subprocess.Popen(["sleep", "600"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         note(f"CHILD {shell.pid}")

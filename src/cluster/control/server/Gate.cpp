@@ -352,7 +352,7 @@ _cold void subGate_(cluster::Manager& manager, const std::string& owner, const c
     const bool drives = drives_(manager, owner);
     const cluster::Json allowed = sub_tools_(manager.config(), drives, asks_jobs_(manager, owner)).at("tools");
     if (tool.empty() || std::find(allowed.begin(), allowed.end(), tool) == allowed.end())
-        refuse("the tool " + tool + " is off for the sub-sessions: " + sub_refusal_(tool));
+        refuse("not allowed: the tool " + tool + " is off for the sub-sessions: " + sub_refusal_(tool));
     if (cmd == "allow") { // a sub-global decides the requests it was given, one at a time; the others are the user's
         const std::string request_id = arg_(request, "request_id");
         if (request_id.empty() || !manager.mayAnswer(owner, manager.resolve(arg_(request, "session")), request_id))

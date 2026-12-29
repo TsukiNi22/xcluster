@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # a stand-in for `claude` (stream-json) whose turn asks the user a question (AskUserQuestion: a can_use_tool control request) and waits for
 # its answer; an interrupt ends the turn; every message received is logged
-import json, os, select, sys
+import json, os, select, sys, time
 log = open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8")
 SID = "00000000-0000-0000-0000-000000000003"
 
@@ -51,8 +51,9 @@ for line in sys.stdin:
              "input": {"questions": [{"question": "Which colour for the logo?", "header": "Colour", "multiSelect": False,
                                       "options": [{"label": "red", "description": "warm"}, {"label": "blue", "description": "calm"}]}]}}})
     waiting = "ask me" not in content and '"perm-1"' not in json.dumps(msg) and "remove the build" not in content
+    deadline = time.time() + (6 if waiting else 60)
     while True:  # its answer, or an interrupt; "wait me": its turn over after 6 s (the agent goes on once its tool answered)
-        if not select.select([sys.stdin], [], [], 6 if waiting else 60)[0]:
+        if not select.select([sys.stdin], [], [], max(0.0, deadline - time.time()))[0]:
             if waiting:
                 end("waited")
             break
@@ -62,8 +63,10 @@ for line in sys.stdin:
         log.write("PROMPT " + other.strip() + "\n")
         log.flush()
         reply = json.loads(other)
-        if reply.get("type") == "control_request" and reply.get("request", {}).get("subtype") == "interrupt":
+        if reply.get("type") == "control_request":  # answered at once, the turn's end where it was (the tools reloaded meanwhile)
             out({"type": "control_response", "response": {"subtype": "success", "request_id": reply.get("request_id"), "response": {}}})
+            if reply.get("request", {}).get("subtype") != "interrupt":
+                continue
             end("interrupted")
             break
         if reply.get("type") in ("control_response", "user"):

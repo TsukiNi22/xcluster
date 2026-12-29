@@ -108,8 +108,11 @@ def terminal(term: Term, sid: str) -> None:
     y, row = render(term, sid, "")
     check("none: the plain prompt", " › " in row and label.search(row) is None, term.text()[-900:])
 
-    y, row = render(term, sid, "hello")
-    check("     a text: the plain prompt", " › hello" in row and label.search(row) is None, term.text()[-2500:])
+    term.send(b"\x15", 0.4)
+    before = term.text()  # what is on the screen when the text is typed: a popup there would take its first letter
+    term.send(b"hello", 1.2)
+    y, row = term.prompt(sid)
+    check("     a text: the plain prompt", " › hello" in row and label.search(row) is None, f"row: {row}\n--- before typing:\n{before}\n--- after:\n{term.text()}")
 
     y, row = render(term, sid, "/")
     check("/: its sign, the label command", " / /" in row and label.search(row) is not None and "0 tok" not in row, term.text()[-900:])

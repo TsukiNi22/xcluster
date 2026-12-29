@@ -49,6 +49,14 @@ def compacts() -> int:
 def said(sid: str, words: str) -> int:
     return sum(words in text for text in c.told(sid))
 
+def held_by(sid: str) -> str:  # said with a failure: what keeps a change of its agent waiting - the session, what each thread of the core sleeps in
+    kept = {k: c.listed(sid).get(k) for k in ("state", "step", "queued", "waiting", "background_busy", "agents", "context")}
+    waits = []
+    for thread in os.listdir(f"/proc/{c.core.pid}/task"):
+        with open(f"/proc/{c.core.pid}/task/{thread}/wchan", encoding="utf-8") as out:
+            waits.append(out.read())
+    return f"{json.dumps(kept)[:900]} threads: {sorted(waits)} log: {c.log()[-600:]}"
+
 c.start()
 try:
     root = c.spawn("root", "hello", kind="global")
@@ -116,7 +124,8 @@ try:
     idle(sub)
     seen = compacts()
     c.ask({"cmd": "set_context", "session": sub, "value": "120k"})
-    check("over the new size: compacted", c.wait(lambda: compacts() > seen, 30), str(c.prompts()[-5:]))
+    compacted = c.wait(lambda: compacts() > seen, 30)
+    check("over the new size: compacted", compacted, "" if compacted else str(c.prompts()[-5:]) + held_by(sub))
     idle(sub)
 
     before = len(windows())

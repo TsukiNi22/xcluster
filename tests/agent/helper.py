@@ -155,7 +155,7 @@ try:
         check("     Esc: closed", "typed in the terminal" not in text, text[-1500:])
         text = typed("?", 1.5)
         check("     ? alone: reopened, the conversation kept", "typed in the terminal" in text, text[-3000:])
-        text = typed("?slow one", 3)
+        text = typed("slow one", 3)  # typed in the window open: the question as it is, no "?" before it
         check("     its answer as written, the time going, the key to stop it", "part one" in text and re.search(r"writing… [1-9]\d*s", text) is not None
               and "stop" in text, text[-3000:])
         os.write(fd, b"\x03")

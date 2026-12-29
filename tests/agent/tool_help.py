@@ -11,7 +11,7 @@ sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/harness")
 import fake_harness
 from fake_harness import Core, check
 
-c = Core("toolhelp", '[ui]\nnotify = false\nmachine_days = 0\n[agent]\nrtk_hook = false\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py")
+c = Core("toolhelp", '[ui]\nnotify = false\nmachine_days = 0\n[agent]\nrtk_hook = false\nsub_schedules = true\n[commands]\nclaude = "{AGENT}"\n', "fake_claude.py")
 
 def mcp(method: str, params: dict, env: dict) -> dict:
     line = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"

@@ -17,7 +17,7 @@ def holding(word: str) -> list:
 try:
     c.start()
     c.wait(lambda: c.listed("g").get("state") == "idle", 20)
-    c.spawn("builder", "run the build", parent="g", reply=True)  # as session_spawn: its answer owed to the global session
+    c.spawn("builder", "run the build", parent="g", reply=True, origin="mcp")  # as session_spawn: its answer owed to the global session
     check("the final answer reaches the global session", c.wait(lambda: bool(holding("final result after the build")), 40), c.log()[-2000:])
     waited = holding("waiting for it")
     check("the interim answer came with it, not as a turn of its own", len(waited) == 1 and "final result after the build" in waited[0], str(waited))

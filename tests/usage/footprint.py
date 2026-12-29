@@ -87,6 +87,27 @@ def cpu(pid: int) -> float:
         fields = stat.read().rsplit(")", 1)[1].split()
     return sum(int(fields[i]) for i in (11, 12, 13, 14)) / os.sysconf("SC_CLK_TCK")
 
+def threads(pid: int) -> dict[str, tuple[str, float, int]]:
+    # of each thread: its name, its CPU seconds, how many times it went to sleep (its wake-ups)
+    found: dict[str, tuple[str, float, int]] = {}
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        try:
+            with open(f"/proc/{pid}/task/{tid}/stat", encoding="utf-8") as stat:
+                head, rest = stat.read().rsplit(")", 1)
+            with open(f"/proc/{pid}/task/{tid}/status", encoding="utf-8") as status:
+                wakes = next(int(line.split()[1]) for line in status if line.startswith("voluntary_ctxt_switches:"))
+        except OSError:
+            continue  # ended meanwhile
+        fields = rest.split()
+        found[tid] = (head.split("(", 1)[1], (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), wakes)
+    return found
+
+def busiest(before: dict[str, tuple[str, float, int]], pid: int, span: float) -> str:
+    # where the CPU of the window went, so that a failure names its thread
+    spent = [(cpu_s - before.get(tid, ("", 0.0, 0))[1], wakes - before.get(tid, ("", 0.0, 0))[2], name)
+             for tid, (name, cpu_s, wakes) in threads(pid).items()]
+    return ", ".join(f"{name}: {used / span * 100:.2f}% {woken / span:.0f} wake-ups/s" for used, woken, name in sorted(spent, reverse=True)[:5])
+
 def terminal() -> int:
     pid, fd = pty.fork()
     if pid == 0:
@@ -133,6 +154,7 @@ try:
     time.sleep(SETTLE)
     pids = {"core": core.pid, "front-end": front, "mcp": helper.pid}
     before = {name: cpu(pid) for name, pid in pids.items()}
+    tasks = {name: threads(pid) for name, pid in pids.items()}
     began = time.time()
     time.sleep(WINDOW)
     span = time.time() - began
@@ -142,7 +164,7 @@ try:
         print(f"{name}: {held:.1f} MB private + swap, {used:.2f}% CPU idle")
         if not REPORT:
             check(f"{name}: at most {LIMITS_MB[name]} MB", held <= LIMITS_MB[name], f"{held:.1f} MB")
-            check(f"{name}: at most {LIMIT_CPU}% of a core idle", used <= LIMIT_CPU, f"{used:.2f}%")
+            check(f"{name}: at most {LIMIT_CPU}% of a core idle", used <= LIMIT_CPU, f"{used:.2f}%; {busiest(tasks[name], pid, span)}")
 finally:
     if front:
         os.kill(front, signal.SIGKILL)
