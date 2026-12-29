@@ -79,7 +79,7 @@ _cold cluster::Json cluster::shared_fact(const std::string& name, const std::str
         fails = copy->value("fails", 0);
         const std::int64_t kept = static_cast<std::int64_t>(life) << std::clamp(fails - 1, 0, SHARED_BACKOFF_STEPS);
         fresh = cluster::now() - copy->value("at", std::int64_t{0}) < kept;
-        return copy->at("value");
+        return std::optional<cluster::Json>(std::in_place, copy->at("value")); // a bare const json: ambiguous on newer compilers
     };
     std::optional<cluster::Json> known = read();
     if (fresh) return *known;

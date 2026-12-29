@@ -107,10 +107,9 @@ _cold cluster::Json cluster::mcp_tools(void)
             "For a one-off task set one_shot: true, the session is then archived by itself when it is done.",
             {{"cwd", str_("project folder (~ allowed) or a project name of machine.md")}, {"name", str_("name of the session (default: the folder name)")}, {"backend", str_("provider[/model], default from the config")},
              {"mode", str_("auto | manual | acceptEdits | plan | dontAsk | bypassPermissions")}, {"profile", str_("profile of the config")}, {"prompt", str_("first prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answers (first prompt, wake-ups) sent back to you as \"[reply from ...]\" (default true)"}}},
-             {"one_shot", {{"type", "boolean"}, {"description", "for ONE precise task: trashed once its answer is relayed (needs reply + setting Archive one-shot sessions; kept if the user typed in it, looks at it or is awaited). Never for a project you will talk to again (default false)"}}},
+             {"one_shot", {{"type", "boolean"}, {"description", "for ONE task: trashed once its answer is relayed (needs reply + setting Archive one-shot sessions; kept if the user uses it). Not for a project you will talk to again (default false)"}}},
              {"effort", str_("thinking effort: default | low | medium | high | xhigh | max")},
-             {"context", str_("its context at most, compacted past it: " + cluster::Config::contextBounds() + " (200k, 500k) or auto (the setting). Sized to the task: "
-                 "each turn, and a wake-up after its cache expired, costs what it holds")},
+             {"context", str_("its context at most, compacted past it: " + cluster::Config::contextBounds() + " (200k, 500k) or auto (the setting); size it to the task")},
              {"role", str_("its role in a team (plan, code, review, cheap...: models_policy roles): a badge; the policy's team on and no backend: that role's backend")},
              {"report", str_("reaches you: session (default) | all | end | none")},
              {"kind", str_("sub-session (default: a worker under its parent) | sub-global (may have sessions under it) | global (root of a new tree) | annex (outside every tree)")},
@@ -119,11 +118,10 @@ _cold cluster::Json cluster::mcp_tools(void)
                  "names, or \"*\" for all (else none)"}}}}, {"cwd"}),
         tool_("session_send", "Send a prompt to a session (queued when it is working). By default (reply: true) its answer comes back to you as a message "
             "\"[reply from <name> (<id>)] ...\" when it is done: go on with something else or end your turn, never poll it with session_read / session_status. "
-            "A local command of xcluster (/clear, /model <m>, /rename, /cd, /close, /cost, /context, /export...) runs at once "
-            "(no reply).",
+            "xcluster commands (/clear, /model, /close, /cost...) run at once, no reply.",
             {{"session", session}, {"text", str_("the prompt")}, {"reply", {{"type", "boolean"}, {"description", "its answer sent back to you when done (default true)"}}},
              {"attachments", {{"type", "array"}, {"items", {{"type", "string"}}}, {"description", "paths of local files to attach to the prompt (images as pictures, the others as @path): "
-                 "inside the project folder of the session or the home of the user only, no hidden folder; the number is limited by a setting"}}}},
+                 "in the session's project or the user's home only, no hidden folder"}}}},
             {"session", "text"}),
         tool_("session_wait", "WHEN you need a short job's answer this turn (else end your turn: the reply comes back; never sleep for it). Waits (110 s max), returns its last answer only; outcome: finished | cancelled "
             "| error | closed, only finished is done. A permission waiting is told.", {{"session", session}, {"timeout", {{"type", "integer"}, {"description", "seconds (default 100)"}}}},
@@ -246,14 +244,12 @@ _cold cluster::Json cluster::mcp_tools(void)
             {{"id", str_("task id (task_list)")}, {"action", str_("cancel | delete | archive | unarchive | force | retry | set")}, {"reason", str_("why (optional)")},
              {"priority", int_("set")}, {"timeout_minutes", int_("set")}, {"retry", int_("set")}, {"max_cost", {{"type", "number"}}}, {"max_tokens", int_("set")}, {"notify", bool_("set")}}, {"id", "action"}),
         tool_("schedule_add", "WHEN something must happen at a time or repeatedly (while xcluster runs). action: prompt (default; to session, else you: \"[scheduled wN] text\") | notify "
-            "(desktop) | spawn (options.cwd, text: its prompt) | task (options: task_add's) | command (options.command run locally, NO model: its output, "
-            "when not empty, sent to session / notified - 0 token). When: when (+30m, HH:MM, YYYY-MM-DD HH:MM) "
-            "once, every (minutes), cron (\"min hour day month weekday\"), reset (5h | 7d: at each reset of that limit window); limited by days (mon-fri), window "
-            "(\"09:00-18:00\"), quiet (\"22:00-07:00\"), tz (Europe/Paris), until, max_runs. Condition if: {session_idle, command (exits 0), file_changed, usage: \"5h>80\" | \"7d<30\"}; "
+            "(desktop) | spawn (options.cwd, text: its prompt) | task | command (options.command run locally, NO model, output sent when not empty: 0 token). "
+            "When: when once, every, cron or reset (at each reset of that limit window). Condition if: {session_idle, command (exits 0), file_changed, usage: \"5h>80\" | \"7d<30\"}; "
             "not met: that run is skipped. ack: asked again every nag minutes until schedule_act ack. dry_run: only shows when it would fire.",
             {{"when", str_("+30m, +2h, +1d, HH:MM (today, else tomorrow), YYYY-MM-DD HH:MM (in tz)")}, {"text", str_("the prompt / the notification / the task")},
-             {"action", str_("prompt (default) | notify | spawn | task | command | autonome (cron, end HH:MM or minutes, options; after the user's yes)")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
-             {"every", int_("minutes between two (0 / missing: once)")}, {"cron", str_("min hour day-of-month month weekday: */15 9-17 * * mon-fri")},
+             {"action", str_("default prompt; autonome (cron, end HH:MM or minutes, options) only after the user's yes")}, {"session", str_("the session of a prompt / of the output (default: g, you)")},
+             {"every", int_("minutes between two (0 / missing: once)")}, {"cron", str_("min hour day month weekday: */15 9-17 * * mon-fri")},
              {"days", str_("only these days: mon-fri, mon,wed, weekdays, weekend")}, {"window", str_("only inside: HH:MM-HH:MM[,HH:MM-HH:MM]")}, {"quiet", str_("never inside: HH:MM-HH:MM")},
              {"tz", str_("timezone of the above (default: this computer's)")}, {"until", str_("ended after this time (when's formats)")}, {"max_runs", int_("ended after this many runs")},
              {"reset", str_("5h | 7d")}, {"ack", bool_("asked again until acknowledged")}, {"nag", int_("minutes between asks (default 10)")},
@@ -268,16 +264,15 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("schedule_act", "Schedule: pause | resume | snooze (minutes, default 30) | ack (stops an ack reminder) | trigger (now, conditions skipped) | cancel | delete | archive | unarchive.",
             {{"id", str_("schedule id")}, {"action", str_("pause | resume | snooze | ack | trigger | cancel | delete | archive | unarchive")}, {"minutes", int_("snooze")}, {"reason", str_("why (optional)")}}, {"id", "action"}),
         tool_("ask", "Ask the user in xcluster's popup (replaces AskUserQuestion) and wait for the answers: for a real choice, "
-            "not a question in text. Existing paths become links; an option naming an image shows it. As many questions / options as the choice "
-            "needs, within the user's sizes. Option preview (shown beside the list): markdown, a ```diff block, an image path, a "
+            "not a question in text. Paths become links, an option naming an image shows it. Sizes: the user's. Option preview (shown beside the list): markdown, a ```diff block, an image path, a "
             "display block as JSON ({\"type\": \"image\" | \"table\" | \"chart\", ...}) or a fixed-width mock-up - one for EVERY option compared. Recommended option "
             "first, \" (Recommended)\" ending its label. The user may type another answer, or answer later: the call returns at "
             "once, the answers come as a message. A message of the user while it waits: the call returns "
             "it and the popup id (still open); call again with update: <id> and the questions as they should be now - an answer is "
             "kept on a question of the same text, \"was\" names the question (from 1) a rewritten one replaces, \"answer\": keep | adapt (kept, to check) | reset; "
             "reply: one short line shown in the popup (nothing to change: reply alone, same questions). A big set (several themes): "
-            "categories instead, each held to the size of one call, answered in any order and sent "
-            "at once (a question left: \"(not answered)\"); with update, \"was\" counts across the categories in order.",
+            "categories instead, each held to the size of one call, answered in any order, sent "
+            "at once; with update, \"was\" counts across the categories in order.",
             {{"update", str_("popup id to rewrite in place (given when the user wrote to you)")},
              {"reply", str_("with update: a short line shown in the popup")},
              {"questions", {{"type", "array"}, {"description", "asked one after the other in one popup"}, {"items", question_schema_()}}},
@@ -288,7 +283,7 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("notify", "A desktop notification to the user now (something done, something needing them); off when the user turned them off.",
             {{"text", str_("the message")}, {"title", str_("its title (default: xcluster)")}, {"urgent", {{"type", "boolean"}, {"description", "stays on screen"}}}}, {"text"}),
         tool_("report_status", "WHEN a long turn has news before its end (milestone, blocker, question). Tells whoever follows you now, turn not ended: \"[status from <name> (<id>)] text\". "
-            "Your final message reaches them by itself: this is only for what cannot wait for it. One every 30 s, each one costs them a turn.", {{"text", str_("the status, compact")},
+            "Only for what cannot wait for your final message. One every 30 s, each costs them a turn.", {{"text", str_("the status, compact")},
                 {"kind", str_("step|error|critical")}, {"next", {{"type", "boolean"}, {"description", "send up your next background wake"}}}}, {}),
         tool_("shell_alias", "The aliases of the user's shell and what agents do with each: keep, bypass (command <name>) or refuse. list: those nobody "
             "decided (or one by name). decide: one of those, when its use is clear.", {{"action", str_("list|decide")}, {"name", str_("alias")},
@@ -467,8 +462,7 @@ _cold cluster::Json cluster::mcp_tools(void)
         tool_("settings_set", "Change one setting of xcluster (written in its config.toml, applied live except the ones marked at_next_start).",
             {{"section", str_("section of the option")}, {"key", str_("its key (settings_get)")}, {"value", str_("the new value (true / false, a number, a choice, a text)")},
                 {"confirmed", str_("\"true\" only when the user explicitly asked for this value: a dangerous one is refused without it - ask the user first. "
-                    "The protected ones (a shell or the web open wider, the permissions of the agents, the programs run, the MCP servers and tools) are "
-                    "refused anyway: the user changes them in the settings page")}},
+                    "Protected ones (shell / web access, permissions, programs run, MCP) are always refused: the user changes them in the settings")}},
             {"section", "key", "value"}),
     });
     for (const cluster::Json& tool: cluster::orchestrator_tools()) // the heavy jobs (Orchestrator-Control.cpp)
