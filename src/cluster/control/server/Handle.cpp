@@ -225,8 +225,13 @@ _cold cluster::Json cluster::Control::handle(cluster::Manager& manager, const cl
             if (from_global || from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "the helper chat is the user's");
             const std::string action = cluster::control_detail::arg_(request, "action", "state");
             if (action == "say") data = {{"done", manager.helper().say(cluster::control_detail::arg_(request, "text"), cluster::control_detail::arg_(request, "session"))}};
-            else if (action == "state") data = manager.helper().json();
-            else throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "helper: action say | state");
+            else if (action == "stop") data = {{"done", manager.helper().stop()}};
+            else if (action == "state") {
+                data = manager.helper().json();
+                data["now"] = cluster::now_ms(); // the time asked counted by the clock of the core, not the one of a phone
+            } else {
+                throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidArgument, "helper: action say | stop | state");
+            }
         } else if (cmd == "improve") { // the prompt being written rewritten by a small model, never sent: the interfaces and the page only
             if (from_global || from_sub) throw utils::exception::ErrorException(utils::exception::InternalCode::InvalidAction, "improving a prompt is the user's");
             const std::string action = cluster::control_detail::arg_(request, "action", "state");

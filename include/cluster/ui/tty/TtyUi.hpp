@@ -517,7 +517,7 @@ class TtyUi {
         cluster::StashPopup _stash;                 // Mode::Stash: the list of the stashed prompts (Ctrl+L)
         std::string _helperText;                    // Mode::Helper: the helper chat (?), its field
         int _helperScroll = 0;                      // its lines below the ones shown (0: the newest)
-        std::size_t _helperSeen = 0;                // its messages when drawn last (a new one: back to the bottom)
+        int _helperLines = 0;                       // its lines when drawn last (scrolled up: the view stays on what is read)
         std::string _improveId;                     // Mode::Improve: the rewrite of the prompt asked ("": not started yet)
         std::string _improveSent;                   // the text it rewrites
         std::string _improveOriginal;               // the field as it was before the first rewrite: revert gives it back

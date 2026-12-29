@@ -103,6 +103,7 @@ _cold void cluster::Helper::command_(const std::string& name, const std::string&
         : std::string("a small model (haiku for Anthropic, else the model of the session)");
     std::string said;
     if (lowered == "clear") {
+        if (this->_busy && this->_abort) this->_abort->stop();
         this->_messages.clear(); // its answer coming, if any: dropped when it comes
         this->_busy = false;
         this->_total = 0;
@@ -141,6 +142,7 @@ _cold std::string cluster::Helper::say(const std::string& text, const std::strin
     std::vector<cluster::HelperMessage> told;
     std::string model;
     std::uint64_t turn = 0;
+    std::shared_ptr<cluster::Abort> abort;
     {
         std::lock_guard<std::mutex> lock(this->_mutex);
         this->load_();
@@ -155,6 +157,9 @@ _cold std::string cluster::Helper::say(const std::string& text, const std::strin
         this->_busy = true;
         this->_since = cluster::now_ms();
         this->_tokens = 0;
+        this->_phase = "waiting for the model";
+        this->_partial.clear();
+        abort = this->_abort = std::make_shared<cluster::Abort>();
         turn = ++this->_turn;
         ++this->_version;
         this->save_();
@@ -162,19 +167,43 @@ _cold std::string cluster::Helper::say(const std::string& text, const std::strin
         model = this->_model;
     }
     try {
-        this->_manager.helperRun(turn, told, model, focus);
+        this->_manager.helperRun(turn, told, model, focus, abort);
     } catch (const utils::exception::IException& e) {
         this->answer(turn, std::string("(no answer: ") + e.info() + ")", {}, 0.0);
     }
     return "";
 }
 
-_cold void cluster::Helper::progress(const std::uint64_t turn, const std::int64_t tokens)
+_cold void cluster::Helper::progress(const std::uint64_t turn, const std::int64_t tokens, const std::string& phase, const std::string& partial)
 {
     std::lock_guard<std::mutex> lock(this->_mutex);
     if (turn != this->_turn || !this->_busy) return;
     this->_tokens = tokens;
+    this->_phase = phase;
+    this->_partial = partial;
     ++this->_version;
+}
+
+_cold bool cluster::Helper::stop(void)
+{
+    if (this->_manager.replica()) {
+        try {
+            const cluster::Json r = this->_manager.call({{"cmd", "helper"}, {"action", "stop"}});
+            return r.is_object() && r.value("done", false);
+        } catch (const utils::exception::IException&) {
+            return false;
+        }
+    }
+    std::lock_guard<std::mutex> lock(this->_mutex);
+    if (!this->_busy) return false;
+    if (this->_abort) this->_abort->stop();
+    ++this->_turn; // its end, when it comes: dropped
+    this->_messages.push_back({"helper", this->_partial.empty() ? std::string("*(stopped before an answer)*") : this->_partial + "\n\n*(stopped)*", "", cluster::now_ms()});
+    this->_busy = false;
+    this->_tokens = 0;
+    ++this->_version;
+    this->save_();
+    return true;
 }
 
 _cold void cluster::Helper::answer(const std::uint64_t turn, const std::string& text, const cluster::Usage& usage, const double usd)
@@ -211,5 +240,5 @@ _cold cluster::Json cluster::Helper::json(void)
     std::string total;
     if (this->_total > 0) total = cluster::human_tokens(this->_total) + (this->_usd > 0.0 ? " · " + cluster::human_cost(this->_usd) : std::string());
     return {{"messages", messages}, {"busy", this->_busy}, {"since", this->_since}, {"tokens", this->_tokens}, {"model", this->_model}, {"total", total},
-        {"version", this->_version.load()}};
+        {"phase", this->_busy ? this->_phase : std::string()}, {"partial", this->_busy ? this->_partial : std::string()}, {"version", this->_version.load()}};
 }

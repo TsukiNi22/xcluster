@@ -18,6 +18,7 @@ File Description:
 #include "cluster/app/Showcase.hpp"
 #include "cluster/control/Mcp.hpp"
 #include "cluster/base/Tools.hpp"
+#include "cluster/base/Field.hpp"
 #include <functional>
 #include <algorithm>
 #include <fstream>
@@ -166,7 +167,58 @@ _cold static std::string answer_(const OneShot& command, const std::filesystem::
     return cluster::trim(said_(command, answer, 120, abort).value_or(""));
 }
 
-_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120, cluster::Abort* abort = nullptr)
+// what a one-shot does now, for who shows it live: its tokens, its phase, its text so far
+using Live_ = std::function<void(std::int64_t, const std::string&, const std::string&)>;
+
+_cold static std::string reading_(const std::string& tool, const cluster::Json& input)
+{
+    // "reading <what>": the tool of the helper and what it was given
+    std::string what = tool.starts_with("mcp__") ? tool.substr(tool.rfind("__") + 2) : tool == "Read" ? "a file" : "the files";
+    for (const char* key: {"file_path", "pattern", "session", "query"})
+        if (const cluster::Json v = cluster::json_field(input, key, cluster::Json()); v.is_string()) {
+            const std::string given = v.get<std::string>();
+            if (std::string(key) == "file_path") what = std::filesystem::path(given).filename().string();
+            else what += " " + given;
+            break;
+        }
+    return "reading " + cluster::one_line(what, 60);
+}
+
+_cold static void follow_(const cluster::Json& event, std::string& phase, std::string& partial, bool& fresh)
+{
+    // one event of claude (stream-json): the phase it says, the text of the message being written
+    const std::string type = event.value("type", std::string());
+    if (type == "system" && event.value("subtype", std::string()) == "api_retry") {
+        phase = "no answer from the model yet, trying again";
+    } else if (type == "user") {
+        phase = "thinking"; // a result of a tool given back
+    } else if (type == "assistant") {
+        for (const cluster::Json& block: cluster::json_field(cluster::json_field(event, "message", cluster::Json::object()), "content", cluster::Json::array()))
+            if (block.is_object() && block.value("type", std::string()) == "tool_use")
+                phase = reading_(block.value("name", std::string()), cluster::json_field(block, "input", cluster::Json::object()));
+    } else if (type == "stream_event") {
+        const cluster::Json e = cluster::json_field(event, "event", cluster::Json::object());
+        const std::string kind = e.value("type", std::string());
+        const cluster::Json block = cluster::json_field(e, "content_block", cluster::Json::object());
+        const cluster::Json delta = cluster::json_field(e, "delta", cluster::Json::object());
+        if (kind == "message_start") {
+            fresh = true; // its text replaces the former one once it writes: nothing disappears while a tool is read
+        } else if (kind == "content_block_start" && block.value("type", std::string()) == "tool_use") {
+            phase = reading_(block.value("name", std::string()), cluster::Json::object());
+        } else if (kind == "content_block_start" && block.value("type", std::string()) == "thinking") {
+            phase = "thinking";
+        } else if (kind == "content_block_delta" && delta.value("type", std::string()) == "text_delta") {
+            if (std::exchange(fresh, false)) partial.clear();
+            partial += delta.value("text", std::string());
+            phase = "writing";
+        } else if (kind == "content_block_delta" && delta.value("type", std::string()) == "thinking_delta") {
+            phase = "thinking";
+        }
+    }
+}
+
+_cold static std::string streamed_(const OneShot& command, const std::function<void(std::int64_t)>& told, cluster::Json* ended = nullptr, const int seconds = 120,
+    cluster::Abort* abort = nullptr, const Live_& live = {})
 {
     // its answer from the events of claude (stream-json): its tokens told as they come (its text and thinking so far, about 4 characters a
     // token, exact once counted; told 4 times a second at most), the text of its result; another output (a driver of its own): all of it
@@ -176,6 +228,10 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
     std::size_t chars = 0;
     std::int64_t tokens = 0;
     std::int64_t last = 0;
+    std::string phase = "waiting for the model";
+    std::string partial;
+    std::string shown = phase;
+    bool fresh = true;
     const int code = cluster::stream_fed(command.args, command.prompt, command.env, cluster::data_dir().string(), seconds, [&](const std::string& line) {
         const cluster::Json event = cluster::json_parse(line, nullptr, false);
         if (event.is_discarded() || !event.is_object()) {
@@ -198,9 +254,13 @@ _cold static std::string streamed_(const OneShot& command, const std::function<v
             if (ended != nullptr) *ended = event;
             if (event.contains("usage") && event["usage"].is_object()) tokens = event["usage"].value("output_tokens", tokens);
         }
-        if (done || cluster::now_ms() - last >= 250) {
+        if (live) follow_(event, phase, partial, fresh);
+        // a new phase told at once, the rest 4 times a second (a live text: 10)
+        if (done || phase != shown || cluster::now_ms() - last >= (live ? 100 : 250)) {
             last = cluster::now_ms();
-            told(tokens);
+            shown = phase;
+            if (live) live(tokens, phase, partial);
+            else told(tokens);
         }
     }, abort);
     if (code != 0) return "";
@@ -623,7 +683,7 @@ _cold static std::string helper_state_(const cluster::Manager& manager, const st
 }
 
 _cold void cluster::Manager::helperRun(const std::uint64_t turn, const std::vector<cluster::HelperMessage>& told, const std::string& chosen,
-    const std::string& focus)
+    const std::string& focus, const std::shared_ptr<cluster::Abort>& abort)
 {
     // one process a question, like the chat about a question (Alt+C), with read tools: claude's Read / Grep / Glob and the MCP of xcluster
     // started as the helper (read tools only, checked by the core too); another driver: the summary only
@@ -652,25 +712,35 @@ _cold void cluster::Manager::helperRun(const std::uint64_t turn, const std::vect
         command.args.insert(command.args.end(), {"--mcp-config", mcp.string(), "--allowedTools", "Read,Grep,Glob,mcp__xcluster",
             "--disallowedTools", "Read(//**/credentials.json)", "--output-format", "stream-json", "--verbose", "--include-partial-messages"});
     }
-    cluster::guarded([this, describer = this->_describer, command, file, streamed, turn]() {
+    cluster::guarded([this, describer = this->_describer, command, file, streamed, turn, abort]() {
         cluster::Json ended;
-        const std::string text = streamed ? streamed_(command, [this, describer, turn](const std::int64_t tokens) {
-            std::lock_guard<std::mutex> hold(describer->mutex);
-            if (describer->alive) this->helper().progress(turn, tokens);
-        }, &ended, 600) : answer_(command, file);
+        std::string text;
+        std::string why;
         cluster::Usage usage;
         double usd = 0.0;
-        if (ended.is_object()) {
-            const cluster::Json u = ended.value("usage", cluster::Json::object());
-            usage.input = u.value("input_tokens", std::int64_t{0});
-            usage.output = u.value("output_tokens", std::int64_t{0});
-            usage.cacheRead = u.value("cache_read_input_tokens", std::int64_t{0});
-            usage.cacheCreation = u.value("cache_creation_input_tokens", std::int64_t{0});
-            usd = ended.value("total_cost_usd", 0.0);
+        try {
+            const Live_ live = [this, describer, turn](const std::int64_t tokens, const std::string& phase, const std::string& partial) {
+                std::lock_guard<std::mutex> hold(describer->mutex);
+                if (describer->alive) this->helper().progress(turn, tokens, phase, partial);
+            };
+            text = streamed ? streamed_(command, {}, &ended, 600, abort.get(), live) : answer_(command, file, abort.get());
+            if (ended.is_object()) {
+                // an error it gave (a plan limit, no network, a login): told in the window, in its words
+                if (text.empty() && ended.value("is_error", false)) why = cluster::one_line(cluster::json_field(ended, "result", cluster::Json("")).get<std::string>(), 300);
+                const cluster::Json u = cluster::json_field(ended, "usage", cluster::Json::object());
+                usage.input = u.value("input_tokens", std::int64_t{0});
+                usage.output = u.value("output_tokens", std::int64_t{0});
+                usage.cacheRead = u.value("cache_read_input_tokens", std::int64_t{0});
+                usage.cacheCreation = u.value("cache_creation_input_tokens", std::int64_t{0});
+                usd = ended.value("total_cost_usd", 0.0);
+            }
+        } catch (const std::exception& e) {
+            why = cluster::one_line(e.what(), 300); // never an endless "thinking"
         }
         std::lock_guard<std::mutex> hold(describer->mutex);
         if (!describer->alive) return; // xcluster quits
-        this->helper().answer(turn, text.empty() ? "(no answer: the model failed, try again)" : text, usage, usd);
+        if (text.empty()) text = "(no answer: " + (why.empty() ? std::string("the model failed - network, login or plan limit; try again") : why) + ")";
+        this->helper().answer(turn, text, usage, usd);
         ++this->_version;
     }).detach();
 }

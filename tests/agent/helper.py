@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -102,6 +103,18 @@ try:
     check("     the model of this chat", "--model" in args and args[args.index("--model") + 1] == "sonnet", str(args))
     check("     the lines of xcluster not given to the model", "/model sonnet" not in calls()[-1]["stdin"], calls()[-1]["stdin"][-600:])
 
+    # its text as written, what it does, stopped: what it wrote kept, the next question answered
+    say("slow one")
+    check("an answer coming: its text and its phase", c.wait(lambda: "part one" in chat().get("partial", "") and chat().get("phase") == "writing", 20),
+          json.dumps(chat())[-600:])
+    check("     asked at a time of the clock of the core", 0 <= chat().get("now", 0) - chat().get("since", 0) < 60000, json.dumps(chat())[-300:])
+    check("     a second question meanwhile: refused", "still coming" in json.dumps(say("another")), json.dumps(texts()[-3:]))
+    stopped = c.ask({"cmd": "helper", "action": "stop"}).get("data") or {}
+    check("stop: nothing coming any more", stopped.get("done") is True and not chat().get("busy"), json.dumps(stopped))
+    check("     what it wrote kept", "part one" in texts()[-1][1] and "(stopped)" in texts()[-1][1], str(texts()[-2:]))
+    say("fail one")
+    check("an error of the model: told in its words", c.wait(lambda: "usage limit reached" in texts()[-1][1] and not chat().get("busy"), 20), str(texts()[-2:]))
+
     # kept across a restart, emptied by /clear
     c.stop()
     c.start()
@@ -142,6 +155,12 @@ try:
         check("     Esc: closed", "typed in the terminal" not in text, text[-1500:])
         text = typed("?", 1.5)
         check("     ? alone: reopened, the conversation kept", "typed in the terminal" in text, text[-3000:])
+        text = typed("?slow one", 3)
+        check("     its answer as written, the time going, the key to stop it", "part one" in text and re.search(r"writing… [1-9]\d*s", text) is not None
+              and "stop" in text, text[-3000:])
+        os.write(fd, b"\x03")
+        text = pump(2)
+        check("     Ctrl+C: stopped, the window stays", "(stopped)" in text and "Helper" in text, text[-3000:])
         os.write(fd, b"\x1b")
         pump(1)
         typed("\\?for the session", 3)

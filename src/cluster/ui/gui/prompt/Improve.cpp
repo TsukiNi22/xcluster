@@ -145,13 +145,40 @@ void cluster::gui_ui::Window::openHelper(const std::string& question)
         QLabel* meta = new QLabel(dialog);
         QTextBrowser* view = new QTextBrowser(dialog);
         view->setOpenExternalLinks(true);
+        QLabel* status = new QLabel(dialog); // what it does now: out of the text, never drawn again each second
+        QPushButton* stop = new QPushButton("Stop (Esc / Ctrl+C)", dialog);
+        stop->setAutoDefault(false);
+        stop->setVisible(false);
+        const std::function<void(void)> halt = [this]() {
+            this->worker.push([this]() {this->manager.helper().stop();});
+        };
+        QObject::connect(stop, &QPushButton::clicked, dialog, halt);
         FieldEdit* field = new FieldEdit(this, dialog, "", true, "Ask about your sessions, xcluster or an idea (/clear /model /help) · Enter sends · Esc closes");
         field->helping = true;
         this->helperField = field;
         field->setMaximumHeight(96);
         layout->addWidget(meta);
         layout->addWidget(view, 1);
+        layout->addWidget(status);
         layout->addWidget(field);
+        layout->addWidget(stop);
+        field->onStop = halt;
+        // Esc while it answers: stopped, the window stays (else: closed, like any dialog)
+        struct StopOnEscape: QObject {
+            std::function<bool(void)> used;
+            using QObject::QObject;
+            bool eventFilter(QObject*, QEvent* event) override
+            {
+                return event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape && this->used();
+            }
+        };
+        StopOnEscape* escape = new StopOnEscape(dialog);
+        escape->used = [this, halt]() {
+            if (!this->manager.helper().json().value("busy", false)) return false;
+            halt();
+            return true;
+        };
+        dialog->installEventFilter(escape);
         field->onEnter = [this, field]() {
             const std::string text = cluster::trim(field->plain());
             if (text.empty()) return;
@@ -159,7 +186,7 @@ void cluster::gui_ui::Window::openHelper(const std::string& question)
             this->askHelper(text);
         };
         const std::shared_ptr<std::string> drawn = std::make_shared<std::string>();
-        const std::function<void(void)> draw = [this, dialog, view, meta, drawn]() {
+        const std::function<void(void)> draw = [this, dialog, view, meta, status, stop, drawn]() {
             if (!dialog->isVisible()) return;
             const cluster::Json state = this->manager.helper().json();
             std::string text;
@@ -170,18 +197,29 @@ void cluster::gui_ui::Window::openHelper(const std::string& question)
                 if (const std::string cost = m.value("cost", std::string()); !cost.empty()) text += "\n\n*" + cost + "*";
                 text += "\n\n---\n\n";
             }
-            if (state.value("busy", false)) {
+            const bool busy = state.value("busy", false);
+            std::string doing;
+            if (busy) {
+                if (const std::string partial = state.value("partial", std::string()); !partial.empty()) text += "**✻** " + partial;
                 const std::int64_t tokens = state.value("tokens", std::int64_t{0});
-                text += "*✻ thinking… " + std::to_string(std::max<std::int64_t>(0, (cluster::now_ms() - state.value("since", std::int64_t{0})) / 1000)) + "s"
-                    + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : std::string()) + "*";
+                doing = "✻ " + state.value("phase", std::string("thinking")) + "… "
+                    + std::to_string(std::max<std::int64_t>(0, (cluster::now_ms() - state.value("since", std::int64_t{0})) / 1000)) + "s"
+                    + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : std::string());
             }
+            status->setText(q_(doing));
+            status->setVisible(busy);
+            stop->setVisible(busy);
             const std::string model = state.value("model", std::string());
             const std::string total = state.value("total", std::string());
             meta->setText(q_("read only" + (model.empty() ? std::string() : " · " + model) + (total.empty() ? std::string() : " · " + total)));
             if (text == *drawn) return;
             *drawn = text;
+            // at the bottom: follows; scrolled up: stays on what is read
+            QScrollBar* bar = view->verticalScrollBar();
+            const int at = bar->value();
+            const bool follow = at >= bar->maximum() - 8;
             view->setMarkdown(q_(text.empty() ? "Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing." : text));
-            view->verticalScrollBar()->setValue(view->verticalScrollBar()->maximum());
+            bar->setValue(follow ? bar->maximum() : std::min(at, bar->maximum()));
         };
         QTimer* timer = new QTimer(dialog);
         QObject::connect(timer, &QTimer::timeout, dialog, draw);
@@ -205,7 +243,10 @@ void cluster::gui_ui::Window::askHelper(const std::string& text)
     this->worker.push([this, text, session]() {
         const std::string why = this->manager.helper().say(text, session);
         if (why.empty()) return;
-        QMetaObject::invokeMethod(this, [this, why]() {this->message("helper: " + why, true);});
+        QMetaObject::invokeMethod(this, [this, why, text]() {
+            this->message("helper: " + why, true);
+            if (this->helperField != nullptr && this->helperField->plain().empty()) this->helperField->setPlain(cluster::gui_ui::q_(text)); // not lost
+        });
     });
 }
 

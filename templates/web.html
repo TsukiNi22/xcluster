@@ -4826,18 +4826,44 @@ let helperTimer = 0;
 function helperClose() {
     if (!helperVeil) return;
     helperVeil.classList.add("hidden");
-    clearInterval(helperTimer);
+    clearTimeout(helperTimer);
     $("prompt").focus();
+}
+// Esc, Ctrl+C or Stop while it answers: the answer stopped, the panel stays
+async function helperStop() {
+    try { await cmd({cmd: "helper", action: "stop"}); }
+    catch (error) { toast(error.message); }
+    helperDraw();
+}
+// the next look: quickly while it answers (its text comes as written), else now and then
+function helperNext() {
+    clearTimeout(helperTimer);
+    if (helperVeil && !helperVeil.classList.contains("hidden")) helperTimer = setTimeout(helperDraw, helperVeil.answering ? 300 : 2000);
 }
 async function helperDraw() {
     const state = await cmd({cmd: "helper", action: "state"}).catch(() => null);
-    if (!state || !helperVeil) return;
-    const seen = JSON.stringify([state.messages, state.busy, state.tokens, state.model, state.total]);
+    if (!helperVeil) return;
+    if (!state) {
+        helperVeil.busy.textContent = "no answer from xcluster: trying again";
+        helperNext();
+        return;
+    }
+    helperVeil.answering = !!state.busy;
+    helperNext();
+    const seen = JSON.stringify([state.messages, state.partial, state.model, state.total]);
     helperVeil.meta.textContent = "? Helper · read only" + (state.model ? " · " + state.model : "") + (state.total ? " · " + state.total : "");
-    helperVeil.busy.textContent = state.busy ? "✻ thinking… " + Math.max(0, Math.round((Date.now() - state.since) / 1000)) + "s" : "";
+    // the time counted by the clock of the core: a phone may be minutes off
+    helperVeil.busy.textContent = state.busy ? "✻ " + (state.phase || "thinking") + "… " + Math.max(0, Math.round(((state.now || Date.now()) - state.since) / 1000)) + "s"
+        + (state.tokens ? " · " + state.tokens + " tokens" : "") + " · Esc stops" : "";
+    helperVeil.stop.classList.toggle("hidden", !state.busy);
     if (helperVeil.seen === seen) return;
     helperVeil.seen = seen;
-    helperVeil.log.replaceChildren();
+    // at the bottom: follows; scrolled up: stays on what is read
+    const log = helperVeil.log;
+    const at = log.scrollTop;
+    const follow = helperVeil.follow || log.scrollHeight - at - log.clientHeight < 40;
+    helperVeil.follow = false;
+    log.replaceChildren();
     for (const m of state.messages || []) {
         const said = el("div", "helper-said" + (m.role === "user" ? " user" : m.role === "xcluster" ? " local" : ""));
         if (m.role === "helper") said.innerHTML = markdown(m.text || ""); // markdown() escapes what it is given
@@ -4845,14 +4871,25 @@ async function helperDraw() {
         if (m.cost) said.append(el("div", "helper-cost", m.cost));
         helperVeil.log.append(said);
     }
-    if (!(state.messages || []).length) helperVeil.log.append(el("div", "helper-said local", "Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing."));
-    helperVeil.log.scrollTop = helperVeil.log.scrollHeight;
+    if (state.partial) {
+        const said = el("div", "helper-said");
+        said.innerHTML = markdown(state.partial);
+        log.append(said);
+    }
+    if (!(state.messages || []).length) log.append(el("div", "helper-said local", "Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing."));
+    log.scrollTop = follow ? log.scrollHeight : at;
 }
 async function helperSay(text) {
+    let refused = "";
+    helperVeil.follow = true;
     try {
         const data = await cmd({cmd: "helper", action: "say", text, session: current});
-        if (data && data.done) toast("helper: " + data.done);
-    } catch (error) { toast(error.message); }
+        refused = (data && data.done) || "";
+    } catch (error) { refused = error.message; }
+    if (refused) {
+        toast("helper: " + refused);
+        if (!helperVeil.field.value) helperVeil.field.value = text; // not sent: not lost
+    }
     helperDraw();
 }
 function helperOpen(question) {
@@ -4881,15 +4918,27 @@ function helperOpen(question) {
         close.type = "button";
         close.addEventListener("click", helperClose);
         helperVeil.addEventListener("click", (e) => { if (e.target === helperVeil) helperClose(); });
-        helperVeil.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); helperClose(); } });
-        card.append(helperVeil.meta, helperVeil.log, helperVeil.busy, field, close);
+        helperVeil.addEventListener("keydown", (e) => {
+            // Ctrl+C with a selection: a copy, as always
+            const copies = !!String(window.getSelection()) || field.selectionStart !== field.selectionEnd;
+            const interrupts = e.ctrlKey && e.key.toLowerCase() === "c" && helperVeil.answering && !copies;
+            if (e.key !== "Escape" && !interrupts) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (helperVeil.answering) helperStop();
+            else helperClose();
+        });
+        helperVeil.stop = el("button", "hidden", "Stop");
+        helperVeil.stop.type = "button";
+        helperVeil.stop.addEventListener("click", helperStop);
+        card.append(helperVeil.meta, helperVeil.log, helperVeil.busy, field, helperVeil.stop, close);
         helperVeil.append(card);
         document.body.append(helperVeil);
     }
     helperVeil.classList.remove("hidden");
     helperVeil.seen = "";
-    clearInterval(helperTimer);
-    helperTimer = setInterval(helperDraw, 1000);
+    helperVeil.follow = true;
+    clearTimeout(helperTimer);
     helperVeil.field.focus();
     if (question) helperSay(question);
     else helperDraw();

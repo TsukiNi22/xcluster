@@ -717,7 +717,8 @@ class Manager {
         _cold void askGlobal(const std::string& id, const std::string& requestId, const cluster::Json& questions); // its questions answered by the global session
         _cold void chatAbout(const cluster::Ask& ask);
         // the helper chat: its model asked for the last message of told (the ones before as its context); focus: the session looked at
-        _cold void helperRun(const std::uint64_t turn, const std::vector<cluster::HelperMessage>& told, const std::string& chosen, const std::string& focus);
+        _cold void helperRun(const std::uint64_t turn, const std::vector<cluster::HelperMessage>& told, const std::string& chosen, const std::string& focus,
+            const std::shared_ptr<cluster::Abort>& abort);
         // one rewrite of a prompt (Improver): its model asked, its doubt asked to the user once (mayAsk), its answer checked
         _cold void improveRun(const std::string& id, const cluster::Masked& masked, const std::string& session, const bool translate,
             const cluster::Json& answers = cluster::Json(), const bool mayAsk = true);

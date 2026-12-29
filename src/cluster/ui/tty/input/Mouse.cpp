@@ -163,8 +163,10 @@ bool cluster::tty_ui::TtyUi::clickAt_(const ftxui::Mouse& mouse)
         return this->clickAt_(mouse);
     }
     if (this->_mode == Mode::Palette || this->_mode == Mode::History || this->_mode == Mode::Rewind || this->_mode == Mode::Stash || this->_mode == Mode::Helper
-        || this->_mode == Mode::Improve)
-        this->event_(ftxui::Event::Escape); // outside: closed
+        || this->_mode == Mode::Improve) {
+        if (this->_mode == Mode::Helper) this->_mode = Mode::Normal; // closed only: Esc would stop its answer
+        else this->event_(ftxui::Event::Escape); // outside: closed
+    }
     return true;
 }
 

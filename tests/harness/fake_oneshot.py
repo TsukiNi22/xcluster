@@ -27,6 +27,16 @@ elif any(a.startswith("You rewrite a prompt") for a in args):  # improve the pro
     else:
         result = "Better: " + masked
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": result, "usage": {"output_tokens": 12}}), flush=True)
+elif any(a.startswith("You are the helper of xcluster") for a in args) and text.rstrip().endswith("user: slow one"):
+    import time
+    def said(event: dict) -> None:
+        print(json.dumps({"type": "stream_event", "event": event}), flush=True)
+    said({"type": "message_start"})
+    said({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "part one of a long answer"}})
+    time.sleep(120)
+elif any(a.startswith("You are the helper of xcluster") for a in args) and text.rstrip().endswith("user: fail one"):
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "Claude usage limit reached", "usage": {}}), flush=True)
+    sys.exit(1)
 elif "stream-json" in args:  # claude streamed (the chat about a question): its answer in events, a little at a time, then its result
     import time
     for piece in ("the answer ", "of the ", "model, streamed in pieces"):

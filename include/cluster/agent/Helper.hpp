@@ -33,6 +33,7 @@ File Description:
     /* type */
     #include <optional>                       // std::optional
     #include <cstdint>                        // std::int64_t, std::uint64_t
+    #include <memory>                         // std::shared_ptr
     #include <utility>                        // std::pair
     #include <string>                         // std::string
     #include <vector>                         // std::vector
@@ -46,6 +47,7 @@ namespace cluster { // namespace start
 /* DEFINE */
 
 class Manager;
+struct Abort;
 
 inline constexpr std::size_t HELPER_KEPT = 200;     // messages of the conversation kept (helper.json)
 inline constexpr std::size_t HELPER_TOLD = 20;      // the last ones told to the model
@@ -89,6 +91,9 @@ class Helper {
         bool _busy = false;
         std::int64_t _since = 0;                // the question asked (ms)
         std::int64_t _tokens = 0;               // of the answer coming
+        std::string _phase;                     // what it does now: waiting, thinking, reading X, writing
+        std::string _partial;                   // its text as far as written
+        std::shared_ptr<cluster::Abort> _abort; // its process, to stop it
         std::uint64_t _turn = 0;                // an answer of an earlier turn (cleared since) dropped
         std::atomic<std::uint64_t> _version{1};
         bool _loaded = false;
@@ -102,9 +107,10 @@ class Helper {
 
         // a message typed in the panel, or a /command; focus: the session the user looks at. "" or why nothing was sent
         _cold std::string say(const std::string& text, const std::string& focus);
-        _cold void progress(const std::uint64_t turn, const std::int64_t tokens);
+        _cold void progress(const std::uint64_t turn, const std::int64_t tokens, const std::string& phase, const std::string& partial);
+        _cold bool stop(void);                  // the answer coming stopped (Esc, Ctrl+C): what it wrote kept; false: none coming
         _cold void answer(const std::uint64_t turn, const std::string& text, const cluster::Usage& usage, const double usd);
-        _cold _nodiscard cluster::Json json(void);      // {messages, busy, since, tokens, model, total} (an interface: the core's)
+        _cold _nodiscard cluster::Json json(void);      // {messages, busy, since, tokens, phase, partial, model, total} (an interface: the core's)
         _cold _nodiscard inline std::uint64_t version(void) const {return this->_version.load();};
 };
 

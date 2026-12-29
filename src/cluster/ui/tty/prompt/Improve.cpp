@@ -227,6 +227,13 @@ void cluster::tty_ui::TtyUi::askHelper_(const std::string& text)
 bool cluster::tty_ui::TtyUi::helperKey_(const ftxui::Event& event)
 {
     const std::string key = key_name_(event);
+    // Esc or Ctrl+C while it answers: the answer stopped, the window stays; its own key closes it, the answer going on
+    if ((event == ftxui::Event::Escape || key == this->_manager.config().keys.at("interrupt")) && this->_manager.helper().json().value("busy", false)) {
+        this->_worker.push([this]() {
+            if (this->_manager.helper().stop()) this->post_([this]() {this->status_("helper: answer stopped");});
+        });
+        return true;
+    }
     if (event == ftxui::Event::Escape || cluster::key_action(this->_manager.config(), key) == "helper") {
         this->_mode = Mode::Normal; // closed: the conversation kept, an answer coming goes on
         return true;
@@ -263,10 +270,6 @@ ftxui::Element cluster::tty_ui::TtyUi::helperView_(const int width, const int he
 {
     const cluster::Json state = this->_manager.helper().json();
     const cluster::Json messages = cluster::json_field(state, "messages", cluster::Json::array());
-    if (messages.size() != this->_helperSeen) {
-        this->_helperSeen = messages.size();
-        this->_helperScroll = 0;
-    }
     ftxui::Elements lines;
     for (const cluster::Json& m: messages) {
         const std::string role = m.value("role", std::string());
@@ -280,18 +283,28 @@ ftxui::Element cluster::tty_ui::TtyUi::helperView_(const int width, const int he
         if (const std::string cost = m.value("cost", std::string()); !cost.empty())
             lines.push_back(ftxui::text("   " + cost) | ftxui::color(this->_theme.muted) | ftxui::dim);
     }
-    if (state.value("busy", false)) {
-        const std::int64_t seconds = std::max<std::int64_t>(0, (now_ms_() - state.value("since", std::int64_t{0})) / 1000);
+    const bool busy = state.value("busy", false);
+    if (busy) {
+        // the text as far as written, drawn like an answer, then what it does now and for how long
+        if (const std::string partial = state.value("partial", std::string()); !partial.empty()) {
+            if (!lines.empty()) lines.push_back(ftxui::text(""));
+            for (ftxui::Element& line: this->mdRows_(partial, width - 4, ftxui::color(this->_theme.accent), " ✻ ", "   "))
+                lines.push_back(std::move(line));
+        }
+        // since: the wall clock of the core (now_ms_ is a clock of this process: always 0s)
+        const std::int64_t seconds = std::max<std::int64_t>(0, (cluster::now_ms() - state.value("since", std::int64_t{0})) / 1000);
         const std::int64_t tokens = state.value("tokens", std::int64_t{0});
         lines.push_back(ftxui::text(""));
-        lines.push_back(ftxui::text(" ✻ thinking… " + std::to_string(seconds) + "s" + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : ""))
-            | ftxui::color(this->_theme.accent));
+        lines.push_back(ftxui::text(" ✻ " + state.value("phase", std::string("thinking")) + "… " + std::to_string(seconds) + "s"
+            + (tokens > 0 ? " · " + cluster::human_tokens(tokens) + " tokens" : "")) | ftxui::color(this->_theme.accent));
         this->_spinning = true;
     }
     if (lines.empty())
         lines.push_back(ftxui::text(" Ask about your sessions, xcluster or an idea: it reads everything, it changes nothing.") | ftxui::color(this->_theme.muted));
     const int room = std::max(3, height - 10);
     const int total = static_cast<int>(lines.size());
+    if (this->_helperScroll > 0 && total > this->_helperLines) this->_helperScroll += total - this->_helperLines; // scrolled up: stays on what is read
+    this->_helperLines = total;
     this->_helperScroll = std::clamp(this->_helperScroll, 0, std::max(0, total - room));
     const int last = total - this->_helperScroll;
     const int first = std::max(0, last - room);
@@ -311,7 +324,8 @@ ftxui::Element cluster::tty_ui::TtyUi::helperView_(const int width, const int he
         for (const auto &[command, what]: cluster::HELPER_COMMANDS)
             if (("/" + command).starts_with(this->_helperText))
                 all.push_back(ftxui::text("   /" + command + "  " + what) | ftxui::color(this->_theme.muted));
-    all.push_back(ftxui::text(" Enter send · Tab completes · PgUp / PgDn scroll · Esc closes (kept) · /clear /model /help")
+    all.push_back(ftxui::paragraph(busy ? " Esc / " + this->_manager.config().keys.at("interrupt") + " stop · " + this->_manager.config().keys.at("helper")
+        + " close (the answer goes on) · PgUp / PgDn scroll" : std::string(" Enter send · Tab completes · PgUp / PgDn scroll · Esc closes (kept) · /clear /model /help"))
         | ftxui::color(this->_theme.muted) | ftxui::dim);
     return ftxui::vbox(std::move(all));
 }
