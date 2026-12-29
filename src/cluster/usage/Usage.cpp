@@ -169,8 +169,30 @@ _cold std::string cluster::percent_label(const double percent)
     if (percent <= 0.0) return "0%";
     if (percent < 0.1) return "<0.1%";
     if (percent < 10.0) std::snprintf(text, sizeof(text), "%.1f%%", percent);
+    else if (percent < 100.0 && percent >= 99.5) std::snprintf(text, sizeof(text), "%.1f%%", std::min(percent, 99.9)); // never "100%" for less
     else std::snprintf(text, sizeof(text), "%.0f%%", percent);
     return text;
+}
+
+_cold double cluster::limit_value(const double percent)
+{
+    if (!std::isfinite(percent) || percent <= 0.0) return 0.0;
+    const double rounded = std::round(percent * 100.0) / 100.0;
+    if (rounded <= 0.0) return percent; // some, under what two decimals hold: kept as read, never turned into nothing
+    return percent < 100.0 ? std::min(rounded, 99.99) : rounded;
+}
+
+_cold std::string cluster::limit_label(const double percent)
+{
+    char text[32];
+    if (!std::isfinite(percent)) return "?";
+    if (percent <= 0.0) return "0%";
+    if (percent < 0.005) return "<0.01%";
+    std::snprintf(text, sizeof(text), "%.2f", std::max(0.01, cluster::limit_value(percent)));
+    std::string out = text;
+    out.erase(out.find_last_not_of('0') + 1); // no decimal the source never told: 70.1%, not 70.10%
+    if (out.ends_with('.')) out.pop_back();
+    return out + "%";
 }
 
 _cold std::string cluster::day_clock(const std::int64_t at, const std::int64_t now)

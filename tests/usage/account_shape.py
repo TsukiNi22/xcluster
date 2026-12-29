@@ -31,7 +31,12 @@ class Usage(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         name = self.path.rsplit("/", 1)[-1]
         hits[name] = hits.get(name, 0) + 1
-        body = json.dumps({"five_hour": {"utilization": 42, "resets_at": "2030-01-01T00:00:00Z"}, "seven_day": {"utilization": 7, "resets_at": "2030-01-05T00:00:00Z"}}).encode()
+        five = {"utilization": 42, "resets_at": "2030-01-01T00:00:00Z"}
+        week = {"utilization": 7, "resets_at": "2030-01-05T00:00:00Z"}
+        if name == "precise": # decimals, and a window past its limit: both told as read
+            five = {"utilization": 104, "utilization_precise": 104.25, "resets_at": "2030-01-01T00:00:00Z"}
+            week = {"utilization": 70, "utilization_precise": 70.15, "resets_at": "2030-01-05T00:00:00Z"}
+        body = json.dumps({"five_hour": five, "seven_day": week}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -141,6 +146,17 @@ try:
         time.sleep(1)
     check("a copy of another shape: read again from the account", windows("copy_kinds").get("5h") == 42 and hits.get("copy_kinds", 0) >= 1, json.dumps(windows("copy_kinds")))
     check("     no thread ended", "a thread ended" not in error_text("copy_kinds"), error_text("copy_kinds")[-200:])
+
+    # the account's numbers as told: two decimals kept, past 100% held to 100 with what is over apart
+    cores.append(core("precise", port, GOOD))
+    deadline = time.time() + 70
+    while time.time() < deadline and windows("precise").get("7d") is None:
+        time.sleep(1)
+    got = ask(f"{T}/precise/sock", {"cmd": "usage", "vendor": "anthropic"}).get("data") or [{}]
+    five = next((w for w in got[0].get("windows", []) if w.get("name") == "5h"), {})
+    check("the week: 70.15, never cut to a whole percent", windows("precise").get("7d") == 70.15 and got[0].get("seven_day", {}).get("used_percent") == 70.15,
+          json.dumps(got[0])[:600])
+    check("     past the limit: 100, and 4.25 over", five.get("used_percent") == 100 and five.get("overage_percent") == 4.25, json.dumps(five))
 
     # the file right again: the account read, no restart
     for name in SHAPES:

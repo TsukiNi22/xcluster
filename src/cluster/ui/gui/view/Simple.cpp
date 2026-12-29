@@ -468,8 +468,8 @@ void cluster::gui_ui::Window::simpleStats(void)
         const std::string vendor = v.value("vendor", std::string());
         for (const auto &[field, word]: std::vector<std::pair<std::string, std::string>>{{"seven_day", "st_week"}, {"five_hour", "st_5h"}}) {
             if (!v.contains(field) || !v[field].is_object()) continue;
-            const int left = std::max(0, 100 - static_cast<int>(v[field].value("used_percent", 0.0)));
-            html += span_(st.muted, esc_(cluster::simple_word(word, lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">" + QString::number(left) + "%</span><br><br>";
+            const std::string left = cluster::limit_label(std::max(0.0, 100.0 - v[field].value("used_percent", 0.0)));
+            html += span_(st.muted, esc_(cluster::simple_word(word, lang) + " · " + vendor)) + "<br><span style=\"font-size:16pt;font-weight:700\">" + q_(left).toHtmlEscaped() + "</span><br><br>";
         }
         const cluster::Json today = cluster::json_field(v, "today", cluster::Json::object());
         const cluster::Json week = cluster::json_field(v, "last_7_days", cluster::Json::object());

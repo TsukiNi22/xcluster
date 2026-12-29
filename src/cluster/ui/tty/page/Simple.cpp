@@ -426,7 +426,7 @@ ftxui::Element cluster::tty_ui::TtyUi::simpleWindow_(void)
                 if (!v.contains(field) || !v[field].is_object()) continue;
                 const double left = std::max(0.0, 100.0 - v[field].value("used_percent", 0.0));
                 lines.push_back(ftxui::hbox({ftxui::text(" " + this->sw_(word) + " · " + vendor + "  ") | ftxui::color(this->_theme.muted),
-                    ftxui::text(std::to_string(static_cast<int>(left)) + "%") | ftxui::bold}));
+                    ftxui::text(cluster::limit_label(left)) | ftxui::bold}));
                 lines.push_back(ftxui::hbox({ftxui::text(" "), ftxui::gauge(static_cast<float>(left / 100.0)) | ftxui::color(this->_theme.ok) | ftxui::flex, ftxui::text(" ")}));
             }
             const cluster::Json today = cluster::json_field(v, "today", cluster::Json::object());

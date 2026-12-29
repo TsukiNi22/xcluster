@@ -628,6 +628,12 @@ int main(void)
         CHECK(cluster::tokens_label(u, 11000.0, false, "both", 0.0) == "104k (22k / 0%)");
         CHECK(cluster::tokens_label(u, 11000.0, false, "both", 11000.0, "", false) == "104k (1.0%)");   // unsplit: no weighted count
         CHECK(cluster::tokens_label(u, 11000.0, false, "weighted", -1.0, "", false) == "104k");       // unsplit, nothing told: no guess
+        // a limit of a plan: the decimals the account tells, up to 0.01; never 100% for less, never 0% for some
+        CHECK(cluster::limit_label(70.1) == "70.1%" && cluster::limit_label(46.62) == "46.62%" && cluster::limit_label(70.0) == "70%");
+        CHECK(cluster::limit_label(99.96) == "99.96%" && cluster::limit_label(99.999) == "99.99%" && cluster::limit_label(100.0) == "100%");
+        CHECK(cluster::limit_label(0.004) == "<0.01%" && cluster::limit_label(0.01) == "0.01%" && cluster::limit_label(0.0) == "0%");
+        CHECK(cluster::limit_value(70.10000000000001) == 70.1 && cluster::limit_value(99.999) == 99.99 && cluster::limit_value(0.004) == 0.004);
+        CHECK(cluster::percent_label(99.6) == "99.6%" && cluster::percent_label(99.99) == "99.9%");
         CHECK(cluster::percent_label(std::nan("")) == "?" && cluster::percent_label(-3.0) == "0%" && cluster::percent_label(100.0) == "100%");
         CHECK(cluster::saved_percent(12000, 8000) == 60.0 && cluster::saved_percent(5, 0) == 100.0 && cluster::saved_percent(-4, 10) == 0.0
             && cluster::saved_percent(0, 0) == 0.0);

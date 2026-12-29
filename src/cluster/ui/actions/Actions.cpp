@@ -49,7 +49,7 @@ namespace cluster::actions_detail { // namespace start
 // the used part of a window as the account told it: one number, the same on every surface
 _cold std::string account_share_(const cluster::UsageWindow& w)
 {
-    return cluster::percent_label(w.used * 100.0);
+    return cluster::limit_label(w.used * 100.0);
 }
 
 // the cost of a session as of now, ~ while a turn runs (its part guessed until the agent tells it)

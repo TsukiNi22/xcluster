@@ -67,6 +67,8 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
 
 _cold std::string gauge_(const double used, const int cells);                                                     // █████░░░░░ 50%: coloured by its level
 
+_cold std::string limit_gauge_(const double used, const int cells);                                               // a limit of a plan: eighths of a cell, up to 0.01%
+
 _cold std::string code_mode_text_(cluster::Manager& manager);                                                      // the profile of the code mode (a popup)                              // what runs in the background (a popup)
 
 _cold std::string jobs_kill_(cluster::Manager& manager, const std::string& which);   // stop one of them by its id

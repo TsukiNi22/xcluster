@@ -532,7 +532,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                     return cluster::human_tokens(s.tokens) + " tokens, " + std::to_string(s.turns) + count + (s.costKnown || s.cost > 0 ? ", " + cluster::human_cost(s.cost) : "");
                 };
                 // a title, each window of the account with its gauge, then a table of the scopes (each interface boxes it)
-                const std::function<std::string(const double)> gauge = [](const double used) {return cluster::actions_detail::gauge_(used, 20);};
+                const std::function<std::string(const double)> gauge = [](const double used) {return cluster::actions_detail::limit_gauge_(used, 20);};
                 result.message = "# Usage (" + u.vendor + ")" + (u.windows.empty() && u.limit5h < 0 && u.limit7d < 0 ? "" : "\n");
                 for (const cluster::UsageWindow& w: u.windows)
                     result.message += "\n" + w.name + ": " + (w.used < 0 ? std::string("?") : gauge(w.used))
@@ -577,7 +577,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                             const bool own = row.value("scope", std::string()) == window + " window";
                             const bool estimated = percent.value(window + " estimated", false);
                             cells.push_back(!percent.contains(window) ? "" : percent[window].is_number() ? (own || !estimated ? "" : "~")
-                                + cluster::percent_label(percent[window].get<double>()) : "?");
+                                + cluster::limit_label(percent[window].get<double>()) : "?");
                         }
                         result.message += "\n" + cluster::actions_detail::row_(cells);
                     }
@@ -594,7 +594,7 @@ _cold static std::optional<cluster::ActionResult> run_slash_(cluster::Manager& m
                         // a window cell: its share, then the tokens and the cost of the same window
                         const std::function<std::string(const double, const bool, const std::int64_t, const double, const bool, const bool)> cell =
                             [](const double percent, const bool estimated, const std::int64_t tokens, const double cost, const bool priced, const bool percentOnly) {
-                                std::string text = (estimated ? "~" : "") + cluster::percent_label(percent);
+                                std::string text = (estimated ? "~" : "") + cluster::limit_label(percent);
                                 if (percentOnly || tokens <= 0) return text;
                                 return text + " · " + cluster::human_tokens(tokens) + (priced ? " · " + cluster::human_cost(cost) : std::string());
                             };

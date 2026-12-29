@@ -109,6 +109,10 @@ _cold _nodiscard std::string tokens_label(const cluster::Usage& usage, const dou
 _cold _nodiscard std::string tokens_tooltip(const cluster::Usage& usage, const double scale5h, const double scale7d, const double spent5h = -1.0,
     const double spent7d = -1.0, const std::string& model = "");
 _cold _nodiscard std::string percent_label(const double percent);  // 3%, 0.4%, <0.1%, 0% ("?": not a number)
+// A limit of a plan (measured by the provider), one rule on every surface: up to 0.01, only the decimals told (70.1%, 46.62%, 70%), under 100
+// never written 100%, some never written 0% (<0.01%); limit_value: the same as a number (the JSON)
+_cold _nodiscard double limit_value(const double percent);
+_cold _nodiscard std::string limit_label(const double percent);
 _cold _nodiscard double saved_percent(const std::int64_t saved, const std::int64_t used);  // saved of what it would have been: 0..100
 // A window the % of the token counts are of: its used part (0..1, -1 unknown), its reset (unix s), its scale (weighted tokens per 1 %,
 // <= 0 unknown); fill: the scale of what is spent since its last reading (0: scale)

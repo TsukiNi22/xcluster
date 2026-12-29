@@ -1104,15 +1104,23 @@ function numericCell(raw) {
 // error past 85% -, a share (■ / □) in the accent; the rest as text
 function barNodes(raw) {
     const text = String(raw);
-    const found = /[█░■□]+/.exec(text);
+    const found = /[█▏▎▍▌▋▊▉░■□]+/.exec(text);
     if (!found) return [document.createTextNode(text)];
     const run = found[0];
     const after = text.slice(found.index + run.length);
     const percent = /^\s*<?(\d+)/.exec(after);
     const share = /[■□]/.test(run);
     const level = share ? "bar-share" : !percent ? "bar-ok" : Number(percent[1]) >= 85 ? "bar-error" : Number(percent[1]) >= 60 ? "bar-warn" : "bar-ok";
-    return [document.createTextNode(text.slice(0, found.index)), el("span", level, run.replace(/[░□]/g, "")), el("span", "bar-rest", run.replace(/[█■]/g, "")),
+    return [document.createTextNode(text.slice(0, found.index)), el("span", level, run.replace(/[░□]/g, "")), el("span", "bar-rest", run.replace(/[█▏▎▍▌▋▊▉■]/g, "")),
         document.createTextNode(after)];
+}
+
+// a limit of a plan, as the core writes it (limit_label): up to 0.01, under 100 never "100%", some never "0%"
+function limitPct(percent) {
+    if (!(percent > 0)) return "0%";
+    if (percent < 0.005) return "<0.01%";
+    const rounded = Math.max(0.01, Math.round(percent * 100) / 100);
+    return (percent < 100 ? Math.min(rounded, 99.99) : rounded) + "%";
 }
 
 // a table of the page: framed with round corners, its header on the surface in the accent, a column of numbers to the right;
@@ -8201,7 +8209,7 @@ async function simpleStats() {
             const i = el("i");
             i.style.width = left + "%";
             meter.append(i);
-            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", left + "%"), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
+            k.append(el("span", "", sw(word) + " · " + v.vendor), el("b", "", limitPct(left)), meter, el("span", "", v[field].resets_at ? leftOf(v[field].resets_at) + sw("st_resets", {when: new Date(v[field].resets_at * 1000).toLocaleString(simpleLang === "fr" ? "fr-FR" : "en-GB",
                 {weekday: "short", hour: "2-digit", minute: "2-digit"})}) : ""));
             kpis.append(k);
         }

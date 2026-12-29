@@ -248,6 +248,19 @@ _cold std::string gauge_(const double used, const int cells)
     return bar + " " + cluster::percent_label(used * 100.0);
 }
 
+_cold std::string limit_gauge_(const double used, const int cells)
+{
+    // the gauge of a limit of a plan: filled in eighths of a cell, its percent as precise as the account tells it
+    static const std::array<const char*, 8> PART = {"", "▏", "▎", "▍", "▌", "▋", "▊", "▉"};
+    const int eighths = static_cast<int>(std::clamp(used, 0.0, 1.0) * cells * 8 + 0.5);
+    std::string bar;
+    for (int k = 0; k < cells; ++k) {
+        const int here = std::clamp(eighths - k * 8, 0, 8);
+        bar += here == 8 ? "█" : here > 0 ? PART[static_cast<std::size_t>(here)] : "░";
+    }
+    return bar + " " + cluster::limit_label(used * 100.0);
+}
+
 _cold std::string share_(const std::int64_t part, const std::int64_t whole)
 {
     // the share of a part of the context: a bar of 10 (one at least when it holds something), its percent (each interface colours it in the accent)
@@ -390,7 +403,7 @@ _cold std::string context_text_(cluster::Manager& manager, const std::string& se
 std::optional<cluster::GaugeParts> cluster::gauge_parts(const std::string& text)
 {
     // a gauge (█ filled, ░ the rest) or a share (■ / □), as written by gauge_ / share_ above
-    static const std::array<std::string, 4> glyphs = {"█", "░", "■", "□"};
+    static const std::array<std::string, 11> glyphs = {"█", "░", "■", "□", "▏", "▎", "▍", "▌", "▋", "▊", "▉"}; // the last ones: parts of a cell
     const std::function<int(std::size_t)> glyph = [&text](const std::size_t at) {
         for (std::size_t g = 0; g < glyphs.size(); ++g)
             if (text.compare(at, glyphs[g].size(), glyphs[g]) == 0) return static_cast<int>(g);
@@ -402,8 +415,8 @@ std::optional<cluster::GaugeParts> cluster::gauge_parts(const std::string& text)
     if (parts.from == text.size()) return std::nullopt;
     parts.to = parts.from;
     for (int g = glyph(parts.to); g >= 0; g = glyph(parts.to)) {
-        parts.share = parts.share || g >= 2;
-        (g % 2 == 0 ? parts.filled : parts.rest) += glyphs[static_cast<std::size_t>(g)];
+        parts.share = parts.share || g == 2 || g == 3;
+        (g == 1 || g == 3 ? parts.rest : parts.filled) += glyphs[static_cast<std::size_t>(g)];
         parts.to += glyphs[static_cast<std::size_t>(g)].size();
     }
     const std::size_t digit = text.find_first_of("0123456789", parts.to);

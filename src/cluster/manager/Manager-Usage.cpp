@@ -147,10 +147,10 @@ _cold static cluster::Json sum_json_(const cluster::UsageSum& sum, const bool an
 _cold static std::string left_text_(const double used, const std::int64_t reset, const char* format)
 {
     // what is left of a window and when it is reset
-    const int left = std::clamp(static_cast<int>(100.0 - used * 100.0 + 0.5), 0, 100);
+    const std::string left = cluster::limit_label(std::max(0.0, 100.0 - used * 100.0));
     const std::string coming = cluster::left_time(reset);
-    const int over = used > 1.0 ? static_cast<int>((used - 1.0) * 100.0 + 0.5) : 0; // h: past its limit (the extra usage paid apart)
-    return std::to_string(left) + "%" + (over > 0 ? " (over by " + std::to_string(over) + "%)" : std::string()) + (reset > 0 ? " · " + date_(reset, format) : std::string()) + (coming.empty() ? "" : " (" + coming + ")");
+    const std::string over = used > 1.0 ? " (over by " + cluster::limit_label((used - 1.0) * 100.0) + ")" : std::string(); // h: past its limit (the extra usage paid apart)
+    return left + over + (reset > 0 ? " · " + date_(reset, format) : std::string()) + (coming.empty() ? "" : " (" + coming + ")");
 }
 
 _cold static cluster::UsageRecord record_of_(const cluster::Json& json)
@@ -518,11 +518,11 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
                     report.since = static_cast<std::int64_t>(std::mktime(&tm));
                 }
                 if (item.contains("five_hour")) {
-                    report.limit5h = item["five_hour"].value("used_percent", 0) / 100.0;
+                    report.limit5h = item["five_hour"].value("used_percent", 0.0) / 100.0;
                     report.reset5h = item["five_hour"].value("resets_at", std::int64_t{0});
                 }
                 if (item.contains("seven_day")) {
-                    report.limit7d = item["seven_day"].value("used_percent", 0) / 100.0;
+                    report.limit7d = item["seven_day"].value("used_percent", 0.0) / 100.0;
                     report.reset7d = item["seven_day"].value("resets_at", std::int64_t{0});
                 }
                 for (const cluster::Json& w: item.value("windows", cluster::Json::array())) {
@@ -530,7 +530,7 @@ _cold cluster::UsageReport cluster::Manager::usage(const std::string& vendor) co
                     window.name = w.value("name", std::string());
                     window.reset = w.value("resets_at", std::int64_t{0});
                     window.at = w.value("read_at", std::int64_t{0});
-                    if (w.contains("used_percent")) window.used = w.value("used_percent", 0) / 100.0;
+                    if (w.contains("used_percent")) window.used = (w.value("used_percent", 0.0) + w.value("overage_percent", 0.0)) / 100.0;
                     if (w.contains("limit_dollars")) {
                         window.usedDollars = w.value("used_dollars", 0.0);
                         window.limitDollars = w.value("limit_dollars", 0.0);
@@ -689,15 +689,15 @@ _cold cluster::Json cluster::Manager::usageJson(const std::string& vendor) const
         for (const cluster::UsageWindow& w: report.windows) {
             cluster::Json window = {{"name", w.name}, {"resets_at", w.reset}};
             if (w.at > 0) window["read_at"] = w.at; // when this value was read (the account or a turn)
-            if (w.used >= 0.0) window["used_percent"] = std::min(100, static_cast<int>(w.used * 100.0 + 0.5)); // h: held to 100, what is past it apart
-            if (w.used > 1.0) window["overage_percent"] = static_cast<int>((w.used - 1.0) * 100.0 + 0.5);
+            if (w.used >= 0.0) window["used_percent"] = cluster::limit_value(std::min(1.0, w.used) * 100.0); // h: held to 100, what is past it apart
+            if (w.used > 1.0) window["overage_percent"] = cluster::limit_value((w.used - 1.0) * 100.0);
             if (w.limitDollars >= 0.0) window.update({{"used_dollars", w.usedDollars}, {"limit_dollars", w.limitDollars}});
             if (!w.locked.empty()) window["locked"] = w.locked;
             windows.push_back(window);
         }
         if (!windows.empty()) item["windows"] = windows;
-        if (report.limit5h >= 0.0) item["five_hour"] = {{"used_percent", static_cast<int>(report.limit5h * 100.0 + 0.5)}, {"resets_at", report.reset5h}};
-        if (report.limit7d >= 0.0) item["seven_day"] = {{"used_percent", static_cast<int>(report.limit7d * 100.0 + 0.5)}, {"resets_at", report.reset7d}};
+        if (report.limit5h >= 0.0) item["five_hour"] = {{"used_percent", cluster::limit_value(std::min(1.0, report.limit5h) * 100.0)}, {"resets_at", report.reset5h}};
+        if (report.limit7d >= 0.0) item["seven_day"] = {{"used_percent", cluster::limit_value(std::min(1.0, report.limit7d) * 100.0)}, {"resets_at", report.reset7d}};
         if (name == "anthropic") {
             item["login"] = cluster::account_login();
             item["by_account"] = this->usageByAccount(name);
@@ -985,7 +985,7 @@ _cold cluster::Json cluster::Manager::usageShared_(const std::string& vendor, co
     rows.push_back(every);
     for (std::size_t i = 0; i < windows.size(); ++i) {
         cluster::Json window = scope_json_(windows[i].name + " window", sum(everyClass, sinceStart(i)));
-        window["window_percent"] = {{windows[i].name, 100.0 * windows[i].used}};   // the account, all apps (chats, Cowork too)
+        window["window_percent"] = {{windows[i].name, cluster::limit_value(100.0 * windows[i].used)}};   // the account, all apps (chats, Cowork too)
         window["account_all_apps"] = true;
         if (windows[i].code >= 0.0) window["claude_code_percent"] = 100.0 * windows[i].code;
         window["since"] = windows[i].start;
@@ -1017,7 +1017,8 @@ _cold cluster::Json cluster::Manager::usageShared_(const std::string& vendor, co
             values.push_back(100.0 * value);
         }
         values.push_back(100.0 * split[i].outside);
-        shown[i] = cluster::share_round(values, windows[i].used >= 0.1 ? 1.0 : 0.1);
+        const double tenths = windows[i].used * 1000.0; // the precision the reading has: a tenth of a percent, a hundredth when it tells one
+        shown[i] = cluster::share_round(values, std::abs(tenths - std::round(tenths)) < 1e-6 ? 0.1 : 0.01);
     }
     cluster::Json table = cluster::Json::array();
     for (std::size_t l = 0; l < lines.size(); ++l) {
@@ -1050,7 +1051,7 @@ _cold cluster::Json cluster::Manager::usageShared_(const std::string& vendor, co
     cluster::Json account = cluster::Json::object();
     for (const ScopeWindow& w: windows) {
         names.push_back(w.name);
-        account[w.name] = 100.0 * w.used;
+        account[w.name] = cluster::limit_value(100.0 * w.used);
     }
     return {{"rows", rows}, {"windows", names}, {"instances", table}, {"account_percent", account}, {"source", report.source},
         {"note", "the scopes of the first table are inside each other. A closed session spends nothing any more. Window %: each rise of the account shared between those who spent since the one before "
@@ -1118,7 +1119,7 @@ _cold cluster::Json cluster::Manager::usageScopes(const std::string& vendor, con
     rows.push_back(row);
     for (std::size_t i = 0; i < windows.size(); ++i) {
         cluster::Json window = scope_json_(windows[i].name + " window", inWindow[i]);
-        window["window_percent"] = {{windows[i].name, std::round(1000.0 * windows[i].used) / 10.0}};   // the account, all apps (chats, Cowork too)
+        window["window_percent"] = {{windows[i].name, cluster::limit_value(100.0 * windows[i].used)}};   // the account, all apps (chats, Cowork too)
         window["account_all_apps"] = true;
         if (windows[i].code >= 0.0) window["claude_code_percent"] = std::round(1000.0 * windows[i].code) / 10.0;
         window["resets_at"] = windows[i].reset;
@@ -1366,8 +1367,8 @@ _cold void cluster::Manager::refreshAccount_(void)
             const cluster::Json& w = (*json)[key];
             cluster::UsageWindow window;
             window.name = name;
-            if (w.contains("utilization") && w["utilization"].is_number()) window.used = std::clamp(w["utilization"].get<double>() / 100.0, 0.0, 1.0);
-            if (w.contains("utilization_precise") && w["utilization_precise"].is_number()) window.used = std::clamp(w["utilization_precise"].get<double>() / 100.0, 0.0, 1.0);
+            if (w.contains("utilization") && w["utilization"].is_number()) window.used = std::max(0.0, w["utilization"].get<double>() / 100.0);
+            if (w.contains("utilization_precise") && w["utilization_precise"].is_number()) window.used = std::max(0.0, w["utilization_precise"].get<double>() / 100.0);
             // the part of Claude Code in it (the account counts the chats and Cowork too): its row of the breakdown
             const cluster::Json breakdown = json->value(key + "_breakdown", cluster::Json::object());
             const cluster::Json rows = breakdown.is_object() ? breakdown.value("rows", cluster::Json::array()) : cluster::Json::array();
@@ -1384,7 +1385,7 @@ _cold void cluster::Manager::refreshAccount_(void)
             window.name = "extra usage";
             if (e.contains("used_credits") && e["used_credits"].is_number()) window.usedDollars = e["used_credits"].get<double>();
             if (e.contains("monthly_limit") && e["monthly_limit"].is_number()) window.limitDollars = e["monthly_limit"].get<double>();
-            if (e.contains("utilization") && e["utilization"].is_number()) window.used = std::clamp(e["utilization"].get<double>() / 100.0, 0.0, 1.0);
+            if (e.contains("utilization") && e["utilization"].is_number()) window.used = std::max(0.0, e["utilization"].get<double>() / 100.0);
             windows.push_back(window);
         }
         std::lock_guard<std::mutex> lock(this->_mutex);
