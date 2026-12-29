@@ -173,6 +173,17 @@ try:
     print(f"waited {time.time() - begun:.1f} s for the older entries, {in_memory(heavy)} in memory", flush=True)
     shown = term.text()
     cards = count()
+    if cards < 12:  # what the terminal does meanwhile: still busy (a slow build), or idle with its screen not drawn again
+        def ticks() -> int:
+            with open(f"/proc/{term.pid}/stat", encoding="utf-8") as stat:
+                return sum(map(int, stat.read().rsplit(")", 1)[1].split()[11:13]))
+        before = ticks()
+        term.pump(10)
+        print(f"terminal: {(ticks() - before) / os.sysconf('SC_CLK_TCK'):.1f} s of CPU in 10 s, {count()} cards then", flush=True)
+        fcntl.ioctl(term.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 49, 160, 0, 0))  # drawn again
+        term.screen.resize(49, 160)
+        term.pump(15)
+        print(f"after a resize: {count()} cards, loading shown: {'loading' in term.text()}", flush=True)
     check("the terminal on the heavy one: its older entries read at once (its view filled with cards)", cards >= 12, f"{cards} cards: " + shown)
     check("      every entry in memory now", in_memory(heavy) == 20, str(in_memory(heavy)))
 finally:
