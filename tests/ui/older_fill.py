@@ -128,9 +128,9 @@ class Term:
             pass
 
 def card(i: int, size: int) -> str:
-    # a file card of a picture: its preview (base64) of that size
+    # a file card with that many bytes held in memory: in "note", which no display leaves in the log (a "preview" is)
     return json.dumps({"type": "file", "id": f"d{i}", "files": [{"name": f"pic{i}.png", "path": f"/nowhere/pic{i}.png", "size": size, "mime": "image/png",
-                                                                  "preview": "A" * size}]})
+                                                                  "note": "A" * size}]})
 
 def write_log(sid: str, entries: list) -> None:
     with open(f"{T}/data/logs/{sid}.jsonl", "a", encoding="utf-8") as log:

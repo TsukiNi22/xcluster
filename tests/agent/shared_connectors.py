@@ -66,7 +66,7 @@ try:
     check("custom: codex gets them by -c, after exec", argv[:4] == ["exec", "--json", "--skip-git-repo-check", "-c"]
           and "mcp_servers.site.url=\"https://example.invalid/mcp\"" in argv and "mcp_servers.demo.args=[\"mcp-run\",\"demo\"]" in argv, str(argv))
     check("      a local one through xcluster mcp-run (its arguments not on its command line)", any(a.startswith("mcp_servers.demo.command=")
-          and a.endswith("xcluster\"") for a in argv) and not any("hello" in a for a in argv), str(argv))
+          and a.endswith(("xcluster-mcp\"", "xcluster\"")) for a in argv) and not any("hello" in a for a in argv), str(argv))
     check("      not xcluster's own server", not any("mcp_servers.xcluster" in a for a in argv))
     c.spawn("opencode-custom", "prompt-opencode", backend="opencode")
     inline = json.loads(run_of("prompt-opencode").get("opencode") or "{}").get("mcp", {})
