@@ -83,6 +83,7 @@ FetchContent_Declare(ftxui
     GIT_REPOSITORY https://github.com/ArthurSonzogni/FTXUI.git
     GIT_TAG v6.1.9
     GIT_SHALLOW TRUE
+    PATCH_COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/scripts/patch_ftxui.py # no wake-up of an idle screen
     SYSTEM
 )
 FetchContent_MakeAvailable(ftxui)

@@ -33,6 +33,7 @@ The 3.24 release: the entries of v3.24.0 to v3.24.2 below are part of it.
 - `Alt+Q` only puts aside a question you are working on.
 
 ### Fixed
+- The idle terminal was woken 66 times a second by the animation timer of its drawing library: now only when something moves (less processor, less battery).
 - The terminal no longer reads a big card (its pictures) again every 3 seconds while idle, nor, in the translated view, at every frame.
 - Terminal: after `Ctrl+U` / `Ctrl+K` on nothing left to delete (or `Shift`+arrow at an edge), the first letter typed was replaced by the second one.
 - Codex: each turn counted the whole conversation again (Codex tells the total of the thread), after a restart too.
