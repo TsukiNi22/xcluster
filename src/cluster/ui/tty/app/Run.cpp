@@ -34,8 +34,10 @@ int cluster::tty_ui::FrameOut::sync(void)
     if (this->_buffer.empty()) return 0;
     if (this->_buffer.size() >= FRAME_MIN && this->_buffer == this->_last) {
         this->_buffer.clear();
+        this->_same = true;
         return 0;
     }
+    if (this->_buffer.size() >= FRAME_MIN) this->_same = false;
     this->_last = this->_buffer.size() >= FRAME_MIN ? this->_buffer : std::string();
     const std::string out = "\x1b[?2026h\x1b[?25l" + this->_buffer + "\x1b[?2026l"; // xstyle: ignore LU-ANSI (modes, no color)
     this->_buffer.clear();
@@ -300,7 +302,8 @@ int cluster::tty_ui::TtyUi::run(void)
         int held = 0; // turns since the last drawing asked
         while (alive) {
             // the typing effect (25 images / s), the spinners (8 images / s: they turn every 120 ms), a change told by the core (at most 8
-            // a second: a key draws by itself), else once a second (timers); not looked at: 2 a second at most; a quit signal: out
+            // a second: a key draws by itself), else once a second (timers), every 2 s while the screen comes out unchanged (an idle
+            // frame still costs its whole layout); not looked at: 2 a second at most; a quit signal: out
             const bool away = this->_unfocused;
             std::this_thread::sleep_for(std::chrono::milliseconds(away ? 500 : 40));
             if (cluster::quit_requested()) {
@@ -314,7 +317,7 @@ int cluster::tty_ui::TtyUi::run(void)
             const std::uint64_t version = this->_manager.version() + this->_app.voice->version();
             const bool spin = !away && this->_spinning && ++spins >= 3;
             const bool changed = ++held >= (away ? 1 : 3) && version != last;
-            if (changed || (!away && this->_animating) || this->_sendPending || spin || ++ticks >= (away ? 4 : 25)) {
+            if (changed || (!away && this->_animating) || this->_sendPending || spin || ++ticks >= (away ? 4 : frames.same() && !this->_draftDue ? 50 : 25)) {
                 last = version;
                 held = 0;
                 ticks = 0;

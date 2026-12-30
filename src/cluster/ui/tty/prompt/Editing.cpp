@@ -71,6 +71,7 @@ void cluster::tty_ui::TtyUi::draftKeep_(const bool now)
     // the prompt not sent yet: saved a moment after its last change (and at the quit), so a quit or a crash never loses it; a save still in the queue of the
     // worker at the quit never ran (the queue is dropped by its stop): not saved yet whatever _draftSaved says
     const std::string text = this->_editor.text();
+    this->_draftDue = text != this->_draftSaved;
     if (text == this->_draftSaved && !(now && this->_draftQueued > 0)) return;
     if (!now && text != this->_draftSeen) {
         this->_draftSeen = text;
@@ -78,6 +79,7 @@ void cluster::tty_ui::TtyUi::draftKeep_(const bool now)
         return;
     }
     if (!now && now_ms_() - this->_draftAt < 700) return;
+    this->_draftDue = false;
     this->_draftSaved = text;
     if (now) {
         this->_manager.draftSave(this->draftKey_(), this->_editor.draft());

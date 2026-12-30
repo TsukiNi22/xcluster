@@ -181,6 +181,7 @@ class FrameOut: public std::streambuf {
 
         std::string _buffer;
         std::string _last;                  // the last frame written
+        std::atomic<bool> _same{false};     // the last frame came out as the one before: nothing written
 
     protected:
         int overflow(const int c) override;
@@ -188,6 +189,9 @@ class FrameOut: public std::streambuf {
         std::streamsize xsputn(const char* data, const std::streamsize size) override;
 
         int sync(void) override;
+
+    public:
+        _nodiscard bool same(void) const {return this->_same;};
 };
 
 inline constexpr int GRID_MIN_WIDTH = 38;   // a cell of the grid: its smallest size, the rows that do not fit scroll
@@ -535,6 +539,7 @@ class TtyUi {
         std::int64_t _draftAt = 0;
         std::string _draftSaved;                    // the prompt as saved in drafts.json (a quit / crash gives it back)
         std::atomic<int> _draftQueued{0};           // its saves given to the worker, not done yet
+        std::atomic<bool> _draftDue{false};         // a text not saved yet: its save comes with a redraw of the next second
         std::int64_t _sendAt = 0;                   // ms of that Enter
         int _attaching = 0;                         // clipboard imports running (paste_): a prompt sent meanwhile waits for them
         bool _sendWaiting = false;                  // Enter pressed while one ran: sent once it is in (Esc: cancelled)
