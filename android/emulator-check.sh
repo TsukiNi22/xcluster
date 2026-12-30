@@ -37,13 +37,24 @@ done
 shot() {
     sleep "${2:-4}"
     "$adb" exec-out screencap -p > "$shots/$1.png"
-    "$adb" shell pidof "$app" > /dev/null || { echo "$1: the app no longer runs" >&2; "$adb" logcat -d -b crash >&2; exit 1; }
+    "$adb" shell pidof "$app" > /dev/null || {
+        echo "$1: the app no longer runs" >&2
+        "$adb" logcat -d -b crash >&2
+        # why it ended (killed, finished, left): what Android wrote of it
+        "$adb" logcat -d -b main,system,events | grep -E "$app|lowmemorykiller" | tail -n 40 >&2
+        exit 1
+    }
     echo "ok   $1"
 }
 
 # the middle of the first view showing this text (or of this class): "x y"
 middle() {
-    "$adb" shell uiautomator dump /sdcard/ui.xml > /dev/null
+    "$adb" shell rm -f /sdcard/ui.xml # a dump which fails must not leave the screen of before
+    for _ in 1 2 3; do
+        "$adb" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+        "$adb" shell test -s /sdcard/ui.xml && break
+        sleep 3
+    done
     "$adb" exec-out cat /sdcard/ui.xml | python3 -I -c '
 import re, sys
 key, value = sys.argv[1], sys.argv[2]
@@ -77,10 +88,15 @@ sleep 4
 where="$(middle class android.widget.EditText)" # assigned first: a view not found ends the check
 read -r x y <<< "$where"
 "$adb" shell input tap "$x" "$y"
+sleep 3
 "$adb" shell input keyevent 123
 "$adb" shell input text "127.0.0.1:9"
-"$adb" shell input keyevent 4
 sleep 2
+# back hides the keyboard; without one on the screen it would leave the app
+if "$adb" shell dumpsys input_method | grep -q "mInputShown=true"; then
+    "$adb" shell input keyevent 4
+    sleep 2
+fi
 where="$(middle text Connect 2> /dev/null || middle text CONNECT)"
 read -r x y <<< "$where"
 "$adb" shell input tap "$x" "$y"
